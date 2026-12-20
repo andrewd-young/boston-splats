@@ -1,8 +1,8 @@
-# Boston Unbuilt
+# Boston Splats
 
 Walk through a 1:1 interpretation of present-day Back Bay, from Copley Square to the Charles. Press **M** to find your position and choose a destination. Press **Space** to scatter and reassemble the scene.
 
-Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders, map inputs and WebAssembly. It runs offline. Edit the files in `src/` and `data/` and rebuild to change it.
+Open [Boston Unbuilt.html](Boston%20Unbuilt.html) locally in a WebGL 2 browser. The file contains the game, shaders, map inputs and WebAssembly and runs offline.
 
 | Control     | Action                                                                       |
 | ----------- | ---------------------------------------------------------------------------- |
@@ -89,7 +89,7 @@ This game uses a simpler approximation. The [shared Gaussian](src/shaders/common
 
 ### Open-source inspirations
 
-- [3merillon/Solar-System](https://github.com/3merillon/Solar-System) inspired the offline Rust/WebAssembly approach and the use of geographic data at different scales. Boston Unbuilt uses WebGL 2.
+- [3merillon/Solar-System](https://github.com/3merillon/Solar-System) inspired the offline Rust/WebAssembly approach and the use of geographic data at different scales. Boston Splats uses WebGL 2.
 - [gokayfem/glsl-studies](https://github.com/gokayfem/glsl-studies) inspired the procedural materials and early shoreline experiments, especially the [tidal salt marsh](https://github.com/gokayfem/glsl-studies/blob/main/terrain/lib/08_tidal_marsh.glsl).
 - [Bndrwe/bob](https://github.com/Bndrwe/bob) informed the idea of parameterized architectural parts. The current game generates facades directly in Rust. Bob is an authoring reference and is not required to build the game.
 
@@ -112,7 +112,8 @@ Start with [Surface Splatting](https://cgl.ethz.ch/research/past_projects/surfel
 
 ## Development
 
-Use Node 24, Python 3 and stable Rust. Run `npm ci` once after cloning.
+Clone the repository with `git clone git@github.com:andrewd-young/boston-splats.git`.
+Use Node 24, Python 3 and stable Rust. Run `npm ci` from the repository root.
 For a standard Rust installation run `rustup component add rustfmt clippy` and
 `rustup target add wasm32-unknown-unknown`. The shell scripts also recognize a
 standalone toolchain in `.tools/rust` when Cargo is absent from PATH.
