@@ -24,9 +24,10 @@ impl World {
         next
     }
     fn point(&mut self, x: f32, y: f32, z: f32, c: u32, s: f32) {
-        let v = 0.8 + self.r() * 0.36;
+        // Keep the layout stream stable. Fine tint is applied at draw time.
+        self.r();
         let k = self.r();
-        let tint = |shift: u32| (((c >> shift) & 255) as f32 * v) as u8;
+        let tint = |shift: u32| ((c >> shift) & 255) as u8;
         self.points.push(Splat {
             position_size: [x, y, z, s],
             tint_seed: [tint(16), tint(8), tint(0), (k * 255.) as u8],

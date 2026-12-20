@@ -59,7 +59,7 @@ A splat stores a normal and a material tag. It has no independent reflectivity s
 
 ## What kind of splatting is this?
 
-A helpful search term is **procedural surfel rendering**. A surfel is a small sample of a surface. Here Rust assigns positions, colours, sizes and normals. WebGL projects points into elliptical footprints with Gaussian falloff. Shading comes from scene geometry, a sky model and light calculations. No photograph, camera texture or trained scene is required.
+A helpful search term is **procedural surfel rendering**. A surfel is a small sample of a surface. Here Rust assigns positions, colours, sizes and normals. WebGL projects points into elliptical footprints with Gaussian falloff. As the short axis shrinks toward a pixel, the renderer widens the footprint and reduces per-point tint variation while retaining the material colour. Shading comes from scene geometry, a sky model and light calculations. No photograph, camera texture or trained scene is required.
 
 In [3D Gaussian Splatting for Real-Time Radiance Field Rendering](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/), photographs supervise optimization of a 3D scene. The model can store direction-dependent colour using spherical harmonics. Seeing photographic detail does not mean the viewer is projecting the original photos onto the scene each frame.
 

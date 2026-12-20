@@ -84,6 +84,12 @@ void main() {
     gl_PointSize = mix(clamp(diameter, 1.35, 124.0), gl_PointSize, phase);
   }
   ratio = mix(ratio, 1.0, phase);
+  // Convolve both ellipse axes with a pixel-sized footprint.
+  float minor = gl_PointSize * ratio;
+  float resolved = smoothstep(1.0, 6.0, minor);
+  float variance = leaf || grass ? 3.24 : 0.64;
+  gl_PointSize = sqrt(gl_PointSize * gl_PointSize + variance);
+  ratio = sqrt(minor * minor + variance) / gl_PointSize;
   compression = axis * sqrt(max(0.0, 1.0 / (ratio * ratio) - 1.0));
   float height = max(0.0, p.y - grade(p.z));
   float ambient = 1.0;
@@ -99,9 +105,12 @@ void main() {
     float throughLeaf = pow(max(0.0, dot(-view, sunDirection)), 3.0);
     exposure += visibilityToSun * (0.18 * max(-incidence, 0.0) + 0.28 * throughLeaf);
   }
-  vec3 lit = daylight(color.rgb, exposure) * ambient;
+  // Keep material boundaries. Only the per-point tint fades toward its mean.
+  float tint = 0.98 + (fract(k * 73.0) - 0.5) * 0.36 * mix(0.28, 1.0, resolved);
+  vec3 albedo = color.rgb * tint;
+  vec3 lit = daylight(albedo, exposure) * ambient;
   if (grass || leaf) lit *= foliageTint(pos.xz);
-  if (leaf) lit *= mix(0.87, 1.12, k);
+  if (leaf) lit *= mix(1.0, mix(0.87, 1.12, k), resolved);
   if (glass) {
     vec3 reflected = reflect(-view, normal);
     int layer = p.x < -48.0 ? 1 : 2;
@@ -113,7 +122,7 @@ void main() {
     );
   }
   lit += emission(pos.xyz, surface.w);
-  lit += lamplight(incidentLight) * color.rgb;
+  lit += lamplight(incidentLight) * albedo;
   vec3 base = aerialPerspective(lit, p - cam);
   rgb = mix(
     base,

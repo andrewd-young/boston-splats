@@ -172,14 +172,22 @@ void main() {
   float facing = abs(dot(normal, view));
   vec2 axis = (transpose(basis) * normal).xy;
   float ratio = clamp(facing, 0.14, 1.0);
-  compression = axis / max(0.001, length(axis)) * sqrt(1.0 / (ratio * ratio) - 1.0);
   gl_PointSize = clamp(3.2 * spacing * res.y * focal * t / (q.z * q.z), 3.0, 128.0);
+  ratio = min(1.0, sqrt(ratio * ratio + 3.24 / (gl_PointSize * gl_PointSize)));
+  compression = axis / max(0.001, length(axis)) * sqrt(1.0 / (ratio * ratio) - 1.0);
   float footprint = max(1.2 * spacing, q.z / (res.y * focal * max(0.07, facing)));
   vec2 tile = p * vec2(1.35, 2.7);
   tile.x += mod(floor(tile.y), 2.0) * 0.5;
   vec2 edge = abs(fract(tile) - 0.5);
-  float joint = smoothstep(0.44, 0.5, max(edge.x, edge.y)) * (1.0 - smoothstep(5.0, 18.0, t));
-  vec3 stone = vec3(0.72, 0.64, 0.525) * (0.79 + 0.2 * grain(floor(tile)) - 0.17 * joint);
+  // Integrate the narrow mortar line over the projected paving sample.
+  float blur = min(0.24, footprint * 1.35);
+  float joint = smoothstep(0.44 - blur, 0.5, max(edge.x, edge.y)) * 0.06 / (0.06 + blur);
+  joint = mix(joint, 0.06, smoothstep(0.09, 0.27, footprint));
+  vec3 stone =
+    vec3(0.72, 0.64, 0.525) *
+    (0.89 +
+      0.2 * (grain(floor(tile)) - 0.5) * (1.0 - 0.8 * smoothstep(0.045, 0.43, footprint)) -
+      0.17 * joint);
   vec4 edges = distancesAt(p);
 
   float detail = 1.0 - smoothstep(0.005, 0.065, footprint);
@@ -206,7 +214,7 @@ void main() {
   vec2 lamp = textureLod(lampField, p / 256.0 + 0.5, 0.0).rg;
   float contact = lamp.g;
   float shade = ambientAt(p) * (1.0 - 0.58 * contact * smoothstep(0.72, 1.0, assembly));
-  float dust = (fleck - 0.5) * detail + (grain(cell + 13.2) - 0.5) * 0.47;
+  float dust = (fleck - 0.5) * detail + (grain(cell + 13.2) - 0.5) * 0.47 * detail;
 
   float diffuse = max(0.0, dot(normal, sunDirection));
   float visibilityToSun = directLight(
