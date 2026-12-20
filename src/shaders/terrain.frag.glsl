@@ -81,29 +81,27 @@ vec3 sidewalk(vec2 p, float pixel) {
     smoothstep(0.012, 0.14, pixel)
   );
 }
-// Compute slopes analytically so sub-metre waves still resolve between vertices.
-vec3 pool(vec2 p, float edge, float pixel, float sun, vec3 view) {
-  vec2 flow = windAt(p, clock);
-  float wind = dot(flow, breeze);
-  float a = dot(p, vec2(4.6, 3.45)) - clock * 3.7 + 0.64 * wind;
-  float b = dot(p, vec2(-5.3, 8.2)) - clock * 4.9 + flow.y;
+// Broad wind patches keep the skyline legible. Smaller disturbances
+// break up the reflection near the spray without striping the whole basin.
+vec3 basinWater(vec2 p, float edge, float pixel, float sun, vec3 view) {
   float fine = 1.0 - smoothstep(0.025, 0.16, pixel);
-  vec2 slope = 0.028 * breeze * cos(a) + 0.018 * vec2(-0.54, 0.84) * cos(b);
-  slope += fine * 0.013 * vec2(sin(2.7 * b + a), cos(3.4 * a - b));
+  vec2 flow = windAt(p, clock);
+  vec2 chop = windAt(p * 5.3 + flow * 0.6, clock * 0.93);
+  vec2 slope = 0.021 * flow + 0.014 * fine * chop;
   float foam = 0.0;
   float activeJets = smoothstep(0.56, 0.98, assembly);
   for (int i = 0; i < 3; i++) {
     vec2 offset = p - jets[i] - 0.28 * windAt(jets[i], clock - 0.9);
     float r = length(offset);
-    float wave = r * 13.0 - clock * 7.5;
+    float wave = r * 13.0 - clock * 7.5 + dot(chop, offset) * 0.82;
     float packet = 0.5 + 0.5 * cos(r * 3.2 - clock * 2.7);
     slope +=
       activeJets *
       offset /
       max(0.04, r) *
-      (0.046 + 0.065 * packet) *
+      (0.031 + 0.05 * packet) *
       sin(wave) *
-      exp(-0.45 * r) *
+      exp(-0.74 * r) *
       fine;
     foam += activeJets * exp(-1.7 * r * r) * (0.62 + 0.28 * sin(wave));
   }
@@ -112,17 +110,14 @@ vec3 pool(vec2 p, float edge, float pixel, float sun, vec3 view) {
   vec3 ray = reflect(view, n);
   vec3 reflection = environment(world, ray, 0, 0.52 + 1.9 * (1.0 - fine));
   float shine = fresnel(dot(-view, n), 0.046);
-  vec2 bed = p - 0.24 * view.xz / max(0.35, -view.y) + slope * 1.6;
-  float focus = abs(
-    sin(bed.x * 6.0 + a * 0.32 + flow.x * 1.6) + cos(bed.y * 5.2 + b * 0.38 + flow.y * 1.6)
-  );
-  float caustic = exp(-focus * 9.0) * sun * fine;
-  float dots = surfaceSplat(p * vec2(11.0, 19.0) + slope * 2.0, pixel * 15.0);
-  vec3 bottom = mix(vec3(0.33, 0.55, 0.53), vec3(0.045, 0.265, 0.305), depth);
-  bottom *= 0.73 + 0.26 * sun + 0.18 * noiseAt(bed * 2.0) + 0.65 * caustic;
-  vec3 water = mix(bottom, reflection, 0.14 + 0.81 * shine);
+  // Refract the same mineral grain and stipple as the surrounding paving.
+  vec2 bed = p + 0.16 * view.xz / max(0.35, -view.y) + slope * 0.74;
+  vec3 granite = mix(vec3(0.39, 0.37, 0.32), vec3(0.155, 0.218, 0.21), depth);
+  granite *= 0.72 + 0.22 * sun + 0.16 * noiseAt(bed * 2.4) + 0.2 * groundStipple(bed, pixel);
+  vec3 water = mix(granite, reflection, 0.21 + 0.74 * shine);
+  float dots = surfaceSplat(p * vec2(11.0, 19.0) + chop * 0.23, pixel * 15.0);
   float glint = pow(max(0.0, dot(ray, sunDirection)), 440.0) * sun;
-  water += sunlight * glint * 0.82 + vec3(0.17, 0.23, 0.25) * dots;
+  water += sunlight * glint * 0.82 + vec3(0.09, 0.11, 0.12) * dots;
   float froth = foam * (0.55 + 0.68 * noiseAt(p * 23.0 + clock) + dots);
   return mix(water, vec3(0.91, 0.97, 1.0), clamp(froth, 0.0, 1.0));
 }
@@ -164,7 +159,7 @@ void main() {
   float exposure = 0.14 + visibilityToSun * clamp(0.56 + diffuse, 0.0, 0.86);
   vec3 col = daylight(stone, exposure) * shade + dust * 0.07;
   float wet = ground.w * (1.0 - curb);
-  if (wet > 0.001) col = mix(col, pool(p, edges.z, footprint, visibilityToSun, view), wet);
+  if (wet > 0.001) col = mix(col, basinWater(p, edges.z, footprint, visibilityToSun, view), wet);
   col = aerialPerspective(col, world - cam);
   // Fade only at the outside boundary of the finite terrain patch.
   float edgeDistance = max(abs(p.x), abs(p.y - 20.0));
