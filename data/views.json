@@ -1,0 +1,68 @@
+{
+  "bounds": [-654, -620, 327, 297],
+  "stops": [
+    {
+      "name": "Copley Square",
+      "x": 0,
+      "z": -9.5,
+      "yaw": 0,
+      "pitch": 0.175
+    },
+    {
+      "name": "Prudential skyline",
+      "x": -34,
+      "z": -402,
+      "yaw": 0.53,
+      "pitch": 0.33
+    },
+    {
+      "name": "Newbury Street",
+      "x": -81.7,
+      "z": -48,
+      "yaw": 0.09,
+      "pitch": 0.055
+    },
+    {
+      "name": "Commonwealth Mall",
+      "x": -139,
+      "z": 41,
+      "yaw": 3.141592653589793,
+      "pitch": 0.045
+    },
+    {
+      "name": "Marlborough Street",
+      "x": -198.3,
+      "z": -328,
+      "yaw": -0.34,
+      "pitch": 0.07
+    },
+    {
+      "name": "Dartmouth footbridge",
+      "x": -277.67,
+      "z": -14,
+      "yaw": 0,
+      "pitch": 0.12
+    },
+    {
+      "name": "Charles River",
+      "x": -349,
+      "z": -88,
+      "yaw": -1.98,
+      "pitch": -0.045
+    },
+    {
+      "name": "Harvard Bridge",
+      "x": -378,
+      "z": -472,
+      "yaw": 1.53,
+      "pitch": 0.08
+    },
+    {
+      "name": "Esplanade lagoon",
+      "x": -327.32,
+      "z": 185.27,
+      "yaw": -2.95,
+      "pitch": -0.04
+    }
+  ]
+}

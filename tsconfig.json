@@ -3,6 +3,7 @@
     "strict": true,
     "target": "ES2023",
     "module": "NodeNext",
+    "resolveJsonModule": true,
     "lib": ["ES2023", "DOM"],
     "types": ["node"],
     "allowImportingTsExtensions": true,

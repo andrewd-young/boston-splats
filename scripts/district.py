@@ -10,14 +10,17 @@ from shapely.geometry.polygon import orient
 
 source = Path(sys.argv[1])
 output = Path('data')
-scale = 0.5
+rules = json.loads((output / 'back-bay.json').read_text())
+scale = rules['scale']
+lon0, lat0 = rules['origin']
+axis_x, axis_z = rules['axis']
 extent = box(-668, -668, 348, 348)
 
 
 def local(lon, lat):
-    east = (float(lon) + 71.07660) * 82390
-    north = (float(lat) - 42.34965) * 111100
-    return (scale * (.342 * east - .9397 * north), scale * (.9397 * east + .342 * north))
+    east = (float(lon) - lon0) * 82390
+    north = (float(lat) - lat0) * 111100
+    return (scale * (axis_x * east - axis_z * north), scale * (axis_z * east + axis_x * north))
 
 
 def emit(file, kind, coords, *attrs):
@@ -35,12 +38,13 @@ def polygon(file, kind, shape):
 def city():
     terrain = (output/'district.txt').open('w')
     lots = (output/'blocks.txt').open('w')
-    # Widths are half carriageway widths in game metres.
-    widths = {'Boylston': 4, 'Beacon': 3.7, 'Marlborough': 2.5, 'Newbury': 2.7,
-              'Commonwealth': 3.2, 'Massachusetts': 5, 'Huntington': 5,
-              'James J Storrow Memorial': 3.6, 'Back': 1.45, 'Dartmouth': 3.4}
+    widths = rules['streetHalfWidths']
+    lamps = rules['lamps']
+    parking = rules['parking']
+    buildings = rules['buildings']
     streets = []
-    district = box(-303, -630, 340, 302)
+    district = box(*rules['streetBounds'])
+    clear = union_all([box(*bounds) for bounds in rules['clearZones']])
     for item in json.loads((source/'bb-sam.json').read_text())['features']:
         if not item['geometry']:
             continue
@@ -53,27 +57,32 @@ def city():
                 continue
             width = widths.get(name, 2.8 if name else 1.6)
             streets.append(part.buffer(width, quad_segs=3))
-            if name in ('Boylston','Beacon','Newbury','Marlborough') and part.length>36:
-                for i in range(12,int(part.length)-10,19):
-                    a=part.interpolate(i)
-                    if -535<a.y<246 and abs(a.x+widths[name])>6:
-                        emit(lots,'car',[(a.x+width-1.1,a.y)])
-            if name in widths and name != 'Back' and part.length > 18:
-                for i in range(int(part.length//24)+1):
-                    d = (i+.5)*part.length/(int(part.length//24)+1)
-                    a,b = part.interpolate(d-1),part.interpolate(d+1)
+            if name in parking['streets'] and part.length > parking['minLength']:
+                lo, hi = parking['zRange']
+                for i in range(parking['start'], int(part.length) - parking['endClearance'],
+                               parking['spacing']):
+                    a = part.interpolate(i)
+                    if lo < a.y < hi:
+                        emit(lots, 'car', [(a.x + width - parking['inset'], a.y)])
+            if name in widths and name not in lamps['exclude'] and part.length > lamps['minLength']:
+                count = int(part.length // lamps['spacing']) + 1
+                interval = lamps['rackInterval'].get(name)
+                for i in range(count):
+                    d = (i + .5) * part.length / count
+                    a, b = part.interpolate(d-1), part.interpolate(d+1)
                     p = part.interpolate(d)
-                    side = 1 if i%2 else -1
-                    x=p.x+side*(width+.65)*(a.y-b.y)/2
-                    z=p.y+side*(width+.65)*(b.x-a.x)/2
-                    if not (-141<x<-137 and -555<z<259):
-                        emit(lots,'rack' if name=='Newbury' and i%3==0 else 'lamp',[(x,z)])
+                    offset = (1 if i % 2 else -1) * (width + lamps['setback'])
+                    x = p.x + offset * (a.y-b.y) / 2
+                    z = p.y + offset * (b.x-a.x) / 2
+                    if not clear.contains(Point(x,z)):
+                        kind = 'rack' if interval and i % interval == 0 else 'lamp'
+                        emit(lots, kind, [(x,z)])
     roads = union_all(streets)
     for road in streets:
         polygon(terrain, 'road', road.simplify(.18))
-    polygon(terrain, 'grass', box(-145.1,-554,-133,259))
-    polygon(terrain, 'path', box(-140.3,-554,-137.8,259))
-    for line in Path('data/ground.txt').read_text().splitlines():
+    for kind, *bounds in rules['rectangles']:
+        polygon(terrain, kind, box(*bounds))
+    for line in (output / rules['parkPlan']).read_text().splitlines():
         if line.startswith(('#','road')) or not line:
             continue
         kind,*values = line.split()
@@ -94,7 +103,7 @@ def city():
     tree = STRtree(footprints)
     for shape,(key,h) in zip(footprints, records):
         emit(plan,key,list(shape.exterior.coords)[:-1],h)
-        if key=='B014369':
+        if key in buildings['custom']:
             continue
         coords = list(shape.exterior.coords)
         for a,b in zip(coords,coords[1:]):
@@ -110,16 +119,20 @@ def city():
                 if base >= h:
                     continue
                 face = LineString([mid,(mid.x+v*10,mid.y-u*10)]).intersects(roads)
-                style = 'glass' if h>34 else 'stone' if key in ('B014353','B014366') else 'brick'
-                if face and min(abs(mid.x+81),abs(mid.x+33))<13 and style=='brick':
+                style = 'stone' if key in buildings['stone'] else 'brick'
+                if h > buildings['glassAbove']:
+                    style = 'glass'
+                if face and style == 'brick' and any(
+                    lo < mid.x < hi for lo, hi in buildings['shopBandsX']
+                ):
                     style='shop'
                 emit(lots,style,[start.coords[0],end.coords[0]],key,h,base,int(face))
     with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:
         for row in csv.DictReader(file):
-            if not row['neighborhood'].startswith('Back Bay') or not row['x_longitude']:
+            if not row['neighborhood'].startswith(rules['treeNeighborhood']) or not row['x_longitude']:
                 continue
             p=Point(local(row['x_longitude'],row['y_latitude']))
-            if -141 < p.x < -137 and -555 < p.y < 259:
+            if clear.contains(p):
                 continue
             if not district.contains(p) or roads.contains(p) or len(tree.query(p,predicate='within')):
                 continue
@@ -128,8 +141,11 @@ def city():
 
 def waterfront():
     nodes,ways,relations={},{},{}
-    for name in ['w','e','m','r']:
-        for obj in ET.parse(source/f'bb{name}.osm').getroot():
+    water = rules['waterfront']
+    skyline_bounds = box(*water['skylineBounds'])
+    paths = box(*water['pathBounds'])
+    for name in water['sources']:
+        for obj in ET.parse(source / name).getroot():
             key=obj.get('id')
             if obj.tag=='node':
                 nodes[key]=local(obj.get('lon'),obj.get('lat'))
@@ -142,7 +158,7 @@ def waterfront():
         return LineString([nodes[i] for i in ways[key][0]])
     def rings(role):
         return [Polygon(p) for p in get_parts(line_merge(union_all(
-            [line(k) for k,r in relations['4129875'] if r==role])))]
+            [line(k) for k,r in relations[water['riverRelation']] if r==role])))]
     river=union_all(rings('outer')).difference(union_all(rings('inner')))
     out=(output/'waterfront.txt').open('w')
     # Retain the near Cambridge skyline as a separate derived OSM layer.
@@ -154,35 +170,29 @@ def waterfront():
         if not shape.is_ring:
             continue
         p=Polygon(shape)
-        x,z=p.centroid.coords[0]
-        if not (-781<x<-592 and -675<z<343) or p.area<42 or river.contains(p.centroid):
+        if (not skyline_bounds.contains(p.centroid) or p.area < water['minimumArea']
+                or river.contains(p.centroid)):
             continue
         try:
-            h=float(tags.get('height',0))*.5 or float(tags.get('building:levels',5))*1.9
+            h=float(tags.get('height',0))*scale or float(tags.get('building:levels',5))*1.9
         except ValueError:
             h=10
         emit(skyline,'mass',list(orient(p.simplify(1.1)).exterior.coords)[:-1],round(h,1))
-    polygon(out,'grass',Polygon([(-670,-670),(-296,-670),(-292,-400),(-291,130),
-                                 (-270,263),(-350,340),(-670,340)]))
-    for k,(_,tags) in ways.items():
-        if tags.get('highway') not in ('footway','cycleway','path','pedestrian'):
-            continue
-        route=line(k).simplify(.36).intersection(box(-460,-620,-291,302))
-        if not route.is_empty and tags.get('bridge')!='yes':
-            polygon(out,'path',route.buffer(1.25 if tags['highway']=='cycleway' else .82,quad_segs=2))
-    polygon(out,'basin',river.simplify(.42))
-    polygon(out,'basin',Polygon(line('826329217')).simplify(.32))
-    for k in ['29380675','820802432','825994974','820802430','165358918','828185862',
-              '29328208','832417246','807423459','807423460','807423461']:
-        emit(out,'span',line(k).coords,1.1,.36,.36)
-    for route in [['806668963','806668962','150052486'],
-                  ['807419772','807419773','807419774','807419775','33608534'],
-                  ['97836633','98384166','832387225','8842602','832387226']]:
-        chain=line_merge(union_all([line(k) for k in route])).simplify(.4)
-        if route[0]=='97836633':
-            # At Fiedler, multiple levels share the same point in plan.
-            # Follow the main crossing without its intersecting approach loops.
-            chain=line('98384166').simplify(.4)
+    polygon(out, 'grass', Polygon(water['lawn']))
+    for k, (_, tags) in ways.items():
+        width = water['pathHalfWidths'].get(tags.get('highway'))
+        if width and tags.get('bridge') != 'yes':
+            route = line(k).simplify(.36).intersection(paths)
+            if not route.is_empty:
+                polygon(out, 'path', route.buffer(width, quad_segs=2))
+    polygon(out, 'basin', river.simplify(.42))
+    polygon(out, 'basin', Polygon(line(water['lagoonWay'])).simplify(.32))
+    low = water['lowDeck']
+    for k in low['ways']:
+        emit(out, 'span', line(k).coords, low['halfWidth'], low['height'], low['height'])
+    bridge = water['overpasses']
+    for route in bridge['routes'].values():
+        chain = line_merge(union_all([line(k) for k in route])).simplify(.4)
         for part in get_parts(chain):
             coords=list(part.coords)
             if len(coords)==2:
@@ -190,8 +200,8 @@ def waterfront():
             for a,b in zip(coords,coords[1:]):
                 def rise(p):
                     d=part.project(Point(p))
-                    return min(3.7,d*.18,(part.length-d)*.18)
-                emit(out,'span',[a,b],1.12,round(rise(a),2),round(rise(b),2))
+                    return min(bridge['height'], min(d, part.length-d)*bridge['slope'])
+                emit(out,'span',[a,b],bridge['halfWidth'],round(rise(a),2),round(rise(b),2))
 
 
 city()

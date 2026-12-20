@@ -7,7 +7,7 @@ import { windField } from "./wind.ts";
 import { createProbes } from "./probes.ts";
 import { frameMeter } from "./timing.ts";
 import { createShadows } from "./shadows.ts";
-import { SPLAT_BYTES, generateWorld } from "./world.ts";
+import { SPLAT_BYTES, generateWorld, moveOnMap } from "./world.ts";
 import { partition, drawVisible, FACADE_RANGE } from "./visibility.ts";
 import * as shaders from "./shaders.ts";
 declare const WASM_BASE64: string;
@@ -267,28 +267,13 @@ function frame(now: number) {
   const f = Number(keys.has("KeyW")) - Number(keys.has("KeyS")),
     r = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
   const stride = assembly === 1 ? dt * 9 : 0;
-  const nextX = Math.max(
-    district ? -643 : -82,
-    Math.min(district ? 327 : 19, x + (s * f + c * r) * stride),
-  );
-  const nextZ = Math.max(
-    district ? -620 : -64,
-    Math.min(district ? 297 : 61, z + (c * f - s * r) * stride),
-  );
-
+  const nextX = x + (s * f + c * r) * stride;
+  const nextZ = z + (c * f - s * r) * stride;
   if (!map) {
-    x = nextX;
-    z = nextZ;
+    x = Math.max(-82, Math.min(19, nextX));
+    z = Math.max(-64, Math.min(61, nextZ));
   } else {
-    // Try each axis separately so the viewer can slide along a bank or rail.
-    const level = map.deck(x, z);
-    const walkable = (a: number, b: number) => {
-      const lot = (u: number, v: number) =>
-        map.plan[Math.floor(u + 672) + 1024 * Math.floor(v + 672)];
-      return (lot(a, b) < 5 || lot(x, z) >= 5) && Math.abs(map.deck(a, b) - level) < 0.55;
-    };
-    if (walkable(nextX, z)) x = nextX;
-    if (walkable(x, nextZ)) z = nextZ;
+    [x, z] = moveOnMap(map, x, z, nextX, nextZ);
   }
   guide?.locate(x, z, yaw);
   const basis = new Float32Array([c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);

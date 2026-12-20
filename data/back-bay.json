@@ -1,0 +1,95 @@
+{
+  "origin": [-71.0766, 42.34965],
+  "axis": [0.342, 0.9397],
+  "scale": 0.5,
+  "streetBounds": [-303, -630, 340, 302],
+  "treeNeighborhood": "Back Bay",
+  "clearZones": [[-141, -555, -137, 259]],
+  "streetHalfWidths": {
+    "Boylston": 4,
+    "Beacon": 3.7,
+    "Marlborough": 2.5,
+    "Newbury": 2.7,
+    "Commonwealth": 3.2,
+    "Massachusetts": 5,
+    "Huntington": 5,
+    "James J Storrow Memorial": 3.6,
+    "Back": 1.45,
+    "Dartmouth": 3.4
+  },
+  "parking": {
+    "streets": ["Boylston", "Beacon", "Newbury", "Marlborough"],
+    "zRange": [-535, 246],
+    "minLength": 36,
+    "start": 12,
+    "endClearance": 10,
+    "spacing": 19,
+    "inset": 1.1
+  },
+  "lamps": {
+    "exclude": ["Back"],
+    "minLength": 18,
+    "spacing": 24,
+    "setback": 0.65,
+    "rackInterval": { "Newbury": 3 }
+  },
+  "rectangles": [
+    ["grass", -145.1, -554, -133, 259],
+    ["path", -140.3, -554, -137.8, 259]
+  ],
+  "parkPlan": "ground.txt",
+  "buildings": {
+    "custom": ["B014369"],
+    "stone": ["B014353", "B014366"],
+    "glassAbove": 34,
+    "shopBandsX": [
+      [-94, -68],
+      [-46, -20]
+    ]
+  },
+  "waterfront": {
+    "sources": ["bbw.osm", "bbe.osm", "bbm.osm", "bbr.osm"],
+    "skylineBounds": [-781, -675, -592, 343],
+    "minimumArea": 42,
+    "riverRelation": "4129875",
+    "lagoonWay": "826329217",
+    "lawn": [
+      [-670, -670],
+      [-296, -670],
+      [-292, -400],
+      [-291, 130],
+      [-270, 263],
+      [-350, 340],
+      [-670, 340]
+    ],
+    "pathBounds": [-460, -620, -291, 302],
+    "pathHalfWidths": { "footway": 0.82, "cycleway": 1.25, "path": 0.82, "pedestrian": 0.82 },
+    "lowDeck": {
+      "halfWidth": 1.1,
+      "height": 0.36,
+      "ways": [
+        "29380675",
+        "820802432",
+        "825994974",
+        "820802430",
+        "165358918",
+        "828185862",
+        "29328208",
+        "832417246",
+        "807423459",
+        "807423460",
+        "807423461"
+      ]
+    },
+    "overpasses": {
+      "halfWidth": 1.12,
+      "height": 3.7,
+      "slope": 0.18,
+      "routes": {
+        "Dartmouth": ["806668963", "806668962", "150052486"],
+        "Gloucester": ["807419772", "807419773", "807419774", "807419775", "33608534"],
+        "Fiedler": ["98384166"]
+      }
+    }
+  }
+}

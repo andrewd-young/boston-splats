@@ -1,3 +1,4 @@
+import views from "../data/views.json" with { type: "json" };
 export const SPLAT_BYTES = 24;
 export const FACADE = 8;
 
@@ -50,3 +51,24 @@ export async function generateWorld(bytes: Uint8Array<ArrayBuffer>, district = f
 }
 
 export type District = NonNullable<Awaited<ReturnType<typeof generateWorld>>["map"]>;
+
+export function moveOnMap(
+  map: Pick<District, "plan" | "deck">,
+  x: number,
+  z: number,
+  nextX: number,
+  nextZ: number,
+): [number, number] {
+  const [minX, minZ, maxX, maxZ] = views.bounds;
+  nextX = Math.max(minX, Math.min(maxX, nextX));
+  nextZ = Math.max(minZ, Math.min(maxZ, nextZ));
+  const lot = (u: number, v: number) => map.plan[Math.floor(u + 672) + 1024 * Math.floor(v + 672)];
+  // Try each axis separately so the viewer can slide along a bank or rail.
+  const level = map.deck(x, z);
+  const walkable = (a: number, b: number) => {
+    return (lot(a, b) < 5 || lot(x, z) >= 5) && Math.abs(map.deck(a, b) - level) < 0.55;
+  };
+  if (walkable(nextX, z)) x = nextX;
+  if (walkable(x, nextZ)) z = nextZ;
+  return [x, z];
+}

@@ -1,15 +1,12 @@
+import views from "../data/views.json" with { type: "json" };
 export type Stop = [name: string, x: number, z: number, yaw: number, pitch: number];
-export const backBay: Stop[] = [
-  ["Copley Square", 0, -9.5, 0, 0.175],
-  ["Prudential skyline", -34, -402, 0.53, 0.33],
-  ["Newbury Street", -81.7, -48, 0.09, 0.055],
-  ["Commonwealth Mall", -139, 41, Math.PI, 0.045],
-  ["Marlborough Street", -198.3, -328, -0.34, 0.07],
-  ["Dartmouth footbridge", -277.67, -14, 0, 0.12],
-  ["Charles River", -349, -88, -1.98, -0.045],
-  ["Harvard Bridge", -378, -472, 1.53, 0.08],
-  ["Esplanade lagoon", -327.32, 185.27, -2.95, -0.04],
-];
+export const backBay: Stop[] = views.stops.map(({ name, x, z, yaw, pitch }) => [
+  name,
+  x,
+  z,
+  yaw,
+  pitch,
+]);
 export const copley: Stop[] = [
   ["Square", 0, -19, 0, 0.175],
   ["Boylston", -66, -40, -0.19, 0.1],

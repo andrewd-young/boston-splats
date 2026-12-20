@@ -108,7 +108,7 @@ impl District {
             let a = numbers(row);
             let (x, z) = (a[0], a[1]);
             match kind {
-                "span" => continue,
+                "span" | "bank" => continue,
                 "boat" => self.add(x, z, Feature::Boat(a[2])),
                 "church" => self.add(x, z, Feature::Church),
                 "bench" => self.add(x, z, Feature::Bench),
@@ -140,7 +140,7 @@ impl District {
                                 && !self
                                     .spans
                                     .iter()
-                                    .any(|s| span_height(s, u, v, 1.3).is_some())
+                                    .any(|s| span_sample(s, u, v, 1.3).is_some())
                             {
                                 self.add(u, v, Feature::Tree(2. + seed.r() * 1.7));
                             }
@@ -210,7 +210,7 @@ impl District {
                         || self
                             .spans
                             .iter()
-                            .any(|s| span_height(s, x, z, 0.).is_some())
+                            .any(|s| span_sample(s, x, z, 0.).is_some())
                     {
                         continue;
                     }
@@ -561,13 +561,18 @@ pub extern "C" fn district() -> u64 {
             }
         }
     }
-    for z in (-620..293).step_by(9) {
-        let z = z as f32;
-        if let Some(x) = (-665..-570)
-            .rev()
-            .find(|&x| ground[index(x as f32, z)][1] > 198)
-        {
-            city.world.canopy(x as f32 - 3., z, 3.4, false);
+    // The far shore is scenery, outside the detailed tile passes.
+    for line in rows(include_str!("../data/fixtures.txt")).filter_map(|s| s.strip_prefix("bank ")) {
+        let [x0, x1, z0, z1, step, setback, radius]: [f32; 7] =
+            numbers(line.split_whitespace()).try_into().unwrap();
+        for i in 0..((z1 - z0) / step).ceil() as usize {
+            let z = z0 + i as f32 * step;
+            if let Some(x) = (x0 as i32..x1 as i32)
+                .rev()
+                .find(|&x| ground[index(x as f32, z)][1] > 198)
+            {
+                city.world.canopy(x as f32 - setback, z, radius, false);
+            }
         }
     }
     let points = &city.world.points;
@@ -619,10 +624,22 @@ pub extern "C" fn detail(k: usize) -> u64 {
         handle(&city.world.points)
     })
 }
-fn span_height(&[r, y0, y1, a, b, u, v]: &[f32; 7], x: f32, z: f32, margin: f32) -> Option<f32> {
+// Return distance to the centreline and interpolated deck elevation.
+// Planting clearance includes rounded ends. Walking stops at the deck edge.
+fn span_sample(
+    &[r, y0, y1, a, b, u, v]: &[f32; 7],
+    x: f32,
+    z: f32,
+    margin: f32,
+) -> Option<(f32, f32)> {
     let (dx, dz) = (u - a, v - b);
-    let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
-    ((x - a - dx * t).hypot(z - b - dz * t) <= r + margin).then_some(y0 + t * (y1 - y0))
+    let t = ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz);
+    if margin == 0. && !(0.0..=1.0).contains(&t) {
+        return None;
+    }
+    let t = t.clamp(0., 1.);
+    let distance = (x - a - dx * t).hypot(z - b - dz * t);
+    (distance <= r + margin).then_some((distance, y0 + t * (y1 - y0)))
 }
 #[no_mangle]
 pub extern "C" fn deck(x: f32, z: f32) -> f32 {
@@ -636,8 +653,9 @@ pub extern "C" fn deck(x: f32, z: f32) -> f32 {
         };
         city.spans
             .iter()
-            .filter_map(|s| span_height(s, x, z, 0.))
-            .fold(floor, f32::max)
+            .filter_map(|s| span_sample(s, x, z, 0.))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(floor, |(_, y)| y)
     })
 }
 

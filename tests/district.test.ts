@@ -2,7 +2,7 @@ import { backBay } from "../src/travel.ts";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SPLAT_BYTES, generateWorld } from "../src/world.ts";
+import { SPLAT_BYTES, generateWorld, moveOnMap } from "../src/world.ts";
 
 const bytes = await readFile("target/wasm32-unknown-unknown/release/boston_unbuilt.wasm");
 const { map, edges, points, lamps, incident } = await generateWorld(new Uint8Array(bytes), true);
@@ -37,10 +37,14 @@ test("Dartmouth leads from Boylston across Storrow to the lagoon and the Charles
 test("all detailed tiles reuse one allocation and regenerate deterministically", () => {
   const first = detail(22 * 32 + 21).slice();
   assert.ok(first.byteLength > 0);
+  const initialBytes = points.buffer.byteLength;
   let total = 0;
   for (let i = 0; i < 1024; i++) {
     const tile = detail(i);
     assert.equal(tile.buffer, points.buffer);
+    assert.equal(tile.byteOffset, points.byteOffset);
+    assert.equal(tile.buffer.byteLength, initialBytes);
+    assert.ok(tile.buffer.byteLength <= 128 * 1024 ** 2);
     assert.equal(tile.byteLength % SPLAT_BYTES, 0);
     total += tile.byteLength / SPLAT_BYTES;
   }
@@ -56,5 +60,52 @@ test("roof obstacles leave the Dartmouth route and every preset accessible", () 
   assert.ok(at(-10, -47) >= 5);
   for (const [, x, z] of backBay) {
     assert.ok(at(x, z) < 5 && deck(x, z) >= 0);
+  }
+});
+
+test("every mapped deck follows its profile in both directions at walking speed", async () => {
+  let crossings = 0;
+  for (const file of ["waterfront", "fixtures"]) {
+    const data = await readFile("data/" + file + ".txt", "utf8");
+    for (const line of data.split("\n")) {
+      if (!line.startsWith("span ")) continue;
+      const [, start, end, ...path] = line.slice(5).split(/\s+/).map(Number);
+      for (let i = 0; i < path.length - 2; i += 2) {
+        const [a, b, c, d] = path.slice(i);
+        const length = Math.hypot(c - a, d - b);
+        assert.ok(length > 0, line);
+        // 0.15 m at 60 Hz, up to 0.9 m at the frame-time clamp.
+        for (const stride of [0.15, 0.9]) {
+          const steps = Math.ceil(length / stride);
+          for (const reverse of [false, true]) {
+            let x = reverse ? c : a,
+              z = reverse ? d : b;
+            for (let j = 1; j <= steps; j++) {
+              const t = reverse ? 1 - j / steps : j / steps;
+              const u = a + (c - a) * t,
+                v = b + (d - b) * t;
+              [x, z] = moveOnMap({ deck, plan }, x, z, u, v);
+              assert.ok(x === u && z === v, `blocked at ${u}, ${v} on ${line}`);
+              assert.ok(
+                Math.abs(deck(x, z) - (start + t * (end - start))) < 0.002,
+                `wrong elevation at ${x}, ${z} on ${line}`,
+              );
+            }
+          }
+        }
+        crossings++;
+      }
+    }
+  }
+  assert.ok(crossings >= 35);
+});
+
+test("movement stops at open water, the bridge edge and occupied lots", () => {
+  for (const [x, z, u, v] of [
+    [-362, -88, -362.5, -88],
+    [-378, -471, -378, -470.25],
+    [-10, -34.75, -10, -35.5],
+  ]) {
+    assert.deepEqual(moveOnMap({ deck, plan }, x, z, u, v), [x, z]);
   }
 });
