@@ -36,11 +36,11 @@ impl World {
                             let height = (0.068 + 0.088 * self.r()) * (0.75 + 0.25 * edge.min(1.));
                             let angle = crate::TAU * self.r();
                             let colors = match self.seed >> 30 {
-                                0 => [0x414b23, 0x738038, 0xa2ae53],
-                                1 => [0x273f26, 0x54722f, 0x89a241],
-                                _ => [0x354b23, 0x647831, 0x96a84c],
+                                0 => [0x525f29, 0x738038, 0xa2ae53],
+                                1 => [0x3c552d, 0x54722f, 0x89a241],
+                                _ => [0x465624, 0x647831, 0x96a84c],
                             };
-                            for leaf in 0..8 {
+                            for leaf in 0..9 {
                                 let turn = angle + leaf as f32 * 2.4;
                                 let radius = 0.115 * self.r().sqrt();
                                 let x = center[0] + turn.cos() * radius;
@@ -68,7 +68,7 @@ impl World {
                                 let start = self.points.len();
                                 self.point(
                                     x,
-                                    0.12 + height * lift * 0.56,
+                                    0.12 + height * (0.23 + 0.39 * lift),
                                     z,
                                     color,
                                     height * (0.36 + 0.31 * lift),

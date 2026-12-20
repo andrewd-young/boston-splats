@@ -11,13 +11,17 @@ struct World {
     points: Vec<Splat>,
     seed: u32,
 }
-fn random(seed: &mut u32) -> f32 {
-    *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-    (*seed >> 8) as f32 / 16777216.
-}
 impl World {
     fn r(&mut self) -> f32 {
-        random(&mut self.seed)
+        self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.seed >> 8) as f32 / 16777216.
+    }
+    // Keep a local stream for detail and return the seed to resume the layout.
+    fn fork_seed(&mut self) -> u32 {
+        self.r();
+        let next = self.seed;
+        self.seed = next.rotate_left(16) ^ 0x85eb_ca6b;
+        next
     }
     fn point(&mut self, x: f32, y: f32, z: f32, c: u32, s: f32) {
         let v = 0.8 + self.r() * 0.36;
@@ -295,10 +299,4 @@ static SURFACE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 #[no_mangle]
 pub extern "C" fn surface() -> usize {
     SURFACE.load(std::sync::atomic::Ordering::Relaxed)
-}
-mod density;
-#[no_mangle]
-pub extern "C" fn density() -> *const u8 {
-    static PATCH: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
-    PATCH.get_or_init(density::bake).as_ptr()
 }

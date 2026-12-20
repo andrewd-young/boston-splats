@@ -104,23 +104,13 @@ impl World {
             let m = (height * 1.24 / size).ceil() as usize;
             let bays = (len / 3.6).round().max(1.);
             let floors = (height / 4.).round().max(1.);
-            // Jitter before evaluating the frontage so points stay on their
-            // own pane, sill or wall. Adjacent walls retain shared corners.
-            let coordinate = |world: &mut World, i: usize, count: usize| {
-                let offset = if i == 0 || i == count {
-                    0.
-                } else {
-                    (world.r() - 0.5) * 0.44
-                };
-                (i as f32 + offset) / count as f32
-            };
             for a in 0..=n {
+                let f = a as f32 / n as f32;
+                let u = (f * bays).fract();
+                let px = x + f * dx;
+                let pz = z + f * dz;
                 for b in 0..=m {
-                    let f = coordinate(self, a, n);
-                    let g = coordinate(self, b, m);
-                    let u = (f * bays).fract();
-                    let px = x + f * dx;
-                    let pz = z + f * dz;
+                    let g = b as f32 / m as f32;
                     let v = (g * floors).fract();
                     let y = g * height;
                     let (depth, c, pane) = if glass {
@@ -162,9 +152,24 @@ impl World {
             self.facade(&p[2..], p[0], tower, id == "B014353" || id == "B014366");
         }
     }
+    // Grow small sprays of leaves around a common tip. The direction
+    // varies within a spray so the cluster catches light on both sides.
+    pub(super) fn leaf_group(&mut self, first: bool, tip: &mut [f32; 3]) -> ([f32; 3], [f32; 3]) {
+        let angle = self.r() * TAU;
+        let v = self.r() * 2. - 1.;
+        let b = (1. - v * v).sqrt();
+        let normal = [angle.cos() * b, v, angle.sin() * b];
+        let distance = self.r().cbrt();
+        if first {
+            *tip = normal.map(|x| x * distance);
+        }
+        let offset = std::array::from_fn(|i| tip[i] * 0.88 + normal[i] * distance * 0.31);
+        (offset, normal)
+    }
+
     pub(crate) fn tree(&mut self, grid: &mut [u8], x: f32, z: f32, r: f32, near: bool) {
         let h = r * (1.45 + self.r() * 0.62);
-        let palette = match self.seed % 4 {
+        let palette = match self.seed >> 30 {
             0 => [0x384024, 0x748040, 0xb1bd5b],
             1 => [0x243f28, 0x567238, 0x97b549],
             2 => [0x3c4920, 0x819333, 0xcad663],
@@ -187,11 +192,13 @@ impl World {
         self.taper(base, crown, [radius, 0.055], 0x55463b, step);
         for branch in 0..9 {
             let a = branch as f32 * 2.4;
-            let d = r * (0.34 + self.r() * 0.36);
+            // Lower branches reach farther out. Upper forks fill the crown.
+            let tier = branch as f32 / 8.;
+            let d = r * (0.56 + self.r() * 0.42 - 0.39 * tier);
             let bx = x + lean + d * a.cos();
             let bz = z + d * a.sin();
-            let by = h + r * (self.r() - 0.32);
-            let reach = r * (0.37 + self.r() * 0.24);
+            let by = h + r * (tier * 0.94 + self.r() * 0.49 - 0.52);
+            let reach = r * (0.33 + self.r() * 0.25);
             let fork = [
                 x + 0.53 * (bx - x),
                 h * (0.53 + 0.038 * branch as f32 + self.r() * 0.12),
@@ -201,25 +208,25 @@ impl World {
             let join = [x + t * (crown[0] - x), 0.34 + t * (h - 0.34), z];
             self.taper(join, fork, [radius * 0.49, 0.061], 0x504035, step * 1.25);
             self.taper(fork, [bx, by, bz], [0.061, 0.021], 0x594839, step * 1.25);
+            let next = self.fork_seed();
             let mut cluster = [0.; 3];
+            let mut tip = [0.; 3];
             for i in 0..count {
                 if i % 85 == 0 {
                     let azimuth = self.r() * TAU;
-                    let d = reach * self.r().sqrt() * 0.83;
+                    let d = reach * self.r().sqrt() * 0.94;
                     cluster = [
                         bx + d * azimuth.cos(),
                         by + (self.r() - 0.5) * reach * 1.5,
                         bz + d * azimuth.sin(),
                     ];
-                    if (near || street) && i % 340 == 0 {
-                        self.line([bx, by, bz], cluster, 0x524133, 0.055);
+                    if (near || street) && i % 170 == 0 {
+                        self.line([bx, by, bz], cluster, 0x524133, 0.043);
                     }
                 }
-                let angle = self.r() * TAU;
-                let v = self.r() * 2. - 1.;
-                let s = reach * (if near || street { 0.46 } else { 0.88 }) * self.r().cbrt();
-                let b = s * (1. - v * v).sqrt();
-                let y = cluster[1] + s * v;
+                let (offset, normal) = self.leaf_group(i % 5 == 0, &mut tip);
+                let s = reach * if near || street { 0.49 } else { 0.93 };
+                let y = cluster[1] + s * offset[1];
                 let tone = (y - h) / r + self.r() * 0.58;
                 let c = palette[if tone > 0.84 {
                     2
@@ -229,19 +236,15 @@ impl World {
                     0
                 }];
                 self.point(
-                    cluster[0] + b * angle.cos(),
+                    cluster[0] + s * offset[0],
                     y,
-                    cluster[2] + b * angle.sin(),
+                    cluster[2] + s * offset[2],
                     c,
                     spacing * r / 3.7,
                 );
-                let radial = (1. - v * v).sqrt();
-                self.orient_since(
-                    self.points.len() - 1,
-                    [angle.cos() * radial, v, angle.sin() * radial],
-                    2,
-                );
+                self.orient_since(self.points.len() - 1, normal, 2);
             }
+            self.seed = next;
         }
         for j in -28..29 {
             for i in -28..29 {

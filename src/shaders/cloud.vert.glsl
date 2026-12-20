@@ -5,7 +5,6 @@ layout(location = 2) in vec4 surface;
 flat out vec2 compression;
 flat out float cutoff;
 flat out float rootShade;
-flat out vec4 patchData;
 out vec3 rgb;
 out float opacity;
 void main() {
@@ -24,12 +23,20 @@ void main() {
   float fade = grass ? 1.0 - smoothstep(12.0, 26.0, distance(cam.xz, pos.xz)) : 1.0;
   rootShade = grass ? fade : 0.0;
   vec2 bend = vec2(0.0);
+  vec3 halfBlade = vec3(0.0);
   if (surface.w == 2.0 || grass) {
     float h = grass ? 0.0 : max(0.0, pos.y - grade(pos.z));
     float lag = grass ? 0.0 : 0.18 + 0.28 * smoothstep(0.0, 12.0, h);
     bend = windAt(windParcel(pos.xz, clock - lag), h) / length(windVelocity);
     if (grass) {
-      p.xz += pos.w * bend * 0.36;
+      // Store the root in xz. The same half-vector controls the centre
+      // and the projected length, so a gust cannot translate the foot.
+      float height = max(0.0, pos.y - grade(pos.z) - 0.12);
+      float growth = 1.0 + 0.3 * eddy(pos.xz / 18.0).x;
+      vec2 lean = surface.xz / 127.0 * 0.44 + bend * 0.28;
+      halfBlade = vec3(lean.x, 1.0, lean.y) * height * growth;
+      p.y -= height;
+      p += halfBlade;
     } else {
       float flex = min(h * 0.021, 0.22);
       p.xz += bend * flex;
@@ -61,27 +68,23 @@ void main() {
   vec2 axis = cameraNormal.xy;
   axis /= max(length(axis), 0.001);
   float facing = abs(dot(normal, view));
+  gl_PointSize *= leaf ? mix(0.78, 1.42, k) : 1.11;
   float ratio = leaf ? 0.48 + 0.22 * k : mix(0.52, 1.0, facing);
   if (surface.w == 0.0) ratio = 1.0;
   if (grass) {
-    vec3 blade =
-      transpose(basis) *
-      vec3(
-        surface.x / 127.0 * 0.72 + bend.x * 0.48,
-        0.92,
-        surface.z / 127.0 * 0.72 + bend.y * 0.48
-      );
-    axis = blade.xy / max(0.001, length(blade.xy));
-    axis = vec2(axis.y, -axis.x);
-    ratio = mix(0.19, 0.38, k);
-    gl_PointSize *= 0.84 + 0.16 * fade;
+    vec3 blade = transpose(basis) * halfBlade;
+    // Perspective displacement from the blade centre back to its foot.
+    vec2 projected = (blade.xy * q.z - q.xy * blade.z) / max(0.1, q.z - blade.z);
+    float span = length(projected);
+    axis = vec2(projected.y, -projected.x) / max(0.0001, span);
+    float width = pos.w * mix(0.195, 0.31, k);
+    ratio = width / max(width, span);
+    float diameter =
+      2.0 * max(width, span) * res.y * focal / (max(0.1, q.z) * sqrt(-log(cutoff) / 3.6));
+    gl_PointSize = mix(clamp(diameter, 1.35, 124.0), gl_PointSize, phase);
   }
   ratio = mix(ratio, 1.0, phase);
   compression = axis * sqrt(max(0.0, 1.0 / (ratio * ratio) - 1.0));
-  gl_PointSize *= leaf ? 1.22 : 1.11;
-  // Two seeded texture coordinates, footprint radius and metres per pixel.
-  float pixel = q.z / (res.y * focal);
-  patchData = vec4(fract(k * 41.31), fract(k * 85.9), gl_PointSize * 0.5 * pixel, pixel);
   float height = max(0.0, p.y - grade(p.z));
   float ambient = 1.0;
   if (height < 3.0) {
@@ -98,6 +101,7 @@ void main() {
   }
   vec3 lit = daylight(color.rgb, exposure) * ambient;
   if (grass || leaf) lit *= foliageTint(pos.xz);
+  if (leaf) lit *= mix(0.87, 1.12, k);
   if (glass) {
     vec3 reflected = reflect(-view, normal);
     int layer = p.x < -48.0 ? 1 : 2;

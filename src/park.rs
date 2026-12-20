@@ -1,6 +1,6 @@
 // Illustrative public space details. All components use one local frame so
 // planting, lighting and furniture can follow the same path without a mesh asset.
-use crate::{landscape::index, World, TAU};
+use crate::{landscape::index, World};
 
 pub(super) const IRON: u32 = 0x253239;
 const WOOD: u32 = 0xa9723f;
@@ -57,12 +57,13 @@ impl World {
     }
 
     fn foliage(&mut self, center: [f32; 3], r: f32, scale: f32, palette: [u32; 3], count: usize) {
-        for _ in 0..count {
-            let angle = self.r() * TAU;
-            let v = self.r() * 2. - 1.;
-            let b = (1. - v * v).sqrt();
-            let radial = [angle.cos() * b, v, angle.sin() * b];
-            let reach = r * (0.48 + 0.59 * self.r());
+        // Consume one seed per crown. Adding leaves must not move the next branch.
+        let next = self.fork_seed();
+        let mut tip = [0.; 3];
+        for i in 0..count {
+            let (radial, normal) = self.leaf_group(i % 6 == 0, &mut tip);
+            let v = radial[1];
+            let reach = r;
             let c = palette[if v > 0.52 {
                 2
             } else if v > -0.27 {
@@ -75,10 +76,11 @@ impl World {
                 center[1] + v * reach * scale,
                 center[2] + radial[2] * reach,
                 c,
-                0.038 + r * 0.024,
+                0.031 + r * 0.021,
             );
-            self.orient_since(self.points.len() - 1, radial, 2);
+            self.orient_since(self.points.len() - 1, normal, 2);
         }
+        self.seed = next;
     }
 
     fn bed(&mut self, f: Frame) {
@@ -108,7 +110,7 @@ impl World {
                 1 => [0x344832, 0x566d45, 0xc1b6db],
                 _ => [0x193b25, 0x437034, 0x80a347],
             };
-            self.foliage(f.at(along, 0.21 + r * 0.4, across), r, 0.78, palette, 480);
+            self.foliage(f.at(along, 0.21 + r * 0.4, across), r, 0.78, palette, 760);
         }
         // Young tree with visible scaffold branches between the crowns.
         let trunk = 0x69543f;
@@ -130,7 +132,7 @@ impl World {
             );
             self.line(f.at(0.08, end[1] - 1.14, 0.), end, trunk, 0.035);
             let spread = 0.48 + self.r() * 0.45;
-            self.foliage(end, spread, 1.17, [0x394f29, 0x749635, 0xb6cc58], 720);
+            self.foliage(end, spread, 1.17, [0x394f29, 0x749635, 0xb6cc58], 1296);
         }
     }
 
@@ -203,5 +205,31 @@ impl World {
         ] {
             self.tree(grid, x, z, r, true);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaf_density_does_not_move_the_next_branch() {
+        let sample = |count| {
+            let mut world = World {
+                seed: 617,
+                points: vec![],
+            };
+            world.foliage(
+                [1., 3., 4.],
+                0.6,
+                1.17,
+                [0x394f29, 0x749635, 0xb6cc58],
+                count,
+            );
+            assert_eq!(world.points.len(), count);
+            assert!(world.points.iter().all(|p| p.surface[3] == 2));
+            (world.r(), world.points[0].position_size)
+        };
+        assert_eq!(sample(180), sample(720));
     }
 }

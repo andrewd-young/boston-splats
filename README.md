@@ -1,13 +1,12 @@
 # Boston Unbuilt
 
-Walk through a point cloud of present-day Copley Square generated from Boston maps and procedural assets. Press **P** to compare fine points with smoother surfaces, or **Space** to scatter and reassemble the scene.
+Walk through a point cloud of present-day Copley Square generated from Boston maps and procedural assets. Press **Space** to scatter and reassemble the scene.
 
 Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders, map inputs and WebAssembly. It runs offline. Edit the files in `src/` and `data/` and rebuild to change it.
 
 | Control     | Action                             |
 | ----------- | ---------------------------------- |
 | 1 / 2 / 3   | Square / Boylston / fountain       |
-| P           | Toggle fine point detail           |
 | F           | Toggle frame timing                |
 | Drag / WASD | Look around / walk                 |
 | T           | Show or hide the time slider       |
@@ -17,7 +16,7 @@ Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders
 
 ## What comes from a map?
 
-The renderer generates roughly 3.8 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
+The renderer generates roughly 4.1 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
 
 | Input                                 | What the generator does                                                                         | What is inferred                                                  |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -30,7 +29,7 @@ The existing Trinity Church proxy is a hand-authored composition of arches, bloc
 ## From a footprint to a street
 
 1. **Register the layers.** The local origin is near the middle of the square. The long axis follows Boylston Street.
-2. **Build the street wall.** [Landscape generation](src/landscape.rs) finds the outward normal of each edge. [Frontage rules](src/frontage.rs) divide the edge into bays and floors, then move individual samples inward for glass and outward for sills, projecting bays and cornices. A stable location seed selects colour and spacing. Selected nearby walls use 22.5 cm splats and shop fronts use 17 cm splats. Interior sample positions vary by up to 22% of the spacing before the generator evaluates the surface profile.
+2. **Build the street wall.** [Landscape generation](src/landscape.rs) finds the outward normal of each edge. [Frontage rules](src/frontage.rs) divide the edge into bays and floors, then move individual samples inward for glass and outward for sills, projecting bays and cornices. A stable location seed selects colour and spacing. Selected nearby walls use 22.5 cm splats and shop fronts use 17 cm splats. Regular spacing keeps jambs, sills and wall edges aligned.
 3. **Use a few local cues.** The street grid, the library facing the church and the modern glass tower carry the large-scale identity. At walking distance, red brick, stone bands, repeated bay widths and strong rooflines carry it. The [Back Bay Architectural Commission guidelines](https://documents.boston.gov/images_documents/Back%20Bay%20Guidelines%20for%20the%20Residential%20District_tcm3-13458.pdf) are useful context for this rhythm. The residential vocabulary is an approximation when applied to commercial blocks.
 4. **Join the ground continuously.** [Edge fields](src/edges.rs) store the signed distance to streets, grass, fountain and deck outlines. The vertex and fragment shaders sample the same field to place the granite lip and shade the turf. A continuous mesh avoids slicing round point sprites in half at the paving. Trees, lamps and buildings remain point-based.
 
@@ -44,9 +43,9 @@ street photograph.
 
 [Street details](src/street.rs) follow the local street grid. The generator fits shop awnings to roof edges and sweeps two vehicle profiles along the curb. Bike stands, signals, parked cars and painted lanes are illustrative placements inspired by the supplied Back Bay photographs. The camera can pass through objects.
 
-The [fine point layer](src/density.rs) packs 22,000 small Gaussian marks into a reusable tile. The renderer samples it in local coordinates on each splat and in map coordinates on the ground. It blends between fixed spacings as you walk and filters the paving more strongly at shallow angles. These marks vary colour and coverage without adding separate 3D vertices. **P** switches this layer on or off without changing the map, lighting or camera.
+Architecture follows measured edges and repeating bays. Planting varies in the geometry itself. [Street trees](src/landscape.rs) grow longer lower branches and shorter upper forks. Shrubs and trees share groups of five or six leaves around each tip. Their local seed lets leaf density change without moving the next branch.
 
-[Grass](src/grass.rs) grows in seeded tufts of up to eight elliptical splats. The same signed distances keep the roots clear of granite, paving and water. Individual tufts fade between 12 and 26 metres. The terrain carries the same patches of foliage colour underneath. Only nearby groups enter the main draw pass.
+[Grass](src/grass.rs) grows in tufts of up to nine rounded splats. Signed distances keep the roots clear of granite, paving and water. The shader projects each blade from its root and bent centre. Tufts fade between 12 and 26 metres into a continuous surface with the same foliage tint.
 
 ## Shared motion and reflections
 

@@ -183,13 +183,6 @@ void main() {
     dust * 0.07;
   float wet = ground.w * (1.0 - max(curb, rim));
   if (wet > 0.001) col = mix(col, basinWater(p, edges.z, footprint, visibilityToSun, view), wet);
-  if (pointCloud) {
-    float pixel = 1.0 / (gl_FragCoord.w * res.y * focal);
-    // Grazing angles compress many rows into one pixel.
-    float lod = 0.6 + max(0.0, log2(footprint / (3.5 * pixel)));
-    float stipple = pointDensity(p, pixel, vec2(0.0), lod);
-    col *= 1.0 + (0.62 - 0.32 * smoothstep(0.025, 0.25, footprint)) * (stipple - 0.29);
-  }
   col = aerialPerspective(col, world - cam);
   // Fade only at the outside boundary of the finite terrain patch.
   float edgeDistance = max(abs(p.x), abs(p.y - 20.0));
