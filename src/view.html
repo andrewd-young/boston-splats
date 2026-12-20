@@ -15,7 +15,7 @@ input::-moz-range-thumb{background:white;width:9px;height:9px;transform:rotate(4
 aside{position:fixed;top:6%;width:100%;text-align:center;text-shadow:0 1px 5px #111;transition:opacity 1s}
 </style>
 <canvas></canvas>
-<aside>Drag to look　·　WASD to walk　·　Space to play　·　H to hide</aside>
+<aside>Drag to look　·　WASD to walk　·　Space to play　·　H to hide　·　1 / 2 to compare</aside>
 <footer><div id="place">Copley Square</div><div id="year">2025</div>
 <nav><button id="play" aria-label="Play or pause timeline">▷</button><button id="early">1850</button><input aria-label="Year" id="time" type="range" min="1850" max="2025" value="2025" step="1"><button id="late">2025</button></nav></footer>
 <script type="module">
@@ -24,6 +24,12 @@ function fail(s){$('aside').textContent=s;throw Error(s)}
 if(!g)fail('WebGL 2 is required. Try a hardware-accelerated browser.');
 const {instance:{exports:w}}=await WebAssembly.instantiate(Uint8Array.from(atob('__WASM__'),c=>c.charCodeAt(0)));
 const world=w.generate(),count=Number(world>>32n),points=new Uint8Array(w.memory.buffer,Number(world&0xffffffffn),count*24);
+// Shared street-aligned map, 50 cm per cell. Two surface classes and two shadow channels.
+const mapTexture=g.createTexture();
+g.bindTexture(g.TEXTURE_2D,mapTexture);
+g.texImage2D(g.TEXTURE_2D,0,g.RGBA,512,512,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(w.memory.buffer,w.surface(),512*512*4));
+for(const key of [g.TEXTURE_MIN_FILTER,g.TEXTURE_MAG_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.NEAREST);
+for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
 // Conservative temporal bounds for consecutive groups. Render adjacent visible groups in one draw.
 const dates=new Uint16Array(points.buffer,points.byteOffset,points.length/2),groups=[];
 for(let i=0;i<count;i+=2048){
@@ -50,16 +56,16 @@ float occurred(float date){
  int i=clamp(int(ceil(date))-1849,0,177);
  return events[i/4][i%4];
 }
-float roadWeight(){return occurred(1872.)-occurred(1969.);}
-
-uniform mat3 basis;
-const float focal=0.76;
-// One footprint controls the diagonal roadway, terrain and surface samples.
-float avenue(vec2 p){
- return (1.-smoothstep(4.6,5.,abs(p.x+.64*p.y-14.)))*roadWeight();
+uniform mat3 basis; const float focal=.86;
+uniform highp sampler2D field;
+vec4 surfaceAt(vec2 p){
+ vec4 grid=texture(field,p/256.+.5);
+ vec2 kind=round(grid.rg*255.);
+ vec4 a=vec4(equal(vec4(kind.x),vec4(1,2,3,4)));
+ vec4 b=vec4(equal(vec4(kind.y),vec4(1,2,3,4)));
+ return mix(a,b,occurred(1969.));
 }
-vec2 treeBase(float i){return vec2(15.+2.*sin(i*4.),i*11.-10.);}
-
+float grade(float z){return clamp(-.003*z,-.36,.36);}
 `;
 function program(v,f){
  const p=g.createProgram();
@@ -91,12 +97,11 @@ void main(){
  int col=(gl_VertexID%802)/2;
  float x=float(row%2==0?col:400-col)*.4-80.;
  float z=float(row+gl_VertexID%2)*.4-60.;
- float lawn=smoothstep(5.85,6.25,abs(x))*(1.-smoothstep(26.,27.,abs(x)))*smoothstep(-25.,-24.,z)*(1.-smoothstep(42.,43.,z));
+ vec4 ground=surfaceAt(vec2(x,z));
  float fill=smoothstep(1859.,1876.,year-x*.05+sin(z*.23)*2.);
  float relief=.17*sin(.35*x+.18*z)+.14*cos(z*.29);
  float water=.025*sin(z*3.+clock)+.019*cos(x*2.-clock);
- lawn*=1.-avenue(vec2(x,z));
- float h=mix(max(water,relief-.12),lawn*(.13+.012*sin(x+z)),fill);
+ float h=mix(max(water,relief-.12),grade(z)+dot(ground,vec4(-.09,.12,.21,.06)),fill);
  world=vec3(x,h,z);
  vec3 q=transpose(basis)*(world-cam);
  gl_Position=vec4(q.xy*2.*focal*res.y/res,q.z*1.0002-.2,q.z);
@@ -115,19 +120,13 @@ void main(){
  vec2 edge=abs(fract(tile)-.5);
  float joint=smoothstep(.44,.5,max(edge.x,edge.y))*(1.-smoothstep(5.,18.,t));
  vec3 stone=vec3(.62,.51,.422)*(.79+.2*grain(floor(tile))-.17*joint);
- stone=mix(stone,vec3(.38,.37,.19),smoothstep(.035,.1,world.y));
- float road=avenue(p);
- stone=mix(stone,vec3(.28,.25,.23),road);
- float shade=1.;
- for(int i=0;i<6;i++){
- float z=float(i)*11.-10.;
- float birth=occurred(1886.+float(i)*3.);
- vec2 base=treeBase(float(i)); birth*=1.-avenue(base*vec2(sign(p.x),1.));
- vec2 delta=vec2(abs(p.x),p.y)-base;
- vec2 projected=vec2(abs(p.x-4.),p.y+8.)-base;
- shade-=birth*(.39*(1.-smoothstep(1.,6.2,length(projected*vec2(1.,.73))))+.36*(1.-smoothstep(0.,2.,length(delta))));
- shade-=birth*.55*(1.-smoothstep(.1,.58,length(vec2(abs(p.x)-7.,p.y-z))));
- }
+ vec4 ground=surfaceAt(p);
+ stone=mix(stone,vec3(.38,.37,.19),ground.y);
+ stone=mix(stone,mix(vec3(.36,.235,.16),vec3(.56,.4,.28),fract(p.y*5.)),ground.z);
+ stone=mix(stone,vec3(.235,.215,.205),ground.x);
+ stone=mix(stone,vec3(.25,.48,.52)+.16*sin(p.x*11.+clock)*sin(p.y*9.),ground.w);
+ vec4 grid=texture(field,p/256.+.5);
+ float shade=mix(grid.b,grid.a,occurred(1969.));
  float dust=grain(floor(p*24.))-.5;
  vec3 col=mix(water,stone*max(.31,shade),fill)+dust*.089;
  col=mix(col,vec3(1.,.82,.63),smoothstep(34.,76.,t));
@@ -142,13 +141,6 @@ void main(){
  float k=color.w;
  float visibility=occurred(life.x*.25)-occurred(life.y*.25);
  
- if(life.x>=7496. && abs(pos.x)<29. && pos.z<49. && pos.z> -25.){
-   vec2 anchor=pos.xz;
-   if(pos.y>.26 || pos.w>.19){
-     if(abs(pos.x)>8.) anchor=treeBase(round((pos.z+10.)/11.))*vec2(sign(pos.x),1.);
-   }
-   if(abs(anchor.x+.64*anchor.y-14.)<4.8)visibility=min(visibility,1.-roadWeight());
- }
  // Stagger individual points only while the asset is actually changing.
  float delay=.19+clamp(pos.x*.0018+pos.y*.002,-.12,.12)+(k-.5)*.12;
  float phase=1.-smoothstep(delay,delay+.62,visibility);
@@ -173,7 +165,7 @@ let shown=performance.now(),hidden=false;
 function reveal(){shown=performance.now();document.body.classList.remove('quiet')}
 onpointermove=e=>{if(e.clientY>innerHeight*.78)reveal()};
 setTimeout(()=>{$('aside').style.opacity=0},6000);
-let x=0,z=-15,yaw=0,pitch=.21,yr=2025,target=yr,playing=false,dir=-1,last=performance.now(),keys=new Set(),earliest=1850,latest=2025;
+let x=0,z=-19,yaw=0,pitch=.175,yr=2025,target=yr,playing=false,dir=-1,last=performance.now(),keys=new Set(),earliest=1850,latest=2025;
 // Integrate event changes in real seconds, even when the timeline is paused.
 // Reversals inherit the current weight. No per-splat CPU updates or sorting.
 const weights=new Float32Array(180);
@@ -194,7 +186,7 @@ play.onclick=()=>run(!playing);
 slider.onfocus=reveal;slider.oninput=()=>{run(false);target=yr=+slider.value};
 $('#early').onclick=()=>{run(false);target=1850};
 $('#late').onclick=()=>{run(false);target=2025};
-onkeydown=e=>{keys.add(e.code);if(e.code==='KeyH'){hidden=!hidden;$('footer').hidden=hidden;$('aside').hidden=hidden;reveal()}if(e.code==='Space'){e.preventDefault();if(!e.repeat)run(!playing)}if(e.code==='KeyR'){x=yaw=0;pitch=.21;z=-15}};
+onkeydown=e=>{keys.add(e.code);if(e.code==='Digit1'||e.code==='Digit2'){run(false);yr=target=e.code==='Digit1'?1895:2025}if(e.code==='KeyH'){hidden=!hidden;$('footer').hidden=hidden;$('aside').hidden=hidden;reveal()}if(e.code==='Space'){e.preventDefault();if(!e.repeat)run(!playing)}if(e.code==='KeyR'){x=yaw=0;pitch=.175;z=-19}};
 onkeyup=e=>keys.delete(e.code);onblur=()=>keys.clear();
 canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
 canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw+=e.movementX*.004;pitch=Math.max(-1.4,Math.min(1.4,pitch-e.movementY*.004))}};
@@ -216,11 +208,11 @@ function frame(now){
  document.body.classList.toggle('quiet',now-shown>4200);
  let s=Math.sin(yaw),c=Math.cos(yaw),u=Math.sin(pitch),v=Math.cos(pitch);
  const f=keys.has('KeyW')-keys.has('KeyS'),r=keys.has('KeyD')-keys.has('KeyA');
- x=Math.max(-44,Math.min(44,x+(s*f+c*r)*dt*9));z=Math.max(-30,Math.min(46,z+(c*f-s*r)*dt*9));
+ x=Math.max(-47,Math.min(19,x+(s*f+c*r)*dt*9));z=Math.max(-30,Math.min(61,z+(c*f-s*r)*dt*9));
  g.clear(g.DEPTH_BUFFER_BIT);
  for(const {p,loc} of programs){
  g.useProgram(p);
- g.uniform2f(loc('res'),width,height);g.uniform3f(loc('cam'),x,1.8,z);g.uniform1f(loc('year'),Math.round(yr));g.uniform1f(loc('clock'),now*.001);g.uniform4fv(loc('events[0]'),weights);
+ g.uniform2f(loc('res'),width,height);g.uniform3f(loc('cam'),x,1.8-.003*z,z);g.uniform1f(loc('year'),Math.round(yr));g.uniform1f(loc('clock'),now*.001);g.uniform4fv(loc('events[0]'),weights);
  g.uniformMatrix3fv(loc('basis'),false,[c,0,-s,-s*u,v,-c*u,s*v,u,c*v]);
  if(p===sky){g.disable(g.DEPTH_TEST);g.disable(g.BLEND);g.drawArrays(g.TRIANGLES,0,3)}
  else if(p===terrain){g.enable(g.DEPTH_TEST);g.drawArrays(g.TRIANGLE_STRIP,0,802*400)}

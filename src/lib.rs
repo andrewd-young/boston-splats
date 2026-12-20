@@ -172,61 +172,13 @@ impl World {
     }
     fn scene(&mut self) {
         self.church();
-        self.start = 1976.;
-        self.block(43., 0., 107., 41., 186., 32., 0, 0.83, 2);
-        for i in 0..22 {
-            let x = i as f32 * 18. - 190.;
-            let h = 22. + self.r() * 79.;
-            self.start = 1910. + self.r() * 105.;
-            self.block(x, 0., 165., 17., h, 16., 0x998687, 0.93, 1);
+        for point in &mut self.points {
+            let p = &mut point.position_size;
+            p[0] *= 1.24;
+            p[2] = 68. + (p[2] - 49.6) * 1.26;
         }
-        for sign in [-1., 1.] {
-            for i in 0..10 {
-                let z = i as f32 * 16. - 37.;
-                let h = 12. + self.r() * 15.;
-                self.start = 1870. + self.r() * 40.;
-                self.block(
-                    sign * 64.,
-                    0.,
-                    z,
-                    21.,
-                    h,
-                    15.8,
-                    if i % 2 == 0 { 0x9f5841 } else { 0xc68b63 },
-                    0.48,
-                    1,
-                );
-            }
-        }
-        self.start = 1895.;
-        self.block(0., 0., -55., 84., 22., 21., 0xe2c69e, 0.45, 1);
-        for sign in [-1., 1.] {
-            for i in 0..6 {
-                let z = i as f32 * 11. - 10.;
-                let x = sign * (15. + 2. * (i as f32 * 4.).sin());
-                self.start = 1886. + i as f32 * 3.;
-                self.line([x, -0.25, z], [x, 7., z], 0x463134, 0.38);
-                for _ in 0..3900 {
-                    let a = self.r() * TAU;
-                    let r = self.r().sqrt() * 5.;
-                    let y = self.r() * 2. - 1.;
-                    let c = if y > 0.2 {
-                        0xc28b46
-                    } else if y > -0.4 {
-                        0xa7582a
-                    } else {
-                        0x663922
-                    };
-                    let b = r * (1. - y * y).sqrt();
-                    self.point(x + a.cos() * b, 8. + y * 4., z + a.sin() * b, c, 0.32);
-                }
-                let p = sign * 7.;
-                self.line([p, -0.2, z], [p, 4., z], 0x28323b, 0.105);
-                self.line([p, 4., z], [p, 4.6, z], 0xffde97, 0.29);
-                self.point(p, 4.7, z, 0x282d35, 0.31);
-            }
-        }
-        self.ground_cover();
+        self.district();
+        self.seed = 1764;
         self.end = 1867.;
         self.start = 1800.;
         for _ in 0..36000 {
@@ -257,7 +209,28 @@ pub extern "C" fn generate() -> u64 {
         end: 2100.,
     };
     w.scene();
+    let surface = w.ground_cover();
+    for point in &mut w.points {
+        let p = &mut point.position_size;
+        if point.lifetime[0] >= 1870 * 4 {
+            p[1] += grade(p[2]);
+        }
+    }
+    SURFACE.store(
+        surface.leak().as_ptr() as usize,
+        std::sync::atomic::Ordering::Relaxed,
+    );
     // The page creates exactly one immutable world for the lifetime of the module.
     let points = w.points.leak();
     ((points.len() as u64) << 32) | points.as_ptr() as u64
+}
+
+// Gentle grade between the library and the Clarendon end, relative to plaza level.
+fn grade(z: f32) -> f32 {
+    (-0.003 * z).clamp(-0.36, 0.36)
+}
+static SURFACE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[no_mangle]
+pub extern "C" fn surface() -> usize {
+    SURFACE.load(std::sync::atomic::Ordering::Relaxed)
 }
