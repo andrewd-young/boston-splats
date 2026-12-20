@@ -121,15 +121,9 @@ function program(v: string, f: string, wide = district) {
   if (!g.getProgramParameter(p, g.LINK_STATUS)) fail(g.getProgramInfoLog(p) ?? "Link error");
   return p;
 }
-const diffusion = program(shaders.fullscreenVertex, shaders.diffusion);
-const scene = g.createTexture() ?? fail("Diffusion texture allocation failed");
-g.activeTexture(g.TEXTURE6);
-g.bindTexture(g.TEXTURE_2D, scene);
-for (const axis of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
-  g.texParameteri(g.TEXTURE_2D, axis, g.CLAMP_TO_EDGE);
-g.useProgram(diffusion);
-g.uniform1i(g.getUniformLocation(diffusion, "scene"), 6);
-const temporal = temporalHistory(g, diffusion);
+const resolvePass = program(shaders.fullscreenVertex, shaders.resolvePass);
+g.useProgram(resolvePass);
+const temporal = temporalHistory(g, resolvePass);
 let taa = true;
 const taaLabel = element("#taa");
 const sky = program(shaders.fullscreenVertex, shaders.skyFragment);
@@ -321,7 +315,7 @@ canvas.onpointermove = (e) => {
     pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.004));
   }
 };
-const programs = [sky, cloud, terrain, solid, spray].map((p) => {
+const programs = [cloud, solid, terrain, sky, spray].map((p) => {
   g.useProgram(p);
   g.uniform1i(g.getUniformLocation(p, "flowField"), 4);
   const uniforms = new Map(
@@ -342,8 +336,6 @@ function frame(now: number) {
     meter.reset();
     canvas.width = width;
     canvas.height = height;
-    g.activeTexture(g.TEXTURE6);
-    g.texImage2D(g.TEXTURE_2D, 0, g.RGB, width, height, 0, g.RGB, g.UNSIGNED_BYTE, null);
     g.viewport(0, 0, width, height);
     temporal.resize(width, height);
   }
@@ -412,11 +404,11 @@ function frame(now: number) {
     g.uniform1f(loc("clock"), now * 0.001);
     g.uniformMatrix3fv(loc("basis"), false, basis);
     if (p === sky) {
-      g.disable(g.DEPTH_TEST);
-      g.disable(g.BLEND);
+      // The sky fills only samples left uncovered by the city.
+      g.depthFunc(g.LEQUAL);
       g.drawArrays(g.TRIANGLES, 0, 3);
+      g.depthFunc(g.LESS);
     } else if (p === terrain) {
-      g.enable(g.DEPTH_TEST);
       drawGround();
     } else if (p === solid) {
       drawDistrict?.surfaces(camera, aspect, (coverage) => g.uniform1f(meshCoverage, coverage));
@@ -452,13 +444,9 @@ function frame(now: number) {
       if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     }
   }
-  g.activeTexture(g.TEXTURE6);
-  // Resolve coverage before diffusing the highlights, leaving the UI crisp.
-  g.copyTexSubImage2D(g.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-  g.generateMipmap(g.TEXTURE_2D);
   g.disable(g.DEPTH_TEST);
   g.disable(g.BLEND);
-  g.useProgram(diffusion);
+  g.useProgram(resolvePass);
   temporal.resolve(
     width,
     height,

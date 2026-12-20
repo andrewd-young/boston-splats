@@ -85,6 +85,11 @@ void main() {
     1.35,
     124.0
   );
+  // Even the widest leaf or bent blade fits inside this margin.
+  if (q.z < 0.099 || any(greaterThan(abs(gl_Position.xy), q.z * (1.0 + 178.0 / res)))) {
+    gl_Position = vec4(2, 2, 2, 1);
+    return;
+  }
   // A tilted circular patch projects to an ellipse. Its short axis follows
   // the projected normal. Keep a finite thickness for grazing views.
   bool leaf = kind == 2.0;

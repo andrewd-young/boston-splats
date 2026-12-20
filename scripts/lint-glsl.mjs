@@ -6,7 +6,7 @@ const directory = new URL("../src/shaders/", import.meta.url);
 const read = (file) => readFile(new URL(file, directory), "utf8");
 const common = await read("common.glsl");
 const files = await readdir(directory);
-const fullscreen = ["sky", "diffuse"];
+const fullscreen = ["sky", "resolve"];
 for (const file of files) {
   if (!file.endsWith(".glsl") || file === "common.glsl") continue;
   const [, program, suffix] = file.match(/^(.+)\.(vert|frag)\.glsl$/) ?? [];
