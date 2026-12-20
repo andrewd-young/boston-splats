@@ -1,0 +1,232 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boston Unbuilt · Copley Square</title>
+<style>
+body{margin:0;background:#101b27;color:white;font:16px Georgia,serif;overflow:hidden}
+canvas{position:fixed;width:100%;height:100%;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+footer{position:fixed;bottom:0;left:0;right:0;text-align:center;padding:7vh 0 4vh;background:linear-gradient(transparent,#08122288);text-shadow:0 1px 5px #171717;transition:opacity .7s;pointer-events:none}
+body.quiet footer:not(:hover){opacity:0}
+#year{font-size:clamp(32px,4vw,52px);letter-spacing:.045em}
+#place{letter-spacing:.16em;font-variant:small-caps}
+nav{display:flex;align-items:center;gap:16px;max-width:min(450px,82vw);margin:6px auto 0;pointer-events:auto}
+button{background:none;color:white;border:0;font:14px Georgia;cursor:pointer;padding:6px}
+input{appearance:none;height:1px;background:#fffb;flex:1;min-width:50px;cursor:ew-resize;outline-offset:10px;margin:14px 0;box-shadow:0 0 0 10px transparent}
+input::-webkit-slider-thumb{appearance:none;background:white;width:9px;height:9px;transform:rotate(45deg)}
+input::-moz-range-thumb{background:white;width:9px;height:9px;transform:rotate(45deg);border:0;border-radius:0}
+aside{position:fixed;top:6%;width:100%;text-align:center;text-shadow:0 1px 5px #111;transition:opacity 1s}
+</style>
+<canvas></canvas>
+<aside>Drag to look　·　WASD to walk　·　Space to play　·　H to hide</aside>
+<footer><div id="place">Copley Square</div><div id="year">2025</div>
+<nav><button id="play" aria-label="Play or pause timeline">▷</button><button id="early">1850</button><input aria-label="Year" id="time" type="range" min="1850" max="2025" value="2025" step="1"><button id="late">2025</button></nav></footer>
+<script type="module">
+const $=s=>document.querySelector(s),canvas=$('canvas'),g=canvas.getContext('webgl2',{alpha:false,antialias:false});
+function fail(s){$('aside').textContent=s;throw Error(s)}
+if(!g)fail('WebGL 2 is required. Try a hardware-accelerated browser.');
+const {instance:{exports:w}}=await WebAssembly.instantiate(Uint8Array.from(atob('__WASM__'),c=>c.charCodeAt(0)));
+const world=w.generate(),count=Number(world>>32n),points=new Uint8Array(w.memory.buffer,Number(world&0xffffffffn),count*24);
+// Conservative temporal bounds for consecutive groups. Render adjacent visible groups in one draw.
+const dates=new Uint16Array(points.buffer,points.byteOffset,points.length/2),groups=[];
+for(let i=0;i<count;i+=2048){
+ let a=Infinity,b=-Infinity,end=Math.min(i+2048,count);
+ for(let j=i;j<end;j++){a=Math.min(a,dates[j*12+10]);b=Math.max(b,dates[j*12+11])}
+ groups.push({i,end,a:Math.ceil(a/4),b:Math.ceil(b/4)});
+}
+function drawCloud(){
+ let from=-1,to=0;
+ for(const group of groups){
+  if(latest<group.a||earliest>=group.b){if(from>=0)g.drawArrays(g.POINTS,from,to-from);from=-1}
+  else{if(from<0)from=group.i;to=group.end}
+ }
+ if(from>=0)g.drawArrays(g.POINTS,from,to-from)
+}
+const common=`#version 300 es
+precision highp float;
+uniform vec2 res;
+uniform vec3 cam;
+uniform float year,clock;
+// Packed event weights. The two sentinel slots cover dates outside the slider.
+uniform vec4 events[45];
+float occurred(float date){
+ int i=clamp(int(ceil(date))-1849,0,177);
+ return events[i/4][i%4];
+}
+float roadWeight(){return occurred(1872.)-occurred(1969.);}
+
+uniform mat3 basis;
+const float focal=0.76;
+// One footprint controls the diagonal roadway, terrain and surface samples.
+float avenue(vec2 p){
+ return (1.-smoothstep(4.6,5.,abs(p.x+.64*p.y-14.)))*roadWeight();
+}
+vec2 treeBase(float i){return vec2(15.+2.*sin(i*4.),i*11.-10.);}
+
+`;
+function program(v,f){
+ const p=g.createProgram();
+ for(const [type,src] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){
+ const s=g.createShader(type);g.shaderSource(s,common+src);g.compileShader(s);
+ if(!g.getShaderParameter(s,g.COMPILE_STATUS))fail(g.getShaderInfoLog(s));g.attachShader(p,s)}
+ g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))fail(g.getProgramInfoLog(p));return p
+}
+const sky=program(`
+out vec2 uv;
+void main(){uv=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(uv,0,1);}`,`
+in vec2 uv;out vec4 frag;
+float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+
+void main(){
+ vec3 ray=normalize(basis*vec3(uv*res/res.y/(2.*focal),1));
+ vec3 sun=normalize(vec3(-.46,.29,1));float d=max(dot(ray,sun),0.);
+ vec3 horizon=vec3(1,.82,.63);
+ vec3 col=mix(horizon,vec3(.14,.36,.54),pow(max(0.,ray.y),.55));
+ col+=vec3(1,.68,.3)*(.52*pow(d,24.)+1.8*pow(d,1700.));
+ if(ray.y<0.)col=horizon;
+ frag=vec4(col+(hash(gl_FragCoord.xy)-.5)*.026,1);
+}`);
+const terrain=program(`
+out vec3 world;
+void main(){
+ // Connected triangle strips across the plaza. Reverse every other row.
+ int row=gl_VertexID/802;
+ int col=(gl_VertexID%802)/2;
+ float x=float(row%2==0?col:400-col)*.4-80.;
+ float z=float(row+gl_VertexID%2)*.4-60.;
+ float lawn=smoothstep(5.85,6.25,abs(x))*(1.-smoothstep(26.,27.,abs(x)))*smoothstep(-25.,-24.,z)*(1.-smoothstep(42.,43.,z));
+ float fill=smoothstep(1859.,1876.,year-x*.05+sin(z*.23)*2.);
+ float relief=.17*sin(.35*x+.18*z)+.14*cos(z*.29);
+ float water=.025*sin(z*3.+clock)+.019*cos(x*2.-clock);
+ lawn*=1.-avenue(vec2(x,z));
+ float h=mix(max(water,relief-.12),lawn*(.13+.012*sin(x+z)),fill);
+ world=vec3(x,h,z);
+ vec3 q=transpose(basis)*(world-cam);
+ gl_Position=vec4(q.xy*2.*focal*res.y/res,q.z*1.0002-.2,q.z);
+}`,`
+in vec3 world;out vec4 frag;
+float grain(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+void main(){
+ vec2 p=world.xz;
+ float t=distance(cam,world);
+ float fill=smoothstep(1859.,1876.,year-p.x*.05+sin(p.y*.23)*2.);
+ vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+ float glint=pow(max(0.,dot(reflect(normalize(world-cam),normal),normalize(vec3(-.46,.29,1)))),18.);
+ vec3 water=mix(vec3(.18,.34,.38),vec3(.92,.75,.52),.18+glint*.78+world.y*.55);
+ water=mix(water,vec3(.49,.35,.18),smoothstep(.04,.12,world.y));
+ vec2 tile=p*vec2(1.35,2.7);tile.x+=mod(floor(tile.y),2.)*.5;
+ vec2 edge=abs(fract(tile)-.5);
+ float joint=smoothstep(.44,.5,max(edge.x,edge.y))*(1.-smoothstep(5.,18.,t));
+ vec3 stone=vec3(.62,.51,.422)*(.79+.2*grain(floor(tile))-.17*joint);
+ stone=mix(stone,vec3(.38,.37,.19),smoothstep(.035,.1,world.y));
+ float road=avenue(p);
+ stone=mix(stone,vec3(.28,.25,.23),road);
+ float shade=1.;
+ for(int i=0;i<6;i++){
+ float z=float(i)*11.-10.;
+ float birth=occurred(1886.+float(i)*3.);
+ vec2 base=treeBase(float(i)); birth*=1.-avenue(base*vec2(sign(p.x),1.));
+ vec2 delta=vec2(abs(p.x),p.y)-base;
+ vec2 projected=vec2(abs(p.x-4.),p.y+8.)-base;
+ shade-=birth*(.39*(1.-smoothstep(1.,6.2,length(projected*vec2(1.,.73))))+.36*(1.-smoothstep(0.,2.,length(delta))));
+ shade-=birth*.55*(1.-smoothstep(.1,.58,length(vec2(abs(p.x)-7.,p.y-z))));
+ }
+ float dust=grain(floor(p*24.))-.5;
+ vec3 col=mix(water,stone*max(.31,shade),fill)+dust*.089;
+ col=mix(col,vec3(1.,.82,.63),smoothstep(34.,76.,t));
+ frag=vec4(col,1);
+}`);
+const cloud=program(`
+layout(location=0)in vec4 pos;
+layout(location=1)in vec4 color;
+layout(location=2)in vec2 life;
+out vec3 rgb;out float opacity;
+void main(){
+ float k=color.w;
+ float visibility=occurred(life.x*.25)-occurred(life.y*.25);
+ 
+ if(life.x>=7496. && abs(pos.x)<29. && pos.z<49. && pos.z> -25.){
+   vec2 anchor=pos.xz;
+   if(pos.y>.26 || pos.w>.19){
+     if(abs(pos.x)>8.) anchor=treeBase(round((pos.z+10.)/11.))*vec2(sign(pos.x),1.);
+   }
+   if(abs(anchor.x+.64*anchor.y-14.)<4.8)visibility=min(visibility,1.-roadWeight());
+ }
+ // Stagger individual points only while the asset is actually changing.
+ float delay=.19+clamp(pos.x*.0018+pos.y*.002,-.12,.12)+(k-.5)*.12;
+ float phase=1.-smoothstep(delay,delay+.62,visibility);
+ if(phase>=1.){gl_Position=vec4(2,2,2,1);gl_PointSize=1.;return;}
+ vec3 p=pos.xyz;
+ float a=k*79.+clock*.65;
+ p.y+=phase*phase*(5.+k*23.);
+ p.xz+=vec2(cos(a),sin(a))*phase*phase*(2.+9.*k);
+ vec3 q=transpose(basis)*(p-cam);
+ gl_Position=vec4(q.xy*2.*focal*res.y/res,q.z*1.0002-.2,q.z);
+ gl_PointSize=clamp(pos.w*res.y*focal*2.15/max(.1,q.z)*(1.-phase*.69),1.35,124.);
+ vec3 base=mix(color.rgb,vec3(.99,.79,.62),1.-exp(-max(q.z-22.,0.)*.0032));
+ rgb=mix(base,mix(vec3(.68,.85,.91),vec3(1.,.92,.66),step(.78,k)),smoothstep(.01,.37,phase));
+ rgb+=vec3(.22,.235,.25)*exp(-abs(phase-.23)*23.);
+ opacity=1.-smoothstep(.52,1.,phase);
+}`,`
+in vec3 rgb;in float opacity;out vec4 frag;
+void main(){vec2 v=gl_PointCoord*2.-1.;float a=exp(-3.6*dot(v,v))*opacity;if(a<.22*opacity || opacity<.015)discard;frag=vec4(rgb,min(opacity,a*3.45));}`);
+const buf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,points,g.STATIC_DRAW);
+for(let i=0;i<3;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,i===2?2:4,[g.FLOAT,g.UNSIGNED_BYTE,g.UNSIGNED_SHORT][i],i===1,24,[0,16,20][i])}
+let shown=performance.now(),hidden=false;
+function reveal(){shown=performance.now();document.body.classList.remove('quiet')}
+onpointermove=e=>{if(e.clientY>innerHeight*.78)reveal()};
+setTimeout(()=>{$('aside').style.opacity=0},6000);
+let x=0,z=-15,yaw=0,pitch=.21,yr=2025,target=yr,playing=false,dir=-1,last=performance.now(),keys=new Set(),earliest=1850,latest=2025;
+// Integrate event changes in real seconds, even when the timeline is paused.
+// Reversals inherit the current weight. No per-splat CPU updates or sorting.
+const weights=new Float32Array(180);
+function advanceEvents(date,seconds){
+ const step=seconds/1.05;
+ earliest=latest=date;
+ for(let i=0;i<=177;i++){
+  const event=1849+i;
+  const v=weights[i]=date>=event?Math.min(1,weights[i]+step):Math.max(0,weights[i]-step);
+  if(v<1)earliest=Math.min(earliest,event-1);
+  if(v>0)latest=Math.max(latest,event);
+ }
+}
+advanceEvents(Math.round(yr),2);
+const slider=$('#time'),play=$('#play');
+function run(b){reveal();playing=b;play.textContent=b?'Ⅱ':'▷';if(yr>=2024.9)dir=-1;if(yr<=1850.1)dir=1}
+play.onclick=()=>run(!playing);
+slider.onfocus=reveal;slider.oninput=()=>{run(false);target=yr=+slider.value};
+$('#early').onclick=()=>{run(false);target=1850};
+$('#late').onclick=()=>{run(false);target=2025};
+onkeydown=e=>{keys.add(e.code);if(e.code==='KeyH'){hidden=!hidden;$('footer').hidden=hidden;$('aside').hidden=hidden;reveal()}if(e.code==='Space'){e.preventDefault();if(!e.repeat)run(!playing)}if(e.code==='KeyR'){x=yaw=0;pitch=.21;z=-15}};
+onkeyup=e=>keys.delete(e.code);onblur=()=>keys.clear();
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw+=e.movementX*.004;pitch=Math.max(-1.4,Math.min(1.4,pitch-e.movementY*.004))}};
+const programs=[sky,terrain,cloud].map(p=>{
+ const uniforms=new Map(['res','cam','year','clock','events[0]','basis'].map(name=>[name,g.getUniformLocation(p,name)]));
+ return {p,loc:name=>uniforms.get(name)};
+});
+function frame(now){
+ const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.1,elapsed);last=now;
+ const width=Math.round(innerWidth*Math.min(devicePixelRatio,1.5)),height=Math.round(innerHeight*Math.min(devicePixelRatio,1.5));
+ if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;g.viewport(0,0,width,height)}
+
+ if(playing){target=yr=Math.max(1850,Math.min(2025,yr+dir*dt*9));if(yr===1850||yr===2025)run(false)}
+ else yr+=Math.sign(target-yr)*Math.min(Math.abs(target-yr),dt*54);
+ advanceEvents(Math.round(yr),elapsed);
+ slider.value=playing?yr:target;
+ $('#year').textContent=Math.round(yr);
+ if(playing||target!==yr)reveal();
+ document.body.classList.toggle('quiet',now-shown>4200);
+ let s=Math.sin(yaw),c=Math.cos(yaw),u=Math.sin(pitch),v=Math.cos(pitch);
+ const f=keys.has('KeyW')-keys.has('KeyS'),r=keys.has('KeyD')-keys.has('KeyA');
+ x=Math.max(-44,Math.min(44,x+(s*f+c*r)*dt*9));z=Math.max(-30,Math.min(46,z+(c*f-s*r)*dt*9));
+ g.clear(g.DEPTH_BUFFER_BIT);
+ for(const {p,loc} of programs){
+ g.useProgram(p);
+ g.uniform2f(loc('res'),width,height);g.uniform3f(loc('cam'),x,1.8,z);g.uniform1f(loc('year'),Math.round(yr));g.uniform1f(loc('clock'),now*.001);g.uniform4fv(loc('events[0]'),weights);
+ g.uniformMatrix3fv(loc('basis'),false,[c,0,-s,-s*u,v,-c*u,s*v,u,c*v]);
+ if(p===sky){g.disable(g.DEPTH_TEST);g.disable(g.BLEND);g.drawArrays(g.TRIANGLES,0,3)}
+ else if(p===terrain){g.enable(g.DEPTH_TEST);g.drawArrays(g.TRIANGLE_STRIP,0,802*400)}
+ else{g.enable(g.DEPTH_TEST);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);drawCloud()}
+ }
+ requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame);
+</script></html>
