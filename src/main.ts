@@ -242,7 +242,9 @@ function frame(now: number) {
       g.drawArrays(g.TRIANGLES, 0, 3);
     } else if (p === terrain) {
       g.enable(g.DEPTH_TEST);
-      g.drawArrays(g.TRIANGLE_STRIP, 0, 802 * 400);
+      if (multisampled) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
+      g.drawArraysInstanced(g.POINTS, 0, 512 * 512, 8);
+      if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     } else if (p === spray) {
       if (assembly > 0.56 && Math.hypot(x + 37, z - 58) < 95) {
         g.enable(g.DEPTH_TEST);

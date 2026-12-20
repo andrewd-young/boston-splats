@@ -60,21 +60,26 @@ impl World {
         // Consume one seed per crown. Adding leaves must not move the next branch.
         let next = self.fork_seed();
         let mut tip = [0.; 3];
+        let mut pigment = 0.;
         for i in 0..count {
             let (radial, normal) = self.leaf_group(i % 6 == 0, &mut tip);
-            let v = radial[1];
-            let reach = r;
-            let c = palette[if v > 0.52 {
+            // Pigment varies across small sprays. The shared light and
+            // shadow maps supply the shading on the underside.
+            if i % 6 == 0 {
+                pigment = (self.seed >> 24) as f32 / 255.;
+            }
+            let tone = pigment + 0.12 * radial[1];
+            let c = palette[if tone > 0.8 {
                 2
-            } else if v > -0.27 {
+            } else if tone > 0.22 {
                 1
             } else {
                 0
             }];
             self.point(
-                center[0] + radial[0] * reach,
-                center[1] + v * reach * scale,
-                center[2] + radial[2] * reach,
+                center[0] + radial[0] * r,
+                center[1] + radial[1] * r * scale,
+                center[2] + radial[2] * r,
                 c,
                 0.031 + r * 0.021,
             );
@@ -132,7 +137,7 @@ impl World {
             );
             self.line(f.at(0.08, end[1] - 1.14, 0.), end, trunk, 0.035);
             let spread = 0.48 + self.r() * 0.45;
-            self.foliage(end, spread, 1.17, [0x394f29, 0x749635, 0xb6cc58], 1296);
+            self.foliage(end, spread, 1.17, [0x536f30, 0x749635, 0xa2bc50], 1296);
         }
     }
 
@@ -231,5 +236,21 @@ mod tests {
             (world.r(), world.points[0].position_size)
         };
         assert_eq!(sample(180), sample(720));
+    }
+
+    #[test]
+    fn lower_leaves_keep_a_mix_of_pigments() {
+        let mut world = World {
+            seed: 617,
+            points: vec![],
+        };
+        world.foliage([0.; 3], 1., 1., [0xff0000, 0x00ff00, 0x0000ff], 1296);
+        let mut pigments = [false; 3];
+        for p in world.points.iter().filter(|p| p.position_size[1] < -0.27) {
+            for (seen, channel) in pigments.iter_mut().zip(p.tint_seed) {
+                *seen |= channel > 0;
+            }
+        }
+        assert_eq!(pigments, [true; 3]);
     }
 }

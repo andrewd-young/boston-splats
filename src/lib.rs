@@ -132,6 +132,15 @@ impl World {
         }
     }
     fn roof(&mut self, [x, y, z]: [f32; 3], [w, h, d]: [f32; 3], spire: bool) {
+        if spire {
+            let start = self.points.len();
+            let rows = (d / 0.14).ceil() as usize;
+            for i in 0..=rows {
+                let pz = z + d * i as f32 / rows as f32;
+                self.line([x - w / 2., y, pz], [x + w / 2., y, pz], 0x694333, 0.20);
+            }
+            self.orient_since(start, [0., -1., 0.], 1);
+        }
         let n = (h * 6.) as i32;
         for i in 0..=n {
             let t = i as f32 / n as f32;
@@ -164,19 +173,64 @@ impl World {
     }
     fn arch(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32) {
         let start = self.points.len();
-        for i in -16..=16 {
-            let a = i as f32 / 16.;
-            let b = r * (1. - a * a).sqrt();
-            self.line([x + r * a, y, z], [x + r * a, y + h + b, z], 0x30242b, 0.19);
-            self.point(x + r * a, y + h + b, z - 0.1, 0xffd098, 0.29);
+        let half = (r / 0.09).ceil() as i32;
+        for i in -half..=half {
+            let u = i as f32 / half as f32;
+            let top = h + r * (1. - u * u).sqrt();
+            let px = x + r * u;
+            let jamb = i == 0 || i.abs() == half;
+            let fill = if jamb {
+                0x231f23
+            } else if y == 0. {
+                0x58332a
+            } else {
+                0x28212a
+            };
+            self.line([px, y, z], [px, y + top, z], fill, 0.125);
         }
-        for sign in [-1., 1.] {
-            self.line(
-                [x + r * sign, y, z - 0.1],
-                [x + r * sign, y + h, z - 0.1],
-                0xeac197,
-                0.22,
-            );
+        self.orient_since(start, [0., 0., -1.], 1);
+        // Spring each concentric course from the same jambs.
+        for (radius, depth, color) in [
+            (r, 0.08, 0x83523e),
+            (r + 0.08, 0.19, 0xca8e5e),
+            (r + 0.16, 0.31, 0xf1bd87),
+        ] {
+            let start = self.points.len();
+            for sign in [-1., 1.] {
+                let px = x + sign * radius;
+                self.line([px, y, z - depth], [px, y + h, z - depth], color, 0.11);
+            }
+            let n = (radius * 36.).ceil() as usize;
+            for i in 0..=n {
+                let a = 0.5 * TAU * i as f32 / n as f32;
+                self.point(
+                    x + radius * a.cos(),
+                    y + h + radius * a.sin(),
+                    z - depth,
+                    color,
+                    0.12,
+                );
+            }
+            self.orient_since(start, [0., 0., -1.], 1);
+        }
+    }
+    fn rose(&mut self) {
+        let start = self.points.len();
+        // A recessed glazed disc with radial stone ribs.
+        for i in 0..=27 {
+            let r = i as f32 * 0.085;
+            let n = ((TAU * r / 0.08).ceil() as usize).max(1);
+            for j in 0..n {
+                let a = TAU * j as f32 / n as f32;
+                let stone = matches!(i,0..=3 | 9 | 21..=23 | 26..=27)
+                    || ((a * 6.).sin().abs() * r < 0.29 && i < 21);
+                let (color, z) = if stone {
+                    (0xeeb982, 53.02)
+                } else {
+                    (0x302634, 53.24)
+                };
+                self.point(r * a.cos(), 17. + r * a.sin(), z, color, 0.115);
+            }
         }
         self.orient_since(start, [0., 0., -1.], 1);
     }
@@ -201,17 +255,7 @@ impl World {
             self.arch(x, 0., 49.6, 1.28, 3.6);
             self.arch(x, 9., 53.6, 0.9, 3.);
         }
-        for _ in 0..1100 {
-            let a = self.r() * TAU;
-            let r = self.r().sqrt() * 2.2;
-            self.point(
-                r * a.cos(),
-                17. + r * a.sin(),
-                53.2,
-                if r > 1.85 { 0xf7c89e } else { 0x493538 },
-                0.19,
-            );
-        }
+        self.rose();
         self.line([0., 47., 75.], [0., 50., 75.], 0xfbe5ae, 0.22);
         self.line([-1., 49., 75.], [1., 49., 75.], 0xfbe5ae, 0.22);
     }
@@ -258,7 +302,7 @@ pub extern "C" fn edges() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn generate() -> u64 {
     let mut w = World {
-        points: Vec::with_capacity(4_200_000),
+        points: Vec::with_capacity(4_400_000),
         seed: 1789,
     };
     w.scene();

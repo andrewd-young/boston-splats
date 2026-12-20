@@ -1,5 +1,6 @@
 // A facade sample is an offset from a map edge and a diffuse colour.
 // Use the existing sampling grid so relief adds no new vertex buffers.
+pub(super) const SASH: u32 = 0x3a3531;
 pub(super) struct Frontage {
     bays: usize,
     floors: usize,
@@ -32,8 +33,17 @@ impl Frontage {
         }
     }
 
+    // Centre a sample on each sash. Repeat the same spacing in every bay.
+    pub fn divisions(&self, n: usize, m: usize) -> (usize, usize) {
+        let aligned = |cells: usize, repeats: usize| {
+            let step = 2 * repeats;
+            ((cells + step / 2) / step).max(1) * step
+        };
+        (aligned(n, self.bays), aligned(m, self.floors))
+    }
+
     // Return wall depth in metres, albedo and glazing flag. Group bays into repeating townhouse widths.
-    pub fn sample(&self, along: f32, up: f32) -> (f32, u32, bool) {
+    pub fn sample(&self, along: f32, up: f32, detailed: bool) -> (f32, u32, bool) {
         let horizontal = along * self.bays as f32;
         let bay = horizontal.floor() as usize;
         let side = (horizontal.fract() - 0.5).abs();
@@ -71,6 +81,14 @@ impl Frontage {
             return (projection + 0.12, self.trim, false);
         }
         if side < opening && v > sill && v < head {
+            if detailed {
+                if side < 0.014 || (v - 0.5).abs() < 0.014 {
+                    return (projection - 0.085, SASH, false);
+                }
+                if side > opening - 0.045 {
+                    return (projection - 0.045, 0x57473c, false);
+                }
+            }
             let tone = (group * 17 + floor * 7 + self.seed) % 11;
             let pane = match tone {
                 0 => 0xbc945f,
@@ -90,11 +108,16 @@ mod tests {
     #[test]
     fn common_profile_has_real_relief() {
         let wall = Frontage::new(0., 0., 9.45, 16., false);
-        let (glass, _, is_pane) = wall.sample(0.5, 0.375);
-        let (sill, _, trim_is_pane) = wall.sample(0.5, 0.31);
-        let (flat, _, _) = wall.sample(1. / 6., 0.375);
+        let (glass, _, is_pane) = wall.sample(0.46, 0.36, true);
+        let (sill, _, trim_is_pane) = wall.sample(0.5, 0.31, true);
+        let (flat, _, _) = wall.sample(1. / 6., 0.375, true);
+        let (n, m) = wall.divisions(49, 87);
+        assert_eq!((n % 6, m % 8), (0, 0));
+        let (frame, color, _) = wall.sample(0.5, 0.375, true);
+        assert_eq!(color, SASH);
+        assert!(frame > glass && wall.sample(0.5, 0.375, false).2);
         assert!(is_pane && !trim_is_pane);
         assert!(sill > glass && glass > flat);
-        assert!(wall.sample(0., 1.).0 > 0.);
+        assert!(wall.sample(0., 1., true).0 > 0.);
     }
 }

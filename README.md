@@ -24,14 +24,14 @@ The renderer generates roughly 4.1 million surface samples at startup. The map f
 | [Roads and planting](data/ground.txt) | Fills the polygons in order, then computes distance to the edges for terrain relief and shading | Simplified shapes, surface materials and a gentle ground slope    |
 | [Street trees](data/trees.txt)        | Uses tree locations and reported diameter to place seeded branching crowns                      | Tree age, summer colour, shape and additional trees in the park   |
 
-The existing Trinity Church proxy is a hand-authored composition of arches, blocks and roofs in [lib.rs](src/lib.rs). The distant skyline is illustrative. See [map sources and limits](data/SOURCES.md).
+The existing Trinity Church proxy is a hand-authored composition of arches, blocks and roofs in [lib.rs](src/lib.rs). The three entry arches have an inferred 1.28 m inner radius. The rose window is centred 17 m above grade with a 2.3 m radius and 22 cm recessed glazing. The distant skyline is illustrative. See [map sources and limits](data/SOURCES.md).
 
 ## From a footprint to a street
 
 1. **Register the layers.** The local origin is near the middle of the square. The long axis follows Boylston Street.
-2. **Build the street wall.** [Landscape generation](src/landscape.rs) finds the outward normal of each edge. [Frontage rules](src/frontage.rs) divide the edge into bays and floors, then move individual samples inward for glass and outward for sills, projecting bays and cornices. A stable location seed selects colour and spacing. Selected nearby walls use 22.5 cm splats and shop fronts use 17 cm splats. Regular spacing keeps jambs, sills and wall edges aligned.
+2. **Build the street wall.** [Landscape generation](src/landscape.rs) finds the outward normal of each edge. [Frontage rules](src/frontage.rs) divide the edge into bays and floors, then move individual samples inward for glass and outward for sills, projecting bays and cornices. A stable location seed selects colour and spacing. Selected nearby walls use 22.5 cm splats and shop fronts use 17 cm splats. Even subdivisions put a sample on each sash centre. Glazing sits 21 cm behind the wall face.
 3. **Use a few local cues.** The street grid, the library facing the church and the modern glass tower carry the large-scale identity. At walking distance, red brick, stone bands, repeated bay widths and strong rooflines carry it. The [Back Bay Architectural Commission guidelines](https://documents.boston.gov/images_documents/Back%20Bay%20Guidelines%20for%20the%20Residential%20District_tcm3-13458.pdf) are useful context for this rhythm. The residential vocabulary is an approximation when applied to commercial blocks.
-4. **Join the ground continuously.** [Edge fields](src/edges.rs) store the signed distance to streets, grass, fountain and deck outlines. The vertex and fragment shaders sample the same field to place the granite lip and shade the turf. A continuous mesh avoids slicing round point sprites in half at the paving. Trees, lamps and buildings remain point-based.
+4. **Sample the ground in points.** The [terrain shader](src/shaders/terrain.vert.glsl) generates eight overlapping rings of world-anchored splats. Spacing starts at 1.2 cm and doubles per ring. WebGL submits 512 × 512 candidates per ring and culls them before shading, keeping the terrain out of the WebAssembly point buffer. The same [signed distances](src/edges.rs) drive height and colour across pavement, turf, roads and water.
 
 ## Public space
 
@@ -135,7 +135,3 @@ texture. Both shadow and contact shading fade during the replay.
 
 Rust estimates ground-level ambient occlusion from eight short height-field
 rays per occupied neighbourhood.
-
-## Scene review
-
-The independent review covered stills of the square, Boylston, the canopy, grass and fountain. The lighting pass narrows the grass, softens leaf edges, reduces horizon haze and gives the basin a raised granite rim. Keep the street furniture, sparse controls and solitary atmosphere. The next architecture pass should deepen Trinity’s arches and doors, add rose-window tracery and break up the long side wall. Vary storefront entrances and awning lengths, then review the distant street silhouette. Check these changes at street level and across the water at several times of day.

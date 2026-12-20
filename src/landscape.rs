@@ -102,6 +102,12 @@ impl World {
             let size = if shops { 0.17 } else { size };
             let n = (len * 1.24 / size).ceil() as usize;
             let m = (height * 1.24 / size).ceil() as usize;
+            let detailed = !glass && size < 0.3;
+            let (n, m) = if detailed {
+                frontage.divisions(n, m)
+            } else {
+                (n, m)
+            };
             let bays = (len / 3.6).round().max(1.);
             let floors = (height / 4.).round().max(1.);
             for a in 0..=n {
@@ -122,10 +128,20 @@ impl World {
                             (0., 0x345369, true)
                         }
                     } else {
-                        frontage.sample(f, g)
+                        frontage.sample(f, g, detailed)
                     };
                     let start_sample = self.points.len();
-                    self.point(px + depth * nx, y, pz + depth * nz, c, size);
+                    self.point(
+                        px + depth * nx,
+                        y,
+                        pz + depth * nz,
+                        c,
+                        if c == crate::frontage::SASH {
+                            size * 0.66
+                        } else {
+                            size
+                        },
+                    );
                     self.orient_since(start_sample, [nx, 0., nz], if pane { 3 } else { 1 });
                 }
             }
