@@ -1,3 +1,4 @@
+import { createShadows } from "./shadows.ts";
 import { Timeline } from "./timeline.ts";
 import { SPLAT_BYTES, generateWorld } from "./world.ts";
 import { partition, drawVisible } from "./visibility.ts";
@@ -30,9 +31,14 @@ async function uploadWorld() {
   const buf = g.createBuffer();
   g.bindBuffer(g.ARRAY_BUFFER, buf);
   g.bufferData(g.ARRAY_BUFFER, points, g.STATIC_DRAW);
-  return partition(points);
+  const dates = new Set<number>();
+  return {
+    groups: partition(points, dates),
+    dates: [...dates].filter((year) => year >= 1850 && year <= 2025),
+    count: points.length / SPLAT_BYTES,
+  };
 }
-const groups = await uploadWorld();
+const { groups, dates, count } = await uploadWorld();
 function program(v: string, f: string) {
   const p = g.createProgram() ?? fail("Program allocation failed");
   for (const [type, src] of [
@@ -68,6 +74,16 @@ attribute(0, 4, g.FLOAT, 0);
 attribute(1, 4, g.UNSIGNED_BYTE, 16, true);
 attribute(2, 2, g.UNSIGNED_SHORT, 20);
 attribute(3, 4, g.BYTE, 24);
+const updateShadows = createShadows(
+  g,
+  program(shaders.shadowVertex, shaders.shadowFragment),
+  count,
+  dates,
+);
+for (const receiver of [terrain, cloud]) {
+  g.useProgram(receiver);
+  g.uniform1i(g.getUniformLocation(receiver, "shadowMap"), 1);
+}
 let shown = performance.now(),
   hidden = false;
 function reveal() {
@@ -183,6 +199,7 @@ function frame(now: number) {
     r = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
   x = Math.max(-47, Math.min(19, x + (s * f + c * r) * dt * 9));
   z = Math.max(-30, Math.min(61, z + (c * f - s * r) * dt * 9));
+  updateShadows(timeline);
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {
     g.useProgram(p);

@@ -38,3 +38,21 @@ barrel only exports file contents. esbuild embeds them in the offline game.
 `npm run format` formats GLSL too. `npm run lint:glsl` checks stage pairs, entry
 points, syntax and scope using Shaderfrog. WebGL compiles and links the programs
 when the game opens. Rebuild and open it to check GPU compatibility.
+
+## Lighting
+
+Rust packs a signed three-component normal and a surface tag into the last
+four bytes of each splat. Walls and roofs use plane normals, leaves use
+radial cluster normals, and small detail points retain round footprints.
+The cloud shaders approximate the projected ellipse and limit compression
+at grazing angles to keep neighboring samples connected.
+
+The sun pass draws a 1536² depth texture (4.5 MiB). It uses the complete
+scene so objects outside the camera can cast shadows. Walking reuses the
+texture. Each lifetime event has four shadow transition steps and uses
+undisplaced positions, so airborne particles do not make the light flicker.
+
+Rust estimates ground-level ambient occlusion from eight short height-field
+rays per occupied neighbourhood. Ground contact and canopy shade use the
+two reference layouts and blend with the 1969 layout switch. This approximation
+does not resolve interiors, overhangs, or individual construction dates.

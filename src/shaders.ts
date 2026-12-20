@@ -5,3 +5,5 @@ export { default as terrainVertex } from "./shaders/terrain.vert.glsl";
 export { default as terrainFragment } from "./shaders/terrain.frag.glsl";
 export { default as cloudVertex } from "./shaders/cloud.vert.glsl";
 export { default as cloudFragment } from "./shaders/cloud.frag.glsl";
+export { default as shadowVertex } from "./shaders/shadow.vert.glsl";
+export { default as shadowFragment } from "./shaders/shadow.frag.glsl";

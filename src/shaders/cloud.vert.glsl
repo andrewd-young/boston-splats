@@ -53,7 +53,13 @@ void main() {
   }
   float incidence = dot(normal, sunDirection);
   float diffuse = leaf ? abs(incidence) : max(incidence, 0.0);
-  float exposure = clamp(0.48 + 0.73 * diffuse + 0.13 * normal.y, 0.0, 1.0);
+  float visibilityToSun = directLight(p, 0.18 + pos.w * 1.2);
+  float exposure = clamp(
+    0.4 + 0.09 * normal.y + visibilityToSun * (0.15 + 0.8 * diffuse),
+    0.0,
+    1.0
+  );
+  if (leaf) exposure += 0.21 * max(-incidence, 0.0);
   vec3 lit = daylight(color.rgb, exposure) * ambient;
   if (glass) {
     vec3 reflected = reflect(-view, normal);

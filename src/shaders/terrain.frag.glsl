@@ -47,8 +47,9 @@ void main() {
   float shade = mix(grid.b, grid.a, occurred(1969.0));
   float dust = grain(floor(p * 24.0)) - 0.5;
   float diffuse = max(0.0, dot(normal, sunDirection));
-  float exposure = shade * clamp(0.63 + diffuse, 0.0, 1.0);
-  vec3 col = mix(water, daylight(stone, exposure), fill) + dust * 0.07;
+  float visibilityToSun = directLight(world, 0.22);
+  float exposure = 0.14 + visibilityToSun * clamp(0.56 + diffuse, 0.0, 0.86);
+  vec3 col = mix(water, daylight(stone, exposure) * shade, fill) + dust * 0.07;
   col = aerialPerspective(col, world - cam);
   // Fade only at the outside boundary of the finite terrain patch.
   float edgeDistance = max(abs(p.x), abs(p.y - 20.0));

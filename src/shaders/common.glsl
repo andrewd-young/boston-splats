@@ -47,3 +47,23 @@ vec3 aerialPerspective(vec3 color, vec3 viewOffset) {
   float glare = pow(max(dot(ray, sunDirection), 0.0), 12.0);
   return mix(color, horizon + sunlight * glare * 0.55, haze);
 }
+
+// Orthographic light space centered on the square. Nearer to the sun is smaller depth.
+const float shadowSpan = 232.0;
+vec3 lightSpace(vec3 p) {
+  vec3 side = normalize(cross(vec3(0, 1, 0), sunDirection));
+  vec3 up = cross(sunDirection, side);
+  vec3 offset = p - vec3(0, 18, 24);
+  return vec3(
+    dot(offset, side) / shadowSpan,
+    dot(offset, up) / shadowSpan,
+    -dot(offset, sunDirection) / 700.0
+  ) +
+  0.5;
+}
+uniform highp sampler2DShadow shadowMap;
+float directLight(vec3 point, float bias) {
+  vec3 uv = lightSpace(point + sunDirection * bias);
+  if (any(greaterThan(abs(uv.xy - 0.5), vec2(0.498)))) return 1.0;
+  return textureLod(shadowMap, uv, 0.0);
+}

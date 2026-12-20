@@ -214,9 +214,9 @@ impl World {
             for i in -28..29 {
                 let a = i as f32 * 0.5;
                 let b = j as f32 * 0.5;
-                let dist = (a - h * 0.4).hypot((b + h * 0.8) * 0.8) / r;
+                let dist = a.hypot(b) / r;
                 let shade = (1.
-                    - 0.45 * (1.3 - dist).clamp(0., 1.)
+                    - 0.18 * (1.3 - dist).clamp(0., 1.)
                     - 0.54 * (1. - a.hypot(b) / 1.8).max(0.))
                     * 255.;
                 let cell = &mut grid[index(x + a, z + b)];
@@ -337,12 +337,104 @@ impl World {
                 }
             }
         }
+        self.bake_occlusion(&mut grid);
         grid
     }
+
+    // Estimate how much sky nearby walls block at each ground cell. We only
+    // need the first few metres of height for a short-range contact effect.
+    fn bake_occlusion(&self, grid: &mut [Pixel]) {
+        let mut heights = vec![[0_u8; 2]; N * N];
+        for point in &self.points {
+            let [x, y, z, _] = point.position_size;
+            if !matches!(point.surface[3], 1 | 3)
+                || y < 0.4
+                || y > 5.0
+                || x.abs() >= 128.
+                || z.abs() >= 128.
+            {
+                continue;
+            }
+            let column = &mut heights[index(x, z)];
+            for (channel, date) in column.iter_mut().zip([1895 * 4, 2025 * 4]) {
+                if point.lifetime[0] <= date && date < point.lifetime[1] {
+                    *channel = (*channel).max((y * 32.) as u8);
+                }
+            }
+        }
+        // A ray cannot leave the 15-cell neighbourhood. Skip open space
+        // using a bit per era in a coarse mask of 8 by 8 cell tiles.
+        const STRIDE: usize = N / 8;
+        let mut nearby = vec![0u8; STRIDE * STRIDE];
+        for (idx, pair) in heights.iter().enumerate() {
+            let mask = u8::from(pair[0] > 0) | (u8::from(pair[1] > 0) << 1);
+            if mask == 0 {
+                continue;
+            }
+            let tx = idx % N / 8;
+            let tz = idx / N / 8;
+            for row in tz.saturating_sub(1)..=(tz + 1).min(STRIDE - 1) {
+                for col in tx.saturating_sub(1)..=(tx + 1).min(STRIDE - 1) {
+                    nearby[row * STRIDE + col] |= mask;
+                }
+            }
+        }
+        for j in 8..N - 8 {
+            for i in 8..N - 8 {
+                let idx = j * N + i;
+                for era in 0..2 {
+                    if nearby[j / 8 * STRIDE + i / 8] & (1 << era) == 0 {
+                        continue;
+                    }
+                    let amount = occlusion(&heights, idx, era);
+                    grid[idx][2 + era] = (grid[idx][2 + era] as f32 * (1. - amount)) as u8;
+                }
+            }
+        }
+    }
+}
+
+// Trace eight short rays on the 0.5 m map. Each direction contributes
+// at most once so a thick building cannot double-count its hidden walls.
+fn occlusion(heights: &[[u8; 2]], idx: usize, era: usize) -> f32 {
+    if heights[idx][era] > 0 {
+        return 0.42;
+    }
+    let n = N as isize;
+    let mut sum = 0.;
+    for step in [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1] {
+        for distance in 1..=7 {
+            let h = heights[idx.wrapping_add_signed(step * distance)][era];
+            if h > 0 {
+                let run = distance as f32
+                    * if step.abs() == 1 || step.abs() == n {
+                        0.5
+                    } else {
+                        0.707
+                    };
+                let height = h as f32 / 32.;
+                sum += height / height.hypot(run) * (1. - run / 5.);
+                break;
+            }
+        }
+    }
+    sum * 0.10
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn occlusion_falls_off_and_respects_the_map_year() {
+        let mut heights = vec![[0_u8; 2]; N * N];
+        let center = index(0., 0.);
+        for j in 0..N {
+            heights[j * N + N / 2][0] = 128;
+        }
+        let near = occlusion(&heights, center + 1, 0);
+        assert!(near > occlusion(&heights, center + 4, 0));
+        assert_eq!(occlusion(&heights, center + 8, 0), 0.);
+        assert_eq!(occlusion(&heights, center + 1, 1), 0.);
+    }
     #[test]
     fn registered_surfaces() {
         let m = raster();

@@ -1,6 +1,6 @@
 import { SPLAT_BYTES } from "./world.ts";
 // Bounds for consecutive batches of packed Rust splats. Merge adjacent visible draw calls.
-export function partition(points: Uint8Array) {
+export function partition(points: Uint8Array, events?: Set<number>) {
   const count = points.length / SPLAT_BYTES;
   const dates = new Uint16Array(points.buffer, points.byteOffset, points.length / 2);
   const pos = new Float32Array(points.buffer, points.byteOffset, points.length / 4),
@@ -16,8 +16,20 @@ export function partition(points: Uint8Array) {
       z0 = Infinity,
       z1 = -Infinity;
     for (let j = i; j < end; j++) {
-      a = Math.min(a, dates[j * (SPLAT_BYTES / 2) + 10]);
-      b = Math.max(b, dates[j * (SPLAT_BYTES / 2) + 11]);
+      const offset = j * (SPLAT_BYTES / 2);
+      const birth = dates[offset + 10],
+        death = dates[offset + 11];
+      if (
+        events &&
+        (j === 0 ||
+          birth !== dates[offset + 10 - SPLAT_BYTES / 2] ||
+          death !== dates[offset + 11 - SPLAT_BYTES / 2])
+      ) {
+        events.add(Math.ceil(birth / 4));
+        events.add(Math.ceil(death / 4));
+      }
+      a = Math.min(a, birth);
+      b = Math.max(b, death);
       const x = pos[j * (SPLAT_BYTES / 4)],
         y = pos[j * (SPLAT_BYTES / 4) + 1],
         z = pos[j * (SPLAT_BYTES / 4) + 2];
