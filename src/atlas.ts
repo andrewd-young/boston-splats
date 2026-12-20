@@ -15,7 +15,7 @@ export function atlas(plan: Uint8Array, views: Stop[], visit: (index: number) =>
     [132, 128, 112],
     [225, 215, 180],
   ];
-  const project = (v: number) => ((v + 672) * 100) / 1024 + "%";
+  const project = (v: number) => ((v * 0.5 + 672) * 100) / 1024 + "%";
   function draw() {
     const image = pen.createImageData(1024, 1024);
     for (let x = 0; x < 1024; x++)

@@ -1,6 +1,6 @@
 # Boston Unbuilt
 
-Walk through a 1:2 interpretation of present-day Back Bay, from Copley Square to the Charles. Press **M** to find your position and choose a destination. Press **Space** to scatter and reassemble the scene.
+Walk through a 1:1 interpretation of present-day Back Bay, from Copley Square to the Charles. Press **M** to find your position and choose a destination. Press **Space** to scatter and reassemble the scene.
 
 Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders, map inputs and WebAssembly. It runs offline. Edit the files in `src/` and `data/` and rebuild to change it.
 
@@ -21,15 +21,16 @@ Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders
 
 ## Back Bay district
 
-The district uses the Copley street axes and halves horizontal map distances and reported building heights. A metre in the source map becomes half a game metre. The eye remains at 1.8 m. Street furniture, steps, windows and entrances use walking-scale dimensions. Trinity uses a separately fitted profile. The original square is accessible with **C** or the `#square` URL fragment.
+The district uses Copley’s original street axes and scale. One map metre is one world metre, with the eye 1.8 m above grade. The main map includes the original park, Trinity and the surrounding foreground buildings. **C** or `#square` still opens the isolated study with its illustrative skyline.
 
 Selecting a destination by map or number scatters the current scene and switches views in darkness before reassembly. During dispersal, the latest selection wins. In the full-scale study, **1–3** visit the square, Boylston and the fountain. From **1** in Back Bay, walk back to Dartmouth and turn left toward the river. At **6**, walk forward up the ramp, turn left over Storrow Drive, then left again to descend. Cross the lagoon to reach the outer path. **7** starts on a timber dock facing Cambridge.
 
 - [Map inputs and import instructions](data/SOURCES.md#district-compiler) cover the 1,682 Back Bay building IDs, city streets, tree locations and the waterfront. The game includes data derived from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL.
-- [The compiler](scripts/district.py) splits walls at up to 12 m and checks the neighbouring height 0.55 m outside each section to omit buried party walls. It infers street frontage with a 10 m outward test. Road widths range from about 3 to 10 m. Paths, stoops, parked cars, lamps and commercial uses are approximations. [Local fixtures](data/fixtures.txt) use the same coordinates. To extend coverage, change the projection origin and clip, supply local road widths, landmark IDs, surface polygons and fixture rows, then update the presets and probes. The importer still contains Back Bay street and waterway selections.
-- [The Rust generator](src/district.rs) keeps a coarse district of roughly 3.05 million samples in the static GPU buffer. [The tile cache](src/tiles.ts) requests closer geometry within 42 m, retires it beyond 52 m and replaces whole 32 m tiles. The WebAssembly detail call reuses the original vertex storage after upload. Copy returned vertices before requesting another tile. A 1,024 m square [terrain field](src/district_ground.rs) covers x and z from −672 to 352 at half-metre spacing. A separate metre grid drives the map and coarse building collisions.
-- Water lies 0.42 m below the bank. Footbridge ramps rise up to 3.7 m, the main bridge reaches 4.7 m and three inferred timber docks sit 0.16 m above grade. The camera follows the deck and rejects large drops and open river water. Streets and lawns share a flat base grade. Small objects remain passable. Overlapping bridges and tunnels, roof overhangs and the district fringes are approximate.
-- The main sun shadow and reflection captures use the coarse geometry. District probes sit at the fountain, square and river. Streamed geometry approximates lamp illumination from the ground texture. Fine shadows and nearby reflections can disagree with the detailed view, and changes of tile density are sometimes visible. The Cambridge shore is scenery. Several landmarks still use generic facade profiles.
+- [The compiler](scripts/district.py) uses [neighbourhood inputs](data/back-bay.json), [fixtures](data/fixtures.txt) and [camera stops](data/views.json). Street widths are inferred at roughly 6–20 m. Frontage uses an 18 m outward test. A parallel line 2.5 cm outside each roof edge locates exact changes in neighbouring height. Exposed spans are divided into sections up to 12 m long. Setbacks, stoops, retail uses and parked cars remain estimates.
+- [The generator](src/district.rs) uploads 4.30 million Copley samples, then reuses WebAssembly storage for the 3.44 million district samples and again for tile generation. Copy each result before requesting the next. The [terrain field](src/district_ground.rs) spans −1,344 to 704 m on each axis at 1 m spacing. The map and building collisions use 2 m cells. Copley retains its own half-metre ground field, lamp bake and close shadow map.
+- [The cache](src/tiles.ts) preloads 32 m tiles. Complementary pixel masks blend skyline and street samples over 154–98 m and street and close samples over 60–36 m, measured from the nearest tile edge. New arrivals fade in over 280 ms. At walking distance, walls share the original arch, sash and reveal sampler with Copley. Terrain rings converge onto the next grid’s jittered sample positions and footprint before changing resolution.
+- River water sits at −0.42 m. Footbridge ramps rise up to 5.4 m, the main bridge reaches 7 m and three inferred timber docks sit 0.16 m above grade. The camera follows the deck and rejects large drops and open water. Small objects remain passable. Overhangs, underpasses and district fringes are approximate.
+- District shadows and the four reflection captures use static geometry. Streamed objects estimate lamp illumination from the ground field. Fine shadows and reflections can disagree with the detailed view. Transitions can show grain, particularly after a long jump. The Cambridge shore is scenery. Extending to another neighbourhood requires new source outlines, local parameters, lighting probes and bounds.
 
 ## Original Copley study
 
@@ -125,7 +126,7 @@ The template and styles are in `src/view.html`. Controls and WebGL setup live in
 Rust generates the geometry in `src/lib.rs` and `src/landscape.rs`.
 Use **F** at each preset to compare the same drawing resolution. The readout shows median and 95th percentile animation callback intervals in milliseconds over 120 frames. It includes browser scheduling and can be refresh-rate limited. It does not isolate GPU time. Changing views, resizing and hiding the tab reset the sample window.
 
-The 128 MiB guardrail covers WebAssembly memory only. It excludes GPU allocations such as the three 1024² RGBA reflection layers with mipmaps (about 16 MiB total). Use frame pacing and visual comparisons to guide quality decisions.
+The 128 MiB guardrail covers WebAssembly memory only. It excludes GPU allocations such as the four district reflection layers with mipmaps (about 21 MiB), shadow maps and streamed vertex buffers. Use frame pacing and visual comparisons to guide quality decisions.
 
 Camera culling skip inactive groups of 2,048 vertices. Each packed vertex uses 24 bytes including the normal and material tag.
 

@@ -1,10 +1,10 @@
 #version 300 es
 precision highp float;
 const bool district = false;
-const float mapScale = district ? 0.5 : 1.0;
+
 vec2 mapUV(vec2 p) {
   return district
-    ? (p + 160.0) / 1024.0 + 0.5
+    ? (p + 320.0) / 2048.0 + 0.5
     : p / 256.0 + 0.5;
 }
 uniform vec2 res;
@@ -14,12 +14,24 @@ uniform mat3 basis;
 const float focal = 0.86;
 uniform highp sampler2D field;
 uniform highp sampler2D edgeField;
+uniform highp sampler2D squareField, squareEdges, squareLamps;
+float squareWeight(vec2 p) {
+  return district
+    ? 1.0 - smoothstep(101.0, 124.0, max(abs(p.x), abs(p.y)))
+    : 0.0;
+}
+vec4 fieldAt(highp sampler2D wide, highp sampler2D local, vec2 p) {
+  vec4 base = textureLod(wide, mapUV(p), 0.0);
+  float weight = squareWeight(p);
+  if (weight > 0.0) return mix(base, textureLod(local, p / 256.0 + 0.5, 0.0), weight);
+  return base;
+}
 // Positive inside. Roads, lawn, fountain, deck.
 vec4 distancesAt(vec2 p) {
-  return textureLod(edgeField, mapUV(p), 0.0) * 3.0 - 1.5;
+  return fieldAt(edgeField, squareEdges, p) * 3.0 - 1.5;
 }
 float ambientAt(vec2 p) {
-  return mix(1.0, textureLod(field, mapUV(p), 0.0).r, smoothstep(0.65, 1.0, assembly));
+  return mix(1.0, fieldAt(field, squareField, p).r, smoothstep(0.65, 1.0, assembly));
 }
 vec4 surfaceAt(vec4 edges, float width) {
   return smoothstep(vec4(-width), vec4(width), edges.rgab);
@@ -29,9 +41,7 @@ float curbCoverage(vec4 edges, float radius, float width) {
   return 1.0 - smoothstep(radius - width, radius + width, d);
 }
 float grade(float z) {
-  return district
-    ? 0.0
-    : clamp(-0.003 * z, -0.36, 0.36);
+  return clamp(-0.003 * z, -0.36, 0.36);
 }
 
 // Keep sky, surface reflections and aerial perspective in one daylight model.
@@ -79,36 +89,45 @@ vec3 aerialPerspective(vec3 color, vec3 viewOffset) {
 }
 
 // Orthographic light space centered on the square. Nearer to the sun is smaller depth.
-const float shadowSpan = district ? 1250.0 : 232.0;
-vec3 lightSpace(vec3 p) {
+const float shadowSpan = district ? 2500.0 : 232.0;
+vec3 lightSpace(vec3 p, bool wide) {
+  float span = wide ? 2500.0 : 232.0;
   vec3 side = normalize(cross(vec3(0, 1, 0), sunDirection));
   vec3 up = cross(sunDirection, side);
-  vec3 offset = p - (district ? vec3(-160, 18, -160) : vec3(0, 18, 24));
+  vec3 offset = p - (wide ? vec3(-320, 18, -320) : vec3(0, 18, 24));
   return vec3(
-    dot(offset, side) / shadowSpan,
-    dot(offset, up) / shadowSpan,
-    -dot(offset, sunDirection) / (district ? 1800.0 : 700.0)
+    dot(offset, side) / span,
+    dot(offset, up) / span,
+    -dot(offset, sunDirection) / (wide ? 3600.0 : 700.0)
   ) +
   0.5;
 }
 uniform highp sampler2DShadow shadowMap;
-float directLight(vec3 point, float bias) {
-  if (sunDirection.y <= 0.0) return 0.0;
-  vec3 uv = lightSpace(point + sunDirection * bias);
+uniform highp sampler2DShadow localShadowMap;
+float filteredSun(highp sampler2DShadow depthMap, vec3 uv) {
   if (any(greaterThan(abs(uv.xy - 0.5), vec2(0.498)))) return 1.0;
   // A rotated four-tap filter softens the edges of small canopy shadows.
-  vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+  vec2 texel = 1.0 / vec2(textureSize(depthMap, 0));
   vec3 a = vec3(texel * vec2(0.79, 0.35), 0.0);
   vec3 b = vec3(-a.y, a.x, 0.0);
   float sun =
     0.25 *
-    (textureLod(shadowMap, uv + a, 0.0) +
-      textureLod(shadowMap, uv - a, 0.0) +
-      textureLod(shadowMap, uv + b, 0.0) +
-      textureLod(shadowMap, uv - b, 0.0));
+    (textureLod(depthMap, uv + a, 0.0) +
+      textureLod(depthMap, uv - a, 0.0) +
+      textureLod(depthMap, uv + b, 0.0) +
+      textureLod(depthMap, uv - b, 0.0));
   return mix(1.0, sun, smoothstep(0.65, 1.0, assembly));
 }
 
+float directLight(vec3 point, float bias) {
+  if (sunDirection.y <= 0.0) return 0.0;
+  vec3 p = point + sunDirection * bias;
+  if (district && squareWeight(point.xz) > 0.0) {
+    vec3 uv = lightSpace(p, false);
+    if (all(lessThan(abs(uv.xy - 0.5), vec2(0.498)))) return filteredSun(localShadowMap, uv);
+  }
+  return filteredSun(shadowMap, lightSpace(p, district));
+}
 // The same parcel travels 3 m/s over land and water. The broad gust
 // persists through the crown, while smaller eddies vary with height.
 const vec2 windVelocity = vec2(2.4, 1.8);
@@ -150,12 +169,11 @@ float gaussian(vec2 delta, vec2 compression) {
 }
 
 uniform highp sampler2DArray probes;
-const vec3 origins[3] = vec3[3](
-  vec3(-37.0, 0.28, 58.0) * mapScale,
-  district
-    ? vec3(-374.0, 1.1, -88.0)
-    : vec3(-66.0, 1.7, -10.0),
-  vec3(0.0, 3.0, 12.0) * mapScale
+const vec3 origins[4] = vec3[4](
+  vec3(-37.0, 0.28, 58.0),
+  vec3(-66.0, 1.7, -10.0),
+  vec3(0.0, 3.0, 12.0),
+  vec3(-748.0, 1.1, -176.0)
 );
 // Stereographic projection packs the sky and a strip below the horizon.
 vec2 probeXY(vec3 ray) {
@@ -169,7 +187,7 @@ vec3 environment(vec3 p, vec3 ray, int layer, float roughness) {
   );
   vec3 local = normalize(
     ray +
-      clamp((p - origins[layer]) / (district && layer == 1 ? 320.0 : 55.0), vec3(-0.52), vec3(0.52))
+      clamp((p - origins[layer]) / (district && layer == 3 ? 640.0 : 55.0), vec3(-0.52), vec3(0.52))
   );
   vec2 uv = 0.5 + 0.5 * probeXY(local);
   vec4 sampleColor = textureLod(probes, vec3(uv, float(layer)), roughness);
@@ -183,8 +201,4 @@ float fresnel(float cosine, float reflectance) {
 // Illustrative nozzles along the long axis of the mapped basin.
 // The water plane stays level while the surrounding paving slopes.
 const float poolLevel = -0.115;
-const vec2 jets[3] = vec2[3](
-  vec2(-37.0, 51.0) * mapScale,
-  vec2(-37.0, 58.0) * mapScale,
-  vec2(-37.0, 65.0) * mapScale
-);
+const vec2 jets[3] = vec2[3](vec2(-37.0, 51.0), vec2(-37.0, 58.0), vec2(-37.0, 65.0));

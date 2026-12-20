@@ -1,25 +1,25 @@
 {
   "origin": [-71.0766, 42.34965],
   "axis": [0.342, 0.9397],
-  "scale": 0.5,
-  "streetBounds": [-303, -630, 340, 302],
+  "scale": 1,
+  "streetBounds": [-606, -1260, 680, 604],
   "treeNeighborhood": "Back Bay",
-  "clearZones": [[-141, -555, -137, 259]],
+  "clearZones": [[-282, -1110, -274, 518]],
   "streetHalfWidths": {
-    "Boylston": 4,
-    "Beacon": 3.7,
-    "Marlborough": 2.5,
-    "Newbury": 2.7,
-    "Commonwealth": 3.2,
-    "Massachusetts": 5,
-    "Huntington": 5,
-    "James J Storrow Memorial": 3.6,
-    "Back": 1.45,
-    "Dartmouth": 3.4
+    "Boylston": 8,
+    "Beacon": 7.4,
+    "Marlborough": 5.0,
+    "Newbury": 5.4,
+    "Commonwealth": 6.4,
+    "Massachusetts": 10,
+    "Huntington": 10,
+    "James J Storrow Memorial": 7.2,
+    "Back": 2.9,
+    "Dartmouth": 6.8
   },
   "parking": {
     "streets": ["Boylston", "Beacon", "Newbury", "Marlborough"],
-    "zRange": [-535, 246],
+    "zRange": [-1070, 492],
     "minLength": 36,
     "start": 12,
     "endClearance": 10,
@@ -34,38 +34,38 @@
     "rackInterval": { "Newbury": 3 }
   },
   "rectangles": [
-    ["grass", -145.1, -554, -133, 259],
-    ["path", -140.3, -554, -137.8, 259]
+    ["grass", -290.2, -1108, -266, 518],
+    ["path", -280.6, -1108, -275.6, 518]
   ],
   "parkPlan": "ground.txt",
   "buildings": {
     "custom": ["B014369"],
     "stone": ["B014353", "B014366"],
-    "glassAbove": 34,
+    "glassAbove": 68,
     "shopBandsX": [
-      [-94, -68],
-      [-46, -20]
+      [-188, -136],
+      [-92, -40]
     ]
   },
   "waterfront": {
     "sources": ["bbw.osm", "bbe.osm", "bbm.osm", "bbr.osm"],
-    "skylineBounds": [-781, -675, -592, 343],
-    "minimumArea": 42,
+    "skylineBounds": [-1562, -1350, -1184, 686],
+    "minimumArea": 168,
     "riverRelation": "4129875",
     "lagoonWay": "826329217",
     "lawn": [
-      [-670, -670],
-      [-296, -670],
-      [-292, -400],
-      [-291, 130],
-      [-270, 263],
-      [-350, 340],
-      [-670, 340]
+      [-1340, -1340],
+      [-592, -1340],
+      [-584, -800],
+      [-582, 260],
+      [-540, 526],
+      [-700, 680],
+      [-1340, 680]
     ],
-    "pathBounds": [-460, -620, -291, 302],
-    "pathHalfWidths": { "footway": 0.82, "cycleway": 1.25, "path": 0.82, "pedestrian": 0.82 },
+    "pathBounds": [-920, -1240, -582, 604],
+    "pathHalfWidths": { "footway": 1.23, "cycleway": 1.875, "path": 1.23, "pedestrian": 1.23 },
     "lowDeck": {
-      "halfWidth": 1.1,
+      "halfWidth": 1.6,
       "height": 0.36,
       "ways": [
         "29380675",
@@ -82,14 +82,20 @@
       ]
     },
     "overpasses": {
-      "halfWidth": 1.12,
-      "height": 3.7,
-      "slope": 0.18,
+      "halfWidth": 1.55,
+      "height": 5.4,
+      "slope": 0.135,
       "routes": {
         "Dartmouth": ["806668963", "806668962", "150052486"],
         "Gloucester": ["807419772", "807419773", "807419774", "807419775", "33608534"],
         "Fiedler": ["98384166"]
       }
     }
+  },
+  "square": {
+    "roofs": "roofs.txt",
+    "roofBounds": [-115, -126, 110, 150],
+    "treeBounds": [-112, -120, 112, 120],
+    "streetBounds": [-82, -100, 24, 100]
   }
 }

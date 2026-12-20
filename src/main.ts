@@ -25,20 +25,19 @@ const g =
   canvas.getContext("webgl2", { alpha: false, antialias: true, stencil: true }) ??
   fail("WebGL 2 is required.");
 const district = location.hash !== "#square";
-async function uploadWorld() {
-  const { map, points, surface, edges, lamps, incident } = await generateWorld(
-    Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
-    district,
-  );
+const squareVAO = g.createVertexArray() ?? fail("Square allocation failed");
+type LoadedWorld = Awaited<ReturnType<typeof generateWorld>>;
+function upload({ points, incident, lamps, edges, surface, map }: LoadedWorld, local: boolean) {
+  g.bindVertexArray(local ? squareVAO : null);
   for (const [unit, bytes, internal, format] of [
-    [g.TEXTURE5, lamps, g.RG8, g.RG],
-    [g.TEXTURE4, windField(512), g.RG8, g.RG],
-    [g.TEXTURE0, surface, g.R8, g.RED],
-    [g.TEXTURE2, edges, g.RGBA8, g.RGBA],
+    [local ? g.TEXTURE10 : g.TEXTURE0, surface, g.R8, g.RED],
+    [local ? g.TEXTURE11 : g.TEXTURE2, edges, g.RGBA8, g.RGBA],
+    [local ? g.TEXTURE12 : g.TEXTURE5, lamps, g.RG8, g.RG],
+    ...(!local ? [[g.TEXTURE4, windField(512), g.RG8, g.RG] as const] : []),
   ] as const) {
     g.activeTexture(unit);
     g.bindTexture(g.TEXTURE_2D, g.createTexture());
-    const side = unit === g.TEXTURE5 || (district && unit !== g.TEXTURE4) ? 2048 : 512;
+    const side = bytes === lamps || (map && unit !== g.TEXTURE4) ? 2048 : 512;
     g.texImage2D(g.TEXTURE_2D, 0, internal, side, side, 0, format, g.UNSIGNED_BYTE, bytes);
     for (const key of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER])
       g.texParameteri(g.TEXTURE_2D, key, g.LINEAR);
@@ -50,17 +49,33 @@ async function uploadWorld() {
   g.bufferData(g.ARRAY_BUFFER, incident, g.STATIC_DRAW);
   g.enableVertexAttribArray(3);
   g.vertexAttribPointer(3, 1, g.UNSIGNED_BYTE, true, 0, 0);
-  const buf = g.createBuffer();
-  g.bindBuffer(g.ARRAY_BUFFER, buf);
+  g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
   g.bufferData(g.ARRAY_BUFFER, points, g.STATIC_DRAW);
-  const groups = map ? [] : partition(points);
-  // Rust appends the low turf last. Skip it in the sun and
-  // probe passes to avoid distant subpixel shadows.
-  const casterCount = groups.find((group) => group.lawn)?.i ?? points.length / SPLAT_BYTES;
-  return { groups, casterCount, map, points };
+  bindPoints();
+  g.bindVertexArray(null);
 }
-const { groups, casterCount, map, points } = await uploadWorld();
-function program(v: string, f: string) {
+let groups: ReturnType<typeof partition> = [];
+const world = await generateWorld(
+  Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
+  district,
+  (square) => {
+    groups = partition(square.points);
+    upload(square, true);
+  },
+);
+const { map, points } = world;
+upload(world, false);
+if (!district) groups = partition(points);
+const squareCount = groups.find((group) => group.lawn)?.i ?? groups.at(-1)!.end;
+function drawCasters() {
+  if (district) {
+    g.drawArrays(g.POINTS, 0, points.length / SPLAT_BYTES);
+    g.bindVertexArray(squareVAO);
+  }
+  g.drawArrays(g.POINTS, 0, squareCount);
+  g.bindVertexArray(null);
+}
+function program(v: string, f: string, wide = district) {
   const p = g.createProgram() ?? fail("Program allocation failed");
   for (const [type, src] of [
     [g.VERTEX_SHADER, v],
@@ -71,7 +86,7 @@ function program(v: string, f: string) {
       s,
       shaders.common.replace(
         "const bool district = false;",
-        "const bool district = " + String(district) + ";",
+        "const bool district = " + String(wide) + ";",
       ) + src,
     );
     g.compileShader(s);
@@ -119,19 +134,38 @@ function bindPoints() {
   attribute(1, 4, g.UNSIGNED_BYTE, 16, true);
   attribute(2, 4, g.BYTE, 20);
 }
-bindPoints();
-const drawDistrict = map ? tileCache(g, map, points, bindPoints) : null;
+const lodInterval = g.getUniformLocation(cloud, "lodInterval");
+const drawDistrict = map
+  ? tileCache(g, map, points, bindPoints, (lo, hi) => g.uniform2f(lodInterval, lo, hi))
+  : null;
 const spray = program(shaders.sprayVertex, shaders.sprayFragment);
 const shadow = program(shaders.shadowVertex, shaders.shadowFragment);
 const probe = program(shaders.probeVertex, shaders.probeFragment);
-const redrawShadows = createShadows(g, shadow, casterCount);
-const redrawProbes = createProbes(g, probe, casterCount);
+const redrawShadows = createShadows(g, shadow, drawCasters);
+const localShadow = district ? program(shaders.shadowVertex, shaders.shadowFragment, false) : null;
+const redrawLocal = localShadow
+  ? createShadows(
+      g,
+      localShadow,
+      () => {
+        g.bindVertexArray(squareVAO);
+        g.drawArrays(g.POINTS, 0, squareCount);
+        g.bindVertexArray(null);
+      },
+      g.TEXTURE13,
+    )
+  : null;
+const redrawProbes = createProbes(g, probe, drawCasters, district ? 4 : 3);
 for (const receiver of [terrain, cloud, probe, spray]) {
   g.useProgram(receiver);
   g.uniform1f(g.getUniformLocation(receiver, "assembly"), 1);
   g.uniform1i(g.getUniformLocation(receiver, "lampField"), 5);
   g.uniform1i(g.getUniformLocation(receiver, "probes"), 3);
   g.uniform1i(g.getUniformLocation(receiver, "shadowMap"), 1);
+  g.uniform1i(g.getUniformLocation(receiver, "localShadowMap"), 13);
+  g.uniform1i(g.getUniformLocation(receiver, "squareField"), 10);
+  g.uniform1i(g.getUniformLocation(receiver, "squareEdges"), 11);
+  g.uniform1i(g.getUniformLocation(receiver, "squareLamps"), 12);
 }
 // Allocate the scene texture on the first frame even at the default canvas size.
 canvas.width = 0;
@@ -249,6 +283,8 @@ function frame(now: number) {
   if (minutes !== renderedMinutes) {
     temporal.reset();
     setLighting(g, [shadow, probe, sky, terrain, cloud, spray], minutes);
+    if (localShadow) setLighting(g, [localShadow], minutes);
+    redrawLocal?.();
     redrawShadows();
     redrawProbes();
     renderedMinutes = minutes;
@@ -277,7 +313,7 @@ function frame(now: number) {
   }
   guide?.locate(x, z, yaw);
   const basis = new Float32Array([c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);
-  const eye = map ? 1.8 + map.deck(x, z) : 1.8 - 0.003 * z;
+  const eye = 1.8 + Math.max(-0.36, Math.min(0.36, -0.003 * z)) + (map?.deck(x, z) ?? 0);
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {
     g.useProgram(p);
@@ -296,10 +332,7 @@ function frame(now: number) {
       g.drawArraysInstanced(g.POINTS, 0, 512 * 512, 8);
       if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     } else if (p === spray) {
-      if (
-        assembly > 0.56 &&
-        Math.hypot(x + (district ? 18.5 : 37), z - (district ? 29 : 58)) < 95
-      ) {
+      if (assembly > 0.56 && Math.hypot(x + 37, z - 58) < 95) {
         g.enable(g.DEPTH_TEST);
         g.enable(g.BLEND);
         g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
@@ -314,14 +347,15 @@ function frame(now: number) {
       if (multisampled) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
       if (drawDistrict)
         drawDistrict({ x, z, yaw, pitch, eye }, canvas.width / canvas.height, assembly < 1);
-      else
-        drawVisible(
-          groups,
-          { x, z, yaw, pitch },
-          canvas.width / canvas.height,
-          assembly < 1,
-          (first, count, instances) => g.drawArraysInstanced(g.POINTS, first, count, instances),
-        );
+      if (district) g.bindVertexArray(squareVAO);
+      drawVisible(
+        groups,
+        { x, z, yaw, pitch, eye },
+        canvas.width / canvas.height,
+        assembly < 1,
+        (first, count, instances) => g.drawArraysInstanced(g.POINTS, first, count, instances),
+      );
+      if (district) g.bindVertexArray(null);
       if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     }
   }

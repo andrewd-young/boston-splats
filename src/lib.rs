@@ -262,14 +262,17 @@ impl World {
         self.line([0., 47., 75.], [0., 50., 75.], 0xfbe5ae, 0.22);
         self.line([-1., 49., 75.], [1., 49., 75.], 0xfbe5ae, 0.22);
     }
-    fn scene(&mut self) {
+    fn scene(&mut self, skyline: bool) {
         self.church();
         for point in &mut self.points {
             let p = &mut point.position_size;
             p[0] *= 1.24;
             p[2] = 68. + (p[2] - 49.6) * 1.26;
         }
-        self.district();
+        self.district(skyline);
+        if !skyline {
+            return;
+        }
         self.seed = 1764;
         for i in 0..110 {
             let x = i as f32 * 6. - 330.;
@@ -302,40 +305,54 @@ mod street;
 pub extern "C" fn edges() -> *const u8 {
     EDGES.load(std::sync::atomic::Ordering::Relaxed) as *const u8
 }
+// Keep the original square intact until its GPU upload completes. Release
+// its buffers together before the surrounding district uses the same heap.
+struct Square {
+    points: Vec<Splat>,
+    surface: Vec<u8>,
+    edges: Vec<landscape::Pixel>,
+    lamps: Vec<[u8; 2]>,
+    incident: Vec<u8>,
+}
+thread_local! { static SQUARE: std::cell::RefCell<Option<Square>> = const{std::cell::RefCell::new(None)}; }
 #[no_mangle]
 pub extern "C" fn generate() -> u64 {
+    square(true)
+}
+#[no_mangle]
+pub extern "C" fn copley() -> u64 {
+    square(false)
+}
+fn square(skyline: bool) -> u64 {
+    use std::sync::atomic::Ordering::Relaxed;
     let mut w = World {
         points: Vec::with_capacity(4_680_000),
         seed: 1789,
     };
-    w.scene();
+    w.scene(skyline);
     let surface = w.ground_cover();
     let edges = edges::bake();
     w.lawn(&edges);
     let mut light = vec![0; w.points.len()];
-    LAMPS.store(
-        lamp_field::bake(&w.points, &mut light).leak().as_ptr() as usize,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    INCIDENT.store(
-        light.leak().as_ptr() as usize,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    EDGES.store(
-        edges.leak().as_ptr() as usize,
-        std::sync::atomic::Ordering::Relaxed,
-    );
+    let lamps = lamp_field::bake(&w.points, &mut light);
     for point in &mut w.points {
         let p = &mut point.position_size;
         p[1] += grade(p[2]);
     }
-    SURFACE.store(
-        surface.leak().as_ptr() as usize,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    // The page creates exactly one immutable world for the lifetime of the module.
-    let points = w.points.leak();
-    ((points.len() as u64) << 32) | points.as_ptr() as u64
+    let scene = Square {
+        points: w.points,
+        surface,
+        edges,
+        lamps,
+        incident: light,
+    };
+    LAMPS.store(scene.lamps.as_ptr() as usize, Relaxed);
+    INCIDENT.store(scene.incident.as_ptr() as usize, Relaxed);
+    EDGES.store(scene.edges.as_ptr() as usize, Relaxed);
+    SURFACE.store(scene.surface.as_ptr() as usize, Relaxed);
+    let handle = ((scene.points.len() as u64) << 32) | scene.points.as_ptr() as u64;
+    SQUARE.with(|slot| *slot.borrow_mut() = Some(scene));
+    handle
 }
 
 // Gentle grade between the library and the Clarendon end, relative to plaza level.
@@ -347,5 +364,6 @@ static SURFACE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 pub extern "C" fn surface() -> usize {
     SURFACE.load(std::sync::atomic::Ordering::Relaxed)
 }
+
 mod district;
 mod district_ground;

@@ -116,123 +116,7 @@ impl World {
             };
             let shops = nx > 0.96 && (-90. ..-80.).contains(&x) && z.abs() < 100. && len > 5.;
             let size = if shops { 0.17 } else { size };
-            let n = (len * 1.24 / size).ceil() as usize;
-            let m = (height * 1.24 / size).ceil() as usize;
-            let detailed = !glass && size < 0.3;
-            let (n, m) = if detailed {
-                frontage.divisions(n, m)
-            } else {
-                (n, m)
-            };
-            let bays = (len / 3.6).round().max(1.);
-            let floors = (height / 4.).round().max(1.);
-            for a in 0..=n {
-                let f = a as f32 / n as f32;
-                let u = (f * bays).fract();
-                let px = x + f * dx;
-                let pz = z + f * dz;
-                for b in 0..=m {
-                    let g = b as f32 / m as f32;
-                    let v = (g * floors).fract();
-                    let (level, stretch) = if detailed {
-                        frontage.row_height(f, g)
-                    } else {
-                        (g, 1.)
-                    };
-                    let y = level * height;
-                    let size = size * stretch;
-                    let (depth, c, pane) = if glass {
-                        if u < 0.15 || v < 0.13 {
-                            (0.08, 0x36546d, false)
-                        } else if dx.abs() > dz.abs() {
-                            (0., if y < 35. { 0x54778e } else { 0x7ea8be }, true)
-                        } else {
-                            (0., 0x345369, true)
-                        }
-                    } else {
-                        frontage.sample(f, g, detailed)
-                    };
-                    // Connect neighbouring profile samples in depth. The reveal
-                    // belongs to the projecting stone or brick, never the glass.
-                    if detailed {
-                        let mut join =
-                            |(other, tint, _): (f32, u32, bool), span: f32, normal: [f32; 3]| {
-                                let jump = depth - other;
-                                let steps = (jump.abs() / (0.66 * size)).ceil() as usize;
-                                // Cap exposed trim even when the coarse footprints touch.
-                                let steps = if jump.abs() > 0.1 && depth.min(other) >= 0. {
-                                    steps.max(2)
-                                } else {
-                                    steps
-                                };
-                                if steps < 2 {
-                                    return;
-                                }
-                                let first = self.points.len();
-                                let material = if jump > 0. { c } else { tint };
-                                for k in 1..steps {
-                                    let t = k as f32 / steps as f32;
-                                    let d = depth - t * jump;
-                                    self.point(
-                                        px + normal[0] * span * t + nx * d,
-                                        y + normal[1] * span * t,
-                                        pz + normal[2] * span * t + nz * d,
-                                        material,
-                                        size,
-                                    );
-                                }
-                                self.orient_since(
-                                    first,
-                                    normal.map(|v| v * jump.signum()),
-                                    1 | crate::FACADE,
-                                );
-                            };
-                        if a > 0 {
-                            join(
-                                frontage.sample((a - 1) as f32 / n as f32, g, true),
-                                len / n as f32,
-                                [-dx / len, 0., -dz / len],
-                            );
-                        }
-                        if b > 0 {
-                            join(
-                                frontage.sample(f, (b - 1) as f32 / m as f32, true),
-                                height / m as f32,
-                                [0., -1., 0.],
-                            );
-                        }
-                        if a == 0 || a == n {
-                            let sign = if a == 0 { -1. } else { 1. };
-                            join((0., c, false), 0., [sign * dx / len, 0., sign * dz / len]);
-                        }
-                    }
-                    // Glazing continues behind each raised sash, including at
-                    // oblique angles where the front bar hides less of the pane.
-                    if c == crate::frontage::SASH {
-                        let (back, glass, _) = frontage.sample(f, g, false);
-                        self.point(px + nx * back, y, pz + nz * back, glass, size);
-                        self.orient_since(self.points.len() - 1, [nx, 0., nz], crate::FACADE | 3);
-                    }
-                    let start_sample = self.points.len();
-                    self.point(
-                        px + depth * nx,
-                        y,
-                        pz + depth * nz,
-                        c,
-                        if c == crate::frontage::SASH {
-                            size * 0.78
-                        } else {
-                            size
-                        },
-                    );
-                    self.orient_since(
-                        start_sample,
-                        [nx, 0., nz],
-                        crate::FACADE | if pane { 3 } else { 1 },
-                    );
-                }
-            }
-
+            self.wall_samples([x, z], [dx, dz], [nx, nz], height, glass, size, &frontage);
             if shops {
                 let (a, b) = if winding > 0. {
                     (x, z)
@@ -243,7 +127,138 @@ impl World {
             }
         }
     }
-    pub(super) fn district(&mut self) {
+    // This is the Copley sampler from ec39cdc. Tile boundaries must never
+    // change the arch grid, reveal connections, glazing or refinement bit.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn wall_samples(
+        &mut self,
+        [x, z]: [f32; 2],
+        [dx, dz]: [f32; 2],
+        [nx, nz]: [f32; 2],
+        height: f32,
+        glass: bool,
+        size: f32,
+        frontage: &Frontage,
+    ) {
+        let len = dx.hypot(dz);
+        let n = (len * 1.24 / size).ceil() as usize;
+        let m = (height * 1.24 / size).ceil() as usize;
+        let detailed = !glass && size < 0.3;
+        let (n, m) = if detailed {
+            frontage.divisions(n, m)
+        } else {
+            (n, m)
+        };
+        let bays = (len / 3.6).round().max(1.);
+        let floors = (height / 4.).round().max(1.);
+        for a in 0..=n {
+            let f = a as f32 / n as f32;
+            let u = (f * bays).fract();
+            let px = x + f * dx;
+            let pz = z + f * dz;
+            for b in 0..=m {
+                let g = b as f32 / m as f32;
+                let v = (g * floors).fract();
+                let (level, stretch) = if detailed {
+                    frontage.row_height(f, g)
+                } else {
+                    (g, 1.)
+                };
+                let y = level * height;
+                let size = size * stretch;
+                let (depth, c, pane) = if glass {
+                    if u < 0.15 || v < 0.13 {
+                        (0.08, 0x36546d, false)
+                    } else if dx.abs() > dz.abs() {
+                        (0., if y < 35. { 0x54778e } else { 0x7ea8be }, true)
+                    } else {
+                        (0., 0x345369, true)
+                    }
+                } else {
+                    frontage.sample(f, g, detailed)
+                };
+                // Connect neighbouring profile samples in depth. The reveal
+                // belongs to the projecting stone or brick, never the glass.
+                if detailed {
+                    let mut join =
+                        |(other, tint, _): (f32, u32, bool), span: f32, normal: [f32; 3]| {
+                            let jump = depth - other;
+                            let steps = (jump.abs() / (0.66 * size)).ceil() as usize;
+                            // Cap exposed trim even when the coarse footprints touch.
+                            let steps = if jump.abs() > 0.1 && depth.min(other) >= 0. {
+                                steps.max(2)
+                            } else {
+                                steps
+                            };
+                            if steps < 2 {
+                                return;
+                            }
+                            let first = self.points.len();
+                            let material = if jump > 0. { c } else { tint };
+                            for k in 1..steps {
+                                let t = k as f32 / steps as f32;
+                                let d = depth - t * jump;
+                                self.point(
+                                    px + normal[0] * span * t + nx * d,
+                                    y + normal[1] * span * t,
+                                    pz + normal[2] * span * t + nz * d,
+                                    material,
+                                    size,
+                                );
+                            }
+                            self.orient_since(
+                                first,
+                                normal.map(|v| v * jump.signum()),
+                                1 | crate::FACADE,
+                            );
+                        };
+                    if a > 0 {
+                        join(
+                            frontage.sample((a - 1) as f32 / n as f32, g, true),
+                            len / n as f32,
+                            [-dx / len, 0., -dz / len],
+                        );
+                    }
+                    if b > 0 {
+                        join(
+                            frontage.sample(f, (b - 1) as f32 / m as f32, true),
+                            height / m as f32,
+                            [0., -1., 0.],
+                        );
+                    }
+                    if a == 0 || a == n {
+                        let sign = if a == 0 { -1. } else { 1. };
+                        join((0., c, false), 0., [sign * dx / len, 0., sign * dz / len]);
+                    }
+                }
+                // Glazing continues behind each raised sash, including at
+                // oblique angles where the front bar hides less of the pane.
+                if c == crate::frontage::SASH {
+                    let (back, glass, _) = frontage.sample(f, g, false);
+                    self.point(px + nx * back, y, pz + nz * back, glass, size);
+                    self.orient_since(self.points.len() - 1, [nx, 0., nz], crate::FACADE | 3);
+                }
+                let start_sample = self.points.len();
+                self.point(
+                    px + depth * nx,
+                    y,
+                    pz + depth * nz,
+                    c,
+                    if c == crate::frontage::SASH {
+                        size * 0.78
+                    } else {
+                        size
+                    },
+                );
+                self.orient_since(
+                    start_sample,
+                    [nx, 0., nz],
+                    crate::FACADE | if pane { 3 } else { 1 },
+                );
+            }
+        }
+    }
+    pub(super) fn district(&mut self, study: bool) {
         let roads: Vec<_> = rows(include_str!("../data/ground.txt"))
             .filter_map(|line| line.strip_prefix("road "))
             .map(|line| numbers(line.split_whitespace()))
@@ -254,6 +269,9 @@ impl World {
             if id == "B014369" {
                 continue;
             } // detailed Trinity proxy
+            if !study && !rows(include_str!("../data/square-ids.txt")).any(|key| key == id) {
+                continue;
+            }
             let p = numbers(words);
             let tower = id == "B014387";
             self.facade(

@@ -1,6 +1,11 @@
-export function createShadows(gl: WebGL2RenderingContext, program: WebGLProgram, count: number) {
+export function createShadows(
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  draw: () => void,
+  unit: number = gl.TEXTURE1,
+) {
   const resolution = Math.min(3072, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
-  gl.activeTexture(gl.TEXTURE1);
+  gl.activeTexture(unit);
   const depth = gl.createTexture();
   const target = gl.createFramebuffer();
   if (!depth || !target) throw Error("Shadow allocation failed");
@@ -29,7 +34,7 @@ export function createShadows(gl: WebGL2RenderingContext, program: WebGLProgram,
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(program);
     gl.uniform1f(size, resolution);
-    gl.drawArrays(gl.POINTS, 0, count);
+    draw();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
   };

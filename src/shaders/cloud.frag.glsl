@@ -1,11 +1,18 @@
 flat in vec2 compression;
 flat in float cutoff;
+flat in float relief;
 flat in float rootShade;
 in vec3 rgb;
 in float opacity;
 uniform bool multisampled;
+// Complementary screen-door masks keep depth opaque through a tile fade.
+uniform vec2 lodInterval;
 out vec4 frag;
 void main() {
+  if (district && (lodInterval.x > 0.0 || lodInterval.y < 1.0)) {
+    float rank = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (rank < lodInterval.x || rank >= lodInterval.y) discard;
+  }
   vec2 v = gl_PointCoord * 2.0 - 1.0;
   // Point coordinates have a downward y axis, camera space has an upward one.
   // Ground contact darkens the root. Narrow the tip along the minor axis.
@@ -21,6 +28,6 @@ void main() {
     float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     if (coverage <= threshold) discard;
   }
-  float shoulder = mix(0.92, 1.0, smoothstep(cutoff, 0.85, weight));
+  float shoulder = mix(0.92 + 0.065 * relief, 1.0, smoothstep(cutoff, 0.85, weight));
   frag = vec4(rgb * shoulder * (1.0 - 0.33 * rootShade + 0.43 * tip), coverage);
 }

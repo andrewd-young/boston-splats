@@ -2,18 +2,39 @@ import { backBay } from "../src/travel.ts";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SPLAT_BYTES, generateWorld, moveOnMap } from "../src/world.ts";
+import { TILE_SIDE, FACADE, SPLAT_BYTES, generateWorld, moveOnMap } from "../src/world.ts";
 
 const bytes = await readFile("target/wasm32-unknown-unknown/release/boston_unbuilt.wasm");
-const { map, edges, points, lamps, incident } = await generateWorld(new Uint8Array(bytes), true);
+const tiles = TILE_SIDE ** 2;
+function refined(points: Uint8Array) {
+  let count = 0;
+  for (let i = 23; i < points.length; i += SPLAT_BYTES) if (points[i] & FACADE) count++;
+  return count;
+}
+let squareCount = 0,
+  squareDetail = 0;
+const { map, edges, points, lamps, incident } = await generateWorld(
+  new Uint8Array(bytes),
+  true,
+  (square) => {
+    squareCount = square.points.length / SPLAT_BYTES;
+    squareDetail = refined(square.points);
+    assert.ok(square.points.buffer.byteLength <= 128 * 1024 ** 2);
+  },
+);
+test("district includes the Copley foreground and its refinable walls", () => {
+  assert.ok(squareCount > 4_200_000);
+  assert.ok(squareDetail > 100_000);
+  assert.deepEqual(backBay[0].slice(1), [0, -19, 0, 0.175]);
+});
 if (!map) throw Error("Missing district");
 const { ranges, deck, detail, plan } = map;
 
 test("the complete district has ordered buffer ranges and fits the memory guardrail", () => {
-  assert.equal(ranges.length, 1025);
+  assert.equal(ranges.length, tiles + 1);
   assert.equal(ranges[0], 0);
   assert.ok(ranges.every((end, i) => i === 0 || ranges[i - 1] <= end));
-  assert.ok(ranges[1024] > 1_000_000 && ranges[1024] < points.length / SPLAT_BYTES);
+  assert.ok(ranges[tiles] > 1_000_000 && ranges[tiles] < points.length / SPLAT_BYTES);
   assert.ok(points.buffer.byteLength <= 128 * 1024 ** 2);
   assert.equal(incident.length, points.length / SPLAT_BYTES);
   assert.ok(incident.some((v) => v > 0));
@@ -22,24 +43,33 @@ test("the complete district has ordered buffer ranges and fits the memory guardr
 
 test("Dartmouth leads from Boylston across Storrow to the lagoon and the Charles", () => {
   const at = (x: number, z: number, channel: number) =>
-    edges[4 * (Math.floor((x + 672) * 2) + 2048 * Math.floor((z + 672) * 2)) + channel] > 127;
-  for (const x of [-33, -81, -129, -149, -197, -244]) assert.ok(at(x, -20, 0));
-  assert.ok(at(-143, -42, 1) && !at(-139, -42, 1));
-  assert.ok(at(-18.5, 29, 2));
-  assert.ok(at(-310, -88, 2) && !at(-324, -88, 2) && at(-380, -88, 2));
-  assert.equal(deck(-277.63, -16.04), 0);
-  assert.ok(deck(-277.7, -5) > 1.8);
-  assert.ok(deck(-286, 5) > 3.5 && deck(-295.3, -17.15) < 0.1);
-  assert.ok(deck(-310, -87.26) > 0 && deck(-349, -88) > 0);
-  assert.ok(deck(-378, -472) > 4 && deck(-378, -455) < 0);
+    edges[4 * (Math.floor(x + 1344) + 2048 * Math.floor(z + 1344)) + channel] > 127;
+  for (const x of [-66, -162, -258, -298, -394, -488]) assert.ok(at(x, -40, 0));
+  assert.ok(at(-286, -84, 1) && !at(-278, -84, 1));
+  assert.ok(at(-37, 58, 2));
+  assert.ok(at(-620, -176, 2) && !at(-648, -176, 2) && at(-760, -176, 2));
+  assert.equal(deck(-555.26, -32.08), 0);
+  assert.ok(deck(-555.4, -10) > 2.8);
+  assert.ok(deck(-572, 10) > 5.3 && deck(-590.62, -34.3) < 0.1);
+  assert.ok(deck(-620, -174.52) > 0 && deck(-698, -176) > 0);
+  assert.ok(deck(-756, -944) > 6 && deck(-756, -910) < 0);
 });
 
 test("all detailed tiles reuse one allocation and regenerate deterministically", () => {
-  const first = detail(22 * 32 + 21).slice();
-  assert.ok(first.byteLength > 0);
+  const key = 39 * TILE_SIDE + 36;
+  const first = detail(key).slice();
+  const middle = detail(key, true).slice();
+  assert.ok(
+    middle.length > (ranges[key + 1] - ranges[key]) * SPLAT_BYTES && middle.length < first.length,
+  );
+  assert.deepEqual(detail(key, true), middle);
+  assert.ok(refined(first) > 1000);
   const initialBytes = points.buffer.byteLength;
   let total = 0;
-  for (let i = 0; i < 1024; i++) {
+  for (let i = 0; i < tiles; i++) {
+    const mid = detail(i, true);
+    assert.equal(mid.buffer, points.buffer);
+    assert.equal(mid.byteOffset, points.byteOffset);
     const tile = detail(i);
     assert.equal(tile.buffer, points.buffer);
     assert.equal(tile.byteOffset, points.byteOffset);
@@ -49,15 +79,16 @@ test("all detailed tiles reuse one allocation and regenerate deterministically",
     total += tile.byteLength / SPLAT_BYTES;
   }
   assert.ok(total > points.byteLength / SPLAT_BYTES);
-  assert.deepEqual(detail(22 * 32 + 21), first);
-  assert.equal(detail(1024).length, 0);
+  assert.deepEqual(detail(39 * TILE_SIDE + 36), first);
+  assert.equal(detail(tiles).length, 0);
 });
 
 test("roof obstacles leave the Dartmouth route and every preset accessible", () => {
-  const at = (x: number, z: number) => plan[Math.floor(x + 672) + 1024 * Math.floor(z + 672)];
+  const at = (x: number, z: number) =>
+    plan[Math.floor(x / 2 + 672) + 1024 * Math.floor(z / 2 + 672)];
   assert.equal(plan.length, 1024 ** 2);
-  for (let x = 0; x >= -277; x--) assert.ok(at(x, -20) < 5);
-  assert.ok(at(-10, -47) >= 5);
+  for (let x = 0; x >= -554; x--) assert.ok(at(x, -40) < 5);
+  assert.ok(at(-20, -94) >= 5);
   for (const [, x, z] of backBay) {
     assert.ok(at(x, z) < 5 && deck(x, z) >= 0);
   }
@@ -102,9 +133,9 @@ test("every mapped deck follows its profile in both directions at walking speed"
 
 test("movement stops at open water, the bridge edge and occupied lots", () => {
   for (const [x, z, u, v] of [
-    [-362, -88, -362.5, -88],
-    [-378, -471, -378, -470.25],
-    [-10, -34.75, -10, -35.5],
+    [-724, -176, -724.5, -176],
+    [-756, -941.5, -756, -940.75],
+    [-20, -69.75, -20, -70.5],
   ]) {
     assert.deepEqual(moveOnMap({ deck, plan }, x, z, u, v), [x, z]);
   }

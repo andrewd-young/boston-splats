@@ -1,14 +1,14 @@
-// Half-metre texels, centred southwest of the Copley origin.
+// One-metre texels, centred northwest of the Copley origin.
 use crate::landscape::{numbers, rows, Pixel};
 pub const SIDE: usize = 2048;
 pub fn cell(v: f32) -> usize {
-    ((v + 672.) * 2.).clamp(0., 2047.) as usize
+    (v + 1344.).clamp(0., 2047.) as usize
 }
 pub fn index(x: f32, z: f32) -> usize {
     cell(x) + SIDE * cell(z)
 }
 fn coord(i: usize) -> f32 {
-    i as f32 * 0.5 - 671.75
+    i as f32 - 1343.5
 }
 
 // Scan each polygon once. Only measure exact distances in the 1.5 m
@@ -101,7 +101,7 @@ pub fn bake() -> Vec<Pixel> {
     field
 }
 
-// One byte per metre for the navigation view. Fill overlapping roof parts
+// One byte per two metres for the navigation view. Fill overlapping roof parts
 // from the same rings used to compile wall sections. Keep the tallest part.
 pub fn plan(ground: &[Pixel]) -> Vec<u8> {
     const N: usize = SIDE / 2;
@@ -131,14 +131,14 @@ pub fn plan(ground: &[Pixel]) -> Vec<u8> {
                 (lo.min(cell(z) / 2), hi.max(cell(z) / 2))
             });
         for j in lo..=hi {
-            let z = j as f32 - 671.5;
+            let z = j as f32 * 2. - 1343.;
             hits.clear();
             for i in (0..pts.len()).step_by(2) {
                 let k = (i + 2) % pts.len();
                 if (pts[i + 1] > z) != (pts[k + 1] > z) {
                     let x =
                         pts[i] + (pts[k] - pts[i]) * (z - pts[i + 1]) / (pts[k + 1] - pts[i + 1]);
-                    hits.push((x + 672.).round().clamp(0., N as f32) as usize);
+                    hits.push((x * 0.5 + 672.).round().clamp(0., N as f32) as usize);
                 }
             }
             hits.sort_unstable();

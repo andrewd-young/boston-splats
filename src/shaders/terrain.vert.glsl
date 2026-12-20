@@ -88,14 +88,14 @@ vec3 basinWater(vec3 world, vec2 p, float edge, float pixel, float sun, vec3 vie
   vec2 flow = windAt(parcel, 0.0) / length(windVelocity);
   float strength = length(flow);
   vec2 chop = eddy(parcel / 28.0);
-  bool river = district && p.x < -240.0;
+  bool river = district && p.x < -480.0;
   vec2 slope = strength * (0.035 * fine * chop + 0.014 * flow);
   if (river) {
-    float exposure = mix(0.42, 1.0, smoothstep(312.0, 355.0, -p.x));
+    float exposure = mix(0.42, 1.0, smoothstep(624.0, 710.0, -p.x));
     slope += exposure * strength * (0.066 * eddy(parcel / vec2(10.0, 34.0)) + 0.038 * chop * fine);
     vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
     vec3 ray = reflect(view, normal);
-    vec3 reflection = environment(world, ray, 1, 1.8 + strength);
+    vec3 reflection = environment(world, ray, 3, 1.8 + strength);
     float shine = fresnel(dot(-view, normal), 0.09);
     vec3 body = daylight(vec3(0.065, 0.17, 0.19), 0.4 + 0.4 * sun);
     float sparkle = pow(max(0.0, dot(ray, sunDirection)), 280.0);
@@ -150,7 +150,7 @@ float groundHeight(vec2 p) {
   vec4 ground = surfaceAt(edges, 0.29);
   float lip = 0.058 * curbCoverage(edges, 0.185, 0.185);
   float h = grade(p.y) + lip + dot(ground, vec4(-0.09, 0.12, 0.21, 0.06));
-  h = mix(h, district && p.x < -240.0 ? -0.42 : poolLevel, ground.w);
+  h = mix(h, district && p.x < -480.0 ? -0.42 : poolLevel, ground.w);
   h += 0.064 * (1.0 - smoothstep(0.13, 0.54, abs(edges.z)));
   return h;
 }
@@ -166,7 +166,14 @@ void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   gl_PointSize = 1.0;
   if (ring > 254.0 || gl_InstanceID > 0 && ring < 125.0) return;
-  p += spacing * 0.22 * (vec2(grain(cell), grain(cell + 11.3)) - 0.5);
+  // Collapse each group of four onto its exact jittered parent before
+  // retiring the inner grid. The footprint follows the same transition.
+  vec2 parent = floor(cell * 0.5);
+  float morph = smoothstep(156.0, 242.0, ring);
+  vec2 jitter = vec2(grain(cell), grain(cell + 11.3)) - 0.5;
+  vec2 coarse = vec2(grain(parent), grain(parent + 11.3)) - 0.5;
+  p = mix(p + spacing * 0.22 * jitter, 2.0 * spacing * (parent + 0.5 + 0.22 * coarse), morph);
+  spacing *= 1.0 + morph;
   vec3 world = vec3(p.x, groundHeight(p), p.y);
   vec3 q = transpose(basis) * (world - cam);
   vec2 clip = q.xy * 2.0 * focal * res.y / res;
@@ -211,11 +218,12 @@ void main() {
     mix(vec3(0.36, 0.235, 0.16), vec3(0.56, 0.4, 0.28), fract(p.y * 5.0)),
     ground.z
   );
-  if (district) {
-    float brick = float(p.x > -275.0 && p.x < -40.0);
-    stone = mix(stone, sidewalk(p, footprint), brick * (1.0 - ground.y));
-  } else if (p.x < -74.0 || p.y < -53.0) stone = sidewalk(p, footprint);
-  vec3 road = asphalt(p / mapScale, footprint / mapScale);
+  float localBrick = float(p.x < -74.0 || p.y < -53.0);
+  float brick = district
+    ? mix(float(p.x > -550.0 && p.x < -80.0) * (1.0 - ground.y), localBrick, squareWeight(p))
+    : localBrick;
+  if (brick > 0.0) stone = mix(stone, sidewalk(p, footprint), brick);
+  vec3 road = asphalt(p, footprint);
   stone = mix(stone, road, ground.x);
   float edgeWidth = clamp(footprint, 0.006, 0.15);
   float curb = curbCoverage(edges, 0.145, edgeWidth);
@@ -227,10 +235,12 @@ void main() {
   stone = mix(stone, granite, max(curb, rim));
   float marks = groundStipple(p, footprint);
   stone *= 1.0 + marks * (0.74 + 0.22 * ground.y) * (1.0 - ground.w);
-  vec2 lamp = textureLod(lampField, mapUV(p), 0.0).rg;
+  vec2 lamp = fieldAt(lampField, squareLamps, p).rg;
   float contact = lamp.g;
   float shade = ambientAt(p) * (1.0 - 0.58 * contact * smoothstep(0.72, 1.0, assembly));
-  float dust = (fleck - 0.5) * detail + (grain(cell + 13.2) - 0.5) * 0.47 * detail;
+  float dust =
+    (fleck - 0.5) * detail +
+    (mix(grain(cell + 13.2), grain(parent + 13.2), morph) - 0.5) * 0.47 * detail;
 
   float diffuse = max(0.0, dot(normal, sunDirection));
   float visibilityToSun = directLight(

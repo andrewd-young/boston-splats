@@ -14,7 +14,7 @@ rules = json.loads((output / 'back-bay.json').read_text())
 scale = rules['scale']
 lon0, lat0 = rules['origin']
 axis_x, axis_z = rules['axis']
-extent = box(-668, -668, 348, 348)
+extent = box(-1336, -1336, 696, 696)
 
 
 def local(lon, lat):
@@ -44,6 +44,20 @@ def city():
     buildings = rules['buildings']
     streets = []
     district = box(*rules['streetBounds'])
+    square = rules['square']
+    square_trees = box(*square['treeBounds'])
+    square_street = box(*square['streetBounds'])
+    # Only keep the study's foreground. Background models need walk-up
+    # detail now that the player can reach them from adjoining streets.
+    core = box(*square['roofBounds'])
+    square_ids = set()
+    for line in (output / square['roofs']).read_text().splitlines():
+        if not line or line.startswith('#'):
+            continue
+        key, _, _, *coords = line.split()
+        if core.intersects(Polygon(zip(map(float,coords[::2]),map(float,coords[1::2])))):
+            square_ids.add(key)
+    (output / 'square-ids.txt').write_text(''.join(key+'\n' for key in sorted(square_ids)))
     clear = union_all([box(*bounds) for bounds in rules['clearZones']])
     for item in json.loads((source/'bb-sam.json').read_text())['features']:
         if not item['geometry']:
@@ -55,14 +69,14 @@ def city():
         for part in get_parts(line.intersection(district)):
             if part.geom_type != 'LineString':
                 continue
-            width = widths.get(name, 2.8 if name else 1.6)
+            width = widths.get(name, 5.6 if name else 3.2)
             streets.append(part.buffer(width, quad_segs=3))
             if name in parking['streets'] and part.length > parking['minLength']:
                 lo, hi = parking['zRange']
                 for i in range(parking['start'], int(part.length) - parking['endClearance'],
                                parking['spacing']):
                     a = part.interpolate(i)
-                    if lo < a.y < hi:
+                    if lo < a.y < hi and not square_street.contains(a):
                         emit(lots, 'car', [(a.x + width - parking['inset'], a.y)])
             if name in widths and name not in lamps['exclude'] and part.length > lamps['minLength']:
                 count = int(part.length // lamps['spacing']) + 1
@@ -74,7 +88,7 @@ def city():
                     offset = (1 if i % 2 else -1) * (width + lamps['setback'])
                     x = p.x + offset * (a.y-b.y) / 2
                     z = p.y + offset * (b.x-a.x) / 2
-                    if not clear.contains(Point(x,z)):
+                    if not clear.contains(Point(x,z)) and not square_street.contains(Point(x,z)):
                         kind = 'rack' if interval and i % interval == 0 else 'lamp'
                         emit(lots, kind, [(x,z)])
     roads = union_all(streets)
@@ -95,10 +109,10 @@ def city():
             shape = Polygon([local(*v) for v in item['geometry']['rings'][0]]).buffer(0)
             h = (tags['Bld_Height_Ft'] or 0)*.3048*scale
             for part in get_parts(shape):
-                if part.area < 1:
+                if part.area < 4:
                     continue
-                footprints.append(orient(part.simplify(.42)))
-                records.append((tags['BLD_ID'],round(h if h>1 else 6,1)))
+                footprints.append(orient(part.simplify(.84)))
+                records.append((tags['BLD_ID'],round(h if h>2 else 12,1)))
     plan=(output/'lots.txt').open('w')
     tree = STRtree(footprints)
     for shape,(key,h) in zip(footprints, records):
@@ -111,32 +125,54 @@ def city():
             if edge.length < .18:
                 continue
             u,v = (b[0]-a[0])/edge.length, (b[1]-a[1])/edge.length
-            n = ceil(edge.length/12)
-            for i in range(n):
-                start,end,mid = [edge.interpolate(t/n,normalized=True) for t in (i,i+1,i+.5)]
-                q = Point(mid.x+v*.55,mid.y-u*.55)
-                base = max((records[j][1] for j in tree.query(q,predicate='within')),default=0)
-                if base >= h:
+            if key in square_ids:
+                continue
+            # Probe just outside the wall. Split wherever a neighbour starts
+            # or ends so a partial overlap cannot erase an exposed return.
+            probe = LineString([(x+v*.025, z-u*.025) for x,z in (a,b)])
+            cuts = {0., edge.length}
+            neighbours = []
+            for j in tree.query(probe, predicate='intersects'):
+                if footprints[j] is shape:
                     continue
-                face = LineString([mid,(mid.x+v*10,mid.y-u*10)]).intersects(roads)
-                style = 'stone' if key in buildings['stone'] else 'brick'
-                if h > buildings['glassAbove']:
-                    style = 'glass'
-                if face and style == 'brick' and any(
-                    lo < mid.x < hi for lo, hi in buildings['shopBandsX']
-                ):
-                    style='shop'
-                emit(lots,style,[start.coords[0],end.coords[0]],key,h,base,int(face))
+                for part in get_parts(probe.intersection(footprints[j])):
+                    if part.geom_type != 'LineString' or part.length < .01:
+                        continue
+                    l,r = sorted(probe.project(Point(c)) for c in (part.coords[0],part.coords[-1]))
+                    cuts.update((l,r))
+                    neighbours.append((l,r,records[j][1]))
+            spans = []
+            for left,right in zip(sorted(cuts),sorted(cuts)[1:]):
+                base = max((y for l,r,y in neighbours if l < (left+right)/2 < r),default=0)
+                if spans and spans[-1][2] == base:
+                    spans[-1] = (spans[-1][0], right, base)
+                else:
+                    spans.append((left,right,base))
+            for left,right,base in spans:
+                if base >= h or right-left < .075:
+                    continue
+                n = ceil((right-left)/12)
+                for i in range(n):
+                    start,end,mid = [edge.interpolate(left+(right-left)*t/n) for t in (i,i+1,i+.5)]
+                    face = LineString([mid,(mid.x+v*18,mid.y-u*18)]).intersects(roads)
+                    style = 'stone' if key in buildings['stone'] else 'brick'
+                    if h > buildings['glassAbove']:
+                        style = 'glass'
+                    if face and style == 'brick' and any(
+                        lo < mid.x < hi for lo, hi in buildings['shopBandsX']
+                    ):
+                        style='shop'
+                    emit(lots,style,[start.coords[0],end.coords[0]],key,h,base,int(face))
     with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:
         for row in csv.DictReader(file):
             if not row['neighborhood'].startswith(rules['treeNeighborhood']) or not row['x_longitude']:
                 continue
             p=Point(local(row['x_longitude'],row['y_latitude']))
-            if clear.contains(p):
+            if clear.contains(p) or square_trees.contains(p):
                 continue
             if not district.contains(p) or roads.contains(p) or len(tree.query(p,predicate='within')):
                 continue
-            emit(lots,'tree',p.coords,round(min(3.6,1.4+.062*float(row['dbh'] or 0)),2))
+            emit(lots,'tree',p.coords,round(min(5.0,2+.11*float(row['dbh'] or 0)),2))
 
 
 def waterfront():
@@ -174,9 +210,9 @@ def waterfront():
                 or river.contains(p.centroid)):
             continue
         try:
-            h=float(tags.get('height',0))*scale or float(tags.get('building:levels',5))*1.9
+            h=float(tags.get('height',0))*scale or float(tags.get('building:levels',5))*3.8
         except ValueError:
-            h=10
+            h=20
         emit(skyline,'mass',list(orient(p.simplify(1.1)).exterior.coords)[:-1],round(h,1))
     polygon(out, 'grass', Polygon(water['lawn']))
     for k, (_, tags) in ways.items():

@@ -4,12 +4,14 @@ layout(location = 1) in vec4 color;
 layout(location = 2) in vec4 surface;
 flat out vec2 compression;
 flat out float cutoff;
+flat out float relief;
 flat out float rootShade;
 out vec3 rgb;
 out float opacity;
 uniform float facadeRange;
 void main() {
   float kind = materialKind(surface.w);
+  relief = float(surface.w >= facadeBit);
   float detail = 0.0;
   if (surface.w >= facadeBit) {
     detail =
@@ -132,13 +134,15 @@ void main() {
     (mix(fract(k * 73.0), grainSeed, detail) - 0.5) *
       mix(0.36, 0.245, detail) *
       mix(0.28, 1.0, resolved);
+  // On a continuous wall, sub-samples share most of the parent pigment.
+  tint = mix(tint, 0.98, relief * 0.48);
   vec3 albedo = color.rgb * tint;
   vec3 lit = daylight(albedo, exposure) * ambient;
   if (grass || leaf) lit *= foliageTint(pos.xz);
   if (leaf) lit *= mix(1.0, mix(0.87, 1.12, k), resolved);
   if (glass) {
     vec3 reflected = reflect(-view, normal);
-    int layer = p.x < (district ? -255.0 : -48.0) ? 1 : 2;
+    int layer = district && p.x < -510.0 ? 3 : p.x < -48.0 ? 1 : 2;
     vec3 scene = environment(p, reflected, layer, car ? 0.69 : 1.45);
     lit = mix(
       lit,
@@ -151,7 +155,9 @@ void main() {
   if (district && height < 4.0)
     localLight = max(
       localLight,
-      textureLod(lampField, mapUV(p.xz), 0.0).r * (1.0 - smoothstep(0.0, 4.0, height))
+      (1.0 - squareWeight(p.xz)) *
+        textureLod(lampField, mapUV(p.xz), 0.0).r *
+        (1.0 - smoothstep(0.0, 4.0, height))
     );
   lit += lamplight(localLight) * albedo;
   vec3 base = aerialPerspective(lit, p - cam);

@@ -4,10 +4,12 @@ export const FACADE = 8;
 
 type WorldExports = {
   generate(): bigint;
+  copley(): bigint;
   district(): bigint;
   ranges(): number;
   plan(): number;
   detail(k: number): bigint;
+  street(k: number): bigint;
   deck(x: number, z: number): number;
   surface(): number;
   incident(): number;
@@ -15,11 +17,19 @@ type WorldExports = {
   edges(): number;
   memory: WebAssembly.Memory;
 };
-export async function generateWorld(bytes: Uint8Array<ArrayBuffer>, district = false) {
+export const TILE_SIDE = 64;
+export async function generateWorld(
+  bytes: Uint8Array<ArrayBuffer>,
+  district = false,
+  uploadSquare?: (data: ReturnType<typeof readWorld>) => void,
+) {
   const { instance } = await WebAssembly.instantiate(bytes);
   const wasm = instance.exports as unknown as WorldExports;
-  // Rust packs the vertex count above the 32-bit byte offset.
-  const handle = district ? wasm.district() : wasm.generate();
+  // The next generation reuses these bytes. Upload to WebGL synchronously.
+  if (district && uploadSquare) uploadSquare(readWorld(wasm, wasm.copley(), false));
+  return readWorld(wasm, district ? wasm.district() : wasm.generate(), district);
+}
+function readWorld(wasm: WorldExports, handle: bigint, district: boolean) {
   const count = Number(handle >> 32n);
   const offset = Number(handle & 0xffffffffn);
   const edgeOffset = wasm.edges();
@@ -27,11 +37,11 @@ export async function generateWorld(bytes: Uint8Array<ArrayBuffer>, district = f
   const side = district ? 2048 : 512;
   const map = district
     ? {
-        ranges: new Uint32Array(buffer, wasm.ranges(), 1025),
+        ranges: new Uint32Array(buffer, wasm.ranges(), TILE_SIDE * TILE_SIDE + 1),
         plan: new Uint8Array(buffer, wasm.plan(), 1024 * 1024),
         deck: wasm.deck,
-        detail(k: number) {
-          const tile = wasm.detail(k);
+        detail(k: number, street = false) {
+          const tile = street ? wasm.street(k) : wasm.detail(k);
           return new Uint8Array(
             wasm.memory.buffer,
             Number(tile & 0xffffffffn),
@@ -62,7 +72,8 @@ export function moveOnMap(
   const [minX, minZ, maxX, maxZ] = views.bounds;
   nextX = Math.max(minX, Math.min(maxX, nextX));
   nextZ = Math.max(minZ, Math.min(maxZ, nextZ));
-  const lot = (u: number, v: number) => map.plan[Math.floor(u + 672) + 1024 * Math.floor(v + 672)];
+  const lot = (u: number, v: number) =>
+    map.plan[Math.floor(u * 0.5 + 672) + 1024 * Math.floor(v * 0.5 + 672)];
   // Try each axis separately so the viewer can slide along a bank or rail.
   const level = map.deck(x, z);
   const walkable = (a: number, b: number) => {

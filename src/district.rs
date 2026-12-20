@@ -9,8 +9,14 @@ use crate::{
 };
 use std::{cell::RefCell, sync::atomic::Ordering::Relaxed};
 
-const TILES: usize = 32;
+const TILES: usize = 64;
 const WIDTH: f32 = 32.;
+#[derive(Clone, Copy, PartialEq)]
+enum Level {
+    Skyline,
+    Street,
+    Close,
+}
 enum Feature {
     Wall {
         style: &'static str,
@@ -25,7 +31,6 @@ enum Feature {
     Signal(f32),
     Boat(f32),
     Bench,
-    Church,
 }
 struct Site {
     x: f32,
@@ -42,11 +47,11 @@ struct District {
 }
 thread_local! {static CITY:RefCell<Option<District>>=const{RefCell::new(None)};}
 fn tile(v: f32) -> usize {
-    ((v + 672.) / WIDTH) as usize
+    ((v + 1344.) / WIDTH) as usize
 }
 impl District {
     fn add(&mut self, x: f32, z: f32, feature: Feature) {
-        if (-672. ..352.).contains(&x) && (-672. ..352.).contains(&z) {
+        if (-1344. ..704.).contains(&x) && (-1344. ..704.).contains(&z) {
             self.tiles[tile(z) * TILES + tile(x)].push(Site { x, z, feature });
         }
     }
@@ -110,7 +115,6 @@ impl District {
             match kind {
                 "span" | "bank" => continue,
                 "boat" => self.add(x, z, Feature::Boat(a[2])),
-                "church" => self.add(x, z, Feature::Church),
                 "bench" => self.add(x, z, Feature::Bench),
                 "signal" => self.add(x, z, Feature::Signal(a[2])),
                 "row" => {
@@ -151,14 +155,15 @@ impl District {
             }
         }
     }
-    fn render(&mut self, k: usize, near: bool) {
+    fn render(&mut self, k: usize, level: Level) {
+        let near = level == Level::Close;
         let w = &mut self.world;
         for s in &self.tiles[k] {
             let (x, z) = (s.x, s.z);
             w.seed = x.to_bits().rotate_left(11) ^ z.to_bits().wrapping_mul(31337);
             let f = Frame::new(x, z, 0.);
             match s.feature {
-                Feature::Wall { .. } => s.wall(w, near),
+                Feature::Wall { .. } => s.wall(w, level),
                 Feature::Tree(r) => w.canopy(x, z, r, near),
                 Feature::Bench => w.bench(Frame::new(x, z, TAU * 0.25)),
                 Feature::Car => {
@@ -185,28 +190,18 @@ impl District {
                         w.mark([x, 4., z], 0xffefc9, 0.24, [0., 1., 0.], 6);
                     }
                 }
-                Feature::Church => {
-                    let start = w.points.len();
-                    w.church();
-                    for p in &mut w.points[start..] {
-                        let v = &mut p.position_size;
-                        v[0] = x + v[0] * 0.62;
-                        v[1] *= 0.61;
-                        v[2] = z + (v[2] - 49.6) * 0.63;
-                        v[3] *= 0.66;
-                    }
-                }
             }
         }
         if near {
-            let x0 = (k % TILES) as f32 * WIDTH - 672.;
-            let z0 = (k / TILES) as f32 * WIDTH - 672.;
+            let x0 = (k % TILES) as f32 * WIDTH - 1344.;
+            let z0 = (k / TILES) as f32 * WIDTH - 1344.;
             w.seed = k as u32;
             for i in 0..96 {
                 for j in 0..96 {
                     let x = x0 + (i as f32 + w.r()) / 3.;
                     let z = z0 + (j as f32 + w.r()) / 3.;
-                    if self.ground[index(x, z)][1] < 176
+                    if (x.abs() < 128. && z.abs() < 128.)
+                        || self.ground[index(x, z)][1] < 176
                         || self
                             .spans
                             .iter()
@@ -231,7 +226,8 @@ impl District {
     }
 }
 impl Site {
-    fn wall(&self, w: &mut World, near: bool) {
+    fn wall(&self, w: &mut World, level: Level) {
+        let near = level == Level::Close;
         let Feature::Wall {
             style,
             top,
@@ -251,59 +247,80 @@ impl Site {
         let normal = f.outward();
         let front = Frontage::new(self.x, self.z, len, top, style == "stone");
         let height = top - base;
-        let size = if near {
-            if street {
-                0.24
-            } else {
-                0.38
-            }
-        } else if street {
-            0.78
+        if near && base == 0. {
+            let size = match style {
+                "shop" => 0.17,
+                "glass" => 0.32,
+                _ if street || top < 33. => 0.225,
+                _ => 0.38,
+            };
+            w.wall_samples(
+                [self.x, self.z],
+                [dx, dz],
+                [normal[0], normal[2]],
+                top,
+                style == "glass",
+                size,
+                &front,
+            );
         } else {
-            1.18
-        };
-        let (n, m) = front.divisions(
-            (len * 1.2 / size).ceil() as usize,
-            (height * 1.2 / size).ceil() as usize,
-        );
-        let size = size.max(1.24 * (len / n as f32).max(height / m as f32));
-        let floor = (top / 3.5).round().max(1.);
-        for a in 0..=n {
-            let u = a as f32 / n as f32;
-            for b in 0..=m {
-                let v = b as f32 / m as f32;
-                let (level, stretch) = if near && base == 0. && style != "glass" {
-                    front.row_height(u, v)
+            // Elevated setbacks retain the same absolute floor positions.
+            let size = if near {
+                0.32
+            } else if level == Level::Street {
+                if style == "glass" {
+                    0.76
                 } else {
-                    (v, 1.)
-                };
-                let y = base + level * height;
-                let (depth, color, pane) = if style == "glass" {
-                    if (u * (len / 2.5).round()).fract() < 0.095 || (y * floor / top).fract() < 0.12
-                    {
-                        (0.08, 0x354654, false)
+                    0.52
+                }
+            } else if street {
+                1.55
+            } else {
+                2.32
+            };
+            let n = (len * 1.2 / size).ceil() as usize;
+            let m = (height * 1.2 / size).ceil() as usize;
+            // Align columns with window centres even across the street.
+            let (n, m) = if !near && style != "glass" && base == 0. {
+                let (cols, rows) = front.divisions(n, m);
+                // Keep even steps per bay and storey without opening holes
+                // where the nearest multiple rounds below the coverage limit.
+                (
+                    if cols * 6 < n * 5 { n } else { cols },
+                    if rows * 6 < m * 5 { m } else { rows },
+                )
+            } else {
+                (n, m)
+            };
+            for a in 0..=n {
+                let u = a as f32 / n as f32;
+                for b in 0..=m {
+                    let y = base + height * b as f32 / m as f32;
+                    let (depth, color, pane) = if style == "glass" {
+                        if (u * (len / 3.6).round()).fract() < 0.15 || (y / 4.).fract() < 0.13 {
+                            (0.08, 0x36546d, false)
+                        } else {
+                            (
+                                0.,
+                                if dx.abs() > dz.abs() {
+                                    0x54778e
+                                } else {
+                                    0x345369
+                                },
+                                true,
+                            )
+                        }
                     } else {
-                        (
-                            0.,
-                            if dx.abs() > dz.abs() {
-                                0x6590a5
-                            } else {
-                                0x395a74
-                            },
-                            true,
-                        )
-                    }
-                } else {
-                    front.sample(u, (base + v * height) / top, near && base == 0.)
-                };
-                let pos = f.at(u * len, y, -depth * 0.64);
-                w.mark(
-                    pos,
-                    color,
-                    size * stretch,
-                    normal,
-                    if pane { 3 } else { 1 } | if near { FACADE } else { 0 },
-                );
+                        front.sample(u, y / top, false)
+                    };
+                    w.mark(
+                        f.at(u * len, y, -depth),
+                        color,
+                        size,
+                        normal,
+                        if pane { 3 } else { 1 } | if near { FACADE } else { 0 },
+                    );
+                }
             }
         }
         if near && street && base == 0. && len > 3.6 && top > 3.5 {
@@ -440,7 +457,7 @@ impl World {
         let f = Frame::new(x, z, (b - z).atan2(a - x));
         let highway = r > 4.;
         let dock = r > 2. && !highway;
-        let step = if highway { 0.32 } else { 0.145 };
+        let step = if highway { 0.55 } else { 0.21 };
         let n = (len / step).ceil() as usize;
         let m = (2. * r / step).ceil() as usize;
         let normal = [-(a - x) * (y1 - y0) / len, len, -(b - z) * (y1 - y0) / len]
@@ -461,7 +478,7 @@ impl World {
                 } else {
                     0xb29472
                 };
-                self.mark(f.at(len * t, y, d), c, step * 1.36, normal, 1);
+                self.mark(f.at(len * t, y, d), c, step * 1.36, normal, 1 | FACADE);
             }
         }
         for v in [-r, r] {
@@ -505,6 +522,7 @@ fn handle(points: &[Splat]) -> u64 {
 
 #[no_mangle]
 pub extern "C" fn district() -> u64 {
+    crate::SQUARE.with(|slot| slot.borrow_mut().take());
     let ground = bake().leak();
     let mut city = District {
         tiles: (0..TILES * TILES).map(|_| Vec::new()).collect(),
@@ -520,7 +538,7 @@ pub extern "C" fn district() -> u64 {
     city.load();
     for k in 0..city.tiles.len() {
         city.ranges.push(city.world.points.len() as u32);
-        city.render(k, false);
+        city.render(k, Level::Skyline);
     }
     city.ranges.push(city.world.points.len() as u32);
     for &s in &city.spans {
@@ -544,8 +562,8 @@ pub extern "C" fn district() -> u64 {
                 continue;
             }
             let wall = Frontage::new(x, z, len, a[0], i % 4 == 0);
-            let n = len.ceil() as usize;
-            let m = a[0].ceil().max(1.) as usize;
+            let n = (len / 2.4).ceil() as usize;
+            let m = (a[0] / 2.4).ceil().max(1.) as usize;
             for u in 0..=n {
                 for v in 0..=m {
                     let (f, g) = (u as f32 / n as f32, v as f32 / m as f32);
@@ -553,7 +571,7 @@ pub extern "C" fn district() -> u64 {
                     city.world.mark(
                         [x + dx * f, a[0] * g, z + dz * f],
                         c,
-                        1.34,
+                        3.1,
                         [dz / len, 0., -dx / len],
                         if pane { 3 } else { 1 },
                     );
@@ -575,12 +593,13 @@ pub extern "C" fn district() -> u64 {
             }
         }
     }
-    let points = &city.world.points;
+    let points = &mut city.world.points;
     let mut incident = vec![0; points.len()];
-    let lamps = crate::lamp_field::bake_at(points, &mut incident, 2., 160.);
+    let lamps = crate::lamp_field::bake_at(points, &mut incident, 1., 320.);
     let mut shade = vec![255u8; SIDE * SIDE];
-    for p in points {
+    for p in points.iter_mut() {
         let [x, y, z, _] = p.position_size;
+        p.position_size[1] += crate::grade(z);
         if y > 0.3 {
             continue;
         }
@@ -614,12 +633,22 @@ pub extern "C" fn ranges() -> usize {
 // remains valid only until the next request.
 #[no_mangle]
 pub extern "C" fn detail(k: usize) -> u64 {
+    stream(k, Level::Close)
+}
+#[no_mangle]
+pub extern "C" fn street(k: usize) -> u64 {
+    stream(k, Level::Street)
+}
+fn stream(k: usize, level: Level) -> u64 {
     CITY.with(|c| {
         let mut state = c.borrow_mut();
         let city = state.as_mut().unwrap();
         city.world.points.clear();
         if k < city.tiles.len() {
-            city.render(k, true);
+            city.render(k, level);
+            for p in &mut city.world.points {
+                p.position_size[1] += crate::grade(p.position_size[2]);
+            }
         }
         handle(&city.world.points)
     })
@@ -646,7 +675,7 @@ pub extern "C" fn deck(x: f32, z: f32) -> f32 {
     CITY.with(|c| {
         let state = c.borrow();
         let city = state.as_ref().unwrap();
-        let floor = if x < -240. && city.ground[index(x, z)][2] > 127 {
+        let floor = if x < -480. && city.ground[index(x, z)][2] > 127 {
             -1.
         } else {
             0.
