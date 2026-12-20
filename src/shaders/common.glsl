@@ -7,6 +7,24 @@ vec2 mapUV(vec2 p) {
     ? (p + 320.0) / 2048.0 + 0.5
     : p / 256.0 + 0.5;
 }
+float grain(vec2 p) {
+  vec3 q = fract(p.xyx * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+// A continuous, world-anchored grain avoids magnifying the map grid up close.
+float noiseAt(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 w = smoothstep(vec2(0), vec2(1), fract(p));
+  return mix(
+    mix(grain(cell), grain(cell + vec2(1, 0)), w.x),
+    mix(grain(cell + vec2(0, 1)), grain(cell + 1.0), w.x),
+    w.y
+  );
+}
+float coverageRank(vec2 p) {
+  return fract(52.982 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
 uniform vec2 res;
 uniform vec3 cam;
 uniform float assembly, clock;
@@ -58,6 +76,7 @@ float surfaceExposure(vec3 normal, float diffuse, float visibilityToSun) {
 }
 // The wall refinement bit shares the packed material byte.
 const float facadeBit = 8.0;
+const float meshFacadeBit = 16.0;
 float materialKind(float tag) {
   return mod(tag, facadeBit);
 }

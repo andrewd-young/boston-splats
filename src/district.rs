@@ -8,7 +8,7 @@ mod signs;
 mod stoop;
 use crate::{
     district_ground::{bake, index, SIDE},
-    frontage::Frontage,
+    frontage::{Frontage, MESH_FACADE},
     lamps::Fixture,
     landscape::{numbers, rows, Pixel, TreeDetail},
     park::{Frame, IRON},
@@ -57,6 +57,7 @@ struct District {
     spans: Vec<[f32; 7]>,
     ramps: Vec<ramp::Run>,
     world: World,
+    facade_start: usize,
     ground: &'static [Pixel],
     plan: Vec<u8>,
     canopy_scale: [f32; 2],
@@ -271,7 +272,7 @@ impl District {
         let w = &mut self.world;
         for s in &self.tiles[k] {
             let (x, z) = (s.x, s.z);
-            w.seed = x.to_bits().rotate_left(11) ^ z.to_bits().wrapping_mul(31337);
+            w.seed = s.seed();
             let f = Frame::new(x, z, 0.);
             match s.feature {
                 Feature::Mast => prudential::mast(w, f),
@@ -403,6 +404,44 @@ impl District {
     }
 }
 impl Site {
+    fn seed(&self) -> u32 {
+        self.x.to_bits().rotate_left(11) ^ self.z.to_bits().wrapping_mul(31337)
+    }
+
+    fn facade(&self) -> Option<(Frame, f32, f32, Frontage)> {
+        let Feature::Wall {
+            style: "brick" | "shop" | "stone",
+            base: 0.,
+            top,
+            street: true,
+            end: [ex, ez],
+            ..
+        } = self.feature
+        else {
+            return None;
+        };
+        let (dx, dz) = (ex - self.x, ez - self.z);
+        let len = dx.hypot(dz);
+        if len < 1.5 || top >= 33. {
+            return None;
+        }
+        let (front, _) = self.frontage(len, Level::Close);
+        Some((Frame::new(self.x, self.z, dz.atan2(dx)), len, top, front))
+    }
+
+    fn frontage(&self, len: f32, level: Level) -> (Frontage, Option<stoop::Entry>) {
+        let Feature::Wall {
+            style, top, yard, ..
+        } = self.feature
+        else {
+            unreachable!()
+        };
+        let mut front = Frontage::new(self.x, self.z, len, top, style == "stone");
+        let entry = (level != Level::Skyline && yard > 0.)
+            .then(|| stoop::Entry::new(&mut front, len, yard, top, self.seed()));
+        (front, entry)
+    }
+
     fn wall(&self, w: &mut World, level: Level, ground: &[Pixel], retail: [f32; 3]) {
         let near = level == Level::Close;
         let Feature::Wall {
@@ -410,8 +449,8 @@ impl Site {
             top,
             base,
             street,
-            yard,
             end: [ex, ez],
+            ..
         } = self.feature
         else {
             return;
@@ -427,9 +466,7 @@ impl Site {
             prudential::wall(w, f, len, base, top, level);
             return;
         }
-        let mut front = Frontage::new(self.x, self.z, len, top, style == "stone");
-        let entry = (level != Level::Skyline && yard > 0.)
-            .then(|| stoop::Entry::new(&mut front, len, yard, top, w.seed));
+        let (front, entry) = self.frontage(len, level);
         let height = top - base;
         if near && base == 0. {
             let size = match style {
@@ -438,6 +475,7 @@ impl Site {
                 _ if street || top < 33. => 0.225,
                 _ => 0.38,
             };
+            let first = w.points.len();
             w.wall_samples(
                 [self.x, self.z],
                 [dx, dz],
@@ -447,6 +485,11 @@ impl Site {
                 size,
                 &front,
             );
+            if self.facade().is_some() {
+                for point in &mut w.points[first..] {
+                    point.surface[3] = (point.surface[3] & !FACADE) | MESH_FACADE;
+                }
+            }
         } else {
             // Elevated setbacks retain the same absolute floor positions.
             let size = if near {
@@ -688,6 +731,7 @@ pub extern "C" fn district() -> u64 {
             seed: 1,
         },
         ground,
+        facade_start: 0,
         canopy_scale: [1., 1.],
         retail: [0.; 3],
         gaps: vec![],
@@ -819,9 +863,27 @@ fn stream(k: usize, level: Level) -> u64 {
                 p.position_size[1] += crate::grade(p.position_size[2]);
             }
         }
-        handle(&city.world.points)
+        city.facade_start = city.world.points.len();
+        if level == Level::Close {
+            if let Some(sites) = city.tiles.get(k) {
+                for (frame, length, height, front) in sites.iter().filter_map(Site::facade) {
+                    front.mesh(&mut city.world.points, frame, length, height);
+                }
+            }
+        }
+        handle(&city.world.points[..city.facade_start])
     })
 }
+// Read after detail(), before requesting another tile.
+#[no_mangle]
+pub extern "C" fn facade_mesh() -> u64 {
+    CITY.with(|c| {
+        let state = c.borrow();
+        let city = state.as_ref().unwrap();
+        handle(&city.world.points[city.facade_start..])
+    })
+}
+
 // Return distance to the centreline and interpolated deck elevation.
 // Planting clearance includes rounded ends. Walking stops at the deck edge.
 fn span_sample(

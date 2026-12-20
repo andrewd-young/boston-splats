@@ -28,7 +28,7 @@ test("district includes the Copley foreground and its refinable walls", () => {
   assert.deepEqual(backBay[0].slice(1), [0, -19, 0, 0.175]);
 });
 if (!map) throw Error("Missing district");
-const { ranges, deck, detail, plan } = map;
+const { ranges, deck, detail, facadeMesh, plan } = map;
 
 test("the complete district has ordered buffer ranges and fits the memory guardrail", () => {
   assert.equal(ranges.length, tiles + 1);
@@ -89,12 +89,16 @@ test("Newbury, Exeter and the Mall retain lit posts through tile changes", () =>
 test("all detailed tiles reuse one allocation and regenerate deterministically", () => {
   const key = 39 * TILE_SIDE + 36;
   const first = detail(key).slice();
+  const facade = facadeMesh().slice();
+  assert.ok(facade.length > 0 && facade.length % (3 * SPLAT_BYTES) === 0);
+  assert.ok(facade.some((tag, i) => i % SPLAT_BYTES === 23 && tag === 3));
   const middle = detail(key, true).slice();
   assert.ok(
     middle.length > (ranges[key + 1] - ranges[key]) * SPLAT_BYTES && middle.length < first.length,
   );
   assert.deepEqual(detail(key, true), middle);
-  assert.ok(refined(first) > 1000);
+  assert.equal(facadeMesh().length, 0);
+  assert.ok(first.some((tag, i) => i % SPLAT_BYTES === 23 && (tag & 16) !== 0));
   const initialBytes = points.buffer.byteLength;
   let total = 0;
   for (let i = 0; i < tiles; i++) {
@@ -110,7 +114,8 @@ test("all detailed tiles reuse one allocation and regenerate deterministically",
     total += tile.byteLength / SPLAT_BYTES;
   }
   assert.ok(total > points.byteLength / SPLAT_BYTES);
-  assert.deepEqual(detail(39 * TILE_SIDE + 36), first);
+  assert.deepEqual(detail(key), first);
+  assert.deepEqual(facadeMesh(), facade);
   assert.equal(detail(tiles).length, 0);
 });
 

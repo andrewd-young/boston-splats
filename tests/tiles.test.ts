@@ -33,6 +33,7 @@ test("nearby tiles stay resident across the load boundary, retire together, and 
       ranges: new Uint32Array(4097),
       plan: new Uint8Array(),
       deck: () => 0,
+      facadeMesh: () => new Uint8Array(3 * SPLAT_BYTES),
       detail(k: number) {
         loads[k]++;
         return new Uint8Array(k === tile ? SPLAT_BYTES : 0);
@@ -43,20 +44,22 @@ test("nearby tiles stay resident across the load boundary, retire together, and 
     () => {},
   );
   function visit(x: number, expected: number) {
-    for (let i = 0; i < 32; i++) draw({ x, z: 16, yaw: 0, pitch: 0 }, 1, false);
+    for (let i = 0; i < 32; i++) draw({ x, z: 16, yaw: 0, pitch: 0 }, 1, 1);
     assert.equal(buffers.size, expected);
     assert.equal(arrays.size, expected);
   }
   assert.equal(draw.ready(16, 16), false);
-  visit(16, 1);
+  visit(16, 2);
   assert.equal(draw.ready(16, 16, true), true);
   assert.equal(casters, 1);
+  draw.solidCasters(16, 16);
+  assert.equal(casters, 4);
   assert.equal(draw.ready(640, 640), false);
-  visit(-67, 1);
-  visit(16, 1);
+  visit(-67, 2);
+  visit(16, 2);
   assert.equal(loads[tile], 1);
   visit(-78, 0);
-  visit(16, 1);
+  visit(16, 2);
   assert.equal(loads[tile], 2);
   assert.equal(loads[tile + 1], 1);
 });
@@ -93,6 +96,7 @@ test("loaded street and close geometry partition coverage without a gap", () => 
     ranges,
     plan: new Uint8Array(),
     deck: () => 0,
+    facadeMesh: () => new Uint8Array(3 * SPLAT_BYTES),
     detail: (k: number) => (k === tile ? bytes : new Uint8Array()),
   };
   const draw = tileCache(
@@ -100,16 +104,16 @@ test("loaded street and close geometry partition coverage without a gap", () => 
     map,
     bytes,
     () => {},
-    (a, b) => {
-      current = [a, b];
+    (a, b, mesh) => {
+      current = [a, b, mesh ?? 0];
     },
   );
   const camera = { x: -48, z: 0, yaw: Math.PI / 2, pitch: 0 };
-  for (let i = 0; i < 36; i++) draw(camera, 1, false, 0);
+  for (let i = 0; i < 36; i++) draw(camera, 1, 1, 0);
   intervals.length = 0;
-  draw(camera, 1, false, 300);
+  draw(camera, 1, 1, 300);
   assert.deepEqual(intervals, [
-    [0.5, 1],
-    [0, 0.5],
+    [0.5, 1, 0],
+    [0, 0.5, 0.5],
   ]);
 });

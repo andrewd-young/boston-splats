@@ -12,3 +12,5 @@ export { default as probeFragment } from "./shaders/probe.frag.glsl";
 export { default as sprayVertex } from "./shaders/spray.vert.glsl";
 export { default as sprayFragment } from "./shaders/spray.frag.glsl";
 export { default as diffusion } from "./shaders/diffuse.frag.glsl";
+export { default as facadeVertex } from "./shaders/facade.vert.glsl";
+export { default as facadeFragment } from "./shaders/facade.frag.glsl";

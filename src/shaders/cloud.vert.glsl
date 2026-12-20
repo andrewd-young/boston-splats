@@ -6,14 +6,22 @@ flat out vec2 compression;
 flat out float cutoff;
 flat out float relief;
 flat out float rootShade;
+flat out float meshFacade;
+uniform float meshCoverage;
 out vec3 rgb;
 out float opacity;
 uniform float facadeRange;
 void main() {
   float kind = materialKind(surface.w);
+  meshFacade = float(surface.w >= meshFacadeBit);
   relief = float(surface.w >= facadeBit);
+  if (meshFacade > 0.0 && meshCoverage >= 1.0) {
+    gl_Position = vec4(2, 2, 2, 1);
+    gl_PointSize = 1.0;
+    return;
+  }
   float detail = 0.0;
-  if (surface.w >= facadeBit) {
+  if (surface.w >= facadeBit && meshFacade == 0.0) {
     detail =
       (1.0 - smoothstep(10.0, facadeRange, distance(pos.xyz, cam))) *
       smoothstep(0.88, 1.0, assembly);

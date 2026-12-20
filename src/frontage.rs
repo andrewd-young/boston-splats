@@ -1,5 +1,7 @@
 // A facade sample is an offset from a map edge and a diffuse colour.
 // Use the existing sampling grid so relief adds no new vertex buffers.
+mod mesh;
+pub(super) const MESH_FACADE: i8 = 16;
 pub(super) const SASH: u32 = 0x3a3531;
 pub(super) struct Frontage {
     bays: usize,
@@ -8,6 +10,7 @@ pub(super) struct Frontage {
     masonry: u32,
     trim: u32,
     projecting: bool,
+    stone: bool,
     seed: usize,
 }
 
@@ -31,6 +34,7 @@ impl Frontage {
             },
             trim: if stone { 0xe0c6a2 } else { 0xbb9272 },
             projecting: !stone && height <= 25. && length > 6.,
+            stone,
             seed,
         }
     }
@@ -75,6 +79,14 @@ impl Frontage {
         0.89 - 1.6 * side * side
     }
 
+    fn projection(&self, bay: usize, floor: usize, side: f32) -> f32 {
+        if self.projecting && (bay + self.seed % 3) % 3 == 1 && floor > 0 {
+            0.72 * ((0.48 - side) / 0.20).clamp(0., 1.)
+        } else {
+            0.
+        }
+    }
+
     // Return wall depth in metres, albedo and glazing flag. Group bays into repeating townhouse widths.
     pub fn sample(&self, along: f32, up: f32, detailed: bool) -> (f32, u32, bool) {
         let horizontal = along * self.bays as f32;
@@ -85,12 +97,7 @@ impl Frontage {
         let v = course.fract();
         let below_roof = self.floors as f32 - course;
         let group = bay + self.seed % 3;
-        let raised = self.projecting && group % 3 == 1 && floor > 0;
-        let projection = if raised {
-            0.72 * ((0.48 - side) / 0.20).clamp(0., 1.)
-        } else {
-            0.
-        };
+        let projection = self.projection(bay, floor, side);
         if below_roof < 0.12 {
             return (0.43, self.trim, false);
         }

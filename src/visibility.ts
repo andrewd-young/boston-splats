@@ -1,13 +1,14 @@
 import { FACADE, SPLAT_BYTES } from "./world.ts";
 export const FACADE_RANGE = 32;
 // Bounds for consecutive batches of packed Rust splats. Merge adjacent visible draw calls.
-export function partition(points: Uint8Array) {
+export function partition(points: Uint8Array, mesh = false) {
   const count = points.length / SPLAT_BYTES;
   const pos = new Float32Array(points.buffer, points.byteOffset, points.length / 4),
     groups = [];
-  for (let i = 0; i < count; i += 2048) {
-    const end = Math.min(i + 2048, count);
-    let lawn = true,
+  const batchSize = mesh ? 2046 : 2048;
+  for (let i = 0; i < count; i += batchSize) {
+    const end = Math.min(i + batchSize, count);
+    let lawn = !mesh,
       facade = false;
     let x0 = Infinity,
       x1 = -Infinity,
@@ -18,7 +19,7 @@ export function partition(points: Uint8Array) {
     for (let j = i; j < end; j++) {
       const tag = points[j * SPLAT_BYTES + 23];
       lawn &&= tag === 4;
-      facade ||= (tag & FACADE) !== 0;
+      facade ||= !mesh && (tag & FACADE) !== 0;
       const x = pos[j * (SPLAT_BYTES / 4)],
         y = pos[j * (SPLAT_BYTES / 4) + 1],
         z = pos[j * (SPLAT_BYTES / 4) + 2];

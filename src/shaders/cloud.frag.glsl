@@ -2,6 +2,8 @@ flat in vec2 compression;
 flat in float cutoff;
 flat in float relief;
 flat in float rootShade;
+flat in float meshFacade;
+uniform float meshCoverage;
 in vec3 rgb;
 in float opacity;
 uniform bool multisampled;
@@ -9,9 +11,10 @@ uniform bool multisampled;
 uniform vec2 lodInterval;
 out vec4 frag;
 void main() {
-  if (district && (lodInterval.x > 0.0 || lodInterval.y < 1.0)) {
-    float rank = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    if (rank < lodInterval.x || rank >= lodInterval.y) discard;
+  if (district && (lodInterval.x > 0.0 || lodInterval.y < 1.0 || meshFacade * meshCoverage > 0.0)) {
+    float rank = coverageRank(gl_FragCoord.xy);
+    float lower = max(lodInterval.x, meshFacade * meshCoverage);
+    if (rank < lower || rank >= lodInterval.y) discard;
   }
   vec2 v = gl_PointCoord * 2.0 - 1.0;
   // Point coordinates have a downward y axis, camera space has an upward one.
@@ -25,7 +28,7 @@ void main() {
   if (coverage < 0.01) discard;
   if (!multisampled) {
     // Ordered coverage for contexts without a multisampled default framebuffer.
-    float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float threshold = coverageRank(gl_FragCoord.xy);
     if (coverage <= threshold) discard;
   }
   float shoulder = mix(0.92 + 0.065 * relief, 1.0, smoothstep(cutoff, 0.85, weight));

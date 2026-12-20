@@ -115,6 +115,8 @@ const drawGround = terrainMesh(g);
 g.useProgram(terrain);
 g.uniform1i(g.getUniformLocation(terrain, "cells"), cells);
 g.uniform1i(g.getUniformLocation(terrain, "edgeField"), 2);
+const facade = program(shaders.facadeVertex, shaders.facadeFragment);
+const facadeCoverage = g.getUniformLocation(facade, "meshCoverage");
 const cloud = program(shaders.cloudVertex, shaders.cloudFragment);
 const multisampled = Number(g.getParameter(g.SAMPLES)) > 1;
 g.useProgram(cloud);
@@ -138,11 +140,16 @@ function bindPoints() {
   attribute(2, 4, g.BYTE, 20);
 }
 const lodInterval = g.getUniformLocation(cloud, "lodInterval");
+const cloudMeshCoverage = g.getUniformLocation(cloud, "meshCoverage");
 const drawDistrict = map
-  ? tileCache(g, map, points, bindPoints, (lo, hi) => g.uniform2f(lodInterval, lo, hi))
+  ? tileCache(g, map, points, bindPoints, (lo, hi, mesh = 0) => {
+      g.uniform2f(lodInterval, lo, hi);
+      g.uniform1f(cloudMeshCoverage, mesh);
+    })
   : null;
 const spray = program(shaders.sprayVertex, shaders.sprayFragment);
 const shadow = program(shaders.shadowVertex, shaders.shadowFragment);
+const solidCaster = g.getUniformLocation(shadow, "solidCaster");
 const probe = program(shaders.probeVertex, shaders.probeFragment);
 const redrawShadows = createShadows(g, shadow, drawCasters);
 const localShadow = district ? program(shaders.shadowVertex, shaders.shadowFragment, false) : null;
@@ -167,13 +174,16 @@ const redrawClose = drawDistrict
       shadow,
       () => {
         drawDistrict.ready(shadowX, shadowZ, true);
+        g.uniform1i(solidCaster, 1);
+        drawDistrict.solidCasters(shadowX, shadowZ);
+        g.uniform1i(solidCaster, 0);
       },
       g.TEXTURE14,
       2048,
     )
   : null;
 const redrawProbes = createProbes(g, probe, drawCasters, district ? 4 : 3);
-for (const receiver of [terrain, cloud, probe, spray]) {
+for (const receiver of [terrain, cloud, probe, spray, facade]) {
   g.useProgram(receiver);
   g.uniform1f(g.getUniformLocation(receiver, "assembly"), 1);
   g.uniform1i(g.getUniformLocation(receiver, "lampField"), 5);
@@ -272,7 +282,7 @@ canvas.onpointermove = (e) => {
     pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.004));
   }
 };
-const programs = [sky, cloud, terrain, spray].map((p) => {
+const programs = [sky, cloud, terrain, facade, spray].map((p) => {
   g.useProgram(p);
   g.uniform1i(g.getUniformLocation(p, "flowField"), 4);
   const uniforms = new Map(
@@ -302,7 +312,7 @@ function frame(now: number) {
   const minutes = slider.valueAsNumber;
   if (minutes !== renderedMinutes) {
     temporal.reset();
-    setLighting(g, [shadow, probe, sky, terrain, cloud, spray], minutes);
+    setLighting(g, [shadow, probe, sky, terrain, cloud, spray, facade], minutes);
     if (localShadow) setLighting(g, [localShadow], minutes);
     redrawLocal?.();
     redrawShadows();
@@ -342,7 +352,7 @@ function frame(now: number) {
     shadowX = x;
     shadowZ = z;
     shadowTime = minutes;
-    for (const receiver of [terrain, cloud, spray, shadow]) {
+    for (const receiver of [terrain, cloud, spray, facade, shadow]) {
       g.useProgram(receiver);
       g.uniform3f(g.getUniformLocation(receiver, "closeRegion"), x, z, 96);
     }
@@ -366,6 +376,10 @@ function frame(now: number) {
     } else if (p === terrain) {
       g.enable(g.DEPTH_TEST);
       drawGround();
+    } else if (p === facade) {
+      drawDistrict?.surfaces({ x, z, yaw, pitch, eye }, width / height, (coverage) =>
+        g.uniform1f(facadeCoverage, coverage),
+      );
     } else if (p === spray) {
       if (assembly > 0.56 && Math.hypot(x + 37, z - 58) < 95) {
         g.enable(g.DEPTH_TEST);
@@ -381,7 +395,7 @@ function frame(now: number) {
       g.disable(g.BLEND);
       if (multisampled) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
       if (drawDistrict)
-        drawDistrict({ x, z, yaw, pitch, eye }, canvas.width / canvas.height, assembly < 1);
+        drawDistrict({ x, z, yaw, pitch, eye }, canvas.width / canvas.height, assembly);
       if (district) g.bindVertexArray(squareVAO);
       drawVisible(
         groups,

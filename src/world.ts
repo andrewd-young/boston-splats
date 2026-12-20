@@ -9,6 +9,7 @@ type WorldExports = {
   ranges(): number;
   plan(): number;
   detail(k: number): bigint;
+  facade_mesh(): bigint;
   street(k: number): bigint;
   deck(x: number, z: number): number;
   walking_deck(x: number, z: number, previous: number): number;
@@ -30,6 +31,13 @@ export async function generateWorld(
   if (district && uploadSquare) uploadSquare(readWorld(wasm, wasm.copley(), false));
   return readWorld(wasm, district ? wasm.district() : wasm.generate(), district);
 }
+function readVertices(wasm: WorldExports, handle: bigint) {
+  return new Uint8Array(
+    wasm.memory.buffer,
+    Number(handle & 0xffffffffn),
+    Number(handle >> 32n) * SPLAT_BYTES,
+  );
+}
 function readWorld(wasm: WorldExports, handle: bigint, district: boolean) {
   const count = Number(handle >> 32n);
   const offset = Number(handle & 0xffffffffn);
@@ -44,11 +52,10 @@ function readWorld(wasm: WorldExports, handle: bigint, district: boolean) {
           previous === undefined ? wasm.deck(x, z) : wasm.walking_deck(x, z, previous),
         detail(k: number, street = false) {
           const tile = street ? wasm.street(k) : wasm.detail(k);
-          return new Uint8Array(
-            wasm.memory.buffer,
-            Number(tile & 0xffffffffn),
-            Number(tile >> 32n) * SPLAT_BYTES,
-          );
+          return readVertices(wasm, tile);
+        },
+        facadeMesh() {
+          return readVertices(wasm, wasm.facade_mesh());
         },
       }
     : null;
