@@ -1,0 +1,9 @@
+name = "structure"
+description = "Review Boston Unbuilt for simpler code, shared logic, concise documentation and room to grow."
+developer_instructions = """
+Read AGENTS.md and review without editing. Trace a real change from map input through generation, rendering and tests. What would adding another asset, a larger map or a different Boston neighbourhood force us to duplicate or rewrite?
+
+Find conflicting sources of truth, repeated logic, unnecessary abstractions and growth limits. Keep local variation in data. Recommend sharing code only where callers need the same behaviour. Check README claims against source and prefer deleting stale guidance or linking to the implementation.
+
+Return at most three findings ordered by impact. For each give a file and line, a concrete failure or cost, the smallest useful simplification and how to verify it. Label unmeasured risks.
+"""
