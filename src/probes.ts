@@ -1,6 +1,6 @@
 // Each layer is a wide-angle capture of the static splats. Empty pixels
 // stay transparent so the live sky can be composited at the receiver.
-export function captureProbes(gl: WebGL2RenderingContext, program: WebGLProgram, count: number) {
+export function createProbes(gl: WebGL2RenderingContext, program: WebGLProgram, count: number) {
   const size = 1024;
   const texture = gl.createTexture();
   const target = gl.createFramebuffer();
@@ -15,24 +15,28 @@ export function captureProbes(gl: WebGL2RenderingContext, program: WebGLProgram,
   gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, size, size);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-  gl.viewport(0, 0, size, size);
-  gl.useProgram(program);
-  gl.enable(gl.DEPTH_TEST);
-  gl.disable(gl.BLEND);
-  gl.uniform1f(gl.getUniformLocation(program, "captureSize"), size);
-  const layer = gl.getUniformLocation(program, "layer");
-  for (let i = 0; i < 3; i++) {
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, texture, 0, i);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-      throw Error("Incomplete reflection target");
-    gl.uniform1i(layer, i);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.drawArrays(gl.POINTS, 0, count);
-  }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.deleteFramebuffer(target);
-  gl.deleteRenderbuffer(depth);
-  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
   gl.activeTexture(gl.TEXTURE0);
-  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  return () => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.viewport(0, 0, size, size);
+    gl.useProgram(program);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.uniform1f(gl.getUniformLocation(program, "captureSize"), size);
+    const layer = gl.getUniformLocation(program, "layer");
+    for (let i = 0; i < 3; i++) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, texture, 0, i);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+        throw Error("Incomplete reflection target");
+      gl.uniform1i(layer, i);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.drawArrays(gl.POINTS, 0, count);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  };
 }

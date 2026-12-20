@@ -4,13 +4,15 @@ Explore present-day Copley Square from street level. Press Space to scatter and 
 
 Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders, map inputs and WebAssembly. It runs offline. Edit the files in `src/` and `data/` and rebuild to change it.
 
-| Control     | Action                          |
-| ----------- | ------------------------------- |
-| 1 / 2 / 3   | Square / Boylston / fountain    |
-| F           | Toggle frame timing             |
-| Drag / WASD | Look around / walk              |
-| Space       | Replay splat assembly           |
-| R / H       | Reset camera / toggle interface |
+| Control     | Action                             |
+| ----------- | ---------------------------------- |
+| 1 / 2 / 3   | Square / Boylston / fountain       |
+| F           | Toggle frame timing                |
+| Drag / WASD | Look around / walk                 |
+| T           | Show or hide the time slider       |
+| [ / ]       | Earlier / later in 15-minute steps |
+| Space       | Replay splat assembly              |
+| R / H       | Reset camera / toggle interface    |
 
 ## What comes from a map?
 
@@ -46,13 +48,13 @@ in ground coordinates. The marks stay attached to paving, grass and stone
 as the camera moves. Filtering reduces shimmer at distance. They require
 no extra stored points and cannot be sliced by the ground depth test.
 
-[Grass](src/grass.rs) grows in seeded tufts of eight elliptical splats. The same signed distances keep the roots clear of granite, paving and water. Individual tufts fade between 12 and 26 metres. The terrain carries the same patches of foliage colour underneath. Only nearby groups enter the main draw pass.
+[Grass](src/grass.rs) grows in seeded tufts of up to eight elliptical splats. The same signed distances keep the roots clear of granite, paving and water. Individual tufts fade between 12 and 26 metres. The terrain carries the same patches of foliage colour underneath. Only nearby groups enter the main draw pass.
 
 ## Shared motion and reflections
 
 The [common shader](src/shaders/common.glsl) defines one clock, wind field and reflection lookup. Foliage bends more with height. Water slopes and airborne droplets respond to the same gusts. The three jets are illustrative. Their positions drive both the ballistic spray and the expanding wave packets, inspired by [GLSL Studies, Liquids 02](https://github.com/gokayfem/glsl-studies#liquid-behavior-and-water-surfaces). The spray uses Gaussian point sprites. The basin uses a level surface with animated normals, refracted floor patterns and soft highlights.
 
-At startup, [three reflection probes](src/probes.ts) capture the generated splats around the fountain, Boylston and the square. Water, vehicle glass and windows sample those images with view-dependent angles and different blur levels. Empty pixels reveal the sky. The captures are static, so nearby reflections can shift out of alignment and reflected leaves and shadows do not follow the wind.
+At startup and whenever the time changes, [three reflection probes](src/probes.ts) capture the generated splats around the fountain, Boylston and the square. Water, vehicle glass and windows sample those images with view-dependent angles and different blur levels. Empty pixels reveal the sky. The captures stay fixed between time changes, so nearby reflections can shift out of alignment and reflected leaves and shadows do not follow the wind.
 
 A splat stores a normal and a material tag. It has no independent reflectivity slider. [The vertex shader](src/shaders/cloud.vert.glsl) reflects the viewing ray around that normal, then looks up the scene in the local probe. A Fresnel curve strengthens reflections at grazing angles. Building glass (3) uses a blurrier lookup than car glass (5). Tuning is artistic. Water computes its normal and reflection per pixel from the wave slopes.
 
@@ -115,15 +117,20 @@ when the game opens. Rebuild and open it to check GPU compatibility.
 
 ## Lighting
 
+Press **T** to scrub a full day. The [lighting model](src/lighting.ts) approximates a summer sun at Boston’s latitude with solar noon at 12:45. The sky colours, haze, shadow direction and reflections share that sun. The clock is illustrative and stays at the selected time while wind and water continue to move. At dusk, the lamp splats light nearby paving through a baked falloff texture and selected rooms glow. These lights do not cast individual shadows.
+
 Rust packs a signed three-component normal and a surface tag into the last
 four bytes of each splat. Walls and roofs use plane normals, leaves use
 radial cluster normals, and small detail points retain round footprints.
 The cloud shaders approximate the projected ellipse and limit compression
 at grazing angles to keep neighboring samples connected.
 
-The sun pass draws a depth texture up to 3072² (18 MiB) with a four-tap shadow filter. It uses the complete
-scene so objects outside the camera can cast shadows. Walking reuses the
+The sun pass draws a depth texture up to 3072² (18 MiB) with a four-tap shadow filter. It includes off-camera objects and skips low turf so objects outside the camera can cast shadows. Walking reuses the
 texture. Both shadow and contact shading fade during the replay.
 
 Rust estimates ground-level ambient occlusion from eight short height-field
 rays per occupied neighbourhood.
+
+## Scene review
+
+The independent review covered stills of the square, Boylston, the canopy, grass and fountain. The lighting pass narrows the grass, softens leaf edges, reduces horizon haze and gives the basin a raised granite rim. Keep the street furniture, sparse controls and solitary atmosphere. The next architecture pass should deepen Trinity’s arches and doors, add rose-window tracery and break up the long side wall. Vary storefront entrances and awning lengths, then review the distant street silhouette. Check these changes at street level and across the water at several times of day.

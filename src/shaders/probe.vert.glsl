@@ -16,8 +16,13 @@ void main() {
   gl_Position = vec4(probeXY(ray), d / 150.0 - 1.0, 1.0);
   gl_PointSize = clamp(1.05 * pos.w * captureSize / (d * (1.0 + ray.y)), 1.4, 80.0);
   vec3 n = surface.w > 0.0 ? normalize(surface.xyz) : vec3(0.0, 1.0, 0.0);
+  float sun = directLight(pos.xyz, 0.18 + pos.w * 1.2);
+  vec3 colorAtPoint = daylight(
+    color.rgb,
+    0.39 + sun * (0.14 + 0.8 * max(0.0, dot(n, sunDirection)))
+  );
   tint = aerialPerspective(
-    daylight(color.rgb, 0.48 + 0.52 * max(0.0, dot(n, sunDirection))),
+    colorAtPoint + emission(pos.xyz, surface.w) + color.rgb * lamplight(pos.xyz),
     delta
   );
 }

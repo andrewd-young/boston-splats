@@ -1,5 +1,6 @@
+import { lampMap, setLighting } from "./lighting.ts";
 import { windField } from "./wind.ts";
-import { captureProbes } from "./probes.ts";
+import { createProbes } from "./probes.ts";
 import { frameMeter } from "./timing.ts";
 import { createShadows } from "./shadows.ts";
 import { SPLAT_BYTES, generateWorld } from "./world.ts";
@@ -23,6 +24,7 @@ async function uploadWorld() {
     Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
   );
   for (const [unit, bytes, internal, format] of [
+    [g.TEXTURE5, lampMap(points), g.R8, g.RED],
     [g.TEXTURE4, windField(512), g.RG8, g.RG],
     [g.TEXTURE0, surface, g.R8, g.RED],
     [g.TEXTURE2, edges, g.RGBA8, g.RGBA],
@@ -39,9 +41,13 @@ async function uploadWorld() {
   const buf = g.createBuffer();
   g.bindBuffer(g.ARRAY_BUFFER, buf);
   g.bufferData(g.ARRAY_BUFFER, points, g.STATIC_DRAW);
-  return { groups: partition(points), count: points.length / SPLAT_BYTES };
+  const groups = partition(points);
+  // Rust appends the low turf last. It cannot cast above the 30 cm
+  // shadow cutoff, and distant capture layers only need the canopy.
+  const casterCount = groups.find((group) => group.lawn)?.i ?? points.length / SPLAT_BYTES;
+  return { groups, casterCount };
 }
-const { groups, count } = await uploadWorld();
+const { groups, casterCount } = await uploadWorld();
 function program(v: string, f: string) {
   const p = g.createProgram() ?? fail("Program allocation failed");
   for (const [type, src] of [
@@ -81,10 +87,14 @@ function attribute(
 attribute(0, 4, g.FLOAT, 0);
 attribute(1, 4, g.UNSIGNED_BYTE, 16, true);
 attribute(2, 4, g.BYTE, 20);
-createShadows(g, program(shaders.shadowVertex, shaders.shadowFragment), count);
-captureProbes(g, program(shaders.probeVertex, shaders.probeFragment), count);
-for (const receiver of [terrain, cloud]) {
+const shadow = program(shaders.shadowVertex, shaders.shadowFragment);
+const probe = program(shaders.probeVertex, shaders.probeFragment);
+const redrawShadows = createShadows(g, shadow, casterCount);
+const redrawProbes = createProbes(g, probe, casterCount);
+for (const receiver of [terrain, cloud, probe]) {
   g.useProgram(receiver);
+  g.uniform1f(g.getUniformLocation(receiver, "assembly"), 1);
+  g.uniform1i(g.getUniformLocation(receiver, "lampField"), 5);
   g.uniform1i(g.getUniformLocation(receiver, "probes"), 3);
   g.uniform1i(g.getUniformLocation(receiver, "shadowMap"), 1);
 }
@@ -98,10 +108,25 @@ let x = 0,
   pitch = 0.175,
   last = performance.now();
 let replayStart = -Infinity;
+const panel = element("#sun");
+const slider = element<HTMLInputElement>("#hour");
+const timeLabel = element("time");
+let renderedMinutes = -1;
+function toggleTime() {
+  panel.hidden = !panel.hidden;
+  if (panel.hidden) slider.blur();
+  shown = -Infinity;
+}
 const keys = new Set<string>();
 window.onkeydown = (e) => {
   keys.add(e.code);
+  if (e.code === "BracketLeft" || e.code === "BracketRight") {
+    if (panel.hidden) toggleTime();
+    slider.valueAsNumber =
+      (slider.valueAsNumber + (e.code === "BracketLeft" ? -15 : 15) + 1440) % 1440;
+  }
   if (e.repeat) return;
+  if (e.code === "KeyT" || (e.code === "Escape" && !panel.hidden)) toggleTime();
   if (e.code === "KeyF") meter.toggle();
   if (["KeyR", "Digit1", "Digit2", "Digit3"].includes(e.code)) meter.reset();
   if (e.code === "Digit3") {
@@ -113,6 +138,7 @@ window.onkeydown = (e) => {
   if (e.code === "KeyH") shown = performance.now() - shown < 5500 ? -Infinity : performance.now();
   if (e.code === "Space") {
     e.preventDefault();
+    if (!panel.hidden) toggleTime();
     replayStart = performance.now();
     shown = -Infinity;
   }
@@ -162,6 +188,17 @@ function frame(now: number) {
     g.viewport(0, 0, width, height);
   }
 
+  const minutes = slider.valueAsNumber;
+  if (minutes !== renderedMinutes) {
+    setLighting(g, [shadow, probe, sky, terrain, cloud, spray], minutes);
+    redrawShadows();
+    redrawProbes();
+    renderedMinutes = minutes;
+    timeLabel.textContent = [Math.floor(minutes / 60), minutes % 60]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":");
+    slider.setAttribute("aria-valuetext", timeLabel.textContent);
+  }
   meter.tick(performance.now(), width, height);
   hint.style.opacity = now - shown < 5500 ? "1" : "0";
   const assembly = Math.min(1, Math.abs(1 - Math.max(0, now - replayStart) / 1450));

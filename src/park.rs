@@ -70,6 +70,9 @@ impl World {
             ] {
                 let [x, y, z] = f.at(s * 0.53, h, 0.);
                 self.point(x, y, z, c, r);
+                if c == 0xffefc9 {
+                    self.orient_since(self.points.len() - 1, [0., 1., 0.], 6);
+                }
             }
         }
     }

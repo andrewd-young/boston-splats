@@ -59,10 +59,12 @@ void main() {
   float ratio = leaf ? 0.48 + 0.22 * k : mix(0.52, 1.0, facing);
   if (surface.w == 0.0) ratio = 1.0;
   if (grass) {
-    vec3 blade = transpose(basis) * vec3(normal.x + bend.x * 0.48, 0.72, normal.z + bend.y * 0.48);
+    vec3 blade =
+      transpose(basis) *
+      vec3(normal.x * 0.72 + bend.x * 0.48, 0.92, normal.z * 0.72 + bend.y * 0.48);
     axis = blade.xy / max(0.001, length(blade.xy));
     axis = vec2(axis.y, -axis.x);
-    ratio = mix(0.28, 0.55, k);
+    ratio = mix(0.19, 0.38, k);
     gl_PointSize *= 0.84 + 0.16 * fade;
   }
   ratio = mix(ratio, 1.0, phase);
@@ -75,14 +77,14 @@ void main() {
   }
   rootShade *= 1.0 - phase;
   float incidence = dot(normal, sunDirection);
-  float diffuse = leaf ? abs(incidence) : max(incidence, 0.0);
+  float diffuse = leaf || grass ? abs(incidence) : max(incidence, 0.0);
   float visibilityToSun = directLight(p, 0.18 + pos.w * 1.2);
   float exposure = clamp(
     0.4 + 0.09 * normal.y + visibilityToSun * (0.15 + 0.8 * diffuse),
     0.0,
     1.0
   );
-  if (leaf) {
+  if (leaf || grass) {
     float throughLeaf = pow(max(0.0, dot(-view, sunDirection)), 3.0);
     exposure += visibilityToSun * (0.18 * max(-incidence, 0.0) + 0.28 * throughLeaf);
   }
@@ -98,6 +100,8 @@ void main() {
       (car ? 0.41 : 0.32) + 0.56 * fresnel(facing, car ? 0.05 : 0.12)
     );
   }
+  lit += emission(pos.xyz, surface.w);
+  if (p.y < 8.0) lit += lamplight(p) * color.rgb;
   vec3 base = aerialPerspective(lit, p - cam);
   rgb = mix(
     base,

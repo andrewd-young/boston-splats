@@ -39,12 +39,58 @@
       text-shadow: 0 1px 5px #111;
       transition: opacity 1s;
     }
+    #sun {
+      position: fixed;
+      bottom: 10%;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      text-shadow: 0 1px 5px #000;
+    }
+    time {
+      display: block;
+      font-size: 22px;
+      font-variant-numeric: tabular-nums;
+    }
+    input {
+      width: min(320px, 70vw);
+      cursor: ew-resize;
+      appearance: none;
+      background: linear-gradient(white, white) center/100% 1px no-repeat;
+      height: 26px;
+      filter: drop-shadow(0 1px 2px #222);
+    }
+    input::-webkit-slider-thumb {
+      appearance: none;
+      background: white;
+      width: 10px;
+      height: 10px;
+      transform: rotate(45deg);
+    }
+    input::-moz-range-thumb {
+      background: white;
+      border: 0;
+      width: 10px;
+      height: 10px;
+      transform: rotate(45deg);
+    }
   </style>
   <canvas></canvas>
+  <label id="sun" hidden
+    ><time></time
+    ><input
+      aria-label="Time of day in minutes"
+      id="hour"
+      type="range"
+      min="0"
+      max="1425"
+      step="15"
+      value="525"
+  /></label>
   <output hidden></output>
   <aside>
     Drag to look　·　WASD to walk　·　Space to reassemble　·　1 Square / 2 Boylston / 3
-    Fountain　·　F timing　·　H for help
+    Fountain　·　T time of day　·　F timing　·　H for help
   </aside>
   <script type="module">
     /* GAME */

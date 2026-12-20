@@ -10,7 +10,7 @@ void main() {
   // Point coordinates have a downward y axis, camera space has an upward one.
   // Ground contact darkens the root. Narrow the tip along the minor axis.
   float tip = clamp(0.5 - 0.76 * v.y, 0.0, 1.0) * rootShade;
-  float weight = gaussian(v, compression * (1.0 + 0.19 * tip * tip));
+  float weight = gaussian(v, compression * (1.0 + 0.42 * tip * tip));
   // Filter the Gaussian contour over the pixel footprint. Alpha becomes a
   // sample mask, never a mix with the sky written into opaque depth.
   float width = clamp(0.6 * fwidth(weight), 0.001, cutoff);
@@ -21,5 +21,6 @@ void main() {
     float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     if (coverage <= threshold) discard;
   }
-  frag = vec4(rgb * (1.0 - 0.33 * rootShade + 0.43 * tip), coverage);
+  float shoulder = mix(0.92, 1.0, smoothstep(cutoff, 0.85, weight));
+  frag = vec4(rgb * shoulder * (1.0 - 0.33 * rootShade + 0.43 * tip), coverage);
 }

@@ -29,7 +29,7 @@ impl World {
                             let u = ((tuft % 3) as f32 + self.r()) / 3.;
                             let v = ((tuft / 3) as f32 + self.r()) / 3.;
                             let edge = clearance(field, i, u, v);
-                            if edge < 0.31 {
+                            if edge < 0.17 {
                                 continue;
                             }
                             let center = [coord(x) + u * 0.5, coord(z) + v * 0.5];
@@ -42,10 +42,22 @@ impl World {
                             };
                             for leaf in 0..8 {
                                 let turn = angle + leaf as f32 * 2.4;
-                                let radius = 0.09 * self.r().sqrt();
+                                let radius = 0.115 * self.r().sqrt();
                                 let x = center[0] + turn.cos() * radius;
                                 let z = center[1] + turn.sin() * radius;
-                                let lift = (1. - radius * 6.) * (0.54 + 0.46 * self.r());
+                                // A leaning tuft can cross a grid cell. Sample its actual root.
+                                let ux = (x - coord(0)) * 2.;
+                                let vz = (z - coord(0)) * 2.;
+                                let d = clearance(
+                                    field,
+                                    vz as usize * N + ux as usize,
+                                    ux.fract(),
+                                    vz.fract(),
+                                );
+                                if d < 0.16 {
+                                    continue;
+                                }
+                                let lift = (0.8 - radius * 2.4) * (0.55 + 0.68 * self.r());
                                 let color = colors[if lift > 0.71 {
                                     2
                                 } else if lift > 0.42 {
@@ -90,7 +102,7 @@ mod tests {
             let [x, _, z, _] = p.position_size;
             let u = (x - coord(0)) * 2.;
             let v = (z - coord(0)) * 2.;
-            assert!(clearance(&field, v as usize * N + u as usize, u.fract(), v.fract()) > 0.209);
+            assert!(clearance(&field, v as usize * N + u as usize, u.fract(), v.fract()) > 0.159);
         }
     }
 }

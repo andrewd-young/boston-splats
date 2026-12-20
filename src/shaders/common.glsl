@@ -26,25 +26,40 @@ float grade(float z) {
 }
 
 // Keep sky, surface reflections and aerial perspective in one daylight model.
-const vec3 sunDirection = normalize(vec3(-0.57, 0.61, 1.0));
-const vec3 horizon = vec3(0.96, 0.89, 0.77);
-const vec3 sunlight = vec3(1.0, 0.81, 0.51);
-
+uniform vec3 sunDirection, horizon, sunlight, skyTop, ambientLight, directColor;
+uniform highp sampler2D lampField;
+float dusk() {
+  return 1.0 - smoothstep(-0.095, 0.09, sunDirection.y);
+}
+vec3 lamplight(vec3 p) {
+  float falloff = 1.0 - smoothstep(3.0, 8.0, p.y);
+  return vec3(0.96, 0.59, 0.25) *
+  dusk() *
+  falloff *
+  textureLod(lampField, p.xz / 256.0 + 0.5, 0.0).r;
+}
+vec3 emission(vec3 p, float kind) {
+  if (kind == 6.0) return vec3(1.0, 0.79, 0.43) * dusk();
+  if (kind != 3.0) return vec3(0.0);
+  vec3 room = floor(p / vec3(5.0, 4.0, 5.0));
+  float key = fract(sin(dot(room, vec3(12.5, 41.1, 9.7))) * 871.9);
+  return dusk() * step(0.67, key) * vec3(0.91, 0.62, 0.3) * key;
+}
 vec3 skyRadiance(vec3 ray) {
   float alignment = max(dot(ray, sunDirection), 0.0);
-  vec3 sky = mix(horizon, vec3(0.14, 0.42, 0.76), pow(max(0.0, ray.y), 0.55));
+  vec3 sky = mix(horizon, skyTop, pow(max(0.0, ray.y), 0.55));
   return sky + sunlight * (0.52 * pow(alignment, 24.0) + 1.8 * pow(alignment, 1700.0));
 }
 
 // Apply warm light to exposed surfaces, retaining cool skylight in shade.
 vec3 daylight(vec3 albedo, float exposure) {
-  return albedo * mix(vec3(0.47, 0.55, 0.68), vec3(1.1, 1.02, 0.92), exposure);
+  return albedo * mix(ambientLight, directColor, clamp(exposure, 0.0, 1.0));
 }
 
 vec3 aerialPerspective(vec3 color, vec3 viewOffset) {
   float distanceMeters = length(viewOffset);
   vec3 ray = viewOffset / max(distanceMeters, 0.001);
-  float extinction = 0.0033 * exp(-max(viewOffset.y, 0.0) * 0.011);
+  float extinction = 0.0027 * exp(-max(viewOffset.y, 0.0) * 0.011);
   float haze = 1.0 - exp(-extinction * max(distanceMeters - 12.0, 0.0));
   float glare = pow(max(dot(ray, sunDirection), 0.0), 12.0);
   return mix(color, horizon + sunlight * glare * 0.55, haze);
@@ -65,6 +80,7 @@ vec3 lightSpace(vec3 p) {
 }
 uniform highp sampler2DShadow shadowMap;
 float directLight(vec3 point, float bias) {
+  if (sunDirection.y <= 0.0) return 0.0;
   vec3 uv = lightSpace(point + sunDirection * bias);
   if (any(greaterThan(abs(uv.xy - 0.5), vec2(0.498)))) return 1.0;
   // A rotated four-tap filter softens the edges of small canopy shadows.
@@ -116,7 +132,11 @@ vec2 probeXY(vec3 ray) {
   return 0.77 * ray.xz / max(0.55, 1.0 + ray.y);
 }
 vec3 environment(vec3 p, vec3 ray, int layer, float roughness) {
-  vec3 base = mix(vec3(0.29, 0.25, 0.21), skyRadiance(ray), smoothstep(-0.24, 0.04, ray.y));
+  vec3 base = mix(
+    daylight(vec3(0.29, 0.25, 0.21), 0.2),
+    skyRadiance(ray),
+    smoothstep(-0.24, 0.04, ray.y)
+  );
   vec3 local = normalize(ray + clamp((p - origins[layer]) / 55.0, vec3(-0.52), vec3(0.52)));
   vec2 uv = 0.5 + 0.5 * probeXY(local);
   vec4 sampleColor = textureLod(probes, vec3(uv, float(layer)), roughness);

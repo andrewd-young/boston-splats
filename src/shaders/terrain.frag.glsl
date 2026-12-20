@@ -87,7 +87,7 @@ vec3 basinWater(vec2 p, float edge, float pixel, float sun, vec3 view) {
   float fine = 1.0 - smoothstep(0.025, 0.16, pixel);
   vec2 flow = windAt(p, clock);
   vec2 chop = windAt(p * 5.3 + flow * 0.6, clock * 0.93);
-  vec2 slope = 0.021 * flow + 0.014 * fine * chop;
+  vec2 slope = 0.012 * flow + 0.009 * fine * chop;
   float foam = 0.0;
   float activeJets = smoothstep(0.56, 0.98, assembly);
   for (int i = 0; i < 3; i++) {
@@ -108,18 +108,26 @@ vec3 basinWater(vec2 p, float edge, float pixel, float sun, vec3 view) {
   float depth = smoothstep(0.0, 1.4, edge);
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
   vec3 ray = reflect(view, n);
-  vec3 reflection = environment(world, ray, 0, 0.52 + 1.9 * (1.0 - fine));
+  vec3 reflection = environment(world, ray, 0, 1.95 + 1.35 * (1.0 - fine));
   float shine = fresnel(dot(-view, n), 0.046);
   // Refract the same mineral grain and stipple as the surrounding paving.
   vec2 bed = p + 0.16 * view.xz / max(0.35, -view.y) + slope * 0.74;
   vec3 granite = mix(vec3(0.39, 0.37, 0.32), vec3(0.155, 0.218, 0.21), depth);
   granite *= 0.72 + 0.22 * sun + 0.16 * noiseAt(bed * 2.4) + 0.2 * groundStipple(bed, pixel);
-  vec3 water = mix(granite, reflection, 0.21 + 0.74 * shine);
+  // Keep the stone bed visible through a broken reflection.
+  float broken =
+    0.76 + 0.24 * noiseAt(p * 5.0 + flow) + 0.46 * groundStipple(p + chop * 0.025, pixel);
+  vec3 water = mix(
+    daylight(granite, 0.28 + 0.52 * sun),
+    reflection,
+    (0.105 + 0.55 * shine) * broken
+  );
+  water *= 0.61 + 0.39 * smoothstep(0.14, 0.44, edge);
   float dots = surfaceSplat(p * vec2(11.0, 19.0) + chop * 0.23, pixel * 15.0);
   float glint = pow(max(0.0, dot(ray, sunDirection)), 440.0) * sun;
-  water += sunlight * glint * 0.82 + vec3(0.09, 0.11, 0.12) * dots;
+  water += sunlight * glint * 0.82 + daylight(vec3(0.17, 0.19, 0.2), sun) * dots;
   float froth = foam * (0.55 + 0.68 * noiseAt(p * 23.0 + clock) + dots);
-  return mix(water, vec3(0.91, 0.97, 1.0), clamp(froth, 0.0, 1.0));
+  return mix(water, daylight(vec3(0.91, 0.97, 1.0), 0.65), clamp(froth, 0.0, 1.0));
 }
 void main() {
   vec2 p = world.xz;
@@ -149,7 +157,9 @@ void main() {
   float fleck = noiseAt(p * 110.0);
   vec3 granite =
     vec3(0.65, 0.59, 0.51) * (0.92 + 0.15 * noiseAt(p * 3.0) + detail * 0.35 * (fleck - 0.5));
-  stone = mix(stone, granite, curb);
+  float rim = 1.0 - smoothstep(0.2, 0.34, abs(edges.z));
+  granite *= 1.0 - rim * (0.18 + 0.34 * smoothstep(-0.04, 0.1, edges.z));
+  stone = mix(stone, granite, max(curb, rim));
   float marks = groundStipple(p, footprint);
   stone *= 1.0 + marks * (0.74 + 0.22 * ground.y) * (1.0 - ground.w);
   float shade = ambientAt(p);
@@ -157,8 +167,11 @@ void main() {
   float diffuse = max(0.0, dot(normal, sunDirection));
   float visibilityToSun = directLight(world, 0.22);
   float exposure = 0.14 + visibilityToSun * clamp(0.56 + diffuse, 0.0, 0.86);
-  vec3 col = daylight(stone, exposure) * shade + dust * 0.07;
-  float wet = ground.w * (1.0 - curb);
+  vec3 col =
+    (daylight(stone, exposure) + stone * lamplight(world) * smoothstep(0.72, 1.0, assembly)) *
+      shade +
+    dust * 0.07;
+  float wet = ground.w * (1.0 - max(curb, rim));
   if (wet > 0.001) col = mix(col, basinWater(p, edges.z, footprint, visibilityToSun, view), wet);
   col = aerialPerspective(col, world - cam);
   // Fade only at the outside boundary of the finite terrain patch.

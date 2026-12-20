@@ -20,13 +20,17 @@ export function createShadows(gl: WebGL2RenderingContext, program: WebGLProgram,
     throw Error("Incomplete shadow map");
   gl.activeTexture(gl.TEXTURE0);
   const size = gl.getUniformLocation(program, "shadowResolution");
-  gl.viewport(0, 0, resolution, resolution);
-  gl.enable(gl.DEPTH_TEST);
-  gl.disable(gl.BLEND);
-  gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(program);
-  gl.uniform1f(size, resolution);
-  gl.drawArrays(gl.POINTS, 0, count);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  return () => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.viewport(0, 0, resolution, resolution);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(program);
+    gl.uniform1f(size, resolution);
+    gl.drawArrays(gl.POINTS, 0, count);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  };
 }
