@@ -1,9 +1,6 @@
 // Illustrative public space details. All components use one local frame so
 // planting, lighting and furniture can follow the same path without a mesh asset.
-use crate::{
-    landscape::{index, Pixel},
-    World, TAU,
-};
+use crate::{landscape::index, World, TAU};
 
 const IRON: u32 = 0x253239;
 const WOOD: u32 = 0xa9723f;
@@ -146,17 +143,7 @@ impl World {
         }
     }
 
-    pub(super) fn dress_square(&mut self, grid: &mut [Pixel]) {
-        self.seed = 410;
-        self.start = 1890.;
-        self.end = 1969.;
-        // Follow the sidewalk beside the former avenue.
-        for i in 0..4 {
-            let z = -11. + i as f32 * 18.;
-            self.bench(Frame::new(-16.7 - z * 0.53, z, 2.06));
-        }
-        self.start = 2025.;
-        self.end = 2100.;
+    pub(super) fn dress_square(&mut self, grid: &mut [u8]) {
         self.seed = 617;
         // Keep the centerline open from Dartmouth Street to the church.
         for (x, z, angle) in [
@@ -174,7 +161,7 @@ impl World {
             for i in -6..=6 {
                 for j in -2..=2 {
                     let [a, _, b] = f.at(i as f32 * 0.5, 0., j as f32 * 0.5);
-                    grid[index(a, b)][3] = 110;
+                    grid[index(a, b)] = 110;
                 }
             }
         }
@@ -196,7 +183,7 @@ impl World {
             self.bench(f);
             for side in [-0.94, 0.94] {
                 let [px, _, pz] = f.at(side, 0., 0.);
-                grid[index(px, pz)][3] = 125;
+                grid[index(px, pz)] = 125;
             }
         }
         for (x, z) in [
@@ -210,7 +197,7 @@ impl World {
             (19., -19.),
         ] {
             self.street_light(Frame::new(x, z, 0.2));
-            grid[index(x, z)][3] = 105;
+            grid[index(x, z)] = 105;
         }
         for (x, z, r) in [
             (-13., -9., 5.6),

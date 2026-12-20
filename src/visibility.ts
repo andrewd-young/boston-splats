@@ -1,13 +1,10 @@
 import { SPLAT_BYTES } from "./world.ts";
 // Bounds for consecutive batches of packed Rust splats. Merge adjacent visible draw calls.
-export function partition(points: Uint8Array, events?: Set<number>) {
+export function partition(points: Uint8Array) {
   const count = points.length / SPLAT_BYTES;
-  const dates = new Uint16Array(points.buffer, points.byteOffset, points.length / 2);
   const pos = new Float32Array(points.buffer, points.byteOffset, points.length / 4),
     groups = [];
   for (let i = 0; i < count; i += 2048) {
-    let a = Infinity,
-      b = -Infinity;
     const end = Math.min(i + 2048, count);
     let x0 = Infinity,
       x1 = -Infinity,
@@ -16,20 +13,6 @@ export function partition(points: Uint8Array, events?: Set<number>) {
       z0 = Infinity,
       z1 = -Infinity;
     for (let j = i; j < end; j++) {
-      const offset = j * (SPLAT_BYTES / 2);
-      const birth = dates[offset + 10],
-        death = dates[offset + 11];
-      if (
-        events &&
-        (j === 0 ||
-          birth !== dates[offset + 10 - SPLAT_BYTES / 2] ||
-          death !== dates[offset + 11 - SPLAT_BYTES / 2])
-      ) {
-        events.add(Math.ceil(birth / 4));
-        events.add(Math.ceil(death / 4));
-      }
-      a = Math.min(a, birth);
-      b = Math.max(b, death);
       const x = pos[j * (SPLAT_BYTES / 4)],
         y = pos[j * (SPLAT_BYTES / 4) + 1],
         z = pos[j * (SPLAT_BYTES / 4) + 2];
@@ -43,8 +26,6 @@ export function partition(points: Uint8Array, events?: Set<number>) {
     groups.push({
       i,
       end,
-      a: Math.ceil(a / 4),
-      b: Math.ceil(b / 4),
       x: (x0 + x1) / 2,
       y: (y0 + y1) / 2,
       z: (z0 + z1) / 2,
@@ -63,7 +44,7 @@ export function drawVisible(
   groups: ReturnType<typeof partition>,
   camera: Camera,
   aspect: number,
-  { earliest, latest }: { earliest: number; latest: number },
+  assembling: boolean,
   submit: (first: number, count: number) => void,
 ) {
   const { x, z, yaw, pitch } = camera;
@@ -84,11 +65,9 @@ export function drawVisible(
       dz = group.z - z;
     const forward = s * dx + c * dz,
       depth = v * forward + u * dy;
-    // Allow for 11 m horizontal and 28 m vertical drift while an event is in flight.
-    const r = group.r + (earliest !== latest ? 31 : 0);
+    // Allow for 11 m horizontal and 28 m vertical drift while splats are in flight.
+    const r = group.r + (assembling ? 31 : 0);
     if (
-      latest < group.a ||
-      earliest >= group.b ||
       depth + r < 0.1 ||
       Math.abs(c * dx - s * dz) > depth * kx + r * ax ||
       Math.abs(v * dy - u * forward) > depth * ky + r * ay

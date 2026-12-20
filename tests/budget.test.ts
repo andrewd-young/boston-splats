@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SPLAT_BYTES, generateWorld } from "../src/world.ts";
 import { partition, drawVisible } from "../src/visibility.ts";
-import { Timeline } from "../src/timeline.ts";
 
 const wasm = await readFile("target/wasm32-unknown-unknown/release/boston_unbuilt.wasm");
 const { points } = await generateWorld(new Uint8Array(wasm));
@@ -15,10 +14,10 @@ test("Copley fits the WebAssembly memory budget", () => {
   assert.ok(points.buffer.byteLength < 45 * 1024 ** 2);
 });
 
-for (const year of [1895, 2025]) {
-  test(`initial view culls hidden splats in ${year}`, () => {
+for (const assembling of [true, false]) {
+  test(`initial view culls hidden splats (assembling = ${assembling})`, () => {
     let submitted = 0;
-    drawVisible(groups, camera, 1440 / 900, new Timeline(year), (first, length) => {
+    drawVisible(groups, camera, 1440 / 900, assembling, (first, length) => {
       assert.ok(first >= 0 && first + length <= points.byteLength / SPLAT_BYTES);
       submitted += length;
     });
@@ -30,7 +29,7 @@ test("surface normals survive the Rust to WebGL vertex layout", () => {
   const bytes = new Int8Array(points.buffer, points.byteOffset, points.byteLength);
   const categories = new Set<number>();
   let maxError = 0;
-  for (let i = 24; i < bytes.length; i += SPLAT_BYTES) {
+  for (let i = 20; i < bytes.length; i += SPLAT_BYTES) {
     const type = bytes[i + 3];
     categories.add(type);
     if (type === 0) continue;

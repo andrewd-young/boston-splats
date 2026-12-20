@@ -1,5 +1,5 @@
 // Compact signed distances let the vertex and fragment shaders use the same
-// continuous boundary even though the historical map is sampled at 50 cm.
+// continuous boundary even though the map is sampled at 50 cm.
 use crate::landscape::{coord, numbers, rows, Pixel, N};
 const BAND: f32 = 1.5;
 fn distance(x: f32, z: f32, points: &[f32]) -> f32 {
@@ -31,13 +31,11 @@ pub fn bake() -> Vec<Pixel> {
     let mut grid = vec![[0; 4]; N * N];
     for line in rows(include_str!("../data/ground.txt")) {
         let mut row = line.split_whitespace();
-        let era = row.next().unwrap();
+
         let kind = row.next().unwrap();
-        if era == "both" {
-            continue;
-        }
         let channel = match kind {
-            "grass" => Some(usize::from(era == "2025")),
+            "grass" => Some(1),
+            "road" => Some(0),
             "basin" => Some(2),
             "deck" => Some(3),
             _ => None,
@@ -54,7 +52,7 @@ pub fn bake() -> Vec<Pixel> {
                 if let Some(c) = channel {
                     pixel[c] = pixel[c].max(value);
                 }
-                let lawn = usize::from(era == "2025");
+                let lawn = 1;
                 if channel != Some(lawn) {
                     pixel[lawn] = pixel[lawn].min(255 - value);
                 }

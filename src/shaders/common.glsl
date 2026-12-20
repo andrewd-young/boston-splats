@@ -2,43 +2,24 @@
 precision highp float;
 uniform vec2 res;
 uniform vec3 cam;
-uniform float year, clock;
-// Packed event weights. The two sentinel slots cover dates outside the slider.
-uniform vec4 events[45];
-float occurred(float date) {
-  int i = clamp(int(ceil(date)) - 1849, 0, 177);
-  return events[i / 4][i % 4];
-}
+uniform float assembly, clock;
 uniform mat3 basis;
 const float focal = 0.86;
 uniform highp sampler2D field;
 uniform highp sampler2D edgeField;
-// Positive inside. RG are the two lawns, BA the current fountain and deck.
+// Positive inside. Roads, lawn, fountain, deck.
 vec4 distancesAt(vec2 p) {
   return textureLod(edgeField, p / 256.0 + 0.5, 0.0) * 3.0 - 1.5;
 }
 float ambientAt(vec2 p) {
-  vec4 data = textureLod(field, p / 256.0 + 0.5, 0.0);
-  float plaza = mix(data.g, data.a, occurred(2025.0));
-  return mix(data.b, plaza, occurred(1969.0));
+  return mix(1.0, textureLod(field, p / 256.0 + 0.5, 0.0).r, smoothstep(0.65, 1.0, assembly));
 }
-vec4 surfaceAt(vec2 p, vec4 edges, float width) {
-  ivec2 cell = clamp(ivec2(floor(p * 2.0 + 256.0)), ivec2(0), ivec2(511));
-  float flags = round(texelFetch(field, cell, 0).r * 255.0);
-  vec4 coverage = smoothstep(vec4(-width), vec4(width), edges);
-  float modern = occurred(1969.0);
-  vec2 roads = vec2(mod(flags, 2.0), floor(flags * 0.5));
-  return vec4(
-    mix(roads.x, roads.y, modern),
-    mix(coverage.x, coverage.y, modern),
-    coverage.w * modern,
-    coverage.z * modern
-  );
+vec4 surfaceAt(vec4 edges, float width) {
+  return smoothstep(vec4(-width), vec4(width), edges.rgab);
 }
 float curbCoverage(vec4 edges, float radius, float width) {
-  vec2 distanceToEdge = vec2(abs(edges.x), min(abs(edges.y), abs(edges.z)));
-  vec2 coverage = 1.0 - smoothstep(vec2(radius - width), vec2(radius + width), distanceToEdge);
-  return mix(coverage.x, coverage.y, occurred(1969.0));
+  float d = min(abs(edges.x), min(abs(edges.y), abs(edges.z)));
+  return 1.0 - smoothstep(radius - width, radius + width, d);
 }
 float grade(float z) {
   return clamp(-0.003 * z, -0.36, 0.36);
@@ -86,5 +67,5 @@ uniform highp sampler2DShadow shadowMap;
 float directLight(vec3 point, float bias) {
   vec3 uv = lightSpace(point + sunDirection * bias);
   if (any(greaterThan(abs(uv.xy - 0.5), vec2(0.498)))) return 1.0;
-  return textureLod(shadowMap, uv, 0.0);
+  return mix(1.0, textureLod(shadowMap, uv, 0.0), smoothstep(0.65, 1.0, assembly));
 }

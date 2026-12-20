@@ -1,18 +1,15 @@
 use std::f32::consts::TAU;
-// WebGL reads a 28-byte interleaved vertex. Dates retain quarter-year precision.
+// WebGL reads each packed 24-byte vertex directly.
 #[repr(C)]
 struct Splat {
     position_size: [f32; 4],
     tint_seed: [u8; 4],
-    lifetime: [u16; 2],
     // Signed normalized xyz direction and surface type. Zero denotes a round sample.
     surface: [i8; 4],
 }
 struct World {
     points: Vec<Splat>,
     seed: u32,
-    start: f32,
-    end: f32,
 }
 impl World {
     fn r(&mut self) -> f32 {
@@ -27,7 +24,6 @@ impl World {
             position_size: [x, y, z, s],
             tint_seed: [tint(16), tint(8), tint(0), (k * 255.) as u8],
             surface: [0; 4],
-            lifetime: [(self.start * 4.) as u16, (self.end * 4.) as u16],
         });
     }
     fn orient_since(&mut self, start: usize, normal: [f32; 3], kind: i8) {
@@ -142,7 +138,6 @@ impl World {
         self.orient_since(start, [0., 0., -1.], 1);
     }
     fn church(&mut self) {
-        self.start = 1877.;
         let stone = 0xd39a71;
         self.block([0., 0., 54.], [25., 15., 37.], stone, 0.32, 3);
         self.roof([0., 15., 53.5], [26., 9., 37.], false);
@@ -186,18 +181,6 @@ impl World {
         }
         self.district();
         self.seed = 1764;
-        self.end = 1867.;
-        self.start = 1800.;
-        for _ in 0..36000 {
-            let x = self.r() * 150. - 75.;
-            let z = self.r() * 140. - 40.;
-            if (x * 0.17 + z * 0.06).sin() + (z * 0.28).cos() > 0.33 && x.abs() > 3. {
-                let h = self.r() * 0.75;
-                self.line([x, 0., z], [x + 0.13, h, z], 0xd9a34c, 0.1);
-            }
-        }
-        self.end = 2100.;
-        self.start = 1800.;
         for i in 0..110 {
             let x = i as f32 * 6. - 330.;
             let h = 4. + self.r() * 12.;
@@ -219,16 +202,12 @@ pub extern "C" fn generate() -> u64 {
     let mut w = World {
         points: Vec::with_capacity(1_450_000),
         seed: 1789,
-        start: 1800.,
-        end: 2100.,
     };
     w.scene();
     let surface = w.ground_cover();
     for point in &mut w.points {
         let p = &mut point.position_size;
-        if point.lifetime[0] >= 1870 * 4 {
-            p[1] += grade(p[2]);
-        }
+        p[1] += grade(p[2]);
     }
     SURFACE.store(
         surface.leak().as_ptr() as usize,

@@ -1,17 +1,15 @@
 layout(location = 0) in vec4 pos;
 layout(location = 1) in vec4 color;
-layout(location = 2) in vec2 life;
-layout(location = 3) in vec4 surface;
+layout(location = 2) in vec4 surface;
 flat out vec2 compression;
 out vec3 rgb;
 out float opacity;
 void main() {
   float k = color.w;
-  float visibility = occurred(life.x * 0.25) - occurred(life.y * 0.25);
 
   // Stagger individual points only while the asset is actually changing.
   float delay = 0.19 + clamp(pos.x * 0.0018 + pos.y * 0.002, -0.12, 0.12) + (k - 0.5) * 0.12;
-  float phase = 1.0 - smoothstep(delay, delay + 0.62, visibility);
+  float phase = 1.0 - smoothstep(delay, delay + 0.62, assembly);
   if (phase >= 1.0) {
     gl_Position = vec4(2, 2, 2, 1);
     gl_PointSize = 1.0;

@@ -15,12 +15,12 @@ pub(crate) fn rows(data: &str) -> impl Iterator<Item = &str> {
 pub(crate) fn numbers<'a>(v: impl Iterator<Item = &'a str>) -> Vec<f32> {
     v.map(|n| n.parse().unwrap()).collect()
 }
-// Scan-convert the same ground classes for both dates. Two spare channels store tree shade.
-fn raster() -> Vec<Pixel> {
-    let mut grid = vec![[0, 0, 255, 255]; N * N];
+// Scan-convert surface classes for planting constraints.
+fn raster() -> Vec<u8> {
+    let mut grid = vec![0; N * N];
     for line in rows(include_str!("../data/ground.txt")) {
         let mut t = line.split_whitespace();
-        let era = t.next().unwrap();
+
         let kind = match t.next().unwrap() {
             "path" => 0,
             "road" => 1,
@@ -45,13 +45,7 @@ fn raster() -> Vec<Pixel> {
             for pair in hits.as_chunks::<2>().0 {
                 for i in 0..N {
                     if coord(i) >= pair[0] && coord(i) < pair[1] {
-                        let p = &mut grid[j * N + i];
-                        if era != "2025" {
-                            p[0] = kind;
-                        }
-                        if era != "1895" {
-                            p[1] = kind;
-                        }
+                        grid[j * N + i] = kind;
                     }
                 }
             }
@@ -68,7 +62,7 @@ impl World {
         } else {
             0.58
         };
-        // Both atlas traces and city outlines are accepted, regardless of winding.
+        // Accept either polygon winding.
         let winding = (0..pts.len())
             .step_by(2)
             .map(|i| {
@@ -136,18 +130,6 @@ impl World {
         }
     }
     pub(super) fn district(&mut self) {
-        for row in rows(include_str!("../data/1895.txt")) {
-            let mut p = numbers(row.split_whitespace());
-            for a in p[1..].as_chunks_mut::<2>().0 {
-                let (u, v) = (a[0], a[1]);
-                a[0] = (v - 400.) / 3.;
-                a[1] = (u - 500.) / 3.;
-            }
-            self.start = 1889.;
-            self.end = if p[1] > 30. { 1912. } else { 1969. };
-            self.facade(&p[1..], p[0], false, false);
-        }
-        self.end = 2100.;
         for row in rows(include_str!("../data/roofs.txt")) {
             let mut words = row.split_whitespace();
             let id = words.next().unwrap();
@@ -156,22 +138,10 @@ impl World {
             } // detailed Trinity proxy
             let p = numbers(words);
             let tower = id == "B014387";
-            self.start = match id {
-                "B014353" => 1895.,
-                "B014366" => 1912.,
-                "B014387" => 1976.,
-                _ => {
-                    if p[2] > 30. {
-                        1912.
-                    } else {
-                        1969.
-                    }
-                }
-            };
             self.facade(&p[2..], p[0], tower, id == "B014353" || id == "B014366");
         }
     }
-    pub(crate) fn tree(&mut self, grid: &mut [Pixel], x: f32, z: f32, r: f32, near: bool) {
+    pub(crate) fn tree(&mut self, grid: &mut [u8], x: f32, z: f32, r: f32, near: bool) {
         let h = r * (1.45 + self.r() * 0.62);
         let palette = match self.seed % 4 {
             0 => [0x384024, 0x748040, 0xb1bd5b],
@@ -229,14 +199,13 @@ impl World {
                     - 0.54 * (1. - a.hypot(b) / 1.8).max(0.))
                     * 255.;
                 let cell = &mut grid[index(x + a, z + b)];
-                cell[3] = cell[3].min(shade as u8);
+                *cell = (*cell).min(shade as u8);
             }
         }
     }
-    pub(super) fn ground_cover(&mut self) -> Vec<Pixel> {
-        let mut grid = raster();
-        self.start = 1969.;
-        self.end = 2100.;
+    pub(super) fn ground_cover(&mut self) -> Vec<u8> {
+        let classes = raster();
+        let mut grid = vec![255; N * N];
         for line in rows(include_str!("../data/trees.txt")) {
             let t = numbers(line.split_whitespace());
             if t[1].abs() > 112. || t[2].abs() > 120. {
@@ -264,58 +233,19 @@ impl World {
         .enumerate()
         {
             self.seed = 15319 + i as u32 * 513;
-            if matches!(grid[index(x, z)][1], 2 | 3) {
+            if matches!(classes[index(x, z)], 2 | 3) {
                 self.tree(&mut grid, x, z, 4.5, true);
             }
         }
-        // Illustrative period fixtures follow the traced edges of the avenue.
-        self.start = 1889.;
-        self.end = 1969.;
-        for (x, z) in [
-            (-10., -15.),
-            (-20., 4.),
-            (-30., 22.),
-            (-40., 40.),
-            (-50., 59.),
-            (13., 15.),
-            (3., 33.),
-            (-7., 52.),
-        ] {
-            self.line([x, 0., z], [x, 4.2, z], 0x26303a, 0.093);
-            for (y, r) in [
-                (0.17, 0.25),
-                (0.42, 0.19),
-                (3.93, 0.16),
-                (4.53, 0.23),
-                (4.69, 0.11),
-            ] {
-                self.point(x, y, z, 0x242932, r);
-            }
-            self.line([x, 4.12, z], [x, 4.37, z], 0xffda91, 0.21);
-            for j in -4..=4 {
-                for i in -4..=4 {
-                    let a = i as f32 * 0.5;
-                    let b = j as f32 * 0.5;
-                    let pixel = &mut grid[index(x + a, z + b)];
-                    pixel[2] = pixel[2].min((115. + a.hypot(b) * 88.) as u8);
-                }
-            }
-        }
         self.bake_occlusion(&mut grid);
-        // At this point only road membership is needed from the two class
-        // maps. Pack it into R and keep a separate contact layer for 2025.
-        for pixel in &mut grid {
-            pixel[0] = u8::from(pixel[0] == 1) | (u8::from(pixel[1] == 1) << 1);
-            pixel[1] = pixel[3];
-        }
         self.dress_square(&mut grid);
         grid
     }
 
     // Estimate how much sky nearby walls block at each ground cell. We only
     // need the first few metres of height for a short-range contact effect.
-    fn bake_occlusion(&self, grid: &mut [Pixel]) {
-        let mut heights = vec![[0_u8; 2]; N * N];
+    fn bake_occlusion(&self, grid: &mut [u8]) {
+        let mut heights = vec![0_u8; N * N];
         for point in &self.points {
             let [x, y, z, _] = point.position_size;
             if !matches!(point.surface[3], 1 | 3)
@@ -327,38 +257,29 @@ impl World {
                 continue;
             }
             let column = &mut heights[index(x, z)];
-            for (channel, date) in column.iter_mut().zip([1895 * 4, 2025 * 4]) {
-                if point.lifetime[0] <= date && date < point.lifetime[1] {
-                    *channel = (*channel).max((y * 32.) as u8);
-                }
-            }
+            *column = (*column).max((y * 32.) as u8);
         }
         // A ray cannot leave the 15-cell neighbourhood. Skip open space
-        // using a bit per era in a coarse mask of 8 by 8 cell tiles.
+        // using a coarse mask of 8 by 8 cell tiles.
         const STRIDE: usize = N / 8;
-        let mut nearby = vec![0u8; STRIDE * STRIDE];
-        for (idx, pair) in heights.iter().enumerate() {
-            let mask = u8::from(pair[0] > 0) | (u8::from(pair[1] > 0) << 1);
-            if mask == 0 {
+        let mut nearby = vec![false; STRIDE * STRIDE];
+        for (idx, height) in heights.iter().enumerate() {
+            if *height == 0 {
                 continue;
             }
             let tx = idx % N / 8;
             let tz = idx / N / 8;
             for row in tz.saturating_sub(1)..=(tz + 1).min(STRIDE - 1) {
                 for col in tx.saturating_sub(1)..=(tx + 1).min(STRIDE - 1) {
-                    nearby[row * STRIDE + col] |= mask;
+                    nearby[row * STRIDE + col] = true;
                 }
             }
         }
         for j in 8..N - 8 {
             for i in 8..N - 8 {
                 let idx = j * N + i;
-                for era in 0..2 {
-                    if nearby[j / 8 * STRIDE + i / 8] & (1 << era) == 0 {
-                        continue;
-                    }
-                    let amount = occlusion(&heights, idx, era);
-                    grid[idx][2 + era] = (grid[idx][2 + era] as f32 * (1. - amount)) as u8;
+                if nearby[j / 8 * STRIDE + i / 8] {
+                    grid[idx] = (grid[idx] as f32 * (1. - occlusion(&heights, idx))) as u8;
                 }
             }
         }
@@ -367,15 +288,15 @@ impl World {
 
 // Trace eight short rays on the 0.5 m map. Each direction contributes
 // at most once so a thick building cannot double-count its hidden walls.
-fn occlusion(heights: &[[u8; 2]], idx: usize, era: usize) -> f32 {
-    if heights[idx][era] > 0 {
+fn occlusion(heights: &[u8], idx: usize) -> f32 {
+    if heights[idx] > 0 {
         return 0.42;
     }
     let n = N as isize;
     let mut sum = 0.;
     for step in [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1] {
         for distance in 1..=7 {
-            let h = heights[idx.wrapping_add_signed(step * distance)][era];
+            let h = heights[idx.wrapping_add_signed(step * distance)];
             if h > 0 {
                 let run = distance as f32
                     * if step.abs() == 1 || step.abs() == n {
@@ -395,25 +316,23 @@ fn occlusion(heights: &[[u8; 2]], idx: usize, era: usize) -> f32 {
 mod tests {
     use super::*;
     #[test]
-    fn occlusion_falls_off_and_respects_the_map_year() {
-        let mut heights = vec![[0_u8; 2]; N * N];
+    fn occlusion_falls_off() {
+        let mut heights = vec![0_u8; N * N];
         let center = index(0., 0.);
         for j in 0..N {
-            heights[j * N + N / 2][0] = 128;
+            heights[j * N + N / 2] = 128;
         }
-        let near = occlusion(&heights, center + 1, 0);
-        assert!(near > occlusion(&heights, center + 4, 0));
-        assert_eq!(occlusion(&heights, center + 8, 0), 0.);
-        assert_eq!(occlusion(&heights, center + 1, 1), 0.);
+        let near = occlusion(&heights, center + 1);
+        assert!(near > occlusion(&heights, center + 4));
+        assert_eq!(occlusion(&heights, center + 8), 0.);
     }
     #[test]
     fn registered_surfaces() {
         let m = raster();
-        assert_eq!(m[index(9., 0.)][0], 1);
-        assert_ne!(m[index(9., 0.)][1], 1);
-        assert_eq!(m[index(-37., 55.)][1], 4);
-        assert_eq!(m[index(-28., 0.)][1], 3);
-        assert_eq!(m[index(-64., 10.)][0..2], [1, 1]);
+        assert_ne!(m[index(9., 0.)], 1);
+        assert_eq!(m[index(-37., 55.)], 4);
+        assert_eq!(m[index(-28., 0.)], 3);
+        assert_eq!(m[index(-64., 10.)], 1);
     }
 }
 
@@ -421,21 +340,14 @@ mod tests {
 mod park_tests {
     use super::*;
     #[test]
-    fn planters_and_contact_shading_share_a_start_date() {
+    fn planter_contact_darkens_the_paving() {
         let mut w = World {
             points: vec![],
             seed: 0,
-            start: 0.,
-            end: 0.,
         };
-        let grid = w.ground_cover();
-        let [_, before, _, after] = grid[index(-8.7, -5.)];
-        assert!(before > after);
-        let count = w
-            .points
-            .iter()
-            .filter(|p| p.lifetime[0] == 2025 * 4)
-            .count();
-        assert!((40000..135000).contains(&count));
+        let mut grid = vec![255; N * N];
+        w.dress_square(&mut grid);
+        assert!(grid[index(-8.7, -5.)] < 255);
+        assert!((40000..135000).contains(&w.points.len()));
     }
 }

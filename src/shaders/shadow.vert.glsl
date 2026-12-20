@@ -1,13 +1,9 @@
 layout(location = 0) in vec4 pos;
-layout(location = 1) in vec4 color;
-layout(location = 2) in vec2 life;
-layout(location = 3) in vec4 surface;
+layout(location = 2) in vec4 surface;
 uniform float shadowResolution;
 void main() {
-  float birth = round(occurred(life.x * 0.25) * 4.0);
-  float death = round(occurred(life.y * 0.25) * 4.0);
   // Do not cast fine ground detail back onto the ground.
-  if (birth - death <= color.w * 3.99 || pos.y - grade(pos.z) < 0.3 || pos.z > 220.0) {
+  if (pos.y - grade(pos.z) < 0.3 || pos.z > 220.0) {
     gl_Position = vec4(2, 2, 2, 1);
     gl_PointSize = 1.0;
     return;
