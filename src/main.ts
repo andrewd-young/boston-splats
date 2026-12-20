@@ -5,7 +5,7 @@ import { createProbes } from "./probes.ts";
 import { frameMeter } from "./timing.ts";
 import { createShadows } from "./shadows.ts";
 import { SPLAT_BYTES, generateWorld } from "./world.ts";
-import { partition, drawVisible } from "./visibility.ts";
+import { partition, drawVisible, FACADE_RANGE } from "./visibility.ts";
 import * as shaders from "./shaders.ts";
 declare const WASM_BASE64: string;
 function element<T extends HTMLElement = HTMLElement>(selector: string) {
@@ -89,6 +89,7 @@ g.uniform1i(g.getUniformLocation(terrain, "edgeField"), 2);
 const cloud = program(shaders.cloudVertex, shaders.cloudFragment);
 const multisampled = Number(g.getParameter(g.SAMPLES)) > 1;
 g.useProgram(cloud);
+g.uniform1f(g.getUniformLocation(cloud, "facadeRange"), FACADE_RANGE);
 g.uniform1i(g.getUniformLocation(cloud, "multisampled"), Number(multisampled));
 
 // Mirrors the repr(C) Splat in lib.rs.
@@ -278,7 +279,7 @@ function frame(now: number) {
         { x, z, yaw, pitch },
         canvas.width / canvas.height,
         assembly < 1,
-        (first, count) => g.drawArrays(g.POINTS, first, count),
+        (first, count, instances) => g.drawArraysInstanced(g.POINTS, first, count, instances),
       );
       if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     }

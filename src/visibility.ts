@@ -1,4 +1,5 @@
-import { SPLAT_BYTES } from "./world.ts";
+import { FACADE, SPLAT_BYTES } from "./world.ts";
+export const FACADE_RANGE = 32;
 // Bounds for consecutive batches of packed Rust splats. Merge adjacent visible draw calls.
 export function partition(points: Uint8Array) {
   const count = points.length / SPLAT_BYTES;
@@ -6,7 +7,8 @@ export function partition(points: Uint8Array) {
     groups = [];
   for (let i = 0; i < count; i += 2048) {
     const end = Math.min(i + 2048, count);
-    let lawn = true;
+    let lawn = true,
+      facade = false;
     let x0 = Infinity,
       x1 = -Infinity,
       y0 = Infinity,
@@ -14,7 +16,9 @@ export function partition(points: Uint8Array) {
       z0 = Infinity,
       z1 = -Infinity;
     for (let j = i; j < end; j++) {
-      lawn &&= points[j * SPLAT_BYTES + 23] === 4;
+      const tag = points[j * SPLAT_BYTES + 23];
+      lawn &&= tag === 4;
+      facade ||= (tag & FACADE) !== 0;
       const x = pos[j * (SPLAT_BYTES / 4)],
         y = pos[j * (SPLAT_BYTES / 4) + 1],
         z = pos[j * (SPLAT_BYTES / 4) + 2];
@@ -29,6 +33,9 @@ export function partition(points: Uint8Array) {
       i,
       end,
       lawn,
+      facade,
+      halfX: (x1 - x0) / 2,
+      halfZ: (z1 - z0) / 2,
       x: (x0 + x1) / 2,
       y: (y0 + y1) / 2,
       z: (z0 + z1) / 2,
@@ -48,7 +55,7 @@ export function drawVisible(
   camera: Camera,
   aspect: number,
   assembling: boolean,
-  submit: (first: number, count: number) => void,
+  submit: (first: number, count: number, instances: number) => void,
 ) {
   const { x, z, yaw, pitch } = camera;
   const s = Math.sin(yaw),
@@ -60,6 +67,7 @@ export function drawVisible(
     kx = ky * aspect;
   const ax = Math.hypot(1, kx),
     ay = Math.hypot(1, ky);
+  let instances = 1;
   let from = -1,
     to = 0;
   for (const group of groups) {
@@ -76,12 +84,25 @@ export function drawVisible(
       Math.abs(c * dx - s * dz) > depth * kx + r * ax ||
       Math.abs(v * dy - u * forward) > depth * ky + r * ay
     ) {
-      if (from >= 0) submit(from, to - from);
+      if (from >= 0) submit(from, to - from, instances);
       from = -1;
     } else {
+      // Tall walls inflate the frustum sphere. Use the actual plan bounds
+      // for refinement, so distant rooflines cost no extra instances.
+      const near =
+        group.facade &&
+        Math.max(0, Math.abs(dx) - group.halfX) ** 2 +
+          Math.max(0, Math.abs(dz) - group.halfZ) ** 2 <
+          FACADE_RANGE ** 2;
+      const copies = near ? 9 : 1;
+      if (from >= 0 && copies !== instances) {
+        submit(from, to - from, instances);
+        from = -1;
+      }
+      instances = copies;
       if (from < 0) from = group.i;
       to = group.end;
     }
   }
-  if (from >= 0) submit(from, to - from);
+  if (from >= 0) submit(from, to - from, instances);
 }

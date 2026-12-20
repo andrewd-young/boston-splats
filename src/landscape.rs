@@ -134,7 +134,13 @@ impl World {
                 for b in 0..=m {
                     let g = b as f32 / m as f32;
                     let v = (g * floors).fract();
-                    let y = g * height;
+                    let (level, stretch) = if detailed {
+                        frontage.row_height(f, g)
+                    } else {
+                        (g, 1.)
+                    };
+                    let y = level * height;
+                    let size = size * stretch;
                     let (depth, c, pane) = if glass {
                         if u < 0.15 || v < 0.13 {
                             (0.08, 0x36546d, false)
@@ -153,6 +159,12 @@ impl World {
                             |(other, tint, _): (f32, u32, bool), span: f32, normal: [f32; 3]| {
                                 let jump = depth - other;
                                 let steps = (jump.abs() / (0.66 * size)).ceil() as usize;
+                                // Cap exposed trim even when the coarse footprints touch.
+                                let steps = if jump.abs() > 0.1 && depth.min(other) >= 0. {
+                                    steps.max(2)
+                                } else {
+                                    steps
+                                };
                                 if steps < 2 {
                                     return;
                                 }
@@ -169,7 +181,11 @@ impl World {
                                         size,
                                     );
                                 }
-                                self.orient_since(first, normal.map(|v| v * jump.signum()), 1);
+                                self.orient_since(
+                                    first,
+                                    normal.map(|v| v * jump.signum()),
+                                    1 | crate::FACADE,
+                                );
                             };
                         if a > 0 {
                             join(
@@ -190,6 +206,13 @@ impl World {
                             join((0., c, false), 0., [sign * dx / len, 0., sign * dz / len]);
                         }
                     }
+                    // Glazing continues behind each raised sash, including at
+                    // oblique angles where the front bar hides less of the pane.
+                    if c == crate::frontage::SASH {
+                        let (back, glass, _) = frontage.sample(f, g, false);
+                        self.point(px + nx * back, y, pz + nz * back, glass, size);
+                        self.orient_since(self.points.len() - 1, [nx, 0., nz], crate::FACADE | 3);
+                    }
                     let start_sample = self.points.len();
                     self.point(
                         px + depth * nx,
@@ -197,12 +220,16 @@ impl World {
                         pz + depth * nz,
                         c,
                         if c == crate::frontage::SASH {
-                            size * 0.66
+                            size * 0.78
                         } else {
                             size
                         },
                     );
-                    self.orient_since(start_sample, [nx, 0., nz], if pane { 3 } else { 1 });
+                    self.orient_since(
+                        start_sample,
+                        [nx, 0., nz],
+                        crate::FACADE | if pane { 3 } else { 1 },
+                    );
                 }
             }
 
@@ -392,7 +419,7 @@ impl World {
         let mut heights = vec![0_u8; N * N];
         for point in &self.points {
             let [x, y, z, _] = point.position_size;
-            if !matches!(point.surface[3], 1 | 3)
+            if !matches!(point.surface[3] & !crate::FACADE, 1 | 3)
                 || y < 0.4
                 || y > 5.0
                 || x.abs() >= 128.
@@ -489,7 +516,7 @@ mod tests {
             &roads,
         );
         let face = || w.points.iter().filter(|p| p.position_size[2] > -60.);
-        assert!(face().any(|p| p.surface[3] == 3 && p.position_size[3] < 0.3));
+        assert!(face().any(|p| p.surface[3] == (3 | crate::FACADE) && p.position_size[3] < 0.3));
         assert!(face().any(|p| p.surface[1] == -127));
     }
 

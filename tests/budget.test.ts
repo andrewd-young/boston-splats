@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SPLAT_BYTES, generateWorld } from "../src/world.ts";
-import { partition, drawVisible } from "../src/visibility.ts";
+import { FACADE, SPLAT_BYTES, generateWorld } from "../src/world.ts";
+import { FACADE_RANGE, partition, drawVisible } from "../src/visibility.ts";
 
 const wasm = await readFile("target/wasm32-unknown-unknown/release/boston_unbuilt.wasm");
 const { points, incident, lamps } = await generateWorld(new Uint8Array(wasm));
@@ -23,7 +23,7 @@ test("lamp bake supplies both terrain and individual surface samples", () => {
   assert.equal(lamps.length, 2048 * 2048 * 2);
   const receivers = new Set<number>();
   for (let i = 0; i < incident.length; i++) {
-    if (incident[i]) receivers.add(points[i * SPLAT_BYTES + 23]);
+    if (incident[i]) receivers.add(points[i * SPLAT_BYTES + 23] & ~FACADE);
   }
   for (const kind of [1, 2, 4]) assert.ok(receivers.has(kind));
 });
@@ -45,7 +45,8 @@ test("surface normals survive the Rust to WebGL vertex layout", () => {
   const categories = new Set<number>();
   let maxError = 0;
   for (let i = 20; i < bytes.length; i += SPLAT_BYTES) {
-    const type = bytes[i + 3];
+    const type = bytes[i + 3] & ~FACADE;
+    if (bytes[i + 3] & FACADE) assert.ok(type === 1 || type === 3);
     categories.add(type);
     if (type === 0) continue;
     const squared = bytes[i] ** 2 + bytes[i + 1] ** 2 + bytes[i + 2] ** 2;
@@ -59,4 +60,36 @@ test("only lawn batches follow the lighting pass cutoff", () => {
   const first = groups.findIndex((group) => group.lawn);
   assert.ok(first > 0);
   assert.ok(groups.slice(first).every((group) => group.lawn));
+});
+
+test("only nearby wall batches split, with no skipped or duplicated ranges", () => {
+  const sample = new Uint8Array(SPLAT_BYTES);
+  sample[23] = FACADE | 1;
+  const [wall] = partition(sample);
+  const batches = [false, true, true, false].map((facade, i) => ({
+    ...wall,
+    facade,
+    i,
+    end: i + 1,
+    y: 1.8,
+    z: 40,
+  }));
+  function draws(z: number) {
+    const calls: number[][] = [];
+    drawVisible(batches, { x: 0, z, yaw: 0, pitch: 0 }, 1, false, (...args) => calls.push(args));
+    return calls;
+  }
+  assert.deepEqual(draws(40 - FACADE_RANGE - 1), [[0, 4, 1]]);
+  assert.deepEqual(draws(40 - FACADE_RANGE + 1), [
+    [0, 1, 1],
+    [1, 2, 9],
+    [3, 1, 1],
+  ]);
+  // A long wall starts refining when its nearest end comes within range.
+  batches[1].halfZ = 2;
+  assert.deepEqual(draws(40 - FACADE_RANGE - 1), [
+    [0, 1, 1],
+    [1, 1, 9],
+    [2, 2, 1],
+  ]);
 });

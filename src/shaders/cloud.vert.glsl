@@ -7,24 +7,44 @@ flat out float cutoff;
 flat out float rootShade;
 out vec3 rgb;
 out float opacity;
+uniform float facadeRange;
 void main() {
+  float kind = materialKind(surface.w);
+  float detail = 0.0;
+  if (surface.w >= facadeBit) {
+    detail =
+      (1.0 - smoothstep(10.0, facadeRange, distance(pos.xyz, cam))) *
+      smoothstep(0.88, 1.0, assembly);
+  }
+
   float k = color.w;
 
   // Stagger individual points only while the asset is actually changing.
   float delay = 0.19 + clamp(pos.x * 0.0018 + pos.y * 0.002, -0.12, 0.12) + (k - 0.5) * 0.12;
   float phase = 1.0 - smoothstep(delay, delay + 0.62, assembly);
-  if (phase >= 1.0) {
+  if (phase >= 1.0 || gl_InstanceID > 0 && detail <= 0.0) {
     gl_Position = vec4(2, 2, 2, 1);
     gl_PointSize = 1.0;
     return;
   }
   vec3 p = pos.xyz;
-  bool grass = surface.w == 4.0;
+  float diameterScale = 1.0;
+  if (detail > 0.0) {
+    vec3 along = surface.y == 0.0 ? normalize(vec3(surface.z, 0, -surface.x)) : vec3(1, 0, 0);
+    vec3 up = cross(normalize(surface.xyz), along);
+    // Instance zero stays at the parent. Eight neighbours open along
+    // the surface as the footprint narrows, sharing the parent's lighting.
+    int cell = (gl_InstanceID + 4) % 9;
+    vec2 corner = vec2(cell % 3, cell / 3) - 1.0;
+    p += (along * corner.x + up * corner.y) * pos.w * 0.276 * detail;
+    diameterScale = 1.0 - 0.54 * detail;
+  }
+  bool grass = kind == 4.0;
   float fade = grass ? 1.0 - smoothstep(12.0, 26.0, distance(cam.xz, pos.xz)) : 1.0;
   rootShade = grass ? fade : 0.0;
   vec2 bend = vec2(0.0);
   vec3 halfBlade = vec3(0.0);
-  if (surface.w == 2.0 || grass) {
+  if (kind == 2.0 || grass) {
     float h = grass ? 0.0 : max(0.0, pos.y - grade(pos.z));
     float lag = grass ? 0.0 : 0.18 + 0.28 * smoothstep(0.0, 12.0, h);
     bend = windAt(windParcel(pos.xz, clock - lag), h) / length(windVelocity);
@@ -51,17 +71,17 @@ void main() {
   vec3 q = transpose(basis) * (p - cam);
   gl_Position = vec4(q.xy * 2.0 * focal * res.y / res, q.z * 1.0002 - 0.2, q.z);
   gl_PointSize = clamp(
-    pos.w * res.y * focal * 2.15 / max(0.1, q.z) * (1.0 - phase * 0.69),
+    diameterScale * pos.w * res.y * focal * 2.15 / max(0.1, q.z) * (1.0 - phase * 0.69),
     1.35,
     124.0
   );
   // A tilted circular patch projects to an ellipse. Its short axis follows
   // the projected normal. Keep a finite thickness for grazing views.
-  bool leaf = surface.w == 2.0;
+  bool leaf = kind == 2.0;
   cutoff = leaf || grass ? 0.17 : 0.22;
-  bool car = surface.w == 5.0;
-  bool glass = surface.w == 3.0 || car;
-  vec3 normal = surface.w > 0.0 ? normalize(surface.xyz) : vec3(0, 1, 0);
+  bool car = kind == 5.0;
+  bool glass = kind == 3.0 || car;
+  vec3 normal = kind > 0.0 ? normalize(surface.xyz) : vec3(0, 1, 0);
   if (leaf || grass) normal = normalize(normal + vec3(bend.x, 0.0, bend.y) * (grass ? 0.28 : 0.12));
   vec3 view = normalize(cam - p);
   vec3 cameraNormal = transpose(basis) * normal;
@@ -70,7 +90,7 @@ void main() {
   float facing = abs(dot(normal, view));
   gl_PointSize *= leaf ? mix(0.78, 1.42, k) : 1.11;
   float ratio = leaf ? 0.48 + 0.22 * k : mix(0.52, 1.0, facing);
-  if (surface.w == 0.0) ratio = 1.0;
+  if (kind == 0.0) ratio = 1.0;
   if (grass) {
     vec3 blade = transpose(basis) * halfBlade;
     // Perspective displacement from the blade centre back to its foot.
@@ -106,7 +126,12 @@ void main() {
     exposure += visibilityToSun * (0.18 * max(-incidence, 0.0) + 0.28 * throughLeaf);
   }
   // Keep material boundaries. Only the per-point tint fades toward its mean.
-  float tint = 0.98 + (fract(k * 73.0) - 0.5) * 0.36 * mix(0.28, 1.0, resolved);
+  float grainSeed = fract(k * 73.0 + float(gl_InstanceID) * 0.381966);
+  float tint =
+    0.98 +
+    (mix(fract(k * 73.0), grainSeed, detail) - 0.5) *
+      mix(0.36, 0.245, detail) *
+      mix(0.28, 1.0, resolved);
   vec3 albedo = color.rgb * tint;
   vec3 lit = daylight(albedo, exposure) * ambient;
   if (grass || leaf) lit *= foliageTint(pos.xz);
@@ -121,7 +146,7 @@ void main() {
       (car ? 0.41 : 0.32) + 0.56 * fresnel(facing, car ? 0.05 : 0.12)
     );
   }
-  lit += emission(pos.xyz, surface.w);
+  lit += emission(pos.xyz, kind);
   lit += lamplight(incidentLight) * albedo;
   vec3 base = aerialPerspective(lit, p - cam);
   rgb = mix(
@@ -130,5 +155,11 @@ void main() {
     smoothstep(0.01, 0.37, phase)
   );
   rgb += vec3(0.22, 0.235, 0.25) * exp(-abs(phase - 0.23) * 23.0);
-  opacity = smoothstep(0.14, 0.42, q.z) * fade * (1.0 - smoothstep(0.52, 1.0, phase));
+  opacity =
+    (gl_InstanceID == 0
+      ? 1.0
+      : smoothstep(0.0, 0.4, detail)) *
+    smoothstep(0.14, 0.42, q.z) *
+    fade *
+    (1.0 - smoothstep(0.52, 1.0, phase));
 }

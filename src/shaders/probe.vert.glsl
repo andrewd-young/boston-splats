@@ -20,7 +20,9 @@ void main() {
   float sun = directLight(pos.xyz, 0.09 + pos.w * 0.84);
   vec3 colorAtPoint = daylight(color.rgb, surfaceExposure(n, max(0.0, dot(n, sunDirection)), sun));
   tint = aerialPerspective(
-    colorAtPoint + emission(pos.xyz, surface.w) + color.rgb * lamplight(incidentLight),
+    colorAtPoint +
+      emission(pos.xyz, materialKind(surface.w)) +
+      color.rgb * lamplight(incidentLight),
     delta
   );
 }

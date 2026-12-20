@@ -7,6 +7,8 @@ struct Splat {
     // Signed normalized xyz direction and surface type. Zero denotes a round sample.
     surface: [i8; 4],
 }
+// Bit 3 of the material byte marks wall samples that can subdivide on the GPU.
+const FACADE: i8 = 8;
 struct World {
     points: Vec<Splat>,
     seed: u32,

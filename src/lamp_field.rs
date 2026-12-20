@@ -78,6 +78,23 @@ pub(super) fn bake(points: &[Splat], incident: &mut [u8]) -> Vec<Pixel> {
     let mut shadow = vec![f32::INFINITY; WIDTH * WIDTH];
     let mut nearby = Vec::new();
     let mut contact = vec![0; SIDE * SIDE];
+    // Contiguous samples tend to occupy the same street or wall. Reject
+    // entire blocks before testing individual receivers for each bulb.
+    const BLOCK: usize = 1024;
+    const RANGE: f32 = 10.5;
+    let bounds: Vec<_> = points
+        .chunks(BLOCK)
+        .map(|chunk| {
+            let mut lo = [f32::INFINITY; 2];
+            let mut hi = [f32::NEG_INFINITY; 2];
+            for p in chunk {
+                let [x, _, z, _] = p.position_size;
+                lo = [lo[0].min(x), lo[1].min(z)];
+                hi = [hi[0].max(x), hi[1].max(z)];
+            }
+            (lo, hi)
+        })
+        .collect();
     for bulb in points.iter().filter(|p| p.surface[3] == 6) {
         let [lx, h, lz, _] = bulb.position_size;
         let left = texel(lx).round() as i32 - REACH;
@@ -87,32 +104,38 @@ pub(super) fn bake(points: &[Splat], incident: &mut [u8]) -> Vec<Pixel> {
         shadow.fill(f32::INFINITY);
         nearby.clear();
         contact.fill(0);
-        for (index, p) in points.iter().enumerate() {
-            let [x, y, z, size] = p.position_size;
-            let dx = x - lx;
-            let dz = z - lz;
-            if dx.abs() > 10.5 || dz.abs() > 10.5 || y >= h || y < -0.08 {
+        for (block, &([x0, z0], [x1, z1])) in bounds.iter().enumerate() {
+            if x0 - lx > RANGE || lx - x1 > RANGE || z0 - lz > RANGE || lz - z1 > RANGE {
                 continue;
             }
-            nearby.push(index);
-            if p.surface[3] == 4 || y > h - 0.38 {
-                continue;
+            let start = block * BLOCK;
+            for (offset, p) in points[start..].iter().take(BLOCK).enumerate() {
+                let [x, y, z, size] = p.position_size;
+                let dx = x - lx;
+                let dz = z - lz;
+                if dx.abs() > RANGE || dz.abs() > RANGE || y >= h || y < -0.08 {
+                    continue;
+                }
+                nearby.push(start + offset);
+                if p.surface[3] == 4 || y > h - 0.38 {
+                    continue;
+                }
+                let radius = size * 0.77 * SCALE;
+                if y < 0.08 {
+                    stamp(
+                        &mut contact,
+                        cx + dx * SCALE,
+                        cz + dz * SCALE,
+                        radius + 0.48,
+                        1.32,
+                    );
+                }
+                // Keep the lamp's own socket from projecting over the whole pool.
+                if dx * dx + dz * dz < 0.09 && y > 0.32 {
+                    continue;
+                }
+                Ray::new(dx, h - y, dz).cast(&mut shadow, size);
             }
-            let radius = size * 0.77 * SCALE;
-            if y < 0.08 {
-                stamp(
-                    &mut contact,
-                    cx + dx * SCALE,
-                    cz + dz * SCALE,
-                    radius + 0.48,
-                    1.32,
-                );
-            }
-            // Keep the lamp's own socket from projecting over the whole pool.
-            if dx * dx + dz * dz < 0.09 && y > 0.32 {
-                continue;
-            }
-            Ray::new(dx, h - y, dz).cast(&mut shadow, size);
         }
         for &index in &nearby {
             let p = &points[index];

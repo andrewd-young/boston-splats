@@ -37,6 +37,11 @@ vec3 lamplight(float incident) {
 float surfaceExposure(vec3 normal, float diffuse, float visibilityToSun) {
   return 0.28 + 0.08 * normal.y + visibilityToSun * (0.18 + 0.74 * diffuse);
 }
+// The wall refinement bit shares the packed material byte.
+const float facadeBit = 8.0;
+float materialKind(float tag) {
+  return mod(tag, facadeBit);
+}
 vec3 emission(vec3 p, float kind) {
   if (kind == 6.0 || kind == 7.0) return vec3(1.0, 0.79, 0.43) * dusk();
   if (kind != 3.0) return vec3(0.0);

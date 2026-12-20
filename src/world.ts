@@ -1,4 +1,5 @@
 export const SPLAT_BYTES = 24;
+export const FACADE = 8;
 
 type WorldExports = {
   generate(): bigint;

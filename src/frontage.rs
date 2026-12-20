@@ -42,6 +42,30 @@ impl Frontage {
         (aligned(n, self.bays), aligned(m, self.floors))
     }
 
+    // Curve the ground-floor rows around the arch. Keep the transom,
+    // ceiling and all upper floors fixed so the grid meets the next bay.
+    pub fn row_height(&self, along: f32, up: f32) -> (f32, f32) {
+        let course = up * self.floors as f32;
+        if !(0.5..1.).contains(&course) {
+            return (up, 1.);
+        }
+        let side = ((along * self.bays as f32).fract() - 0.5).abs().min(0.335);
+        let blend = ((course - 0.5) / 0.3).min((1. - course) / 0.2);
+        let lift = Self::arch(side) - 0.8;
+        let stretch = if course < 0.8 {
+            lift / 0.3
+        } else {
+            -lift / 0.2
+        };
+        (
+            up + lift * blend / self.floors as f32,
+            1. + 0.74 * stretch.max(0.),
+        )
+    }
+    fn arch(side: f32) -> f32 {
+        0.89 - 1.6 * side * side
+    }
+
     // Return wall depth in metres, albedo and glazing flag. Group bays into repeating townhouse widths.
     pub fn sample(&self, along: f32, up: f32, detailed: bool) -> (f32, u32, bool) {
         let horizontal = along * self.bays as f32;
@@ -73,7 +97,11 @@ impl Frontage {
         let opening = if floor == 0 { 0.31 } else { 0.225 };
         let sill = if floor == 0 { 0.17 } else { 0.24 };
         let head = if floor == 0 {
-            0.89 - 1.6 * side * side
+            if detailed {
+                0.8
+            } else {
+                Self::arch(side)
+            }
         } else {
             0.76
         };
@@ -105,6 +133,14 @@ impl Frontage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn arch_rows_keep_the_transom_and_upper_floor_fixed() {
+        let wall = Frontage::new(0., 0., 9.45, 16., false);
+        for up in [0.125, 0.25, 0.5] {
+            assert_eq!(wall.row_height(0.5, up).0, up);
+        }
+        assert!(wall.row_height(0.5, 0.2).0 > wall.row_height(0.4, 0.2).0);
+    }
     #[test]
     fn common_profile_has_real_relief() {
         let wall = Frontage::new(0., 0., 9.45, 16., false);
