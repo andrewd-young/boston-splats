@@ -1,4 +1,5 @@
 // Whole-district silhouettes and on-demand close geometry share the same records.
+mod stoop;
 use crate::{
     district_ground::{bake, index, SIDE},
     frontage::Frontage,
@@ -23,6 +24,7 @@ enum Feature {
         top: f32,
         base: f32,
         street: bool,
+        yard: f32,
         end: [f32; 2],
     },
     Tree(f32),
@@ -56,6 +58,7 @@ impl District {
         }
     }
     fn load(&mut self) {
+        let mut entries = std::collections::BTreeMap::new();
         for row in rows(include_str!("../data/blocks.txt")) {
             let mut t = row.split_whitespace();
             let kind = t.next().unwrap();
@@ -75,7 +78,25 @@ impl District {
                     self.add(a[1], a[2], Feature::Tree(a[0]));
                 }
                 _ => {
-                    let a = numbers(t.skip(1));
+                    let id = t.next().unwrap();
+                    let a = numbers(t);
+                    let (x, z) = (a[3], a[4]);
+                    if kind == "brick"
+                        && a[1] == 0.
+                        && a[2] > 0.
+                        && a[0] > 3.5
+                        && (-1344. ..704.).contains(&x)
+                        && (-1344. ..704.).contains(&z)
+                    {
+                        if let Some((score, depth)) = self.front_site(x, z, a[5] - x, a[6] - z) {
+                            let k = tile(z) * TILES + tile(x);
+                            let candidate = (score, depth, k, self.tiles[k].len());
+                            let best = entries.entry(id).or_insert(candidate);
+                            if score > best.0 {
+                                *best = candidate;
+                            }
+                        }
+                    }
                     self.add(
                         a[3],
                         a[4],
@@ -84,6 +105,7 @@ impl District {
                             top: a[0],
                             base: a[1],
                             street: a[2] > 0.,
+                            yard: 0.,
                             end: [a[5], a[6]],
                         },
                     );
@@ -91,6 +113,11 @@ impl District {
             }
         }
 
+        for (_, depth, k, i) in entries.into_values() {
+            if let Feature::Wall { yard, .. } = &mut self.tiles[k][i].feature {
+                *yard = depth;
+            }
+        }
         for source in [
             include_str!("../data/waterfront.txt"),
             include_str!("../data/fixtures.txt"),
@@ -233,6 +260,7 @@ impl Site {
             top,
             base,
             street,
+            yard,
             end: [ex, ez],
         } = self.feature
         else {
@@ -245,7 +273,9 @@ impl Site {
         }
         let f = Frame::new(self.x, self.z, dz.atan2(dx));
         let normal = f.outward();
-        let front = Frontage::new(self.x, self.z, len, top, style == "stone");
+        let mut front = Frontage::new(self.x, self.z, len, top, style == "stone");
+        let entry = (level != Level::Skyline && yard > 0.)
+            .then(|| stoop::Entry::new(&mut front, len, yard, top, w.seed));
         let height = top - base;
         if near && base == 0. {
             let size = match style {
@@ -323,41 +353,10 @@ impl Site {
                 }
             }
         }
-        if near && street && base == 0. && len > 3.6 && top > 3.5 {
-            if style == "shop" {
-                w.storefront(f, len);
-            } else if style == "brick" {
-                for step in 0..4 {
-                    let y = (step + 1) as f32 * 0.155;
-                    for j in 0..4 {
-                        let d = 0.2 + (3 - step) as f32 * 0.26 + j as f32 * 0.07;
-                        w.line(f.at(0.36, y, -d), f.at(1.92, y, -d), 0xbbab99, 0.1);
-                    }
-                }
-                for u in [0.4, 1.88] {
-                    w.line(f.at(u, 1.4, -0.22), f.at(u, 0.93, -1.25), IRON, 0.052);
-                    for i in 0..6 {
-                        let v = i as f32 / 5.;
-                        w.line(
-                            f.at(u, 0.57 - v * 0.5, -0.22 - v),
-                            f.at(u, 1.4 - v * 0.47, -0.22 - v),
-                            IRON,
-                            0.046,
-                        );
-                    }
-                }
-                for i in 0..=16 {
-                    let u = 0.52 + i as f32 * 0.078;
-                    let start = w.points.len();
-                    w.line(
-                        f.at(u, 0.6, -0.19),
-                        f.at(u, 2.76, -0.19),
-                        if i % 8 == 0 { 0xb09a76 } else { 0x342c25 },
-                        0.105,
-                    );
-                    w.orient_since(start, normal, 1);
-                }
-            }
+        if let Some(entry) = entry {
+            entry.draw(w, f, len, near);
+        } else if near && street && base == 0. && len > 3.6 && top > 3.5 && style == "shop" {
+            w.storefront(f, len);
         }
     }
 }

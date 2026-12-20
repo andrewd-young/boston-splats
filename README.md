@@ -32,6 +32,12 @@ Selecting a destination by map or number scatters the current scene and switches
 - River water sits at −0.42 m. Footbridge ramps rise up to 5.4 m, the main bridge reaches 7 m and three inferred timber docks sit 0.16 m above grade. The camera follows the deck and rejects large drops and open water. Small objects remain passable. Overhangs, underpasses and district fringes are approximate.
 - District shadows and the four reflection captures use static geometry. Streamed objects estimate lamp illumination from the ground field. Fine shadows and reflections can disagree with the detailed view. Transitions can show grain, particularly after a long jump. The Cambridge shore is scenery. Extending to another neighbourhood requires new source outlines, local parameters, lighting probes and bounds.
 
+### Brownstone entrances
+
+[Entrance generation](src/district/stoop.rs) chooses at most one exposed brick section per district building ID. It favours wide ground-floor sections facing roads with lamps or parked cars. Three probes estimate the setback, reserving about 2 m at the curb and limiting the front garden to 4.8 m. These are illustrative locations inspired by [Marlborough Street](https://rs.locationshub.com/Home/LocationDetail?rsLocationId=065-10046232). The roof outlines do not identify individual doors, garden boundaries or every house in a connected row.
+
+A stable wall seed picks the end bay, door, stone, planting and ironwork. Stairs are 1.58–1.91 m wide with 16 cm rises, 29 cm runs and a 93 cm landing. They have three to seven steps where space allows, fewer at shallow setbacks. Gardens occupy leftover spans over 88 cm wide. Fences stand 79 or 103 cm tall. Planters need another 55 cm of clearance. Street tiles keep the door, stair profile and hedge silhouettes. Close tiles add the fine surfaces. Like other streamed props these remain passable and do not enter the static shadow bake.
+
 ## Original Copley study
 
 The following generation notes describe the full-scale square and the shared rendering methods.

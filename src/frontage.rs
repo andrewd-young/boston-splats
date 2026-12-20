@@ -3,6 +3,7 @@
 pub(super) const SASH: u32 = 0x3a3531;
 pub(super) struct Frontage {
     bays: usize,
+    entry: Option<usize>,
     floors: usize,
     masonry: u32,
     trim: u32,
@@ -20,6 +21,7 @@ impl Frontage {
             3.15 + (seed % 5) as f32 * 0.16
         };
         Self {
+            entry: None,
             bays: (length / span).round().max(1.) as usize,
             floors: (height / 4.).round().max(1.) as usize,
             masonry: if stone {
@@ -31,6 +33,13 @@ impl Frontage {
             projecting: !stone && height <= 25. && length > 6.,
             seed,
         }
+    }
+
+    // Reserve the entire opening so no sash or glass crosses the door.
+    pub fn reserve_entry(&mut self, length: f32, right: bool) -> f32 {
+        let bay = if right { self.bays - 1 } else { 0 };
+        self.entry = Some(bay);
+        ((bay as f32 + 0.5) * length / self.bays as f32).clamp(1.15, length - 1.15)
     }
 
     // Centre a sample on each sash. Repeat the same spacing in every bay.
@@ -93,6 +102,9 @@ impl Frontage {
         }
         if floor == 1 && v < 0.09 {
             return (0.22 + projection, self.trim, false);
+        }
+        if floor == 0 && self.entry == Some(bay) {
+            return (0., self.masonry, false);
         }
         let opening = if floor == 0 { 0.31 } else { 0.225 };
         let sill = if floor == 0 { 0.17 } else { 0.24 };

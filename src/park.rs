@@ -56,7 +56,14 @@ impl World {
         }
     }
 
-    fn foliage(&mut self, center: [f32; 3], r: f32, scale: f32, palette: [u32; 3], count: usize) {
+    pub(super) fn foliage(
+        &mut self,
+        center: [f32; 3],
+        r: f32,
+        scale: f32,
+        palette: [u32; 3],
+        count: usize,
+    ) {
         // Consume one seed per crown. Adding leaves must not move the next branch.
         let next = self.fork_seed();
         let mut tip = [0.; 3];

@@ -83,6 +83,25 @@ test("all detailed tiles reuse one allocation and regenerate deterministically",
   assert.equal(detail(tiles).length, 0);
 });
 
+test("Marlborough reserves one entry on the split frontage and varies stair heights", () => {
+  // Each vertical brass pull marks one door. B018375 spans two street-facing
+  // sections between z = -656.60 and -646.98 in the preset 5 tile.
+  const tile = detail(21 * TILE_SIDE + 29).slice();
+  const data = new DataView(tile.buffer, tile.byteOffset, tile.byteLength);
+  const doors = new Map<number, number>();
+  for (let i = 0; i < tile.length; i += SPLAT_BYTES) {
+    if (data.getUint32(i + 16) >>> 8 !== 0xd2ab65) continue;
+    const x = data.getFloat32(i, true),
+      y = data.getFloat32(i + 4, true),
+      z = data.getFloat32(i + 8, true);
+    if (x < -412 || x > -409) continue;
+    doors.set(z, Math.min(y, doors.get(z) ?? Infinity));
+  }
+  assert.equal([...doors.keys()].filter((z) => z >= -656.6 && z <= -646.98).length, 1);
+  assert.ok(new Set(doors.values()).size >= 2);
+  assert.deepEqual(detail(21 * TILE_SIDE + 29), tile);
+});
+
 test("roof obstacles leave the Dartmouth route and every preset accessible", () => {
   const at = (x: number, z: number) =>
     plan[Math.floor(x / 2 + 672) + 1024 * Math.floor(z / 2 + 672)];
