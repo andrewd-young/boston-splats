@@ -139,7 +139,7 @@ impl District {
                                 self.tiles[j * super::TILES + i].iter().any(|s| {
                                     let spacing = match s.feature {
                                         Feature::Tree(_) => gap,
-                                        Feature::Lamp(_) | Feature::Equipment(..) => 2.1,
+                                        Feature::Lamp(..) | Feature::Equipment(..) => 2.1,
                                         _ => return false,
                                     };
                                     (a - s.x).hypot(b - s.z) < spacing

@@ -33,7 +33,7 @@ impl District {
         let furnished = (tile(cz - 14.)..=tile(cz + 14.).min(TILES - 1)).any(|j| {
             (tile(cx - 14.)..=tile(cx + 14.).min(TILES - 1)).any(|i| {
                 self.tiles[j * TILES + i].iter().any(|s| {
-                    matches!(s.feature, Feature::Lamp(_) | Feature::Car(_))
+                    matches!(s.feature, Feature::Lamp(..) | Feature::Car(_))
                         && (s.x - cx).hypot(s.z - cz) < 14.
                 })
             })

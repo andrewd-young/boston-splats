@@ -55,6 +55,37 @@ test("Dartmouth leads from Boylston across Storrow to the lagoon and the Charles
   assert.ok(deck(-756, -944) > 6 && deck(-756, -910) < 0);
 });
 
+test("Newbury, Exeter and the Mall retain lit posts through tile changes", () => {
+  const bulbs = (tile: Uint8Array) => {
+    const view = new DataView(tile.buffer, tile.byteOffset, tile.byteLength);
+    const heads = [];
+    for (let i = 0; i < tile.length; i += SPLAT_BYTES) {
+      if (tile[i + 23] !== 6) continue;
+      const x = view.getFloat32(i, true),
+        y = view.getFloat32(i + 4, true),
+        z = view.getFloat32(i + 8, true);
+      const cell = Math.floor(x + 1344) + 2048 * Math.floor(z + 1344);
+      assert.ok(edges[cell * 4] < 100 && lamps[cell * 2] > 0);
+      heads.push([x, y, z]);
+    }
+    return heads;
+  };
+  const sites = [
+    [-155, -77],
+    [-200, -230],
+    [-274, 65],
+  ].map(([x, z]) => {
+    const key = Math.floor((x + 1344) / 32) + TILE_SIDE * Math.floor((z + 1344) / 32);
+    const heads = bulbs(points.subarray(ranges[key] * SPLAT_BYTES, ranges[key + 1] * SPLAT_BYTES));
+    assert.ok(heads.length > 0);
+    return { key, heads };
+  });
+  for (const { key, heads } of sites) {
+    assert.deepEqual(bulbs(detail(key, true)), heads);
+    assert.deepEqual(bulbs(detail(key)), heads);
+  }
+});
+
 test("all detailed tiles reuse one allocation and regenerate deterministically", () => {
   const key = 39 * TILE_SIDE + 36;
   const first = detail(key).slice();

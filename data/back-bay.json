@@ -29,9 +29,31 @@
   "lamps": {
     "exclude": ["Back"],
     "minLength": 18,
-    "spacing": 24,
-    "setback": 0.65,
-    "rackInterval": { "Newbury": 3 }
+    "crossStreets": [
+      "Berkeley",
+      "Clarendon",
+      "Exeter",
+      "Fairfield",
+      "Gloucester",
+      "Hereford",
+      "Arlington",
+      "Charlesgate East",
+      "Ring",
+      "Saint Cecilia"
+    ],
+    "globes": [
+      "Commonwealth",
+      "Boylston",
+      "Beacon",
+      "Massachusetts",
+      "Huntington",
+      "James J Storrow Memorial"
+    ],
+    "spacing": 20,
+    "setback": 1.05,
+    "minGap": 9,
+    "promenades": [[-278, -1086, 508, 3.55, 17]],
+    "rackInterval": { "Newbury": 7 }
   },
   "rectangles": [
     ["grass", -290.2, -1108, -266, 518],

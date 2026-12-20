@@ -190,7 +190,7 @@ impl District {
     pub(super) fn furniture(&mut self, probability: f32, offset: f32) {
         let mut fixtures = vec![];
         for s in self.tiles.iter().flatten() {
-            let Feature::Lamp(rack) = s.feature else {
+            let Feature::Lamp(rack, _) = s.feature else {
                 continue;
             };
             let (x, z) = (s.x, s.z);
@@ -223,7 +223,7 @@ impl District {
                 (super::tile(b - 1.6)..=super::tile(b + 1.6).min(super::TILES - 1)).any(|j| {
                     (super::tile(a - 1.6)..=super::tile(a + 1.6).min(super::TILES - 1)).any(|i| {
                         self.tiles[j * super::TILES + i].iter().any(|t| {
-                            matches!(t.feature, Feature::Tree(_) | Feature::Lamp(_))
+                            matches!(t.feature, Feature::Tree(_) | Feature::Lamp(..))
                                 && (a - t.x).hypot(b - t.z) < 1.55
                         })
                     })

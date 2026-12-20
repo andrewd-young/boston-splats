@@ -43,6 +43,8 @@ def city():
     parking = rules['parking']
     buildings = rules['buildings']
     streets = []
+    lighting = []
+    trunks = []
     district = box(*rules['streetBounds'])
     square = rules['square']
     square_trees = box(*square['treeBounds'])
@@ -78,19 +80,9 @@ def city():
                     a = part.interpolate(i)
                     if lo < a.y < hi and not square_street.contains(a):
                         emit(lots, 'car', [(a.x + width - parking['inset'], a.y)])
-            if name in widths and name not in lamps['exclude'] and part.length > lamps['minLength']:
-                count = int(part.length // lamps['spacing']) + 1
-                interval = lamps['rackInterval'].get(name)
-                for i in range(count):
-                    d = (i + .5) * part.length / count
-                    a, b = part.interpolate(d-1), part.interpolate(d+1)
-                    p = part.interpolate(d)
-                    offset = (1 if i % 2 else -1) * (width + lamps['setback'])
-                    x = p.x + offset * (a.y-b.y) / 2
-                    z = p.y + offset * (b.x-a.x) / 2
-                    if not clear.contains(Point(x,z)) and not square_street.contains(Point(x,z)):
-                        kind = 'rack' if interval and i % interval == 0 else 'lamp'
-                        emit(lots, kind, [(x,z)])
+            if (name in widths or name in lamps['crossStreets']) and name not in lamps['exclude']:
+                if part.length > lamps['minLength']:
+                    lighting.append((name, part, width))
     roads = union_all(streets)
     for road in streets:
         polygon(terrain, 'road', road.simplify(.18))
@@ -172,7 +164,49 @@ def city():
                 continue
             if not district.contains(p) or roads.contains(p) or len(tree.query(p,predicate='within')):
                 continue
+            trunks.append(p)
             emit(lots,'tree',p.coords,round(min(5.0,2+.11*float(row['dbh'] or 0)),2))
+
+
+    # Resolve sites against all roads, including crossing streets, before
+    # writing them. Keep the sidewalk rhythm when a trunk blocks one post.
+    obstacles = STRtree(footprints + trunks + [square_street])
+    asphalt = STRtree(streets)
+    gap = lamps['minGap']
+    cells = {}
+    def place(kind, p):
+        i, j = int(p.x // gap), int(p.y // gap)
+        if any(p.distance(q) < gap for a in range(i-1,i+2) for b in range(j-1,j+2)
+               for q in cells.get((a,b), [])):
+            return False
+        if (len(obstacles.query(p, predicate='dwithin', distance=1.65)) or
+                len(asphalt.query(p, predicate='dwithin', distance=.85))):
+            return False
+        cells.setdefault((i,j), []).append(p)
+        emit(lots, kind, p.coords)
+        return True
+
+    for x, start, end, offset, pitch in lamps['promenades']:
+        for z in range(start, end, pitch):
+            place('globe', Point(x + offset, z))
+    for name, part, width in lighting:
+        count = max(1, round(part.length / lamps['spacing']))
+        interval = lamps['rackInterval'].get(name)
+        for i in range(2 * count):
+            side = 1 if i % 2 else -1
+            offset = side * (width + lamps['setback'])
+            kind = 'globe' if name in lamps['globes'] else 'lamp'
+            if interval and i % interval == 0:
+                kind = 'rack'
+            for shift in (0, 2, -2, 4, -4):
+                d = (i + .5) * part.length / (2 * count) + shift
+                if not 1 < d < part.length - 1:
+                    continue
+                a, b = part.interpolate(d-1), part.interpolate(d+1)
+                p = part.interpolate(d)
+                site = Point(p.x + offset * (a.y-b.y)/2, p.y + offset * (b.x-a.x)/2)
+                if not clear.contains(site) and place(kind, site):
+                    break
 
 
 def waterfront():

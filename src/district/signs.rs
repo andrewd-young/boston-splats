@@ -17,7 +17,7 @@ impl District {
                         && !self.tiles.iter().flatten().any(|s| {
                             matches!(
                                 s.feature,
-                                Feature::Tree(_) | Feature::Lamp(_) | Feature::Equipment(..)
+                                Feature::Tree(_) | Feature::Lamp(..) | Feature::Equipment(..)
                             ) && (a - s.x).hypot(b - s.z) < 1.3
                         })
                     {

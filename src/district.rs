@@ -40,7 +40,7 @@ enum Feature {
     Seat(f32),
     Hedge,
     Fence(f32, f32),
-    Lamp(bool),
+    Lamp(bool, Fixture),
     Signal(f32),
     Mast,
     Boat(f32),
@@ -88,10 +88,15 @@ impl District {
                     anchors.push([a[0], a[1]]);
                     self.add(a[0], a[1], Feature::Car(0.));
                 }
-                "lamp" | "rack" => {
+                "lamp" | "rack" | "globe" => {
                     let a = numbers(t);
                     if self.ground[index(a[0], a[1])][0] < 100 {
-                        self.add(a[0], a[1], Feature::Lamp(kind == "rack"));
+                        let style = if kind == "globe" {
+                            Fixture::Globe
+                        } else {
+                            Fixture::Lantern
+                        };
+                        self.add(a[0], a[1], Feature::Lamp(kind == "rack", style));
                     }
                 }
                 "tree" => {
@@ -323,15 +328,15 @@ impl District {
                 }
                 Feature::Signal(angle) => w.signal(Frame::new(x, z, angle)),
                 Feature::Boat(angle) => w.moored_boat(Frame::new(x, z, angle)),
-                Feature::Lamp(rack) => {
+                Feature::Lamp(rack, style) => {
                     if near {
-                        w.street_light(f, Fixture::Lantern);
+                        // Keep the detailed head and space stem rings 5 cm apart.
+                        w.post(f, style, 1.45);
                         if rack {
                             w.bike_stand(Frame::new(x, z + 1.25, 0.));
                         }
                     } else {
-                        w.taper([x, 0., z], [x, 3.7, z], [0.13, 0.065], IRON, 0.15);
-                        w.mark([x, 4., z], 0xffefc9, 0.24, [0., 1., 0.], 6);
+                        w.distant_light(f, style, level == Level::Skyline);
                     }
                 }
             }
@@ -487,7 +492,14 @@ impl Site {
     }
 }
 impl World {
-    fn mark(&mut self, [x, y, z]: [f32; 3], color: u32, size: f32, normal: [f32; 3], kind: i8) {
+    pub(super) fn mark(
+        &mut self,
+        [x, y, z]: [f32; 3],
+        color: u32,
+        size: f32,
+        normal: [f32; 3],
+        kind: i8,
+    ) {
         self.point(x, y, z, color, size);
         self.orient_since(self.points.len() - 1, normal, kind);
     }
@@ -734,7 +746,7 @@ pub extern "C" fn district() -> u64 {
         spans: vec![],
         ramps: vec![],
         world: World {
-            points: Vec::with_capacity(3_585_000),
+            points: Vec::with_capacity(3_635_000),
             seed: 1,
         },
         ground,
@@ -810,7 +822,8 @@ pub extern "C" fn district() -> u64 {
     }
     let points = &mut city.world.points;
     let mut incident = vec![0; points.len()];
-    let lamps = crate::lamp_field::bake_at(points, &mut incident, 1., 320.);
+    // One-metre receivers need less angular resolution than Copley's 12.5 cm grid.
+    let lamps = crate::lamp_field::bake_at::<128>(points, &mut incident, 1., 320.);
     let mut shade = vec![255u8; SIDE * SIDE];
     for site in city.tiles.iter().flatten() {
         site.contact(&mut shade);

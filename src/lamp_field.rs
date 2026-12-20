@@ -25,21 +25,19 @@ fn stamp(mask: &mut [u8], x: f32, z: f32, r: f32, soft: f32) {
     }
 }
 
-const WIDTH: usize = 512;
-
-struct Ray {
+struct Ray<const WIDTH: usize> {
     u: f32,
     v: f32,
     distance: f32,
     scale: f32,
 }
-impl Ray {
+impl<const WIDTH: usize> Ray<WIDTH> {
     fn new(x: f32, drop: f32, z: f32) -> Self {
         let distance = (x * x + z * z + drop * drop).sqrt();
-        let scale = 250. / (distance + drop).max(0.1);
+        let scale = (WIDTH as f32 * 0.5 - 6.) / (distance + drop).max(0.1);
         Self {
-            u: 256. + x * scale,
-            v: 256. + z * scale,
+            u: WIDTH as f32 * 0.5 + x * scale,
+            v: WIDTH as f32 * 0.5 + z * scale,
             distance,
             scale,
         }
@@ -75,9 +73,9 @@ fn intensity(d2: f32, h: f32) -> f32 {
 }
 
 pub(super) fn bake(points: &[Splat], incident: &mut [u8]) -> Vec<Pixel> {
-    bake_at(points, incident, SCALE, 0.)
+    bake_at::<512>(points, incident, SCALE, 0.)
 }
-pub(super) fn bake_at(
+pub(super) fn bake_at<const WIDTH: usize>(
     points: &[Splat],
     incident: &mut [u8],
     scale: f32,
@@ -90,7 +88,7 @@ pub(super) fn bake_at(
     let mut contact = vec![0; SIDE * SIDE];
     // Contiguous samples tend to occupy the same street or wall. Reject
     // entire blocks before testing individual receivers for each bulb.
-    const BLOCK: usize = 1024;
+    const BLOCK: usize = 256;
     const RANGE: f32 = 10.5;
     let bounds: Vec<_> = points
         .chunks(BLOCK)
@@ -144,14 +142,14 @@ pub(super) fn bake_at(
                 if dx * dx + dz * dz < 0.09 && y > 0.32 {
                     continue;
                 }
-                Ray::new(dx, h - y, dz).cast(&mut shadow, size);
+                Ray::<WIDTH>::new(dx, h - y, dz).cast(&mut shadow, size);
             }
         }
         for &index in &nearby {
             let p = &points[index];
             let [x, y, z, size] = p.position_size;
             let (dx, drop, dz) = (x - lx, h - y, z - lz);
-            let ray = Ray::new(dx, drop, dz);
+            let ray = Ray::<WIDTH>::new(dx, drop, dz);
             let [nx, ny, nz, kind] = p.surface;
             let cosine =
                 (-dx * nx as f32 + drop * ny as f32 - dz * nz as f32) / (127. * ray.distance);
@@ -176,7 +174,7 @@ pub(super) fn bake_at(
                 let dst = &mut map[z as usize * N + x as usize];
                 let k = j * SIDE + i;
                 let d2 = ((i as f32 - cx).powi(2) + (j as f32 - cz).powi(2)) / scale.powi(2);
-                let ray = Ray::new((i as f32 - cx) / scale, h, (j as f32 - cz) / scale);
+                let ray = Ray::<WIDTH>::new((i as f32 - cx) / scale, h, (j as f32 - cz) / scale);
                 let light = intensity(d2, h) * h / ray.distance * ray.visibility(&shadow, 0.045);
                 dst[0] = dst[0].saturating_add(light as u8);
                 dst[1] = dst[1].max(contact[k]);

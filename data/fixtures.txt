@@ -42,7 +42,7 @@ infill 1.5707963 8.2 1.55 3.55
 # fraction with awnings, projecting shop signs, cafe seating on deep setbacks
 retail 0.57 0.64 0.32
 # curb equipment probability and offset along street from lamps
-curb 0.83 2.4
+curb 0.30 2.4
 # path seating search bounds, spacing, and shoreline planting interval
 parkedge -790 -1210 -585 510 43 4.8
 # road fence search strip x0 x1 z0 z1

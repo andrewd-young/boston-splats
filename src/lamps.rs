@@ -11,20 +11,77 @@ pub(super) enum Fixture {
     Lantern,
 }
 
+impl Fixture {
+    fn height(self) -> f32 {
+        match self {
+            Self::Twin => 4.82,
+            Self::Globe => 4.35,
+            Self::Lantern => 3.69,
+        }
+    }
+}
+
 impl World {
+    // The skyline also supplies the shadow bake. Keep the source at the
+    // exact centre of the close diffuser through both tile transitions.
+    pub(super) fn distant_light(&mut self, f: Frame, style: Fixture, skyline: bool) {
+        let h = style.height();
+        let globe = matches!(style, Fixture::Globe);
+        self.taper(
+            f.at(0., 0., 0.),
+            f.at(0., h, 0.),
+            [0.12, 0.054],
+            IRON,
+            if skyline { 0.29 } else { 0.135 },
+        );
+        self.mark(
+            f.at(0., h + 0.35, 0.),
+            0xffefc9,
+            if globe { 0.34 } else { 0.23 },
+            [0., 1., 0.],
+            6,
+        );
+        if !globe {
+            self.mark(f.at(0., h + 0.65, 0.), IRON, 0.29, [0., 1., 0.], 1);
+        }
+        if !skyline {
+            let start = self.points.len();
+            self.taper(
+                f.at(0., h + 0.15, 0.),
+                f.at(0., h + 0.53, 0.),
+                if globe { [0.165, 0.165] } else { [0.09, 0.15] },
+                0xffedbb,
+                0.12,
+            );
+            for p in &mut self.points[start..] {
+                p.surface[3] = 7;
+            }
+        }
+    }
+
     // Sweep a profile around the vertical axis. Sample the metal surface
     // so a close-up stem has continuous sides instead of stacked beads.
     fn turned(&mut self, center: [f32; 3], profile: &[(f32, f32)], color: u32, kind: i8) {
+        self.turned_at(center, profile, color, kind, 1.);
+    }
+    fn turned_at(
+        &mut self,
+        center: [f32; 3],
+        profile: &[(f32, f32)],
+        color: u32,
+        kind: i8,
+        spacing: f32,
+    ) {
         let [x, y, z] = center;
         for section in profile.windows(2) {
             let (a, r) = section[0];
             let (b, s) = section[1];
             let length = (b - a).hypot(s - r);
-            let rows = (length / 0.035).ceil() as usize;
+            let rows = (length / (0.035 * spacing)).ceil() as usize;
             for row in 0..rows {
                 let t = row as f32 / rows as f32;
                 let radius = r + (s - r) * t;
-                let n = ((TAU * radius / 0.038).ceil() as usize).max(6);
+                let n = ((TAU * radius / (0.038 * spacing)).ceil() as usize).max(6);
                 for j in 0..n {
                     let angle = TAU * (j as f32 + 0.5 * (row % 2) as f32) / n as f32;
                     let (sn, cs) = angle.sin_cos();
@@ -34,7 +91,7 @@ impl World {
                         y + a + t * (b - a),
                         z + radius * sn,
                         color,
-                        0.045,
+                        0.045 * spacing,
                     );
                     self.orient_since(
                         start,
@@ -51,13 +108,12 @@ impl World {
     }
 
     pub(super) fn street_light(&mut self, f: Frame, style: Fixture) {
-        let height = match style {
-            Fixture::Twin => 4.82,
-            Fixture::Globe => 4.35,
-            Fixture::Lantern => 3.69,
-        };
+        self.post(f, style, 1.);
+    }
+    pub(super) fn post(&mut self, f: Frame, style: Fixture, spacing: f32) {
+        let height = style.height();
         let base = f.at(0., 0., 0.);
-        self.turned(
+        self.turned_at(
             base,
             &[
                 (-0.04, 0.18),
@@ -77,6 +133,7 @@ impl World {
             ],
             IRON,
             1,
+            spacing,
         );
         if matches!(style, Fixture::Twin) {
             for side in [-1., 1.] {
