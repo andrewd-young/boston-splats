@@ -1,3 +1,4 @@
+import { temporalHistory } from "./temporal.ts";
 import { setLighting } from "./lighting.ts";
 import { windField } from "./wind.ts";
 import { createProbes } from "./probes.ts";
@@ -18,7 +19,8 @@ function fail(message: string): never {
   throw Error(message);
 }
 const g =
-  canvas.getContext("webgl2", { alpha: false, antialias: true }) ?? fail("WebGL 2 is required.");
+  canvas.getContext("webgl2", { alpha: false, antialias: true, stencil: true }) ??
+  fail("WebGL 2 is required.");
 async function uploadWorld() {
   const { points, surface, edges, lamps, incident } = await generateWorld(
     Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
@@ -77,6 +79,9 @@ for (const axis of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
   g.texParameteri(g.TEXTURE_2D, axis, g.CLAMP_TO_EDGE);
 g.useProgram(diffusion);
 g.uniform1i(g.getUniformLocation(diffusion, "scene"), 6);
+const temporal = temporalHistory(g, diffusion);
+let taa = true;
+const taaLabel = element("#taa");
 const sky = program(shaders.fullscreenVertex, shaders.skyFragment);
 const terrain = program(shaders.terrainVertex, shaders.terrainFragment);
 g.useProgram(terrain);
@@ -143,6 +148,12 @@ window.onkeydown = (e) => {
   }
   if (e.repeat) return;
   if (e.code === "KeyT" || (e.code === "Escape" && !panel.hidden)) toggleTime();
+  if (e.code === "KeyY") {
+    taa = !taa;
+    temporal.reset();
+    meter.reset();
+    shown = performance.now();
+  }
   if (e.code === "KeyF") meter.toggle();
   if (["KeyR", "Digit1", "Digit2", "Digit3"].includes(e.code)) meter.reset();
   if (e.code === "Digit3") {
@@ -203,10 +214,12 @@ function frame(now: number) {
     g.activeTexture(g.TEXTURE6);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGB, width, height, 0, g.RGB, g.UNSIGNED_BYTE, null);
     g.viewport(0, 0, width, height);
+    temporal.resize(width, height);
   }
 
   const minutes = slider.valueAsNumber;
   if (minutes !== renderedMinutes) {
+    temporal.reset();
     setLighting(g, [shadow, probe, sky, terrain, cloud, spray], minutes);
     redrawShadows();
     redrawProbes();
@@ -228,6 +241,7 @@ function frame(now: number) {
   x = Math.max(-82, Math.min(19, x + (s * f + c * r) * dt * 9));
   z = Math.max(-64, Math.min(61, z + (c * f - s * r) * dt * 9));
 
+  const basis = new Float32Array([c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {
     g.useProgram(p);
@@ -235,7 +249,7 @@ function frame(now: number) {
     g.uniform3f(loc("cam"), x, 1.8 - 0.003 * z, z);
     g.uniform1f(loc("assembly"), assembly);
     g.uniform1f(loc("clock"), now * 0.001);
-    g.uniformMatrix3fv(loc("basis"), false, [c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);
+    g.uniformMatrix3fv(loc("basis"), false, basis);
     if (p === sky) {
       g.disable(g.DEPTH_TEST);
       g.disable(g.BLEND);
@@ -276,7 +290,14 @@ function frame(now: number) {
   g.disable(g.DEPTH_TEST);
   g.disable(g.BLEND);
   g.useProgram(diffusion);
-  g.drawArrays(g.TRIANGLES, 0, 3);
+  temporal.resolve(
+    width,
+    height,
+    { x, z, yaw, pitch, basis },
+    taa && assembly === 1 && elapsed < 0.15,
+  );
+  const state = temporal.supported ? (taa ? "on" : "off") : "unavailable";
+  if (taaLabel.textContent !== state) taaLabel.textContent = state;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

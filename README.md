@@ -4,15 +4,16 @@ Walk through a point cloud of present-day Copley Square generated from Boston ma
 
 Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders, map inputs and WebAssembly. It runs offline. Edit the files in `src/` and `data/` and rebuild to change it.
 
-| Control     | Action                             |
-| ----------- | ---------------------------------- |
-| 1 / 2 / 3   | Square / Boylston / fountain       |
-| F           | Toggle frame timing                |
-| Drag / WASD | Look around / walk                 |
-| T           | Show or hide the time slider       |
-| [ / ]       | Earlier / later in 15-minute steps |
-| Space       | Replay splat assembly              |
-| R / H       | Reset camera / toggle interface    |
+| Control     | Action                                        |
+| ----------- | --------------------------------------------- |
+| 1 / 2 / 3   | Square / Boylston / fountain                  |
+| Y           | Toggle temporal anti-aliasing (on by default) |
+| F           | Toggle frame timing                           |
+| Drag / WASD | Look around / walk                            |
+| T           | Show or hide the time slider                  |
+| [ / ]       | Earlier / later in 15-minute steps            |
+| Space       | Replay splat assembly                         |
+| R / H       | Reset camera / toggle interface               |
 
 ## What comes from a map?
 
@@ -63,7 +64,7 @@ A helpful search term is **procedural surfel rendering**. A surfel is a small sa
 
 In [3D Gaussian Splatting for Real-Time Radiance Field Rendering](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/), photographs supervise optimization of a 3D scene. The model can store direction-dependent colour using spherical harmonics. Seeing photographic detail does not mean the viewer is projecting the original photos onto the scene each frame.
 
-This game uses a simpler approximation. The [shared Gaussian](src/shaders/common.glsl) shapes vegetation, architecture, paving marks and droplets. The opaque splats use a soft contour that widens for subpixel marks and alpha-to-coverage when multisampling is available. This lets the next leaf fill uncovered samples. The fallback uses a screen-space coverage threshold and can appear grainier. Spray blends without writing depth. A [final pass](src/shaders/diffuse.frag.glsl) diffuses highlights over two scales using a mipmapped copy of the scene. Space fades the sky and ground to near-black while the city disperses. Normals control ellipse orientation and foreshortening. There is no learned covariance, full visibility sort or reconstruction pass.
+This game uses a simpler approximation. The [shared Gaussian](src/shaders/common.glsl) shapes vegetation, architecture, paving marks and droplets. The opaque splats use a soft contour that widens for subpixel marks and alpha-to-coverage when multisampling is available. This lets the next leaf fill uncovered samples. The fallback uses a screen-space coverage threshold and can appear grainier. Spray blends without writing depth. When depth resolve is available, [temporal filtering](src/temporal.ts) reprojects the last frame using camera motion, rejecting depth mismatches and limiting colour to the current neighbourhood. Wind and spray have no individual motion vectors. Time changes, replay, camera cuts and resize invalidate history. A [final pass](src/shaders/diffuse.frag.glsl) diffuses highlights over two scales using a mipmapped copy of the scene. Space fades the sky and ground to near-black while the city disperses. Normals control ellipse orientation and foreshortening. There is no learned covariance, full visibility sort or reconstruction pass.
 
 ### Open-source inspirations
 
