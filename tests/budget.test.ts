@@ -7,24 +7,28 @@ import { partition, drawVisible } from "../src/visibility.ts";
 const wasm = await readFile("target/wasm32-unknown-unknown/release/boston_unbuilt.wasm");
 const { points } = await generateWorld(new Uint8Array(wasm));
 const groups = partition(points);
-const camera = { x: 0, z: -19, yaw: 0, pitch: 0.175 };
+const views = {
+  square: { x: 0, z: -19, yaw: 0, pitch: 0.175 },
+  street: { x: -66, z: -40, yaw: -0.19, pitch: 0.1 },
+};
 
 test("Copley fits the WebAssembly memory budget", () => {
   assert.ok(points.byteLength / SPLAT_BYTES > 1_000_000);
   assert.ok(points.buffer.byteLength < 45 * 1024 ** 2);
 });
 
-for (const assembling of [true, false]) {
-  test(`initial view culls hidden splats (assembling = ${assembling})`, () => {
-    let submitted = 0;
-    drawVisible(groups, camera, 1440 / 900, assembling, (first, length) => {
-      assert.ok(first >= 0 && first + length <= points.byteLength / SPLAT_BYTES);
-      submitted += length;
+for (const [name, camera] of Object.entries(views)) {
+  for (const assembling of [true, false]) {
+    test(`${name} view culls hidden splats (assembling = ${assembling})`, () => {
+      let submitted = 0;
+      drawVisible(groups, camera, 1440 / 900, assembling, (first, length) => {
+        assert.ok(first >= 0 && first + length <= points.byteLength / SPLAT_BYTES);
+        submitted += length;
+      });
+      assert.ok(submitted > 100_000 && submitted < points.byteLength / SPLAT_BYTES);
     });
-    assert.ok(submitted > 100_000 && submitted < points.byteLength / SPLAT_BYTES);
-  });
+  }
 }
-
 test("surface normals survive the Rust to WebGL vertex layout", () => {
   const bytes = new Int8Array(points.buffer, points.byteOffset, points.byteLength);
   const categories = new Set<number>();

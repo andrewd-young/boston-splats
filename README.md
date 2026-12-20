@@ -6,13 +6,14 @@ Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders
 
 | Control     | Action                          |
 | ----------- | ------------------------------- |
+| 1 / 2       | Copley Square / Boylston Street |
 | Drag / WASD | Look around / walk              |
 | Space       | Replay splat assembly           |
 | R / H       | Reset camera / toggle interface |
 
 ## What comes from a map?
 
-The renderer generates over a million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
+The renderer generates roughly 1.6 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
 
 | Input                                 | What the generator does                                                                         | What is inferred                                                  |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -36,6 +37,8 @@ repeated wood slats, iron supports, layered shrubs and branching saplings
 to give the square a human scale. The planting beds, seats, lights and
 supplementary trees are illustrative placements inspired by a user-supplied
 street photograph.
+
+[Street details](src/street.rs) follow the local street grid. The generator fits shop awnings to roof edges and sweeps two vehicle profiles along the curb. Bike stands, signals, parked cars and painted lanes are illustrative placements inspired by the supplied Back Bay photographs. The camera can pass through objects.
 
 The terrain fragment shader evaluates two scales of Gaussian marks directly
 in ground coordinates. The marks stay attached to paving, grass and stone
@@ -96,7 +99,7 @@ radial cluster normals, and small detail points retain round footprints.
 The cloud shaders approximate the projected ellipse and limit compression
 at grazing angles to keep neighboring samples connected.
 
-The sun pass draws a 1536² depth texture (4.5 MiB). It uses the complete
+The sun pass draws a depth texture up to 3072² (18 MiB) with a four-tap shadow filter. It uses the complete
 scene so objects outside the camera can cast shadows. Walking reuses the
 texture. Both shadow and contact shading fade during the replay.
 

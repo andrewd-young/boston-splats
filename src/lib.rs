@@ -193,6 +193,7 @@ mod edges;
 mod frontage;
 mod landscape;
 mod park;
+mod street;
 #[no_mangle]
 pub extern "C" fn edges() -> *const u8 {
     edges::bake().leak().as_ptr().cast()
@@ -200,7 +201,7 @@ pub extern "C" fn edges() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn generate() -> u64 {
     let mut w = World {
-        points: Vec::with_capacity(1_450_000),
+        points: Vec::with_capacity(1_720_000),
         seed: 1789,
     };
     w.scene();

@@ -1,4 +1,5 @@
 flat in vec2 compression;
+flat in float cutoff;
 in vec3 rgb;
 in float opacity;
 out vec4 frag;
@@ -8,6 +9,6 @@ void main() {
   float projected = dot(vec2(v.x, -v.y), compression);
   float radiusSquared = dot(v, v) + projected * projected;
   float a = exp(-3.6 * radiusSquared) * opacity;
-  if (a < 0.22 * opacity || opacity < 0.015) discard;
-  frag = vec4(rgb, min(opacity, a * 3.45));
+  if (a < cutoff * opacity || opacity < 0.015) discard;
+  frag = vec4(rgb, min(opacity, a * 3.65));
 }

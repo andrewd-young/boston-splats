@@ -2,12 +2,12 @@
 // planting, lighting and furniture can follow the same path without a mesh asset.
 use crate::{landscape::index, World, TAU};
 
-const IRON: u32 = 0x253239;
+pub(super) const IRON: u32 = 0x253239;
 const WOOD: u32 = 0xa9723f;
 const GRANITE: u32 = 0xb6a797;
 
 #[derive(Clone, Copy)]
-struct Frame {
+pub(super) struct Frame {
     x: f32,
     z: f32,
     sin: f32,
@@ -15,11 +15,14 @@ struct Frame {
 }
 
 impl Frame {
-    fn new(x: f32, z: f32, angle: f32) -> Self {
+    pub(super) fn new(x: f32, z: f32, angle: f32) -> Self {
         let (sin, cos) = angle.sin_cos();
         Self { x, z, sin, cos }
     }
-    fn at(self, u: f32, y: f32, v: f32) -> [f32; 3] {
+    pub(super) fn outward(self) -> [f32; 3] {
+        [self.sin, 0., -self.cos]
+    }
+    pub(super) fn at(self, u: f32, y: f32, v: f32) -> [f32; 3] {
         [
             self.x + u * self.cos - v * self.sin,
             y,
@@ -53,7 +56,7 @@ impl World {
         }
     }
 
-    fn street_light(&mut self, f: Frame) {
+    pub(super) fn street_light(&mut self, f: Frame) {
         self.line(f.at(0., 0., 0.), f.at(0., 5.1, 0.), IRON, 0.086);
         self.line(f.at(0., 0., 0.), f.at(0., 0.55, 0.), IRON, 0.165);
         for s in [-1., 1.] {

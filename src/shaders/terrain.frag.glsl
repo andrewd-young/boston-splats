@@ -47,6 +47,40 @@ float groundStipple(vec2 p, float footprint) {
   float flecks = surfaceSplat(p * vec2(10.0, 14.0) + 7.8, footprint * 12.0);
   return 0.88 * patches + flecks;
 }
+float band(float d, float halfWidth, float aa) {
+  return 1.0 - smoothstep(halfWidth - aa, halfWidth + aa, abs(d));
+}
+// Approximate road paint around Boylston and Dartmouth in local metres.
+float crossing(vec2 p, float aa) {
+  float stripe = band(mod(p.x + 0.5, 1.0) - 0.5, 0.245, aa);
+  return band(p.x, 7.85, aa) * band(abs(p.y) - 10.5, 1.78, aa) * stripe;
+}
+vec3 asphalt(vec2 p, float pixel) {
+  vec2 q = p + vec2(66.0, 45.0);
+  float aa = clamp(pixel * 0.48, 0.004, 0.42);
+  float through = smoothstep(8.0, 8.25, abs(q.y));
+  float dashed = band(mod(q.y, 8.0) - 4.0, 1.55, aa) * band(abs(q.x - 0.96) - 1.81, 0.072, aa);
+  float bike = band(q.x + 6.56, 1.05, aa);
+  float bikeDivider = band(abs(q.x + 5.06) - 0.29, 0.086, aa);
+  float white = max(crossing(q, aa), crossing(q.yx, aa));
+  white = max(white, through * max(bikeDivider, dashed) * band(q.x, 7.95, aa));
+  float wear = noiseAt(p * 2.3);
+  vec3 base = vec3(0.255, 0.255, 0.267) * (0.88 + 0.24 * wear);
+  base = mix(base, vec3(0.15, 0.51, 0.36), bike * band(q.y, 18.0, aa) * 0.86);
+  return mix(base, vec3(0.93, 0.91, 0.81), white * (0.72 + 0.22 * wear));
+}
+vec3 sidewalk(vec2 p, float pixel) {
+  vec2 brick = p * vec2(9.0, 4.5);
+  brick.y += 0.5 * mod(floor(brick.x), 2.0);
+  vec2 seams = abs(fract(brick) - 0.5);
+  float mortar = smoothstep(0.42, 0.49, max(seams.x, seams.y));
+  vec3 clay = mix(vec3(0.46, 0.235, 0.17), vec3(0.72, 0.45, 0.34), grain(floor(brick)));
+  return mix(
+    mix(clay, vec3(0.34, 0.25, 0.21), 0.47 * mortar),
+    vec3(0.56, 0.33, 0.25),
+    smoothstep(0.012, 0.14, pixel)
+  );
+}
 void main() {
   vec2 p = world.xz;
   float t = distance(cam, world);
@@ -72,7 +106,8 @@ void main() {
     mix(vec3(0.36, 0.235, 0.16), vec3(0.56, 0.4, 0.28), fract(p.y * 5.0)),
     ground.z
   );
-  vec3 road = vec3(0.235, 0.215, 0.205);
+  if (p.x < -74.0 || p.y < -53.0) stone = sidewalk(p, footprint);
+  vec3 road = asphalt(p, footprint);
   stone = mix(stone, road, ground.x);
   stone = mix(stone, mix(vec3(0.16, 0.38, 0.4), reflected, fresnel * 0.74), ground.w);
   float edgeWidth = clamp(footprint, 0.006, 0.15);

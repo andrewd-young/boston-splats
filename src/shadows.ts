@@ -1,5 +1,5 @@
 export function createShadows(gl: WebGL2RenderingContext, program: WebGLProgram, count: number) {
-  const resolution = 1536;
+  const resolution = Math.min(3072, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
   gl.activeTexture(gl.TEXTURE1);
   const depth = gl.createTexture();
   const target = gl.createFramebuffer();

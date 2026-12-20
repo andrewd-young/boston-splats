@@ -1,4 +1,4 @@
-use crate::{frontage::Frontage, World, TAU};
+use crate::{frontage::Frontage, park::Frame, World, TAU};
 pub(crate) const N: usize = 512;
 pub(crate) type Pixel = [u8; 4];
 pub(crate) fn index(x: f32, z: f32) -> usize {
@@ -99,6 +99,8 @@ impl World {
             } else {
                 size
             };
+            let shops = nx > 0.96 && (-90. ..-80.).contains(&x) && z.abs() < 100. && len > 5.;
+            let size = if shops { 0.24 } else { size };
             let n = (len * 1.24 / size).ceil() as usize;
             let m = (height * 1.24 / size).ceil() as usize;
             let bays = (len / 3.6).round().max(1.);
@@ -127,6 +129,14 @@ impl World {
                 }
             }
             self.orient_since(start, [nx, 0., nz], if glass { 3 } else { 1 });
+            if shops {
+                let (a, b) = if winding > 0. {
+                    (x, z)
+                } else {
+                    (x + dx, z + dz)
+                };
+                self.storefront(Frame::new(a, b, nx.atan2(-nz)), len);
+            }
         }
     }
     pub(super) fn district(&mut self) {
@@ -150,7 +160,14 @@ impl World {
             _ => [0x294636, 0x517549, 0x94ae55],
         };
         let lean = (self.r() - 0.5) * r * 0.55;
-        let spacing = if near { 0.155 } else { 0.36 };
+        let street = (x + 66.).abs() < 16. && (-70. ..90.).contains(&z);
+        let (spacing, count) = if near {
+            (0.114, 1400)
+        } else if street {
+            (0.153, 625)
+        } else {
+            (0.36, 92)
+        };
         self.line([x, 0., z], [x, h, z], 0x473533, 0.29);
         for branch in 0..9 {
             let a = branch as f32 * 2.4;
@@ -159,13 +176,32 @@ impl World {
             let bz = z + d * a.sin();
             let by = h + r * (self.r() - 0.32);
             let reach = r * (0.37 + self.r() * 0.24);
-            self.line([x, h * 0.43, z], [bx, by, bz], 0x523828, 0.14);
-            for _ in 0..if near { 850 } else { 92 } {
+            let fork = [
+                x + 0.53 * (bx - x),
+                h * (0.58 + self.r() * 0.18),
+                z + 0.53 * (bz - z),
+            ];
+            self.line([x, h * 0.38, z], fork, 0x4b3930, 0.145);
+            self.line(fork, [bx, by, bz], 0x654834, 0.101);
+            let mut cluster = [0.; 3];
+            for i in 0..count {
+                if i % 85 == 0 {
+                    let azimuth = self.r() * TAU;
+                    let d = reach * self.r().sqrt() * 0.83;
+                    cluster = [
+                        bx + d * azimuth.cos(),
+                        by + (self.r() - 0.5) * reach * 1.5,
+                        bz + d * azimuth.sin(),
+                    ];
+                    if (near || street) && i % 340 == 0 {
+                        self.line([bx, by, bz], cluster, 0x524133, 0.055);
+                    }
+                }
                 let angle = self.r() * TAU;
                 let v = self.r() * 2. - 1.;
-                let s = reach * self.r().cbrt();
+                let s = reach * (if near || street { 0.51 } else { 0.88 }) * self.r().cbrt();
                 let b = s * (1. - v * v).sqrt();
-                let y = by + s * v;
+                let y = cluster[1] + s * v;
                 let tone = (y - h) / r + self.r() * 0.58;
                 let c = palette[if tone > 0.84 {
                     2
@@ -175,9 +211,9 @@ impl World {
                     0
                 }];
                 self.point(
-                    bx + b * angle.cos(),
+                    cluster[0] + b * angle.cos(),
                     y,
-                    bz + b * angle.sin(),
+                    cluster[2] + b * angle.sin(),
                     c,
                     spacing * r / 3.7,
                 );
@@ -239,6 +275,7 @@ impl World {
         }
         self.bake_occlusion(&mut grid);
         self.dress_square(&mut grid);
+        self.street(&mut grid);
         grid
     }
 
@@ -348,6 +385,11 @@ mod park_tests {
         let mut grid = vec![255; N * N];
         w.dress_square(&mut grid);
         assert!(grid[index(-8.7, -5.)] < 255);
-        assert!((40000..135000).contains(&w.points.len()));
+        // Include the five high-detail canopy trees in the square budget.
+        assert!(
+            (100_000..165_000).contains(&w.points.len()),
+            "{} points",
+            w.points.len()
+        );
     }
 }

@@ -1,0 +1,247 @@
+// Street furniture is illustrative. The local frame follows the curb or facade.
+use crate::{
+    landscape::index,
+    park::{Frame, IRON},
+    World,
+};
+use std::f32::consts::{FRAC_PI_2, PI};
+
+impl World {
+    pub(super) fn storefront(&mut self, f: Frame, width: f32) {
+        let fabric = [0x15574e, 0x893a32, 0x243953, 0x39544a, 0x975a32][self.seed as usize % 5];
+        let bays = (width / 3.6).round().max(1.) as usize;
+        let span = width / bays as f32;
+        for bay in 0..bays {
+            let center = (bay as f32 + 0.5) * span;
+            let half = span * 0.43;
+            let start = self.points.len();
+            for i in 0..=32 {
+                let u = center + half * (i as f32 / 16. - 1.);
+                let tint = if i % 16 == 0 {
+                    IRON
+                } else if bay == 0 {
+                    0x233038
+                } else {
+                    0x566477
+                };
+                self.line(f.at(u, 0.24, -0.32), f.at(u, 2.86, -0.32), tint, 0.11);
+                self.line(f.at(u, 2.86, -0.37), f.at(u, 2.38, -1.48), fabric, 0.115);
+                self.line(f.at(u, 2.38, -1.48), f.at(u, 2.16, -1.48), fabric, 0.115);
+            }
+            self.orient_since(start, f.outward(), 1);
+            for y in [0.24, 1.93] {
+                self.line(
+                    f.at(center - half, y, -0.42),
+                    f.at(center + half, y, -0.42),
+                    IRON,
+                    0.069,
+                );
+            }
+            self.line(
+                f.at(center - half, 2.16, -1.49),
+                f.at(center + half, 2.16, -1.49),
+                0xe2cfa7,
+                0.041,
+            );
+        }
+    }
+
+    // Sweep a variable roofline along the curb. Wheel wells, glass and
+    // trim follow the same profile on a short hatchback or a longer sedan.
+    fn parked_car(&mut self, z: f32, paint: u32, hatch: bool) {
+        let f = Frame::new(-59.35, z, FRAC_PI_2);
+        let length = if hatch { 2.04 } else { 2.34 };
+        let radius = 0.085;
+        // Sample steep rear glass densely enough for the projected splats to overlap.
+        let steps = if hatch { 104 } else { 68 };
+        for i in -steps..=steps {
+            let t = i as f32 / steps as f32;
+            let u = t * length;
+            let width = 0.91 - 0.18 * t.powi(8);
+            let rise = if hatch { 0.79 } else { 0.62 };
+            let back = if hatch {
+                (-t - 0.69) * 4.8
+            } else {
+                (-t - 0.4) * 2.9
+            };
+            let roof =
+                0.79 + rise * (1. - back.max((t - 0.23) * 2.45).clamp(0., 1.)) - 0.11 * t.powi(6);
+            let top = width - 0.25 * (roof - 0.79).max(0.);
+            let start = self.points.len();
+            let windshield = roof > 0.86 && roof < 0.72 + rise;
+            self.line(
+                f.at(u, roof, -top),
+                f.at(u, roof, top),
+                if windshield { 0x486575 } else { paint },
+                radius,
+            );
+            let slope = if windshield {
+                if t < 0. {
+                    -rise * if hatch { 4.8 } else { 2.9 }
+                } else {
+                    rise * 2.45
+                }
+            } else {
+                0.
+            };
+            let norm = length.hypot(slope);
+            self.orient_since(
+                start,
+                [0., length / norm, slope / norm],
+                if windshield { 3 } else { 1 },
+            );
+            for side in [-1., 1.] {
+                let start = self.points.len();
+                let low = if (u.abs() - length * 0.62).abs() < 0.35 {
+                    0.53
+                } else {
+                    0.12
+                };
+                self.line(
+                    f.at(u, low, side * width),
+                    f.at(u, roof.min(0.79), side * width),
+                    paint,
+                    radius,
+                );
+                self.orient_since(start, [-side, 0., 0.], 1);
+                if roof > 0.82 {
+                    let start = self.points.len();
+                    let pane = (t + 0.12).abs() > 0.036;
+                    self.line(
+                        f.at(u, 0.83, side * width),
+                        f.at(u, roof - 0.05, side * top),
+                        if pane { 0x283f50 } else { IRON },
+                        radius,
+                    );
+                    self.orient_since(start, [-side, 0., 0.], if pane { 3 } else { 1 });
+                }
+            }
+        }
+        for end in [-1., 1.] {
+            let u = end * length;
+            for j in 0..=10 {
+                let h = 0.12 + j as f32 * 0.055;
+                self.line(
+                    f.at(u, h, -0.73),
+                    f.at(u, h, 0.73),
+                    if j < 2 { IRON } else { paint },
+                    radius,
+                );
+            }
+            self.line(
+                f.at(u + end * 0.08, 0.35, -0.17),
+                f.at(u + end * 0.08, 0.35, 0.17),
+                0xe9e3cc,
+                0.088,
+            );
+            for side in [-1., 1.] {
+                self.line(
+                    f.at(u + end * 0.07, 0.55, side * 0.42),
+                    f.at(u + end * 0.07, 0.55, side * 0.72),
+                    if end < 0. { 0xb3251c } else { 0xf7ebce },
+                    0.095,
+                );
+                for j in 0..50 {
+                    let a = j as f32 * PI / 25.;
+                    let center = u * 0.62;
+                    self.line(
+                        f.at(center, 0.23, side * 0.92),
+                        f.at(center + 0.29 * a.sin(), 0.23 + 0.29 * a.cos(), side * 0.92),
+                        0x16171b,
+                        0.06,
+                    );
+                    let [x, y, z] = f.at(
+                        center + 0.125 * a.sin(),
+                        0.23 + 0.125 * a.cos(),
+                        side * 0.97,
+                    );
+                    self.point(x, y, z, 0x96989b, 0.065);
+                }
+            }
+        }
+    }
+
+    fn bike_stand(&mut self, f: Frame) {
+        for s in [-1., 1.] {
+            self.line(f.at(0., 0., s * 0.32), f.at(0., 0.54, s * 0.32), IRON, 0.04);
+        }
+        for i in 0..=44 {
+            let a = i as f32 * PI / 44.;
+            let [x, y, z] = f.at(0., 0.54 + 0.32 * a.sin(), 0.32 * a.cos());
+            self.point(x, y, z, IRON, 0.04);
+        }
+    }
+
+    fn signal(&mut self, f: Frame) {
+        self.line(f.at(0., 0., 0.), f.at(0., 4.8, 0.), IRON, 0.095);
+        self.line(f.at(0., 0., 0.), f.at(0., 0.5, 0.), IRON, 0.18);
+        for y in [3.28, 4.43] {
+            self.line(f.at(0., y, 0.), f.at(0.44, y, 0.), IRON, 0.06);
+        }
+        for i in -3..=3 {
+            let u = 0.44 + i as f32 * 0.067;
+            self.line(f.at(u, 3.26, 0.), f.at(u, 4.46, 0.), 0x20242a, 0.096);
+        }
+        for i in 0..3 {
+            let h = 4.26 - i as f32 * 0.4;
+            let [x, y, z] = f.at(0.44, h, -0.105);
+            self.point(x, y, z, if i == 0 { 0xff3521 } else { 0x101518 }, 0.17);
+            self.line(
+                f.at(0.3, h + 0.15, -0.17),
+                f.at(0.58, h + 0.15, -0.17),
+                IRON,
+                0.065,
+            );
+        }
+        for i in 0..4 {
+            let y = 2.74 + i as f32 * 0.085;
+            self.line(f.at(-0.73, y, -0.12), f.at(0.73, y, -0.12), 0x126551, 0.1);
+        }
+    }
+
+    pub(super) fn street(&mut self, shade: &mut [u8]) {
+        for (z, paint, hatch) in [
+            (-28., 0x90382e, true),
+            (-20., 0x4e6277, false),
+            (-4., 0xd4d1c7, false),
+            (4., 0x293339, true),
+            (29., 0x9b9ba0, true),
+            (48., 0x363f5c, false),
+        ] {
+            self.parked_car(z, paint, hatch);
+            for i in -4..=4 {
+                for j in -2..=2 {
+                    shade[index(-59.35 + j as f32 * 0.5, z + i as f32 * 0.5)] = 105;
+                }
+            }
+        }
+        for (x, z, angle) in [
+            (-75., -36., 0.),
+            (-57., -54., PI),
+            (-75., -54., -FRAC_PI_2),
+            (-57., -36., FRAC_PI_2),
+        ] {
+            self.signal(Frame::new(x, z, angle));
+            shade[index(x, z)] = 88;
+        }
+        for x in [-75.3, -56.7] {
+            for z in [-24., -3., 23., 50., 74.] {
+                self.street_light(Frame::new(x, z, FRAC_PI_2));
+                shade[index(x, z)] = 110;
+            }
+        }
+        for (x, z, angle) in [
+            (-76., -31., FRAC_PI_2),
+            (-55.6, 47., FRAC_PI_2),
+            (-15., -35., 0.),
+            (12., -35., 0.),
+        ] {
+            let row = Frame::new(x, z, angle);
+            for i in 0..5 {
+                let [a, _, b] = row.at(i as f32 * 1.2, 0., 0.);
+                self.bike_stand(Frame::new(a, b, angle));
+                shade[index(a, b)] = 155;
+            }
+        }
+    }
+}

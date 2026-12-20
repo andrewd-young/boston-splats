@@ -96,7 +96,13 @@ window.onkeydown = (e) => {
     e.preventDefault();
     replayStart = performance.now();
   }
-  if (e.code === "KeyR") {
+  if (e.code === "Digit2") {
+    x = -66;
+    z = -40;
+    yaw = -0.19;
+    pitch = 0.1;
+  }
+  if (e.code === "KeyR" || e.code === "Digit1") {
     x = yaw = 0;
     pitch = 0.175;
     z = -19;
@@ -140,8 +146,8 @@ function frame(now: number) {
     v = Math.cos(pitch);
   const f = Number(keys.has("KeyW")) - Number(keys.has("KeyS")),
     r = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
-  x = Math.max(-47, Math.min(19, x + (s * f + c * r) * dt * 9));
-  z = Math.max(-30, Math.min(61, z + (c * f - s * r) * dt * 9));
+  x = Math.max(-82, Math.min(19, x + (s * f + c * r) * dt * 9));
+  z = Math.max(-64, Math.min(61, z + (c * f - s * r) * dt * 9));
 
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {

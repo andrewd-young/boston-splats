@@ -67,5 +67,15 @@ uniform highp sampler2DShadow shadowMap;
 float directLight(vec3 point, float bias) {
   vec3 uv = lightSpace(point + sunDirection * bias);
   if (any(greaterThan(abs(uv.xy - 0.5), vec2(0.498)))) return 1.0;
-  return mix(1.0, textureLod(shadowMap, uv, 0.0), smoothstep(0.65, 1.0, assembly));
+  // A rotated four-tap filter softens the edges of small canopy shadows.
+  vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+  vec3 a = vec3(texel * vec2(0.79, 0.35), 0.0);
+  vec3 b = vec3(-a.y, a.x, 0.0);
+  float sun =
+    0.25 *
+    (textureLod(shadowMap, uv + a, 0.0) +
+      textureLod(shadowMap, uv - a, 0.0) +
+      textureLod(shadowMap, uv + b, 0.0) +
+      textureLod(shadowMap, uv - b, 0.0));
+  return mix(1.0, sun, smoothstep(0.65, 1.0, assembly));
 }

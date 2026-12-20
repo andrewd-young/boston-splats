@@ -2,6 +2,7 @@ layout(location = 0) in vec4 pos;
 layout(location = 1) in vec4 color;
 layout(location = 2) in vec4 surface;
 flat out vec2 compression;
+flat out float cutoff;
 out vec3 rgb;
 out float opacity;
 void main() {
@@ -31,6 +32,7 @@ void main() {
   // A tilted circular patch projects to an ellipse. Its short axis follows
   // the projected normal. Keep a finite thickness for grazing views.
   bool leaf = surface.w == 2.0;
+  cutoff = leaf ? 0.17 : 0.22;
   bool glass = surface.w == 3.0;
   vec3 normal = surface.w > 0.0 ? normalize(surface.xyz) : vec3(0, 1, 0);
   vec3 view = normalize(cam - p);
@@ -42,7 +44,7 @@ void main() {
   if (surface.w == 0.0) ratio = 1.0;
   ratio = mix(ratio, 1.0, phase);
   compression = axis * sqrt(max(0.0, 1.0 / (ratio * ratio) - 1.0));
-  gl_PointSize *= leaf ? 1.24 : 1.06;
+  gl_PointSize *= leaf ? 1.22 : 1.11;
   float height = max(0.0, p.y - grade(p.z));
   float ambient = 1.0;
   if (height < 3.0) {
@@ -56,7 +58,10 @@ void main() {
     0.0,
     1.0
   );
-  if (leaf) exposure += 0.21 * max(-incidence, 0.0);
+  if (leaf) {
+    float throughLeaf = pow(max(0.0, dot(-view, sunDirection)), 3.0);
+    exposure += visibilityToSun * (0.18 * max(-incidence, 0.0) + 0.28 * throughLeaf);
+  }
   vec3 lit = daylight(color.rgb, exposure) * ambient;
   if (glass) {
     vec3 reflected = reflect(-view, normal);
