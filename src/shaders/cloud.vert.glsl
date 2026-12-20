@@ -5,6 +5,7 @@ layout(location = 2) in vec4 surface;
 flat out vec2 compression;
 flat out float cutoff;
 flat out float rootShade;
+flat out vec4 patchData;
 out vec3 rgb;
 out float opacity;
 void main() {
@@ -78,6 +79,9 @@ void main() {
   ratio = mix(ratio, 1.0, phase);
   compression = axis * sqrt(max(0.0, 1.0 / (ratio * ratio) - 1.0));
   gl_PointSize *= leaf ? 1.22 : 1.11;
+  // Two seeded texture coordinates, footprint radius and metres per pixel.
+  float pixel = q.z / (res.y * focal);
+  patchData = vec4(fract(k * 41.31), fract(k * 85.9), gl_PointSize * 0.5 * pixel, pixel);
   float height = max(0.0, p.y - grade(p.z));
   float ambient = 1.0;
   if (height < 3.0) {

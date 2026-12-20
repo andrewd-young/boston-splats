@@ -20,10 +20,11 @@ function fail(message: string): never {
 const g =
   canvas.getContext("webgl2", { alpha: false, antialias: true }) ?? fail("WebGL 2 is required.");
 async function uploadWorld() {
-  const { points, surface, edges, lamps, incident } = await generateWorld(
+  const { points, surface, density, edges, lamps, incident } = await generateWorld(
     Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
   );
   for (const [unit, bytes, internal, format] of [
+    [g.TEXTURE7, density, g.R8, g.RED],
     [g.TEXTURE5, lamps, g.RG8, g.RG],
     [g.TEXTURE4, windField(512), g.RG8, g.RG],
     [g.TEXTURE0, surface, g.R8, g.RED],
@@ -35,6 +36,11 @@ async function uploadWorld() {
     g.texImage2D(g.TEXTURE_2D, 0, internal, side, side, 0, format, g.UNSIGNED_BYTE, bytes);
     for (const key of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER])
       g.texParameteri(g.TEXTURE_2D, key, g.LINEAR);
+    if (unit === g.TEXTURE7) {
+      g.generateMipmap(g.TEXTURE_2D);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+      continue;
+    }
     for (const key of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
       g.texParameteri(g.TEXTURE_2D, key, unit === g.TEXTURE4 ? g.REPEAT : g.CLAMP_TO_EDGE);
   }
@@ -123,6 +129,7 @@ let x = 0,
   yaw = 0,
   pitch = 0.175,
   last = performance.now();
+let pointCloud = true;
 let replayStart = -Infinity;
 const panel = element("#sun");
 const slider = element<HTMLInputElement>("#hour");
@@ -143,6 +150,10 @@ window.onkeydown = (e) => {
   }
   if (e.repeat) return;
   if (e.code === "KeyT" || (e.code === "Escape" && !panel.hidden)) toggleTime();
+  if (e.code === "KeyP") {
+    pointCloud = !pointCloud;
+    meter.reset();
+  }
   if (e.code === "KeyF") meter.toggle();
   if (["KeyR", "Digit1", "Digit2", "Digit3"].includes(e.code)) meter.reset();
   if (e.code === "Digit3") {
@@ -182,8 +193,9 @@ canvas.onpointermove = (e) => {
 const programs = [sky, terrain, cloud, spray].map((p) => {
   g.useProgram(p);
   g.uniform1i(g.getUniformLocation(p, "flowField"), 4);
+  g.uniform1i(g.getUniformLocation(p, "densityMap"), 7);
   const uniforms = new Map(
-    ["res", "cam", "assembly", "clock", "basis"].map((name) => [
+    ["pointCloud", "res", "cam", "assembly", "clock", "basis"].map((name) => [
       name,
       g.getUniformLocation(p, name),
     ]),
@@ -231,6 +243,7 @@ function frame(now: number) {
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {
     g.useProgram(p);
+    g.uniform1i(loc("pointCloud"), Number(pointCloud));
     g.uniform2f(loc("res"), width, height);
     g.uniform3f(loc("cam"), x, 1.8 - 0.003 * z, z);
     g.uniform1f(loc("assembly"), assembly);

@@ -47,6 +47,7 @@ vec3 emission(vec3 p, float kind) {
 vec3 skyRadiance(vec3 ray) {
   float alignment = max(dot(ray, sunDirection), 0.0);
   vec3 sky = mix(horizon, skyTop, pow(max(0.0, ray.y), 0.55));
+  sky = mix(sky, vec3(0.38, 0.48, 0.57), 0.39 * smoothstep(0.0, 0.24, sunDirection.y));
   return sky + sunlight * (0.52 * pow(alignment, 24.0) + 1.8 * pow(alignment, 1700.0));
 }
 
@@ -165,3 +166,17 @@ float fresnel(float cosine, float reflectance) {
 // The water plane stays level while the surrounding paving slopes.
 const float poolLevel = -0.115;
 const vec2 jets[3] = vec2[3](vec2(-37.0, 51.0), vec2(-37.0, 58.0), vec2(-37.0, 65.0));
+
+// Crossfade two fixed spacings in metres. Each layer stays attached to
+// its surface while its projected diameter passes through a pixel.
+uniform bool pointCloud;
+uniform highp sampler2D densityMap;
+float pointDensity(vec2 p, float pixel, vec2 offset, float lod) {
+  float scale = log2(max(0.001, pixel) * 190.0);
+  vec2 uv = p * exp2(-floor(scale));
+  return mix(
+    textureLod(densityMap, uv + offset, lod).r,
+    textureLod(densityMap, uv * 0.5 + offset, lod).r,
+    smoothstep(0.0, 1.0, fract(scale))
+  );
+}

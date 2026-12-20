@@ -9,5 +9,7 @@ void main() {
   vec3 farLight = textureLod(scene, st, 4.3 + scale).rgb;
   vec3 glow = 0.3 * nearLight * nearLight + 0.18 * farLight * farLight * farLight;
   vec3 tone = mix(base, nearLight, 0.15);
-  frag = vec4(tone + (1.0 - tone) * glow, 1.0);
+  vec3 color = tone + (1.0 - tone) * glow;
+  color = mix(color, vec3(dot(color, vec3(0.21, 0.72, 0.07))), 0.24);
+  frag = vec4(color * vec3(0.97, 0.99, 1.03), 1.0);
 }

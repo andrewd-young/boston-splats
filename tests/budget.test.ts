@@ -5,7 +5,7 @@ import { SPLAT_BYTES, generateWorld } from "../src/world.ts";
 import { partition, drawVisible } from "../src/visibility.ts";
 
 const wasm = await readFile("target/wasm32-unknown-unknown/release/boston_unbuilt.wasm");
-const { points, incident, lamps } = await generateWorld(new Uint8Array(wasm));
+const { points, incident, lamps, density } = await generateWorld(new Uint8Array(wasm));
 const groups = partition(points);
 const views = {
   square: { x: 0, z: -19, yaw: 0, pitch: 0.175 },
@@ -16,6 +16,15 @@ const views = {
 test("Copley fits the WebAssembly memory budget", () => {
   assert.ok(points.byteLength / SPLAT_BYTES > 1_000_000);
   assert.ok(points.buffer.byteLength <= 128 * 1024 ** 2);
+});
+
+test("fine points share the world buffer and preserve the average surface tone", () => {
+  assert.equal(density.buffer, points.buffer);
+  assert.equal(density.length, 512 * 512);
+  assert.ok(density.includes(0) && density.includes(255));
+  // The shaders centre changes in brightness around 0.30.
+  const average = density.reduce((sum, value) => sum + value, 0) / (255 * density.length);
+  assert.ok(Math.abs(average - 0.3) < 0.03);
 });
 
 test("lamp bake supplies both terrain and individual surface samples", () => {

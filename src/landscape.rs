@@ -91,7 +91,7 @@ impl World {
                 && (x + dx * 0.5).abs() < 98.
                 && (z + dz * 0.5).abs() < 115.
             {
-                0.405
+                0.225
             } else if facing < -2. || (z + dz * 0.5).abs() > 135. {
                 // Rear and distant walls still cast shadows, but need fewer samples.
                 size * 1.28
@@ -99,18 +99,28 @@ impl World {
                 size
             };
             let shops = nx > 0.96 && (-90. ..-80.).contains(&x) && z.abs() < 100. && len > 5.;
-            let size = if shops { 0.24 } else { size };
+            let size = if shops { 0.17 } else { size };
             let n = (len * 1.24 / size).ceil() as usize;
             let m = (height * 1.24 / size).ceil() as usize;
             let bays = (len / 3.6).round().max(1.);
             let floors = (height / 4.).round().max(1.);
+            // Jitter before evaluating the frontage so points stay on their
+            // own pane, sill or wall. Adjacent walls retain shared corners.
+            let coordinate = |world: &mut World, i: usize, count: usize| {
+                let offset = if i == 0 || i == count {
+                    0.
+                } else {
+                    (world.r() - 0.5) * 0.44
+                };
+                (i as f32 + offset) / count as f32
+            };
             for a in 0..=n {
-                let f = a as f32 / n as f32;
-                let u = (f * bays).fract();
-                let px = x + f * dx;
-                let pz = z + f * dz;
                 for b in 0..=m {
-                    let g = b as f32 / m as f32;
+                    let f = coordinate(self, a, n);
+                    let g = coordinate(self, b, m);
+                    let u = (f * bays).fract();
+                    let px = x + f * dx;
+                    let pz = z + f * dz;
                     let v = (g * floors).fract();
                     let y = g * height;
                     let (depth, c, pane) = if glass {
@@ -163,13 +173,13 @@ impl World {
         let lean = (self.r() - 0.5) * r * 0.55;
         let street = (x + 66.).abs() < 16. && (-70. ..90.).contains(&z);
         let (spacing, count) = if near {
-            (0.089, 2200)
+            (0.073, 2800)
         } else if street {
-            (0.116, 1060)
+            (0.085, 1480)
         } else {
             (0.255, 172)
         };
-        let step = if near || street { 0.031 } else { 0.068 };
+        let step = if near || street { 0.034 } else { 0.085 };
         let base = [x, 0.34, z];
         let crown = [x + lean * 0.63, h, z];
         let radius = (r * 0.052).clamp(0.13, 0.25);

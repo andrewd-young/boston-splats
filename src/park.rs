@@ -75,7 +75,7 @@ impl World {
                 center[1] + v * reach * scale,
                 center[2] + radial[2] * reach,
                 c,
-                0.075 + r * 0.065,
+                0.038 + r * 0.024,
             );
             self.orient_since(self.points.len() - 1, radial, 2);
         }
@@ -108,7 +108,7 @@ impl World {
                 1 => [0x344832, 0x566d45, 0xc1b6db],
                 _ => [0x193b25, 0x437034, 0x80a347],
             };
-            self.foliage(f.at(along, 0.21 + r * 0.4, across), r, 0.78, palette, 122);
+            self.foliage(f.at(along, 0.21 + r * 0.4, across), r, 0.78, palette, 480);
         }
         // Young tree with visible scaffold branches between the crowns.
         let trunk = 0x69543f;
@@ -130,7 +130,7 @@ impl World {
             );
             self.line(f.at(0.08, end[1] - 1.14, 0.), end, trunk, 0.035);
             let spread = 0.48 + self.r() * 0.45;
-            self.foliage(end, spread, 1.17, [0x394f29, 0x749635, 0xb6cc58], 170);
+            self.foliage(end, spread, 1.17, [0x394f29, 0x749635, 0xb6cc58], 720);
         }
     }
 
