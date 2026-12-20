@@ -40,18 +40,7 @@ impl World {
             );
         }
     }
-    fn block(
-        &mut self,
-        x: f32,
-        y: f32,
-        z: f32,
-        w: f32,
-        h: f32,
-        d: f32,
-        c: u32,
-        s: f32,
-        style: i32,
-    ) {
+    fn block(&mut self, [x, y, z]: [f32; 3], [w, h, d]: [f32; 3], c: u32, s: f32, style: i32) {
         for side in 0..4 {
             let width = if side % 2 == 0 { w } else { d };
             let n = (width / s * 1.22).ceil() as i32;
@@ -94,7 +83,7 @@ impl World {
             }
         }
     }
-    fn roof(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, spire: bool) {
+    fn roof(&mut self, [x, y, z]: [f32; 3], [w, h, d]: [f32; 3], spire: bool) {
         let n = (h * 6.) as i32;
         for i in 0..=n {
             let t = i as f32 / n as f32;
@@ -137,21 +126,21 @@ impl World {
     fn church(&mut self) {
         self.start = 1877.;
         let stone = 0xd39a71;
-        self.block(0., 0., 54., 25., 15., 37., stone, 0.32, 3);
-        self.roof(0., 15., 53.5, 26., 9., 37., false);
-        self.block(0., 19., 67., 16., 17., 16., stone, 0.32, 3);
-        self.roof(0., 36., 66., 18., 12., 18., true);
+        self.block([0., 0., 54.], [25., 15., 37.], stone, 0.32, 3);
+        self.roof([0., 15., 53.5], [26., 9., 37.], false);
+        self.block([0., 19., 67.], [16., 17., 16.], stone, 0.32, 3);
+        self.roof([0., 36., 66.], [18., 12., 18.], true);
         for x in [-6., -3., 0., 3., 6.] {
             self.arch(x, 28., 66.5, 0.94, 4.);
         }
         for x in [-12., 12.] {
-            self.block(x, 0., 52., 6., 21., 8., stone, 0.26, 3);
-            self.roof(x, 21., 51.5, 7., 8., 9., true);
+            self.block([x, 0., 52.], [6., 21., 8.], stone, 0.26, 3);
+            self.roof([x, 21., 51.5], [7., 8., 9.], true);
             for a in [-1., 1.] {
                 self.arch(x + a, 15., 51.6, 0.6, 2.6);
             }
         }
-        self.block(0., 0., 50., 18., 7., 5., stone, 0.24, 0);
+        self.block([0., 0., 50.], [18., 7., 5.], stone, 0.24, 0);
         for x in [-6., -3., 0., 3., 6.] {
             self.arch(x, 0., 49.6, 1.28, 3.6);
             self.arch(x, 9., 53.6, 0.9, 3.);
@@ -194,7 +183,7 @@ impl World {
         for i in 0..110 {
             let x = i as f32 * 6. - 330.;
             let h = 4. + self.r() * 12.;
-            self.block(x, 0., 235., 6., h, 7., 0x785a50, 1., 0);
+            self.block([x, 0., 235.], [6., h, 7.], 0x785a50, 1., 0);
         }
     }
 }

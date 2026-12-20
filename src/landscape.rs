@@ -43,7 +43,7 @@ fn raster() -> Vec<Pixel> {
                 }
             }
             hits.sort_unstable_by(f32::total_cmp);
-            for pair in hits.chunks_exact(2) {
+            for pair in hits.as_chunks::<2>().0 {
                 for i in 0..N {
                     if coord(i) >= pair[0] && coord(i) < pair[1] {
                         let p = &mut grid[j * N + i];
@@ -126,7 +126,7 @@ impl World {
     pub(super) fn district(&mut self) {
         for row in rows(include_str!("../data/1895.txt")) {
             let mut p = numbers(row.split_whitespace());
-            for a in p[1..].chunks_exact_mut(2) {
+            for a in p[1..].as_chunks_mut::<2>().0 {
                 let (u, v) = (a[0], a[1]);
                 a[0] = (v - 400.) / 3.;
                 a[1] = (u - 500.) / 3.;
