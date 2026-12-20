@@ -226,6 +226,11 @@ def waterfront():
     low = water['lowDeck']
     for k in low['ways']:
         emit(out, 'span', line(k).coords, low['halfWidth'], low['height'], low['height'])
+    ramp = water['switchback']
+    path = [ramp['landing'], line(ramp['ways'][0]).coords[0]]
+    path.extend(line(k).coords[-1] for k in ramp['ways'])
+    for a,b,y0,y1 in zip(path,path[1:],ramp['heights'],ramp['heights'][1:]):
+        emit(out,'ramp',[a,b],ramp['halfWidth'],y0,y1)
     bridge = water['overpasses']
     for route in bridge['routes'].values():
         chain = line_merge(union_all([line(k) for k in route])).simplify(.4)

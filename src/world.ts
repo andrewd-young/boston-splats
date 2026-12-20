@@ -11,6 +11,7 @@ type WorldExports = {
   detail(k: number): bigint;
   street(k: number): bigint;
   deck(x: number, z: number): number;
+  walking_deck(x: number, z: number, previous: number): number;
   surface(): number;
   incident(): number;
   lamps(): number;
@@ -39,7 +40,8 @@ function readWorld(wasm: WorldExports, handle: bigint, district: boolean) {
     ? {
         ranges: new Uint32Array(buffer, wasm.ranges(), TILE_SIDE * TILE_SIDE + 1),
         plan: new Uint8Array(buffer, wasm.plan(), 1024 * 1024),
-        deck: wasm.deck,
+        deck: (x: number, z: number, previous?: number) =>
+          previous === undefined ? wasm.deck(x, z) : wasm.walking_deck(x, z, previous),
         detail(k: number, street = false) {
           const tile = street ? wasm.street(k) : wasm.detail(k);
           return new Uint8Array(
@@ -68,6 +70,7 @@ export function moveOnMap(
   z: number,
   nextX: number,
   nextZ: number,
+  previous?: number,
 ): [number, number] {
   const [minX, minZ, maxX, maxZ] = views.bounds;
   nextX = Math.max(minX, Math.min(maxX, nextX));
@@ -75,9 +78,9 @@ export function moveOnMap(
   const lot = (u: number, v: number) =>
     map.plan[Math.floor(u * 0.5 + 672) + 1024 * Math.floor(v * 0.5 + 672)];
   // Try each axis separately so the viewer can slide along a bank or rail.
-  const level = map.deck(x, z);
+  const level = map.deck(x, z, previous);
   const walkable = (a: number, b: number) => {
-    return (lot(a, b) < 5 || lot(x, z) >= 5) && Math.abs(map.deck(a, b) - level) < 0.55;
+    return (lot(a, b) < 5 || lot(x, z) >= 5) && Math.abs(map.deck(a, b, level) - level) < 0.55;
   };
   if (walkable(nextX, z)) x = nextX;
   if (walkable(x, nextZ)) z = nextZ;

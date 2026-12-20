@@ -174,3 +174,39 @@ test("Marlborough parks on both curbs while leaving the walking start clear", ()
   }
   assert.deepEqual(sides, new Set([-1, 1]));
 });
+
+test("Esplanade switchback reaches Harvard Bridge and leaves the lower path open", () => {
+  const route = [
+    [-631, -927.1],
+    [-634.04, -927.1],
+    [-659.67, -927.2],
+    [-659.62, -934.96],
+    [-627.49, -935.03],
+    [-627.49, -944],
+    [-654, -944],
+  ];
+  for (const path of [
+    route,
+    [...route].reverse(),
+    [
+      [-631, -929],
+      [-631, -966],
+    ],
+  ]) {
+    let [x, z] = path[0];
+    let y = deck(x, z);
+    for (const [a, b] of path.slice(1)) {
+      const [u, v] = [x, z];
+      const n = Math.ceil(Math.hypot(a - u, b - v) / 0.15);
+      for (let i = 1; i <= n; i++) {
+        const px = u + ((a - u) * i) / n,
+          pz = v + ((b - v) * i) / n;
+        [x, z] = moveOnMap({ deck, plan }, x, z, px, pz, y);
+        assert.deepEqual([x, z], [px, pz]);
+        y = deck(x, z, y);
+        if (path.length === 2) assert.equal(y, 0);
+      }
+    }
+    assert.equal(y, path === route ? 7 : 0);
+  }
+});

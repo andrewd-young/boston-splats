@@ -1,6 +1,7 @@
 // Whole-district silhouettes and on-demand close geometry share the same records.
 mod curb;
 mod parks;
+mod ramp;
 mod retail;
 mod signs;
 mod stoop;
@@ -52,6 +53,7 @@ struct District {
     tiles: Vec<Vec<Site>>,
     ranges: Vec<u32>,
     spans: Vec<[f32; 7]>,
+    ramps: Vec<ramp::Run>,
     world: World,
     ground: &'static [Pixel],
     plan: Vec<u8>,
@@ -135,6 +137,15 @@ impl District {
                 *yard = depth;
             }
         }
+        for line in
+            rows(include_str!("../data/waterfront.txt")).filter_map(|s| s.strip_prefix("ramp "))
+        {
+            self.spans
+                .push(numbers(line.split_whitespace()).try_into().unwrap());
+        }
+        self.ramps = (0..self.spans.len())
+            .map(|i| ramp::Run::new(&self.spans, i))
+            .collect();
         for source in [
             include_str!("../data/waterfront.txt"),
             include_str!("../data/fixtures.txt"),
@@ -206,6 +217,7 @@ impl District {
                         b += a[3];
                     }
                 }
+                "thicket" => self.add(x, z, Feature::Hedge),
                 "grove" => {
                     let step = a[4];
                     for i in 0..((a[2] - x) / step).floor() as usize {
@@ -219,6 +231,21 @@ impl District {
                                     .any(|s| span_sample(s, u, v, 1.3).is_some())
                             {
                                 self.add(u, v, Feature::Tree(2. + seed.r() * 1.7));
+                                // A separate draw keeps all existing tree positions stable.
+                                let mix = seed.seed.wrapping_mul(0x9e3779b9);
+                                if (mix as f32) < a.get(5).copied().unwrap_or(0.) * u32::MAX as f32
+                                {
+                                    let angle = (mix % 4096) as f32 * TAU / 4096.;
+                                    let (x, z) = (u + angle.cos() * 1.84, v + angle.sin() * 1.84);
+                                    if self.ground[index(x, z)][1] > 210
+                                        && !self
+                                            .spans
+                                            .iter()
+                                            .any(|s| span_sample(s, x, z, 2.2).is_some())
+                                    {
+                                        self.add(x, z, Feature::Hedge);
+                                    }
+                                }
                             }
                         }
                     }
@@ -610,7 +637,7 @@ impl World {
         );
         self.line(f.at(-2.3, 0., 0.), f.at(0.5, 5.85, 0.), 0xa5a89f, 0.045);
     }
-    fn span(&mut self, [r, y0, y1, x, z, a, b]: [f32; 7]) {
+    fn span(&mut self, [r, y0, y1, x, z, a, b]: [f32; 7], ramps: &[ramp::Run]) {
         let len = (a - x).hypot(b - z);
         let f = Frame::new(x, z, (b - z).atan2(a - x));
         let highway = r > 4.;
@@ -643,19 +670,27 @@ impl World {
             if !dock {
                 // Leave room to turn onto the next deck at a switchback.
                 let gap = if highway { 0. } else { (r / len).min(0.48) };
-                for h in [0.5, 1.] {
-                    self.line(
-                        f.at(len * gap, y0 + (y1 - y0) * gap + h, v),
-                        f.at(len * (1. - gap), y1 - (y1 - y0) * gap + h, v),
-                        IRON,
-                        0.087,
-                    );
-                }
                 let posts = (len / 1.55).ceil() as usize;
+                let mut previous = None;
                 for i in 0..=posts {
                     let t = gap + (1. - 2. * gap) * i as f32 / posts as f32;
                     let y = y0 + (y1 - y0) * t;
+                    let [px, _, pz] = f.at(len * t, y, v);
+                    if highway
+                        && ramps
+                            .iter()
+                            .any(|r| r.sample(px, pz).is_some_and(|(_, h)| (y - h).abs() < 0.3))
+                    {
+                        previous = None;
+                        continue;
+                    }
+                    if let Some((u, level)) = previous {
+                        for h in [0.5, 1.] {
+                            self.line(f.at(u, level + h, v), f.at(len * t, y + h, v), IRON, 0.087);
+                        }
+                    }
                     self.line(f.at(len * t, y, v), f.at(len * t, y + 1., v), IRON, 0.095);
+                    previous = Some((len * t, y));
                 }
             }
             let count = (len / if highway { 19. } else { 7. }).ceil() as usize;
@@ -686,6 +721,7 @@ pub extern "C" fn district() -> u64 {
         tiles: (0..TILES * TILES).map(|_| Vec::new()).collect(),
         ranges: vec![],
         spans: vec![],
+        ramps: vec![],
         world: World {
             points: Vec::with_capacity(3_550_000),
             seed: 1,
@@ -702,9 +738,13 @@ pub extern "C" fn district() -> u64 {
         city.render(k, Level::Skyline);
     }
     city.ranges.push(city.world.points.len() as u32);
-    for &s in &city.spans {
+    for (i, &s) in city.spans.iter().enumerate() {
         let start = city.world.points.len();
-        city.world.span(s);
+        if let Some(run) = city.ramps.get(i) {
+            run.draw(&mut city.world);
+        } else {
+            city.world.span(s, &city.ramps);
+        }
         for p in &city.world.points[start..] {
             let [x, _, z, _] = p.position_size;
             city.plan[crate::district_ground::cell(x) / 2
@@ -837,6 +877,10 @@ fn span_sample(
 }
 #[no_mangle]
 pub extern "C" fn deck(x: f32, z: f32) -> f32 {
+    walking_deck(x, z, f32::INFINITY)
+}
+#[no_mangle]
+pub extern "C" fn walking_deck(x: f32, z: f32, previous: f32) -> f32 {
     CITY.with(|c| {
         let state = c.borrow();
         let city = state.as_ref().unwrap();
@@ -847,7 +891,12 @@ pub extern "C" fn deck(x: f32, z: f32) -> f32 {
         };
         city.spans
             .iter()
+            .skip(city.ramps.len())
             .filter_map(|s| span_sample(s, x, z, 0.))
+            .chain(city.ramps.iter().filter_map(|r| r.sample(x, z)))
+            // Keep a walker on the bank underneath an overhead deck.
+            // Water stays blocked and a walker already climbing stays on top.
+            .filter(|&(_, height)| previous > 0.01 || height < 2.65)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map_or(floor, |(_, y)| y)
     })

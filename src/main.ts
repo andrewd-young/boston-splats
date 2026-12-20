@@ -190,9 +190,11 @@ const hint = element("aside");
 let shown = performance.now();
 const views = district ? backBay : copley;
 let [, x, z, yaw, pitch] = views[0];
+let floorHeight = map?.deck(x, z) ?? 0;
 let last = performance.now();
 const trip = travel((stop) => {
   [, x, z, yaw, pitch] = stop;
+  floorHeight = map?.deck(x, z) ?? 0;
   temporal.reset();
   meter.reset();
 });
@@ -324,7 +326,8 @@ function frame(now: number) {
     x = Math.max(-82, Math.min(19, nextX));
     z = Math.max(-64, Math.min(61, nextZ));
   } else {
-    [x, z] = moveOnMap(map, x, z, nextX, nextZ);
+    [x, z] = moveOnMap(map, x, z, nextX, nextZ, floorHeight);
+    floorHeight = map.deck(x, z, floorHeight);
   }
   guide?.locate(x, z, yaw);
   if (
@@ -344,7 +347,7 @@ function frame(now: number) {
     g.uniform3f(g.getUniformLocation(shadow, "closeRegion"), 0, 0, 0);
   }
   const basis = new Float32Array([c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);
-  const eye = 1.8 + Math.max(-0.36, Math.min(0.36, -0.003 * z)) + (map?.deck(x, z) ?? 0);
+  const eye = 1.8 + Math.max(-0.36, Math.min(0.36, -0.003 * z)) + floorHeight;
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {
     g.useProgram(p);

@@ -1,12 +1,18 @@
 # radius, deck elevations, start and end x z
-span 10.8 0 7 -536 -952 -630 -952
-span 10.8 7 7 -630 -952 -1210 -952
+span 10.8 0 7 -536 -952 -625 -952
+span 10.8 7 7 -625 -952 -1210 -952
 span 10.8 7 0 -1210 -952 -1300 -952
 span 2.2 0.16 0.16 -686 -176 -724 -176
 span 2.2 0.16 0.16 -694 152 -732 152
 span 2.2 0.16 0.16 -666 -490 -704 -490
-# scatter x0 z0 x1 z1 cell spacing
-grove -940 -1320 -580 640 12.5
+# scatter x0 z0 x1 z1 cell spacing and understory probability
+grove -940 -1320 -580 640 12.5 0.32
+# Shrub groups beside the switchback and the bank path
+thicket -636.4 -932.2
+thicket -637.1 -937.8
+thicket -628.5 -931.4
+thicket -626.8 -925.2
+thicket -633.7 -922.7
 # rows x z0 z1 spacing radius (zero means bench)
 row -286 -1100 520 20 4.83
 row -270 -1100 520 20 4.83

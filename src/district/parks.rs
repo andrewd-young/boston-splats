@@ -166,16 +166,53 @@ impl super::World {
             _ => [0x1d422c, 0x396a32, 0x72964a],
         };
         let flowering = self.r() < 0.32;
-        for j in 0..7 {
+        // An open fan of woody stems above a skirt of smaller plants.
+        let tall = self.r() < 0.41;
+        if tall {
+            let height = 1.12 + 1.18 * self.r();
+            let root = [x, 0.11, z];
+            for j in 0..6 {
+                let angle = j as f32 * 2.4 + self.r() * 0.7;
+                let reach = 0.24 + 0.64 * self.r();
+                let end = [
+                    x + reach * angle.sin(),
+                    height * (0.56 + 0.42 * self.r()),
+                    z + reach * angle.cos(),
+                ];
+                let fork = [
+                    x + (end[0] - x) * 0.43,
+                    end[1] * 0.58,
+                    z + (end[2] - z) * 0.43,
+                ];
+                self.taper(root, fork, [0.031, 0.02], 0x514632, 0.051);
+                self.line(fork, end, 0x62563c, 0.029);
+                self.shrub(end, 0.38 + reach * 0.16, palette, 152);
+                self.shrub(
+                    [
+                        fork[0] + 0.19 * angle.cos(),
+                        fork[1] + 0.12,
+                        fork[2] - 0.19 * angle.sin(),
+                    ],
+                    0.24,
+                    palette,
+                    69,
+                );
+            }
+        }
+        for j in 0..if tall { 5 } else { 7 } {
             let angle = self.r() * super::TAU;
             let offset = j as f32 * 0.37;
             let (a, b) = (x + angle.cos() * offset, z + angle.sin() * offset);
-            if ground[index(a, b)][1] < 174 {
+            if ground[index(a, b)][1] < 190 {
                 continue;
             }
-            let r = 0.35 + self.r() * 0.56;
+            let r = if j > 2 || tall {
+                0.13 + self.r() * 0.33
+            } else {
+                0.43 + self.r() * 0.49
+            };
             let center = [a, 0.12 + r * 0.56, b];
-            self.shrub(center, r, palette, 244);
+            self.shrub(center, r, palette, if r < 0.46 { 96 } else { 232 });
             if flowering && j % 2 == 0 {
                 for _ in 0..5 {
                     let p = [
