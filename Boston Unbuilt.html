@@ -217,121 +217,26 @@ function drawVisible(groups2, camera, aspect, { earliest, latest }, submit) {
   if (from >= 0) submit(from, to - from);
 }
 
-// src/shaders.ts
-var common = `#version 300 es
-precision highp float;
-uniform vec2 res;
-uniform vec3 cam;
-uniform float year,clock;
-// Packed event weights. The two sentinel slots cover dates outside the slider.
-uniform vec4 events[45];
-float occurred(float date){
- int i=clamp(int(ceil(date))-1849,0,177);
- return events[i/4][i%4];
-}
-uniform mat3 basis; const float focal=.86;
-uniform highp sampler2D field;
-vec4 surfaceAt(vec2 p){
- vec4 grid=texture(field,p/256.+.5);
- vec2 kind=round(grid.rg*255.);
- vec4 a=vec4(equal(vec4(kind.x),vec4(1,2,3,4)));
- vec4 b=vec4(equal(vec4(kind.y),vec4(1,2,3,4)));
- return mix(a,b,occurred(1969.));
-}
-float grade(float z){return clamp(-.003*z,-.36,.36);}
-`;
-var skyVertex = `
-out vec2 uv;
-void main(){uv=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(uv,0,1);}`;
-var skyFragment = `
-in vec2 uv;out vec4 frag;
-float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+// src/shaders/common.glsl
+var common_default = "#version 300 es\nprecision highp float;\nuniform vec2 res;\nuniform vec3 cam;\nuniform float year, clock;\n// Packed event weights. The two sentinel slots cover dates outside the slider.\nuniform vec4 events[45];\nfloat occurred(float date) {\n  int i = clamp(int(ceil(date)) - 1849, 0, 177);\n  return events[i / 4][i % 4];\n}\nuniform mat3 basis;\nconst float focal = 0.86;\nuniform highp sampler2D field;\nvec4 surfaceAt(vec2 p) {\n  vec4 grid = texture(field, p / 256.0 + 0.5);\n  vec2 kind = round(grid.rg * 255.0);\n  vec4 a = vec4(equal(vec4(kind.x), vec4(1, 2, 3, 4)));\n  vec4 b = vec4(equal(vec4(kind.y), vec4(1, 2, 3, 4)));\n  return mix(a, b, occurred(1969.0));\n}\nfloat grade(float z) {\n  return clamp(-0.003 * z, -0.36, 0.36);\n}\n";
 
-void main(){
- vec3 ray=normalize(basis*vec3(uv*res/res.y/(2.*focal),1));
- vec3 sun=normalize(vec3(-.46,.29,1));float d=max(dot(ray,sun),0.);
- vec3 horizon=vec3(1,.82,.63);
- vec3 col=mix(horizon,vec3(.14,.36,.54),pow(max(0.,ray.y),.55));
- col+=vec3(1,.68,.3)*(.52*pow(d,24.)+1.8*pow(d,1700.));
- if(ray.y<0.)col=horizon;
- frag=vec4(col+(hash(gl_FragCoord.xy)-.5)*.026,1);
-}`;
-var terrainVertex = `
-out vec3 world;
-void main(){
- // Connected triangle strips across the plaza. Reverse every other row.
- int row=gl_VertexID/802;
- int col=(gl_VertexID%802)/2;
- float x=float(row%2==0?col:400-col)*.4-80.;
- float z=float(row+gl_VertexID%2)*.4-60.;
- vec4 ground=surfaceAt(vec2(x,z));
- float fill=smoothstep(1859.,1876.,year-x*.05+sin(z*.23)*2.);
- float relief=.17*sin(.35*x+.18*z)+.14*cos(z*.29);
- float water=.025*sin(z*3.+clock)+.019*cos(x*2.-clock);
- float h=mix(max(water,relief-.12),grade(z)+dot(ground,vec4(-.09,.12,.21,.06)),fill);
- world=vec3(x,h,z);
- vec3 q=transpose(basis)*(world-cam);
- gl_Position=vec4(q.xy*2.*focal*res.y/res,q.z*1.0002-.2,q.z);
-}`;
-var terrainFragment = `
-in vec3 world;out vec4 frag;
-float grain(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-void main(){
- vec2 p=world.xz;
- float t=distance(cam,world);
- float fill=smoothstep(1859.,1876.,year-p.x*.05+sin(p.y*.23)*2.);
- vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
- float glint=pow(max(0.,dot(reflect(normalize(world-cam),normal),normalize(vec3(-.46,.29,1)))),18.);
- vec3 water=mix(vec3(.18,.34,.38),vec3(.92,.75,.52),.18+glint*.78+world.y*.55);
- water=mix(water,vec3(.49,.35,.18),smoothstep(.04,.12,world.y));
- vec2 tile=p*vec2(1.35,2.7);tile.x+=mod(floor(tile.y),2.)*.5;
- vec2 edge=abs(fract(tile)-.5);
- float joint=smoothstep(.44,.5,max(edge.x,edge.y))*(1.-smoothstep(5.,18.,t));
- vec3 stone=vec3(.62,.51,.422)*(.79+.2*grain(floor(tile))-.17*joint);
- vec4 ground=surfaceAt(p);
- stone=mix(stone,vec3(.38,.37,.19),ground.y);
- stone=mix(stone,mix(vec3(.36,.235,.16),vec3(.56,.4,.28),fract(p.y*5.)),ground.z);
- vec2 blocks=vec2(dot(p,vec2(.88,.48)),dot(p,vec2(-.48,.88)))*vec2(3.8,6.);
- blocks.x+=.5*mod(floor(blocks.y),2.);
- float cobble=.72+.28*grain(floor(blocks))-.16*step(.46,max(abs(fract(blocks.x)-.5),abs(fract(blocks.y)-.5)));
- vec3 road=mix(vec3(.46,.39,.34)*mix(cobble,.84,smoothstep(5.,20.,t)),vec3(.235,.215,.205),occurred(1969.));
- stone=mix(stone,road,ground.x);
- stone=mix(stone,vec3(.25,.48,.52)+.16*sin(p.x*11.+clock)*sin(p.y*9.),ground.w);
- vec4 grid=texture(field,p/256.+.5);
- float shade=mix(grid.b,grid.a,occurred(1969.));
- float dust=grain(floor(p*24.))-.5;
- vec3 col=mix(water,stone*max(.31,shade),fill)+dust*.089;
- col=mix(col,vec3(1.,.82,.63),smoothstep(34.,76.,t));
- frag=vec4(col,1);
-}`;
-var cloudVertex = `
-layout(location=0)in vec4 pos;
-layout(location=1)in vec4 color;
-layout(location=2)in vec2 life;
-out vec3 rgb;out float opacity;
-void main(){
- float k=color.w;
- float visibility=occurred(life.x*.25)-occurred(life.y*.25);
+// src/shaders/sky.vert.glsl
+var sky_vert_default = "out vec2 uv;\nvoid main() {\n  uv = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n  gl_Position = vec4(uv, 0, 1);\n}\n";
 
- // Stagger individual points only while the asset is actually changing.
- float delay=.19+clamp(pos.x*.0018+pos.y*.002,-.12,.12)+(k-.5)*.12;
- float phase=1.-smoothstep(delay,delay+.62,visibility);
- if(phase>=1.){gl_Position=vec4(2,2,2,1);gl_PointSize=1.;return;}
- vec3 p=pos.xyz;
- if(phase>0.){float a=k*79.+clock*.65;
- p.y+=phase*phase*(5.+k*23.);
- p.xz+=vec2(cos(a),sin(a))*phase*phase*(2.+9.*k);}
- vec3 q=transpose(basis)*(p-cam);
- gl_Position=vec4(q.xy*2.*focal*res.y/res,q.z*1.0002-.2,q.z);
- gl_PointSize=clamp(pos.w*res.y*focal*2.15/max(.1,q.z)*(1.-phase*.69),1.35,124.);
- vec3 base=mix(color.rgb,vec3(.99,.79,.62),1.-exp(-max(q.z-22.,0.)*.0032));
- rgb=mix(base,mix(vec3(.68,.85,.91),vec3(1.,.92,.66),step(.78,k)),smoothstep(.01,.37,phase));
- rgb+=vec3(.22,.235,.25)*exp(-abs(phase-.23)*23.);
- opacity=1.-smoothstep(.52,1.,phase);
-}`;
-var cloudFragment = `
-in vec3 rgb;in float opacity;out vec4 frag;
-void main(){vec2 v=gl_PointCoord*2.-1.;float a=exp(-3.6*dot(v,v))*opacity;if(a<.22*opacity || opacity<.015)discard;frag=vec4(rgb,min(opacity,a*3.45));}`;
+// src/shaders/sky.frag.glsl
+var sky_frag_default = "in vec2 uv;\nout vec4 frag;\nfloat hash(vec2 p) {\n  vec3 q = fract(p.xyx * 0.1031);\n  q += dot(q, q.yzx + 33.33);\n  return fract((q.x + q.y) * q.z);\n}\n\nvoid main() {\n  vec3 ray = normalize(basis * vec3(uv * res / res.y / (2.0 * focal), 1));\n  vec3 sun = normalize(vec3(-0.46, 0.29, 1));\n  float d = max(dot(ray, sun), 0.0);\n  vec3 horizon = vec3(1, 0.82, 0.63);\n  vec3 col = mix(horizon, vec3(0.14, 0.36, 0.54), pow(max(0.0, ray.y), 0.55));\n  col += vec3(1, 0.68, 0.3) * (0.52 * pow(d, 24.0) + 1.8 * pow(d, 1700.0));\n  if (ray.y < 0.0) col = horizon;\n  frag = vec4(col + (hash(gl_FragCoord.xy) - 0.5) * 0.026, 1);\n}\n";
+
+// src/shaders/terrain.vert.glsl
+var terrain_vert_default = "out vec3 world;\nvoid main() {\n  // Connected triangle strips across the plaza. Reverse every other row.\n  int row = gl_VertexID / 802;\n  int col = gl_VertexID % 802 / 2;\n  float x = float(row % 2 == 0 ? col : 400 - col) * 0.4 - 80.0;\n  float z = float(row + gl_VertexID % 2) * 0.4 - 60.0;\n  vec4 ground = surfaceAt(vec2(x, z));\n  float fill = smoothstep(1859.0, 1876.0, year - x * 0.05 + sin(z * 0.23) * 2.0);\n  float relief = 0.17 * sin(0.35 * x + 0.18 * z) + 0.14 * cos(z * 0.29);\n  float water = 0.025 * sin(z * 3.0 + clock) + 0.019 * cos(x * 2.0 - clock);\n  float h = mix(\n    max(water, relief - 0.12),\n    grade(z) + dot(ground, vec4(-0.09, 0.12, 0.21, 0.06)),\n    fill\n  );\n  world = vec3(x, h, z);\n  vec3 q = transpose(basis) * (world - cam);\n  gl_Position = vec4(q.xy * 2.0 * focal * res.y / res, q.z * 1.0002 - 0.2, q.z);\n}\n";
+
+// src/shaders/terrain.frag.glsl
+var terrain_frag_default = "in vec3 world;\nout vec4 frag;\nfloat grain(vec2 p) {\n  vec3 q = fract(p.xyx * 0.1031);\n  q += dot(q, q.yzx + 33.33);\n  return fract((q.x + q.y) * q.z);\n}\nvoid main() {\n  vec2 p = world.xz;\n  float t = distance(cam, world);\n  float fill = smoothstep(1859.0, 1876.0, year - p.x * 0.05 + sin(p.y * 0.23) * 2.0);\n  vec3 normal = normalize(cross(dFdx(world), dFdy(world)));\n  float glint = pow(\n    max(0.0, dot(reflect(normalize(world - cam), normal), normalize(vec3(-0.46, 0.29, 1)))),\n    18.0\n  );\n  vec3 water = mix(\n    vec3(0.18, 0.34, 0.38),\n    vec3(0.92, 0.75, 0.52),\n    0.18 + glint * 0.78 + world.y * 0.55\n  );\n  water = mix(water, vec3(0.49, 0.35, 0.18), smoothstep(0.04, 0.12, world.y));\n  vec2 tile = p * vec2(1.35, 2.7);\n  tile.x += mod(floor(tile.y), 2.0) * 0.5;\n  vec2 edge = abs(fract(tile) - 0.5);\n  float joint = smoothstep(0.44, 0.5, max(edge.x, edge.y)) * (1.0 - smoothstep(5.0, 18.0, t));\n  vec3 stone = vec3(0.62, 0.51, 0.422) * (0.79 + 0.2 * grain(floor(tile)) - 0.17 * joint);\n  vec4 ground = surfaceAt(p);\n  stone = mix(stone, vec3(0.38, 0.37, 0.19), ground.y);\n  stone = mix(\n    stone,\n    mix(vec3(0.36, 0.235, 0.16), vec3(0.56, 0.4, 0.28), fract(p.y * 5.0)),\n    ground.z\n  );\n  vec2 blocks = vec2(dot(p, vec2(0.88, 0.48)), dot(p, vec2(-0.48, 0.88))) * vec2(3.8, 6.0);\n  blocks.x += 0.5 * mod(floor(blocks.y), 2.0);\n  float cobble =\n    0.72 +\n    0.28 * grain(floor(blocks)) -\n    0.16 * step(0.46, max(abs(fract(blocks.x) - 0.5), abs(fract(blocks.y) - 0.5)));\n  vec3 road = mix(\n    vec3(0.46, 0.39, 0.34) * mix(cobble, 0.84, smoothstep(5.0, 20.0, t)),\n    vec3(0.235, 0.215, 0.205),\n    occurred(1969.0)\n  );\n  stone = mix(stone, road, ground.x);\n  stone = mix(\n    stone,\n    vec3(0.25, 0.48, 0.52) + 0.16 * sin(p.x * 11.0 + clock) * sin(p.y * 9.0),\n    ground.w\n  );\n  vec4 grid = texture(field, p / 256.0 + 0.5);\n  float shade = mix(grid.b, grid.a, occurred(1969.0));\n  float dust = grain(floor(p * 24.0)) - 0.5;\n  vec3 col = mix(water, stone * max(0.31, shade), fill) + dust * 0.089;\n  col = mix(col, vec3(1.0, 0.82, 0.63), smoothstep(34.0, 76.0, t));\n  frag = vec4(col, 1);\n}\n";
+
+// src/shaders/cloud.vert.glsl
+var cloud_vert_default = "layout(location = 0) in vec4 pos;\nlayout(location = 1) in vec4 color;\nlayout(location = 2) in vec2 life;\nout vec3 rgb;\nout float opacity;\nvoid main() {\n  float k = color.w;\n  float visibility = occurred(life.x * 0.25) - occurred(life.y * 0.25);\n\n  // Stagger individual points only while the asset is actually changing.\n  float delay = 0.19 + clamp(pos.x * 0.0018 + pos.y * 0.002, -0.12, 0.12) + (k - 0.5) * 0.12;\n  float phase = 1.0 - smoothstep(delay, delay + 0.62, visibility);\n  if (phase >= 1.0) {\n    gl_Position = vec4(2, 2, 2, 1);\n    gl_PointSize = 1.0;\n    return;\n  }\n  vec3 p = pos.xyz;\n  if (phase > 0.0) {\n    float a = k * 79.0 + clock * 0.65;\n    p.y += phase * phase * (5.0 + k * 23.0);\n    p.xz += vec2(cos(a), sin(a)) * phase * phase * (2.0 + 9.0 * k);\n  }\n  vec3 q = transpose(basis) * (p - cam);\n  gl_Position = vec4(q.xy * 2.0 * focal * res.y / res, q.z * 1.0002 - 0.2, q.z);\n  gl_PointSize = clamp(\n    pos.w * res.y * focal * 2.15 / max(0.1, q.z) * (1.0 - phase * 0.69),\n    1.35,\n    124.0\n  );\n  vec3 base = mix(color.rgb, vec3(0.99, 0.79, 0.62), 1.0 - exp(-max(q.z - 22.0, 0.0) * 0.0032));\n  rgb = mix(\n    base,\n    mix(vec3(0.68, 0.85, 0.91), vec3(1.0, 0.92, 0.66), step(0.78, k)),\n    smoothstep(0.01, 0.37, phase)\n  );\n  rgb += vec3(0.22, 0.235, 0.25) * exp(-abs(phase - 0.23) * 23.0);\n  opacity = 1.0 - smoothstep(0.52, 1.0, phase);\n}\n";
+
+// src/shaders/cloud.frag.glsl
+var cloud_frag_default = "in vec3 rgb;\nin float opacity;\nout vec4 frag;\nvoid main() {\n  vec2 v = gl_PointCoord * 2.0 - 1.0;\n  float a = exp(-3.6 * dot(v, v)) * opacity;\n  if (a < 0.22 * opacity || opacity < 0.015) discard;\n  frag = vec4(rgb, min(opacity, a * 3.45));\n}\n";
 
 // src/main.ts
 function element(selector) {
@@ -369,7 +274,7 @@ function program(v, f) {
     [g.FRAGMENT_SHADER, f]
   ]) {
     const s = g.createShader(type) ?? fail("Shader allocation failed");
-    g.shaderSource(s, common + src);
+    g.shaderSource(s, common_default + src);
     g.compileShader(s);
     if (!g.getShaderParameter(s, g.COMPILE_STATUS)) fail(g.getShaderInfoLog(s) ?? "Shader error");
     g.attachShader(p, s);
@@ -378,9 +283,9 @@ function program(v, f) {
   if (!g.getProgramParameter(p, g.LINK_STATUS)) fail(g.getProgramInfoLog(p) ?? "Link error");
   return p;
 }
-var sky = program(skyVertex, skyFragment);
-var terrain = program(terrainVertex, terrainFragment);
-var cloud = program(cloudVertex, cloudFragment);
+var sky = program(sky_vert_default, sky_frag_default);
+var terrain = program(terrain_vert_default, terrain_frag_default);
+var cloud = program(cloud_vert_default, cloud_frag_default);
 for (let i = 0; i < 3; i++) {
   g.enableVertexAttribArray(i);
   g.vertexAttribPointer(

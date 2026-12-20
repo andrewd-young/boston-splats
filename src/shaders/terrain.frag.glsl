@@ -1,0 +1,58 @@
+in vec3 world;
+out vec4 frag;
+float grain(vec2 p) {
+  vec3 q = fract(p.xyx * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+void main() {
+  vec2 p = world.xz;
+  float t = distance(cam, world);
+  float fill = smoothstep(1859.0, 1876.0, year - p.x * 0.05 + sin(p.y * 0.23) * 2.0);
+  vec3 normal = normalize(cross(dFdx(world), dFdy(world)));
+  float glint = pow(
+    max(0.0, dot(reflect(normalize(world - cam), normal), normalize(vec3(-0.46, 0.29, 1)))),
+    18.0
+  );
+  vec3 water = mix(
+    vec3(0.18, 0.34, 0.38),
+    vec3(0.92, 0.75, 0.52),
+    0.18 + glint * 0.78 + world.y * 0.55
+  );
+  water = mix(water, vec3(0.49, 0.35, 0.18), smoothstep(0.04, 0.12, world.y));
+  vec2 tile = p * vec2(1.35, 2.7);
+  tile.x += mod(floor(tile.y), 2.0) * 0.5;
+  vec2 edge = abs(fract(tile) - 0.5);
+  float joint = smoothstep(0.44, 0.5, max(edge.x, edge.y)) * (1.0 - smoothstep(5.0, 18.0, t));
+  vec3 stone = vec3(0.62, 0.51, 0.422) * (0.79 + 0.2 * grain(floor(tile)) - 0.17 * joint);
+  vec4 ground = surfaceAt(p);
+  stone = mix(stone, vec3(0.38, 0.37, 0.19), ground.y);
+  stone = mix(
+    stone,
+    mix(vec3(0.36, 0.235, 0.16), vec3(0.56, 0.4, 0.28), fract(p.y * 5.0)),
+    ground.z
+  );
+  vec2 blocks = vec2(dot(p, vec2(0.88, 0.48)), dot(p, vec2(-0.48, 0.88))) * vec2(3.8, 6.0);
+  blocks.x += 0.5 * mod(floor(blocks.y), 2.0);
+  float cobble =
+    0.72 +
+    0.28 * grain(floor(blocks)) -
+    0.16 * step(0.46, max(abs(fract(blocks.x) - 0.5), abs(fract(blocks.y) - 0.5)));
+  vec3 road = mix(
+    vec3(0.46, 0.39, 0.34) * mix(cobble, 0.84, smoothstep(5.0, 20.0, t)),
+    vec3(0.235, 0.215, 0.205),
+    occurred(1969.0)
+  );
+  stone = mix(stone, road, ground.x);
+  stone = mix(
+    stone,
+    vec3(0.25, 0.48, 0.52) + 0.16 * sin(p.x * 11.0 + clock) * sin(p.y * 9.0),
+    ground.w
+  );
+  vec4 grid = texture(field, p / 256.0 + 0.5);
+  float shade = mix(grid.b, grid.a, occurred(1969.0));
+  float dust = grain(floor(p * 24.0)) - 0.5;
+  vec3 col = mix(water, stone * max(0.31, shade), fill) + dust * 0.089;
+  col = mix(col, vec3(1.0, 0.82, 0.63), smoothstep(34.0, 76.0, t));
+  frag = vec4(col, 1);
+}

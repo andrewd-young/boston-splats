@@ -6,17 +6,20 @@
     "build": "./build.sh",
     "format": "prettier --write . && ./cargo.sh fmt",
     "format:check": "prettier --check . && ./cargo.sh fmt --check",
-    "lint": "tsc --noEmit && eslint . --max-warnings=0 && ./cargo.sh clippy --all-targets -- -D warnings",
+    "lint": "tsc --noEmit && eslint . --max-warnings=0 && ./cargo.sh clippy --all-targets -- -D warnings && npm run lint:glsl",
     "test": "node --experimental-strip-types --test tests/*.test.ts && ./cargo.sh test && python3 tests/maps.py",
     "check": "npm run format:check && npm run lint && npm test",
-    "pretest": "npm run build"
+    "pretest": "npm run build",
+    "lint:glsl": "node scripts/lint-glsl.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@shaderfrog/glsl-parser": "^7.0.1",
     "@types/node": "^24.19.5",
     "esbuild": "^0.25.12",
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",
+    "prettier-plugin-glsl": "^0.3.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0"
   },

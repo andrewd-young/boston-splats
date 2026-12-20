@@ -28,3 +28,13 @@ H toggles the interface. Move the pointer to the bottom of the screen to reveal 
 ## Asset direction
 
 Use archival photos and measured plans to define interchangeable pieces in metres. Pilot a documented window bay in Bob, export GLB, and compare it at street level against photographs. Use Blender for detailed sculpting where useful. Keep stable IDs, evidence links, dimensions, materials and dates separate from geometry. Store each module once. Assemble repeated bays by transform, preserve important landmarks individually and derive multiple surface-sampling densities offline. Use one shared material and transition shader across dates. This asset importer is future work.
+
+## Shaders
+
+Edit the sky, terrain and cloud programs in `src/shaders/*.vert.glsl` and
+`*.frag.glsl`. The renderer prepends `common.glsl` to each stage. The TypeScript
+barrel only exports file contents. esbuild embeds them in the offline game.
+
+`npm run format` formats GLSL too. `npm run lint:glsl` checks stage pairs, entry
+points, syntax and scope using Shaderfrog. WebGL compiles and links the programs
+when the game opens. Rebuild and open it to check GPU compatibility.
