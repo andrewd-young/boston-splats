@@ -95,3 +95,97 @@ impl super::World {
         }
     }
 }
+
+impl District {
+    pub(super) fn street_trees(
+        &mut self,
+        anchors: &[[f32; 2]],
+        [axis, gap, inset, radius]: [f32; 4],
+    ) {
+        for &[x, z] in anchors {
+            let f = Frame::new(x, z, axis);
+            for side in [-1., 1.] {
+                let seed = (x.to_bits() ^ z.to_bits().rotate_left(13)).wrapping_mul(2654435761);
+                let u = (seed as f32 / u32::MAX as f32 - 0.5) * 6.;
+                let road = |u, d| {
+                    let [a, _, b] = f.at(u, 0., side * d);
+                    self.ground[index(a, b)][0] > 127
+                };
+                if !road(u, 0.) {
+                    continue;
+                }
+                let Some(i) = (1..=36).find(|i| !road(u, *i as f32 * 0.5)) else {
+                    continue;
+                };
+                let d = i as f32 * 0.5 - 0.25 + inset;
+                let [a, _, b] = f.at(u, 0., d * side);
+                if [-2., 0., 2.]
+                    .iter()
+                    .any(|du| road(u + du, d) || !road(u + du, d - inset - 1.))
+                {
+                    continue;
+                }
+                if [0., 1.5, 3.].iter().any(|v| {
+                    let [px, _, pz] = f.at(u, 0., (d + v) * side);
+                    self.plan[super::district_cell(px, pz)] >= 5
+                        || self.ground[index(px, pz)].iter().any(|k| *k > 90)
+                }) {
+                    continue;
+                }
+                let blocked = (super::tile(b - gap)..=super::tile(b + gap).min(super::TILES - 1))
+                    .any(|j| {
+                        (super::tile(a - gap)..=super::tile(a + gap).min(super::TILES - 1)).any(
+                            |i| {
+                                self.tiles[j * super::TILES + i].iter().any(|s| {
+                                    let spacing = match s.feature {
+                                        Feature::Tree(_) => gap,
+                                        Feature::Lamp(_) | Feature::Equipment(..) => 2.1,
+                                        _ => return false,
+                                    };
+                                    (a - s.x).hypot(b - s.z) < spacing
+                                })
+                            },
+                        )
+                    });
+                if !blocked {
+                    self.add(
+                        a,
+                        b,
+                        Feature::Tree(radius * (0.84 + (seed % 97) as f32 * 0.0036)),
+                    );
+                }
+            }
+        }
+    }
+}
+impl super::World {
+    pub(super) fn thicket(&mut self, x: f32, z: f32, ground: &[super::Pixel]) {
+        let palette = match self.seed >> 30 {
+            0 => [0x21452c, 0x487a42, 0x86a85b],
+            1 => [0x34491e, 0x658338, 0x9db54a],
+            _ => [0x1d422c, 0x396a32, 0x72964a],
+        };
+        let flowering = self.r() < 0.32;
+        for j in 0..7 {
+            let angle = self.r() * super::TAU;
+            let offset = j as f32 * 0.37;
+            let (a, b) = (x + angle.cos() * offset, z + angle.sin() * offset);
+            if ground[index(a, b)][1] < 174 {
+                continue;
+            }
+            let r = 0.35 + self.r() * 0.56;
+            let center = [a, 0.12 + r * 0.56, b];
+            self.shrub(center, r, palette, 244);
+            if flowering && j % 2 == 0 {
+                for _ in 0..5 {
+                    let p = [
+                        a + (self.r() - 0.5) * r,
+                        center[1] + r * (0.57 + 0.34 * self.r()),
+                        b + (self.r() - 0.5) * r,
+                    ];
+                    self.shrub(p, 0.085, [0x899d58, 0xf2e4af, 0xfbf0d0], 22);
+                }
+            }
+        }
+    }
+}

@@ -124,7 +124,10 @@ impl World {
             );
             for side in [-1., 1.] {
                 let start = self.points.len();
-                let low = if (u.abs() - length * 0.62).abs() < 0.35 {
+                let axle = (u.abs() - length * 0.62).abs();
+                let low = if district && axle < 0.37 {
+                    0.23 + (0.37 * 0.37 - axle * axle).sqrt()
+                } else if axle < 0.35 {
                     0.53
                 } else {
                     0.12
@@ -165,6 +168,28 @@ impl World {
                 );
             }
             if district {
+                let v = end * 0.94;
+                for center in [-length * 0.62, length * 0.62] {
+                    for i in 0..=32 {
+                        let a = i as f32 * PI / 32.;
+                        let start = self.points.len();
+                        self.line(
+                            f.at(center + a.cos() * 0.315, 0.23 + a.sin() * 0.315, v),
+                            f.at(center + a.cos() * 0.388, 0.23 + a.sin() * 0.388, v),
+                            0x212429,
+                            0.052,
+                        );
+                        self.orient_since(start, [-end * nx, 0., -end * nz], 1);
+                    }
+                }
+                for handle in [-0.96, -0.04] {
+                    self.line(
+                        f.at(handle, 0.67, v * 1.04),
+                        f.at(handle + 0.18, 0.67, v * 1.04),
+                        0x9fa09c,
+                        0.036,
+                    );
+                }
                 let normal = [-nz * end, 0., nx * end];
                 self.panel(
                     f.at(u + end * 0.12, 0.15, -0.71),

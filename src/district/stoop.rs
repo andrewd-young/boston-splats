@@ -377,7 +377,7 @@ impl Entry {
     }
 }
 impl World {
-    fn shrub(&mut self, center: [f32; 3], r: f32, palette: [u32; 3], count: usize) {
+    pub(super) fn shrub(&mut self, center: [f32; 3], r: f32, palette: [u32; 3], count: usize) {
         let first = self.points.len();
         self.foliage(center, r, 0.92, palette, count);
         for p in &mut self.points[first..] {

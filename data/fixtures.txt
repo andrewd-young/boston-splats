@@ -6,7 +6,7 @@ span 2.2 0.16 0.16 -686 -176 -724 -176
 span 2.2 0.16 0.16 -694 152 -732 152
 span 2.2 0.16 0.16 -666 -490 -704 -490
 # scatter x0 z0 x1 z1 cell spacing
-grove -940 -1320 -580 640 17
+grove -940 -1320 -580 640 12.5
 # rows x z0 z1 spacing radius (zero means bench)
 row -286 -1100 520 20 4.83
 row -270 -1100 520 20 4.83
@@ -30,13 +30,15 @@ gap -163.4 -96 7
 # street axis radians, parking pitch, occupancy, curb inset
 parking 1.5707963 6.32 0.53 1.23
 # crown spread, tree height multiplier
-canopy 1.44 1.21
+canopy 1.63 1.29
+# parking axis, minimum trunk spacing, curb setback, nominal crown radius
+infill 1.5707963 8.2 1.55 3.55
 # fraction with awnings, projecting shop signs, cafe seating on deep setbacks
 retail 0.57 0.64 0.32
 # curb equipment probability and offset along street from lamps
 curb 0.83 2.4
 # path seating search bounds, spacing, and shoreline planting interval
-parkedge -790 -1210 -585 510 43 9
+parkedge -790 -1210 -585 510 43 4.8
 # road fence search strip x0 x1 z0 z1
 fence -596 -576 -445 -76
 fence -596 -576 8 380

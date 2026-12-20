@@ -32,6 +32,17 @@ impl District {
                     }) {
                         continue;
                     }
+                    // Reject curb returns and road polygons overlapping a lot.
+                    // Test both flanks and the sidewalk beyond the doors.
+                    if ![-2.55, -1.25, 0., 1.25, 2.55].iter().all(|du| {
+                        [-1., 0., 1., inset + 1.6].iter().all(|v| {
+                            let [a, _, b] = f.at(u + du, 0., d + side * v);
+                            let lot = super::district_cell(a, b);
+                            self.plan[lot] < 5 && road(u + du, d + side * v) == (*v <= 1.)
+                        })
+                    }) {
+                        continue;
+                    }
                     let [px, _, pz] = f.at(u, 0., d);
                     if self
                         .gaps
@@ -75,6 +86,27 @@ impl super::World {
             0.125,
         );
         let guard = self.seed & 1 == 0;
+        if self.seed & 4 != 0 {
+            let flower = [0xf1dbb3, 0xc59bba, 0xe3cb71, 0x9cb85e][(self.seed >> 8) as usize % 4];
+            for i in 0..9 {
+                let angle = i as f32 * super::TAU / 9.;
+                let r = 0.14 + self.r() * 0.12;
+                let center = f.at(
+                    a * 0.67 * angle.cos(),
+                    r * 0.65 + 0.04,
+                    a * 0.67 * angle.sin(),
+                );
+                self.shrub(center, r, [0x26442c, 0x558038, 0x86a441], 72);
+                if i % 3 == 0 {
+                    self.shrub(
+                        [center[0], center[1] + r * 0.75, center[2]],
+                        0.068,
+                        [0x8b9c4c, flower, flower],
+                        21,
+                    );
+                }
+            }
+        }
         for side in [-a, a] {
             for swap in [true, false] {
                 let at = |u, h| {

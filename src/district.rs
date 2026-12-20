@@ -60,6 +60,9 @@ struct District {
     gaps: Vec<[f32; 3]>,
 }
 thread_local! {static CITY:RefCell<Option<District>>=const{RefCell::new(None)};}
+fn district_cell(x: f32, z: f32) -> usize {
+    crate::district_ground::cell(x) / 2 + 1024 * (crate::district_ground::cell(z) / 2)
+}
 fn tile(v: f32) -> usize {
     ((v + 1344.) / WIDTH) as usize
 }
@@ -172,6 +175,7 @@ impl District {
                 "span" | "bank" => continue,
                 "retail" => self.retail = a.try_into().unwrap(),
                 "curb" => self.furniture(x, z),
+                "infill" => self.street_trees(&anchors, a.try_into().unwrap()),
                 "parkedge" => self.park_edge(a.try_into().unwrap()),
                 "fence" => self.road_fence(a.try_into().unwrap()),
                 "gap" => self.gaps.push([x, z, a[2]]),
@@ -261,7 +265,7 @@ impl District {
                 }
                 Feature::Hedge => {
                     if near {
-                        w.foliage([x, 0.52, z], 0.9, 0.79, [0x314c27, 0x597a39, 0x95a551], 620);
+                        w.thicket(x, z, self.ground);
                     } else {
                         w.mark([x, 0.58, z], 0x456533, 0.86, [0., 1., 0.], 2);
                     }
@@ -315,9 +319,14 @@ impl District {
                     {
                         continue;
                     }
+                    let water = self.ground[index(x, z)][2];
                     for l in 0..4 {
                         let a = l as f32 * 2.4 + w.r();
-                        let h = 0.045 + w.r() * 0.06;
+                        let h = if water > 4 {
+                            0.12 + w.r() * 0.18
+                        } else {
+                            0.045 + w.r() * 0.06
+                        };
                         w.mark(
                             [x + a.cos() * 0.06, 0.12 + h, z + a.sin() * 0.06],
                             if l % 2 == 0 { 0x789142 } else { 0x485b2c },
@@ -540,7 +549,7 @@ impl World {
             }
             self.seed = x.to_bits().rotate_left(7) ^ z.to_bits() ^ ((b + 1) * 851311);
             let mut clump = [0.; 3];
-            for i in 0..if near { 540 } else { 22 } {
+            for i in 0..if near { 448 } else { 15 } {
                 let t = self.r() * TAU;
                 let y = self.r() * 2. - 1.;
                 let l = (1. - y * y).sqrt();
@@ -561,7 +570,7 @@ impl World {
                 } else {
                     palette[0]
                 };
-                self.mark(q, color, r * if near { 0.057 } else { 0.255 }, normal, 2);
+                self.mark(q, color, r * if near { 0.06 } else { 0.315 }, normal, 2);
             }
         }
     }

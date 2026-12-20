@@ -16,7 +16,7 @@ float noiseAt(vec2 p) {
 vec3 turf(vec2 p, float nearDetail) {
   float patches = noiseAt(p * 1.4);
   return foliageTint(p) *
-  mix(vec3(0.19, 0.26, 0.1), vec3(0.41, 0.5, 0.18), patches) *
+  mix(vec3(0.15, 0.31, 0.105), vec3(0.38, 0.57, 0.19), patches) *
   (1.0 - 0.16 * nearDetail);
 }
 // Evaluate small elliptical splats in the tangent plane of the ground.
@@ -150,7 +150,15 @@ float groundHeight(vec2 p) {
   vec4 ground = surfaceAt(edges, 0.29);
   float lip = 0.058 * curbCoverage(edges, 0.185, 0.185);
   float h = grade(p.y) + lip + dot(ground, vec4(-0.09, 0.12, 0.21, 0.06));
-  h = mix(h, district && p.x < -480.0 ? -0.42 : poolLevel, ground.w);
+  // Ease the river bank over a metre. Grass and the curb must not
+  // independently lift the same samples as they descend to water.
+  if (district && p.x < -480.0 && edges.z > -0.76) {
+    if (edges.z >= 0.58) return -0.42;
+    float bank = smoothstep(-0.76, -0.48, edges.z);
+    float slope = smoothstep(-0.49, 0.58, edges.z);
+    return mix(h, mix(grade(p.y) + 0.12, -0.42, slope), bank);
+  }
+  h = mix(h, poolLevel, ground.w);
   h += 0.064 * (1.0 - smoothstep(0.13, 0.54, abs(edges.z)));
   return h;
 }
@@ -191,8 +199,15 @@ void main() {
   float t = length(world - cam);
   float facing = abs(dot(normal, view));
   vec2 axis = (transpose(basis) * normal).xy;
-  float ratio = clamp(facing, 0.14, 1.0);
-  gl_PointSize = clamp(3.2 * spacing * res.y * focal * t / (q.z * q.z), 3.0, 128.0);
+  // The grid samples horizontal distance. On banks the same step
+  // covers more surface along the slope, especially at grazing angles.
+  float stretch = district ? min(2.6, 1.0 / max(normal.y, 0.3)) : 1.0;
+  float ratio = clamp(facing * stretch, 0.14, 1.0);
+  gl_PointSize = clamp(
+    3.2 * max(1.0, facing * stretch) * spacing * res.y * focal * t / (q.z * q.z),
+    3.0,
+    128.0
+  );
   ratio = min(1.0, sqrt(ratio * ratio + 3.24 / (gl_PointSize * gl_PointSize)));
   compression = axis / max(0.001, length(axis)) * sqrt(1.0 / (ratio * ratio) - 1.0);
   float footprint = max(1.2 * spacing, q.z / (res.y * focal * max(0.07, facing)));
@@ -212,7 +227,8 @@ void main() {
 
   float detail = 1.0 - smoothstep(0.005, 0.065, footprint);
   vec4 ground = surfaceAt(edges, clamp(footprint, 0.01, 0.25));
-  stone = mix(stone, turf(p, detail), ground.y);
+  vec3 lawn = turf(p, detail);
+  stone = mix(stone, lawn, ground.y);
   stone = mix(
     stone,
     mix(vec3(0.36, 0.235, 0.16), vec3(0.56, 0.4, 0.28), fract(p.y * 5.0)),
@@ -233,6 +249,11 @@ void main() {
   float rim = 1.0 - smoothstep(0.2, 0.34, abs(edges.z));
   granite *= 1.0 - rim * (0.18 + 0.34 * smoothstep(-0.04, 0.1, edges.z));
   stone = mix(stone, granite, max(curb, rim));
+  if (district && p.x < -480.0 && abs(edges.z) < 0.77) {
+    float soil = smoothstep(-0.6, -0.24, edges.z + 0.19 * (noiseAt(p * 2.5) - 0.5));
+    vec3 bank = mix(lawn, vec3(0.32, 0.275, 0.19) * (0.78 + 0.42 * noiseAt(p * 5.0)), soil);
+    stone = mix(stone, bank, smoothstep(-0.76, -0.5, edges.z));
+  }
   float marks = groundStipple(p, footprint);
   stone *= 1.0 + marks * (0.74 + 0.22 * ground.y) * (1.0 - ground.w);
   vec2 lamp = fieldAt(lampField, squareLamps, p).rg;
@@ -253,6 +274,7 @@ void main() {
       shade +
     dust * 0.07;
   float wet = ground.w * (1.0 - max(curb, rim));
+  if (district && p.x < -480.0) wet = smoothstep(0.38, 0.58, edges.z);
   if (wet > 0.001)
     col = mix(col, basinWater(world, p, edges.z, footprint, visibilityToSun, view), wet);
   col = aerialPerspective(col, world - cam);
