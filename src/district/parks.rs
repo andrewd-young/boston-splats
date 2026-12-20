@@ -1,5 +1,5 @@
 use super::{index, District, Feature, Frame};
-impl District {
+impl District<'_> {
     pub(super) fn park_edge(&mut self, [x0, z0, x1, z1, spacing, interval]: [f32; 6]) {
         // Search from grass toward either a path or a water edge. Face
         // the bench toward the path and reject benches across bridge ramps.
@@ -96,7 +96,7 @@ impl super::World {
     }
 }
 
-impl District {
+impl District<'_> {
     pub(super) fn street_trees(
         &mut self,
         anchors: &[[f32; 2]],

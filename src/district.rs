@@ -86,27 +86,27 @@ struct Site {
     z: f32,
     feature: Feature,
 }
-struct District {
+struct District<'a> {
     tiles: Vec<Vec<Site>>,
     ranges: Vec<u32>,
     spans: Vec<[f32; 7]>,
     ramps: Vec<ramp::Run>,
     world: World,
     mesh_start: usize,
-    ground: &'static [Pixel],
+    ground: &'a [Pixel],
     plan: Vec<u8>,
     canopy_scale: [f32; 2],
     retail: [f32; 3],
     gaps: Vec<[f32; 3]>,
 }
-thread_local! {static CITY:RefCell<Option<District>>=const{RefCell::new(None)};}
+thread_local! {static CITY:RefCell<Option<District<'static>>>=const{RefCell::new(None)};}
 fn district_cell(x: f32, z: f32) -> usize {
     crate::district_ground::cell(x) / 2 + 1024 * (crate::district_ground::cell(z) / 2)
 }
 fn tile(v: f32) -> usize {
     ((v + 1344.) / WIDTH) as usize
 }
-impl District {
+impl District<'_> {
     fn add(&mut self, x: f32, z: f32, feature: Feature) {
         if (-1344. ..704.).contains(&x) && (-1344. ..704.).contains(&z) {
             self.tiles[tile(z) * TILES + tile(x)].push(Site { x, z, feature });
@@ -319,11 +319,29 @@ impl District {
             );
         }
     }
-    fn render(&mut self, k: usize, level: Level) {
+    fn render(
+        &mut self,
+        k: usize,
+        level: Level,
+        #[cfg(not(target_arch = "wasm32"))] mut trial: Option<([f32; 2], &mut Vec<Splat>)>,
+    ) {
         let near = level == Level::Close;
         let w = &mut self.world;
         for s in &self.tiles[k] {
             let (x, z) = (s.x, s.z);
+            #[cfg(not(target_arch = "wasm32"))]
+            let (level, meshes) = match trial.as_mut() {
+                Some(([cx, cz], meshes)) if s.distance_to(*cx, *cz) <= 42. => {
+                    (level, Some(&mut **meshes))
+                }
+                Some(_) => (Level::Street, None),
+                None => (level, None),
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            let mut meshes = meshes;
+            #[cfg(not(target_arch = "wasm32"))]
+            let first = w.points.len();
+            let near = level == Level::Close;
             w.seed = s.seed();
             let f = Frame::new(x, z, 0.);
             match s.feature {
@@ -349,6 +367,25 @@ impl District {
                     if bed && r <= 2.6 {
                         w.sapling(f, detail);
                     } else {
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if let Some(out) = meshes.as_deref_mut() {
+                            w.canopy_with_wood(
+                                [x, z],
+                                r,
+                                detail,
+                                self.canopy_scale,
+                                |world, a, b, radii, color, step| {
+                                    // Preserve the exact root angles and scaffold RNG stream.
+                                    let first = world.points.len();
+                                    world.taper(a, b, radii, color, step);
+                                    world.points.truncate(first);
+                                    furniture::stem(out, a, b, radii, color);
+                                },
+                            );
+                        } else {
+                            w.canopy(x, z, r, detail, self.canopy_scale);
+                        }
+                        #[cfg(target_arch = "wasm32")]
                         w.canopy(x, z, r, detail, self.canopy_scale);
                     }
                     if near && bed {
@@ -419,6 +456,19 @@ impl District {
                     }
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(out) = meshes {
+                s.mesh(out);
+                let mut kept = first;
+                for i in first..w.points.len() {
+                    let point = w.points[i];
+                    if point.surface[3] < crate::frontage::MESH_REPLAY && point.surface[3] != 6 {
+                        w.points[kept] = point;
+                        kept += 1;
+                    }
+                }
+                w.points.truncate(kept);
+            }
         }
         if near {
             let x0 = (k % TILES) as f32 * WIDTH - 1344.;
@@ -459,6 +509,17 @@ impl District {
     }
 }
 impl Site {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn distance_to(&self, x: f32, z: f32) -> f32 {
+        let (u, v) = (x - self.x, z - self.z);
+        if let Feature::Wall { end: [ex, ez], .. } = self.feature {
+            let (dx, dz) = (ex - self.x, ez - self.z);
+            let t = ((u * dx + v * dz) / (dx * dx + dz * dz).max(0.0001)).clamp(0., 1.);
+            return (u - dx * t).hypot(v - dz * t);
+        }
+        u.hypot(v)
+    }
+
     fn car_style(&self) -> (u32, bool) {
         let paints = [0x9a4030, 0x41516b, 0xb9b8af, 0x25292c, 0x55615c, 0xe2e2dd];
         let seed = self.seed();
@@ -827,17 +888,14 @@ pub(super) fn handle(points: &[Splat]) -> u64 {
     ((points.len() as u64) << 32) | points.as_ptr() as u64
 }
 
-#[no_mangle]
-pub extern "C" fn district() -> u64 {
-    crate::SQUARE.with(|slot| slot.borrow_mut().take());
-    let ground = bake().leak();
+fn district_sites(ground: &[Pixel], capacity: usize) -> District<'_> {
     let mut city = District {
         tiles: (0..TILES * TILES).map(|_| Vec::new()).collect(),
         ranges: vec![],
         spans: vec![],
         ramps: vec![],
         world: World {
-            points: Vec::with_capacity(3_585_000),
+            points: Vec::with_capacity(capacity),
             lamp_assets: vec![],
             seed: 1,
         },
@@ -851,9 +909,22 @@ pub extern "C" fn district() -> u64 {
     city.load();
     let [x, z] = prudential::CENTER;
     city.add(x, z, Feature::Mast);
+    city
+}
+
+#[no_mangle]
+pub extern "C" fn district() -> u64 {
+    crate::SQUARE.with(|slot| slot.borrow_mut().take());
+    let ground = bake().leak();
+    let mut city = district_sites(ground, 3_585_000);
     for k in 0..city.tiles.len() {
         city.ranges.push(city.world.points.len() as u32);
-        city.render(k, Level::Skyline);
+        city.render(
+            k,
+            Level::Skyline,
+            #[cfg(not(target_arch = "wasm32"))]
+            None,
+        );
     }
     city.ranges.push(city.world.points.len() as u32);
     for (i, &s) in city.spans.iter().enumerate() {
@@ -969,7 +1040,12 @@ fn stream(k: usize, level: Level) -> u64 {
         let city = state.as_mut().unwrap();
         city.world.points.clear();
         if k < city.tiles.len() {
-            city.render(k, level);
+            city.render(
+                k,
+                level,
+                #[cfg(not(target_arch = "wasm32"))]
+                None,
+            );
             for p in &mut city.world.points {
                 p.position_size[1] += crate::grade(p.position_size[2]);
             }
@@ -1018,28 +1094,61 @@ pub extern "C" fn deck(x: f32, z: f32) -> f32 {
 }
 #[no_mangle]
 pub extern "C" fn walking_deck(x: f32, z: f32, previous: f32) -> f32 {
-    CITY.with(|c| {
-        let state = c.borrow();
-        let city = state.as_ref().unwrap();
-        let floor = if x < -480. && city.ground[index(x, z)][2] > 127 {
-            -1.
-        } else {
-            0.
-        };
-        city.spans
-            .iter()
-            .skip(city.ramps.len())
-            .filter_map(|s| span_sample(s, x, z, 0.))
-            .chain(city.ramps.iter().filter_map(|r| r.sample(x, z)))
-            // Keep a walker on the bank underneath an overhead deck.
-            // Water stays blocked and a walker already climbing stays on top.
-            .filter(|&(_, height)| previous > 0.01 || height < 2.65)
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map_or(floor, |(_, y)| y)
-    })
+    CITY.with(|c| deck_at(c.borrow().as_ref().unwrap(), x, z, previous))
+}
+
+fn deck_at(city: &District<'_>, x: f32, z: f32, previous: f32) -> f32 {
+    let floor = if x < -480. && city.ground[index(x, z)][2] > 127 {
+        -1.
+    } else {
+        0.
+    };
+    city.spans
+        .iter()
+        .skip(city.ramps.len())
+        .filter_map(|s| span_sample(s, x, z, 0.))
+        .chain(city.ramps.iter().filter_map(|r| r.sample(x, z)))
+        // Keep a walker on the bank underneath an overhead deck.
+        // Water stays blocked and a walker already climbing stays on top.
+        .filter(|&(_, height)| previous > 0.01 || height < 2.65)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map_or(floor, |(_, y)| y)
 }
 
 #[no_mangle]
 pub extern "C" fn plan() -> usize {
     CITY.with(|c| c.borrow().as_ref().unwrap().plan.as_ptr() as usize)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn trial_geometry(
+    ground: &[Pixel],
+    x: f32,
+    z: f32,
+    meshes: &mut Vec<Splat>,
+) -> (Vec<Splat>, f32) {
+    let mut city = district_sites(ground, 0);
+    let mut points = Vec::new();
+    for k in 0..city.tiles.len() {
+        let left = (k % TILES) as f32 * WIDTH - 1344.;
+        let bottom = (k / TILES) as f32 * WIDTH - 1344.;
+        let distance = (x - x.clamp(left, left + WIDTH)).hypot(z - z.clamp(bottom, bottom + WIDTH));
+        let level = if distance <= 42. {
+            Level::Close
+        } else if distance <= 120. {
+            Level::Street
+        } else if distance <= 416. {
+            Level::Skyline
+        } else {
+            continue;
+        };
+        city.render(
+            k,
+            level,
+            (level == Level::Close).then_some(([x, z], &mut *meshes)),
+        );
+        points.append(&mut city.world.points);
+    }
+    let floor = deck_at(&city, x, z, f32::INFINITY);
+    (points, floor)
 }

@@ -4,7 +4,7 @@ use super::{index, District, Feature, Frame, World, IRON, TAU};
 // sidewalk corner in turn so a small shift in a street cannot put a
 // sign in the travel lane.
 pub(super) type Street = (f32, f32, &'static str);
-impl District {
+impl District<'_> {
     pub(super) fn junctions(&mut self, avenues: &[Street], crossings: &[Street]) {
         for &(x, dx, name) in avenues {
             for &(z, dz, cross) in crossings {

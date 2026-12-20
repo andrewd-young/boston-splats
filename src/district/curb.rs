@@ -1,7 +1,7 @@
 // Expand the compiler's sparse parking anchors along the configured street axis.
 // Infer both curb positions from road coverage, including intersection gaps.
 use super::{index, District, Feature, Frame};
-impl District {
+impl District<'_> {
     pub(super) fn parking(&mut self, anchors: &[[f32; 2]], [angle, pitch, fill, inset]: [f32; 4]) {
         let mut occupied = Vec::<[f32; 3]>::new();
         for &[x, z] in anchors {
@@ -186,7 +186,7 @@ impl super::Site {
     }
 }
 
-impl District {
+impl District<'_> {
     // Aim equipment at the adjacent road. Reuse lamp spacing without
     // putting a post on a rack, a tree or the asphalt.
     pub(super) fn furniture(&mut self, probability: f32, offset: f32) {

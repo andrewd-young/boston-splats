@@ -7,7 +7,7 @@ const LANDING: f32 = 0.93;
 const PAVEMENT: f32 = 0.12;
 const UP: [f32; 3] = [0., 1., 0.];
 
-impl District {
+impl District<'_> {
     // Prefer a broad face looking across a full street over a return or alley.
     // Reserve a walking strip at the curb even at the shallow end of a bay.
     pub(super) fn front_site(&self, x: f32, z: f32, dx: f32, dz: f32) -> Option<(f32, f32)> {

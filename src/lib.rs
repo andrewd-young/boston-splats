@@ -1,11 +1,12 @@
 use std::f32::consts::TAU;
 // WebGL reads each packed 24-byte vertex directly.
 #[repr(C)]
-struct Splat {
-    position_size: [f32; 4],
-    tint_seed: [u8; 4],
+#[cfg_attr(not(target_arch = "wasm32"), derive(Clone, Copy))]
+pub struct Splat {
+    pub position_size: [f32; 4],
+    pub tint_seed: [u8; 4],
     // Signed normalized xyz direction and surface type. Zero denotes a round sample.
-    surface: [i8; 4],
+    pub surface: [i8; 4],
 }
 // Bit 3 of the material byte marks wall samples that can subdivide on the GPU.
 const FACADE: i8 = 8;
@@ -399,3 +400,6 @@ pub extern "C" fn surface() -> usize {
 
 mod district;
 mod district_ground;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod trial;

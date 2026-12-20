@@ -186,6 +186,32 @@ The 128 MiB guardrail covers WebAssembly memory only. It excludes GPU allocation
 
 Camera culling skip inactive groups of 2,048 vertices. Each packed vertex uses 24 bytes including the normal and material tag.
 
+## Native renderer trial
+
+Run the headless Rust wgpu trial on macOS Metal from the repository root.
+
+```sh
+./cargo.sh run --release --manifest-path trial/Cargo.toml -- --preset 3 --width 960 --height 540 --output newbury.png
+```
+
+Presets 1–3 match the offline game's view stops. Set local decimal time with `--hour`, walking speed in metres per second with `--speed`, and the sample count with `--frames` (120 by default). The PNG shows the last frame.
+
+Foliage uses stable distance thinning, wider surviving splats, and filtered elliptical coverage. A broad gust leads delayed branch motion. Exponential height fog and degree-one spherical harmonics share the sky palette. [LightweightVK AI Samples’ GrassField](https://github.com/corporateshark/lightweightvk_ai) informed these adaptations.
+
+The trial reuses the game's map and packed geometry. District trees within 42 m of the starting view use tapered, ten-sided mesh segments for trunks and branches. Geometry detail levels are fixed at scene creation. Copley point density is halved beyond 62 m and quartered beyond 140 m, with larger surviving splats. Native terrain uses a colored mesh and reflections use an analytic sky and ground. WebGL additionally uses signed-edge terrain shading, geometry shadows, local lamp lighting, district reflection captures, and Space replay. [Native scene generation](src/trial.rs)
+
+Apple M2 results at 08:45 with 4× MSAA, eight warm-up frames and 120 measured frames.
+
+| View             | Resolution  | Median (ms) | p95 (ms) |
+| ---------------- | ----------- | ----------: | -------: |
+| Copley           | 960 × 540   |       19.76 |    21.74 |
+| Prudential       | 960 × 540   |        6.66 |     8.47 |
+| Newbury          | 960 × 540   |       15.45 |    16.64 |
+| Newbury at 2 m/s | 960 × 540   |       15.41 |    17.11 |
+| Newbury          | 1920 × 1080 |       16.99 |    18.47 |
+
+Native timings include submission and GPU completion. PNG readback and encoding occur after measurement. WebGL's **F** readout measures browser animation callback intervals and can be refresh-rate limited. The figures describe different workloads and timing boundaries.
+
 ## Shaders
 
 Edit the sky, terrain, spray, probe, cloud and shadow programs in `src/shaders/*.vert.glsl` and

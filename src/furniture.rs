@@ -145,3 +145,37 @@ pub(super) fn replay(points: &mut [Splat]) {
         }
     }
 }
+
+// A closed, low-sided ring around the same axis used by the canopy splats.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn stem(
+    out: &mut Vec<Splat>,
+    a: [f32; 3],
+    b: [f32; 3],
+    [base, tip]: [f32; 2],
+    color: u32,
+) {
+    const SIDES: usize = 10;
+    let axis = unit(sub(b, a));
+    let reference = if axis[1].abs() > 0.99 {
+        [1., 0., 0.]
+    } else {
+        [0., 1., 0.]
+    };
+    let u = unit(cross(reference, axis));
+    let v = cross(axis, u);
+    let ring = |center: [f32; 3], radius| {
+        std::array::from_fn::<_, SIDES, _>(|i| {
+            let (s, c) = (i as f32 * crate::TAU / SIDES as f32).sin_cos();
+            std::array::from_fn(|j| center[j] + radius * (u[j] * c + v[j] * s))
+        })
+    };
+    let lo = ring(a, base);
+    let hi = ring(b, tip);
+    for i in 0..SIDES {
+        let k = (i + 1) % SIDES;
+        quad(out, [lo[i], lo[k], hi[k], hi[i]], color, 25);
+        triangle(out, [a, lo[k], lo[i]], color, 25);
+        triangle(out, [b, hi[i], hi[k]], color, 25);
+    }
+}

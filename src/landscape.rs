@@ -332,13 +332,17 @@ impl World {
     }
 
     // One branch scaffold for the fixed foreground and the streamed tiles.
-    pub(super) fn canopy(
+    pub(super) fn canopy(&mut self, x: f32, z: f32, r: f32, detail: TreeDetail, scale: [f32; 2]) {
+        self.canopy_with_wood([x, z], r, detail, scale, Self::taper);
+    }
+
+    pub(super) fn canopy_with_wood(
         &mut self,
-        x: f32,
-        z: f32,
+        [x, z]: [f32; 2],
         r: f32,
         detail: TreeDetail,
         [spread, height]: [f32; 2],
+        mut wood: impl FnMut(&mut Self, [f32; 3], [f32; 3], [f32; 2], u32, f32),
     ) {
         use TreeDetail::*;
         let streamed = matches!(detail, Close | Street | Skyline);
@@ -366,7 +370,8 @@ impl World {
         if detail == Close {
             for i in 0..5 {
                 let a = i as f32 * TAU / 5. + self.r() * 0.42;
-                self.taper(
+                wood(
+                    self,
                     base,
                     [x + r * 0.16 * a.sin(), 0.02, z + r * 0.16 * a.cos()],
                     [r * 0.042, 0.057],
@@ -376,8 +381,15 @@ impl World {
             }
         }
         let radius = (r * 0.052).clamp(0.13, 0.25);
-        self.taper([x, -0.04, z], base, [radius * 1.45, radius], 0x504234, step);
-        self.taper(base, crown, [radius, 0.055], 0x55463b, step);
+        wood(
+            self,
+            [x, -0.04, z],
+            base,
+            [radius * 1.45, radius],
+            0x504234,
+            step,
+        );
+        wood(self, base, crown, [radius, 0.055], 0x55463b, step);
         // Isolate shape from the number of trunk and branch surface samples.
         if streamed {
             self.seed = scaffold;
@@ -410,8 +422,22 @@ impl World {
                 self.line(join, fork, 0x504035, width);
                 self.line(fork, [bx, by, bz], 0x594839, width);
             } else {
-                self.taper(join, fork, [radius * 0.49, 0.061], 0x504035, step * 1.25);
-                self.taper(fork, [bx, by, bz], [0.061, 0.021], 0x594839, step * 1.25);
+                wood(
+                    self,
+                    join,
+                    fork,
+                    [radius * 0.49, 0.061],
+                    0x504035,
+                    step * 1.25,
+                );
+                wood(
+                    self,
+                    fork,
+                    [bx, by, bz],
+                    [0.061, 0.021],
+                    0x594839,
+                    step * 1.25,
+                );
             }
             if streamed {
                 self.seed = wood_seed;
