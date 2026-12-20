@@ -206,7 +206,12 @@ impl World {
     }
 }
 
+mod edges;
 mod landscape;
+#[no_mangle]
+pub extern "C" fn edges() -> *const u8 {
+    edges::bake().leak().as_ptr().cast()
+}
 #[no_mangle]
 pub extern "C" fn generate() -> u64 {
     let mut w = World {

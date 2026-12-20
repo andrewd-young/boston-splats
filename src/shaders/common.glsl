@@ -12,12 +12,27 @@ float occurred(float date) {
 uniform mat3 basis;
 const float focal = 0.86;
 uniform highp sampler2D field;
-vec4 surfaceAt(vec2 p) {
-  vec4 grid = texture(field, p / 256.0 + 0.5);
-  vec2 kind = round(grid.rg * 255.0);
-  vec4 a = vec4(equal(vec4(kind.x), vec4(1, 2, 3, 4)));
-  vec4 b = vec4(equal(vec4(kind.y), vec4(1, 2, 3, 4)));
-  return mix(a, b, occurred(1969.0));
+uniform highp sampler2D edgeField;
+// Positive inside. RG are the two lawns, BA the current fountain and deck.
+vec4 distancesAt(vec2 p) {
+  return textureLod(edgeField, p / 256.0 + 0.5, 0.0) * 3.0 - 1.5;
+}
+vec4 surfaceAt(vec2 p, vec4 edges, float width) {
+  vec2 kind = round(textureLod(field, p / 256.0 + 0.5, 0.0).rg * 255.0);
+  vec4 coverage = smoothstep(vec4(-width), vec4(width), edges);
+  float modern = occurred(1969.0);
+  vec2 roads = vec2(equal(kind, vec2(1.0)));
+  return vec4(
+    mix(roads.x, roads.y, modern),
+    mix(coverage.x, coverage.y, modern),
+    coverage.w * modern,
+    coverage.z * modern
+  );
+}
+float curbCoverage(vec4 edges, float radius, float width) {
+  vec2 distanceToEdge = vec2(abs(edges.x), min(abs(edges.y), abs(edges.z)));
+  vec2 coverage = 1.0 - smoothstep(vec2(radius - width), vec2(radius + width), distanceToEdge);
+  return mix(coverage.x, coverage.y, occurred(1969.0));
 }
 float grade(float z) {
   return clamp(-0.003 * z, -0.36, 0.36);

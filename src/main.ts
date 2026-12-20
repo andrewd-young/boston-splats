@@ -17,17 +17,23 @@ function fail(message: string): never {
 const g =
   canvas.getContext("webgl2", { alpha: false, antialias: false }) ?? fail("WebGL 2 is required.");
 async function uploadWorld() {
-  const { points, surface } = await generateWorld(
+  const { points, surface, edges } = await generateWorld(
     Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
   );
-  // Shared street-aligned map, 50 cm per cell. Two surface classes and two shadow channels.
-  const mapTexture = g.createTexture();
-  g.bindTexture(g.TEXTURE_2D, mapTexture);
-  g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 512, 512, 0, g.RGBA, g.UNSIGNED_BYTE, surface);
-  for (const key of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER])
-    g.texParameteri(g.TEXTURE_2D, key, g.NEAREST);
-  for (const key of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
-    g.texParameteri(g.TEXTURE_2D, key, g.CLAMP_TO_EDGE);
+  // Discrete material IDs use nearest sampling, signed edges interpolate.
+  for (const [unit, bytes, filter] of [
+    [g.TEXTURE0, surface, g.NEAREST],
+    [g.TEXTURE2, edges, g.LINEAR],
+  ] as const) {
+    g.activeTexture(unit);
+    g.bindTexture(g.TEXTURE_2D, g.createTexture());
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 512, 512, 0, g.RGBA, g.UNSIGNED_BYTE, bytes);
+    for (const key of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER])
+      g.texParameteri(g.TEXTURE_2D, key, filter);
+    for (const key of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
+      g.texParameteri(g.TEXTURE_2D, key, g.CLAMP_TO_EDGE);
+  }
+  g.activeTexture(g.TEXTURE0);
   const buf = g.createBuffer();
   g.bindBuffer(g.ARRAY_BUFFER, buf);
   g.bufferData(g.ARRAY_BUFFER, points, g.STATIC_DRAW);
@@ -57,6 +63,8 @@ function program(v: string, f: string) {
 }
 const sky = program(shaders.skyVertex, shaders.skyFragment);
 const terrain = program(shaders.terrainVertex, shaders.terrainFragment);
+g.useProgram(terrain);
+g.uniform1i(g.getUniformLocation(terrain, "edgeField"), 2);
 const cloud = program(shaders.cloudVertex, shaders.cloudFragment);
 
 // Mirrors the repr(C) Splat in lib.rs.

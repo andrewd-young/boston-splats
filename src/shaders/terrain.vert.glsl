@@ -5,13 +5,15 @@ void main() {
   int col = gl_VertexID % 802 / 2;
   float x = float(row % 2 == 0 ? col : 400 - col) * 0.4 - 80.0;
   float z = float(row + gl_VertexID % 2) * 0.4 - 60.0;
-  vec4 ground = surfaceAt(vec2(x, z));
+  vec4 edges = distancesAt(vec2(x, z));
+  vec4 ground = surfaceAt(vec2(x, z), edges, 0.29);
+  float lip = 0.058 * curbCoverage(edges, 0.185, 0.185);
   float fill = smoothstep(1859.0, 1876.0, year - x * 0.05 + sin(z * 0.23) * 2.0);
   float relief = 0.17 * sin(0.35 * x + 0.18 * z) + 0.14 * cos(z * 0.29);
   float water = 0.025 * sin(z * 3.0 + clock) + 0.019 * cos(x * 2.0 - clock);
   float h = mix(
     max(water, relief - 0.12),
-    grade(z) + dot(ground, vec4(-0.09, 0.12, 0.21, 0.06)),
+    grade(z) + lip + dot(ground, vec4(-0.09, 0.12, 0.21, 0.06)),
     fill
   );
   world = vec3(x, h, z);

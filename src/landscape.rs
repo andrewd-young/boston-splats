@@ -1,19 +1,18 @@
 use crate::{World, TAU};
-const N: usize = 512;
-type Pixel = [u8; 4];
-const GRASS: u8 = 2;
+pub(crate) const N: usize = 512;
+pub(crate) type Pixel = [u8; 4];
 fn index(x: f32, z: f32) -> usize {
     let cell = |v: f32| ((v * 2. + 256.) as usize).min(N - 1);
     cell(x) + N * cell(z)
 }
-fn coord(i: usize) -> f32 {
+pub(crate) fn coord(i: usize) -> f32 {
     i as f32 * 0.5 - 127.75
 }
-fn rows(data: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn rows(data: &str) -> impl Iterator<Item = &str> {
     data.lines()
         .filter(|s| !s.starts_with('#') && !s.is_empty())
 }
-fn numbers<'a>(v: impl Iterator<Item = &'a str>) -> Vec<f32> {
+pub(crate) fn numbers<'a>(v: impl Iterator<Item = &'a str>) -> Vec<f32> {
     v.map(|n| n.parse().unwrap()).collect()
 }
 // Scan-convert the same ground classes for both dates. Two spare channels store tree shade.
@@ -289,51 +288,6 @@ impl World {
                     let b = j as f32 * 0.5;
                     let pixel = &mut grid[index(x + a, z + b)];
                     pixel[2] = pixel[2].min((115. + a.hypot(b) * 88.) as u8);
-                }
-            }
-        }
-        for era in 0..2 {
-            self.start = if era == 0 { 1885. } else { 1969. };
-            self.end = if era == 0 { 1969. } else { 2100. };
-            self.seed = 4427;
-            for j in 190..420 {
-                for i in 130..310 {
-                    let idx = j * N + i;
-                    let kind = grid[idx][era];
-                    if kind != GRASS && kind != 4 {
-                        continue;
-                    }
-                    let (x, z) = (coord(i), coord(j));
-                    if [idx - 1, idx + 1, idx - N, idx + N]
-                        .iter()
-                        .any(|k| grid[*k][era] != kind)
-                    {
-                        for n in 0..4 {
-                            for m in 0..4 {
-                                self.point(
-                                    x + n as f32 * 0.125 - 0.2,
-                                    0.135,
-                                    z + m as f32 * 0.125 - 0.2,
-                                    0xcab093,
-                                    0.15,
-                                );
-                            }
-                        }
-                    } else if kind == GRASS {
-                        for _ in 0..3 {
-                            let px = x + self.r() * 0.48 - 0.24;
-                            let pz = z + self.r() * 0.48 - 0.24;
-                            let y = 0.126 + self.r() * 0.065;
-                            let c = if self.r() < 0.065 {
-                                0xcd8435
-                            } else if grid[idx][2 + era] < 200 {
-                                0x474428
-                            } else {
-                                0x847b42
-                            };
-                            self.point(px, y, pz, c, 0.072);
-                        }
-                    }
                 }
             }
         }
