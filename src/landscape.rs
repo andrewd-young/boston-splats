@@ -69,7 +69,17 @@ impl World {
         } else {
             0.58
         };
+        // Both atlas traces and city outlines are accepted, regardless of winding.
+        let winding = (0..pts.len())
+            .step_by(2)
+            .map(|i| {
+                let j = (i + 2) % pts.len();
+                pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
+            })
+            .sum::<f32>()
+            .signum();
         for i in (0..pts.len()).step_by(2) {
+            let start = self.points.len();
             let j = (i + 2) % pts.len();
             let (x, z) = (pts[i], pts[i + 1]);
             let (dx, dz) = (pts[j] - x, pts[j + 1] - z);
@@ -90,7 +100,7 @@ impl World {
                     let g = b as f32 / m as f32;
                     let v = (g * floors).fract();
                     let y = g * height;
-                    let mut c = if glass {
+                    let c = if glass {
                         if u < 0.15 || v < 0.13 {
                             0x36546d
                         } else if dx.abs() > dz.abs() {
@@ -115,12 +125,14 @@ impl World {
                     } else {
                         0xa4604c
                     };
-                    if !glass && dx.abs() < dz.abs() {
-                        c = (c >> 1) & 0x7f7f7f
-                    }
                     self.point(px, y, pz, c, size);
                 }
             }
+            self.orient_since(
+                start,
+                [winding * dz / len, 0., -winding * dx / len],
+                if glass { 3 } else { 1 },
+            );
         }
     }
     pub(super) fn district(&mut self) {
@@ -189,6 +201,12 @@ impl World {
                     bz + b * angle.sin(),
                     c,
                     spacing * r / 3.7,
+                );
+                let radial = (1. - v * v).sqrt();
+                self.orient_since(
+                    self.points.len() - 1,
+                    [angle.cos() * radial, v, angle.sin() * radial],
+                    2,
                 );
             }
         }

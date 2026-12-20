@@ -1,3 +1,5 @@
+export const SPLAT_BYTES = 28;
+
 type WorldExports = {
   generate(): bigint;
   surface(): number;
@@ -12,7 +14,7 @@ export async function generateWorld(bytes: Uint8Array<ArrayBuffer>) {
   const offset = Number(handle & 0xffffffffn);
   const buffer = wasm.memory.buffer;
   return {
-    points: new Uint8Array(buffer, offset, count * 24),
+    points: new Uint8Array(buffer, offset, count * SPLAT_BYTES),
     surface: new Uint8Array(buffer, wasm.surface(), 512 * 512 * 4),
   };
 }

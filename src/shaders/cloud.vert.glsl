@@ -1,6 +1,8 @@
 layout(location = 0) in vec4 pos;
 layout(location = 1) in vec4 color;
 layout(location = 2) in vec2 life;
+layout(location = 3) in vec4 surface;
+flat out vec2 compression;
 out vec3 rgb;
 out float opacity;
 void main() {
@@ -28,15 +30,40 @@ void main() {
     1.35,
     124.0
   );
-  // Surface samples share the ground's shadow field at their feet.
+  // A tilted circular patch projects to an ellipse. Its short axis follows
+  // the projected normal. Keep a finite thickness for grazing views.
+  bool leaf = surface.w == 2.0;
+  bool glass = surface.w == 3.0;
+  vec3 normal = surface.w > 0.0 ? normalize(surface.xyz) : vec3(0, 1, 0);
+  vec3 view = normalize(cam - p);
+  vec3 cameraNormal = transpose(basis) * normal;
+  vec2 axis = cameraNormal.xy;
+  axis /= max(length(axis), 0.001);
+  float facing = abs(dot(normal, view));
+  float ratio = leaf ? 0.48 + 0.22 * k : mix(0.52, 1.0, facing);
+  if (surface.w == 0.0) ratio = 1.0;
+  ratio = mix(ratio, 1.0, phase);
+  compression = axis * sqrt(max(0.0, 1.0 / (ratio * ratio) - 1.0));
+  gl_PointSize *= leaf ? 1.24 : 1.06;
   float height = max(0.0, p.y - grade(p.z));
-  float exposure = 1.0;
+  float ambient = 1.0;
   if (height < 3.0) {
     vec2 shade = textureLod(field, p.xz / 256.0 + 0.5, 0.0).ba;
-    float ambient = mix(shade.x, shade.y, occurred(1969.0));
-    exposure = mix(ambient, 1.0, smoothstep(0.0, 3.0, height));
+    ambient = mix(mix(shade.x, shade.y, occurred(1969.0)), 1.0, smoothstep(0.0, 3.0, height));
   }
-  vec3 base = aerialPerspective(daylight(color.rgb, exposure), p - cam);
+  float incidence = dot(normal, sunDirection);
+  float diffuse = leaf ? abs(incidence) : max(incidence, 0.0);
+  float exposure = clamp(0.48 + 0.73 * diffuse + 0.13 * normal.y, 0.0, 1.0);
+  vec3 lit = daylight(color.rgb, exposure) * ambient;
+  if (glass) {
+    vec3 reflected = reflect(-view, normal);
+    lit = mix(
+      lit,
+      skyRadiance(reflected) * vec3(0.48, 0.67, 0.84),
+      0.13 + 0.28 * pow(1.0 - facing, 3.0)
+    );
+  }
+  vec3 base = aerialPerspective(lit, p - cam);
   rgb = mix(
     base,
     mix(vec3(0.68, 0.85, 0.91), vec3(1.0, 0.92, 0.66), step(0.78, k)),

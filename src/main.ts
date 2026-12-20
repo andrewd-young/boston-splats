@@ -1,5 +1,5 @@
 import { Timeline } from "./timeline.ts";
-import { generateWorld } from "./world.ts";
+import { SPLAT_BYTES, generateWorld } from "./world.ts";
 import { partition, drawVisible } from "./visibility.ts";
 import * as shaders from "./shaders.ts";
 declare const WASM_BASE64: string;
@@ -53,17 +53,21 @@ const sky = program(shaders.skyVertex, shaders.skyFragment);
 const terrain = program(shaders.terrainVertex, shaders.terrainFragment);
 const cloud = program(shaders.cloudVertex, shaders.cloudFragment);
 
-for (let i = 0; i < 3; i++) {
-  g.enableVertexAttribArray(i);
-  g.vertexAttribPointer(
-    i,
-    i === 2 ? 2 : 4,
-    [g.FLOAT, g.UNSIGNED_BYTE, g.UNSIGNED_SHORT][i],
-    i === 1,
-    24,
-    [0, 16, 20][i],
-  );
+// Mirrors the repr(C) Splat in lib.rs.
+function attribute(
+  slot: number,
+  components: number,
+  type: number,
+  offset: number,
+  normalized = false,
+) {
+  g.enableVertexAttribArray(slot);
+  g.vertexAttribPointer(slot, components, type, normalized, SPLAT_BYTES, offset);
 }
+attribute(0, 4, g.FLOAT, 0);
+attribute(1, 4, g.UNSIGNED_BYTE, 16, true);
+attribute(2, 2, g.UNSIGNED_SHORT, 20);
+attribute(3, 4, g.BYTE, 24);
 let shown = performance.now(),
   hidden = false;
 function reveal() {

@@ -23,7 +23,7 @@ The template and styles are in `src/view.html`. Controls and WebGL setup live in
 Rust generates the geometry in `src/lib.rs` and `src/landscape.rs`.
 The budget tests measure WebAssembly memory and submitted vertices at 1440 × 900.
 
-H toggles the interface. Move the pointer to the bottom of the screen to reveal the timeline. The historic diagonal road is approximated. Temporal and camera culling skips inactive groups of 2,048 vertices. Packed vertices use 24 bytes each. The terrain uses a continuous relief mesh with splat details. Tree shadows are approximations.
+H toggles the interface. Move the pointer to the bottom of the screen to reveal the timeline. The historic diagonal road is approximated. Temporal and camera culling skips inactive groups of 2,048 vertices. Packed vertices use 28 bytes each including signed normals and a material tag. The terrain uses a continuous relief mesh with splat details. Tree shadows are approximations.
 
 ## Asset direction
 

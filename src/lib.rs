@@ -1,10 +1,12 @@
 use std::f32::consts::TAU;
-// WebGL reads a 24-byte interleaved vertex. Dates retain quarter-year precision.
+// WebGL reads a 28-byte interleaved vertex. Dates retain quarter-year precision.
 #[repr(C)]
 struct Splat {
     position_size: [f32; 4],
     tint_seed: [u8; 4],
     lifetime: [u16; 2],
+    // Signed normalized xyz direction and surface type. Zero denotes a round sample.
+    surface: [i8; 4],
 }
 struct World {
     points: Vec<Splat>,
@@ -24,8 +26,15 @@ impl World {
         self.points.push(Splat {
             position_size: [x, y, z, s],
             tint_seed: [tint(16), tint(8), tint(0), (k * 255.) as u8],
+            surface: [0; 4],
             lifetime: [(self.start * 4.) as u16, (self.end * 4.) as u16],
         });
+    }
+    fn orient_since(&mut self, start: usize, normal: [f32; 3], kind: i8) {
+        let packed = normal.map(|v| (v * 127.).round() as i8);
+        for point in &mut self.points[start..] {
+            point.surface = [packed[0], packed[1], packed[2], kind];
+        }
     }
     fn line(&mut self, a: [f32; 3], b: [f32; 3], c: u32, s: f32) {
         let n = ((0..3).map(|i| (a[i] - b[i]).abs()).fold(0., f32::max) / s * 1.6).ceil() as i32;
@@ -42,6 +51,7 @@ impl World {
     }
     fn block(&mut self, [x, y, z]: [f32; 3], [w, h, d]: [f32; 3], c: u32, s: f32, style: i32) {
         for side in 0..4 {
+            let start = self.points.len();
             let width = if side % 2 == 0 { w } else { d };
             let n = (width / s * 1.22).ceil() as i32;
             let m = (h / s * 1.22).ceil() as i32;
@@ -75,12 +85,11 @@ impl World {
                     } else if style == 3 && b % 2.1 < 0.3 {
                         col = 0x9f5643;
                     }
-                    if side % 2 == 1 {
-                        col = (col >> 1) & 0x7f7f7f;
-                    }
                     self.point(px, y + b, pz, col, s);
                 }
             }
+            let normal = [[0., 0., -1.], [1., 0., 0.], [0., 0., 1.], [-1., 0., 0.]][side];
+            self.orient_since(start, normal, 1);
         }
     }
     fn roof(&mut self, [x, y, z]: [f32; 3], [w, h, d]: [f32; 3], spire: bool) {
@@ -92,22 +101,30 @@ impl World {
             let v = y + h * t;
             let col = if i % 7 == 0 { 0x743f35 } else { 0xb66042 };
             for sign in [-1., 1.] {
+                let start = self.points.len();
                 self.line(
                     [x + a * sign, v, z + b],
                     [x + a * sign, v, z + d - b],
                     col,
                     0.26,
                 );
+                let len = h.hypot(w * 0.5);
+                self.orient_since(start, [sign * h / len, w * 0.5 / len, 0.], 1);
             }
+            let start = self.points.len();
             self.line(
                 [x - a, v, z + b],
                 [x + a, v, z + b],
                 if spire { col } else { 0xdca879 },
                 0.26,
             );
+            let rise = if spire { d * 0.5 } else { 0. };
+            let len = h.hypot(rise);
+            self.orient_since(start, [0., rise / len, -h / len], 1);
         }
     }
     fn arch(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32) {
+        let start = self.points.len();
         for i in -16..=16 {
             let a = i as f32 / 16.;
             let b = r * (1. - a * a).sqrt();
@@ -122,6 +139,7 @@ impl World {
                 0.22,
             );
         }
+        self.orient_since(start, [0., 0., -1.], 1);
     }
     fn church(&mut self) {
         self.start = 1877.;
