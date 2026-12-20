@@ -171,10 +171,10 @@ impl World {
     fn tree(&mut self, grid: &mut [Pixel], x: f32, z: f32, r: f32, near: bool) {
         let h = r * (1.45 + self.r() * 0.62);
         let palette = match self.seed % 4 {
-            0 => [0x585232, 0x918237, 0xc8ac55],
-            1 => [0x76351e, 0xb84922, 0xdb7531],
-            2 => [0x68401c, 0xa36b22, 0xe6ac39],
-            _ => [0x583526, 0x954225, 0xc77640],
+            0 => [0x384024, 0x748040, 0xb1bd5b],
+            1 => [0x243f28, 0x567238, 0x97b549],
+            2 => [0x3c4920, 0x819333, 0xcad663],
+            _ => [0x294636, 0x517549, 0x94ae55],
         };
         let lean = (self.r() - 0.5) * r * 0.55;
         let spacing = if near { 0.155 } else { 0.36 };

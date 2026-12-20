@@ -18,8 +18,34 @@ float noiseAt(vec2 p) {
 vec3 turf(vec2 p, float nearDetail) {
   float patchiness = noiseAt(p * 1.4);
   float blades = noiseAt(vec2(p.x + p.y * 0.42, p.y) * vec2(88, 23));
-  return mix(vec3(0.27, 0.3, 0.115), vec3(0.51, 0.46, 0.205), patchiness) *
+  return mix(vec3(0.23, 0.33, 0.105), vec3(0.54, 0.6, 0.225), patchiness) *
   (1.0 + nearDetail * (blades - 0.5) * 0.68);
+}
+// Evaluate small elliptical splats in the tangent plane of the ground.
+// Jitter stays inside each cell. Tapering at its borders avoids seams.
+// Filter samples smaller than the pixel footprint to avoid sparkling.
+float surfaceSplat(vec2 uv, float pixelSize) {
+  vec2 cell = floor(uv);
+  vec2 local = fract(uv) - 0.5;
+  float seed = grain(cell);
+  vec2 offset = vec2(seed, grain(cell + 17.8)) - 0.5;
+  vec2 delta = local - 0.47 * offset;
+  float spread = 0.026 + pixelSize * pixelSize * 0.25;
+  float weight = exp(-dot(delta, delta) / spread);
+  float mask = 1.0 - smoothstep(0.32, 0.5, max(abs(local.x), abs(local.y)));
+  return (grain(cell + 5.6) - 0.5) * weight * mask * (0.026 / spread);
+}
+
+float groundStipple(vec2 p, float footprint) {
+  vec2 rotated =
+    mat2(
+       0.8, -0.6,
+       0.6,  0.8
+    ) *
+    p;
+  float patches = surfaceSplat(rotated * vec2(2.8, 3.25), footprint * 2.95);
+  float flecks = surfaceSplat(p * vec2(10.0, 14.0) + 7.8, footprint * 12.0);
+  return 0.88 * patches + flecks;
 }
 void main() {
   vec2 p = world.xz;
@@ -38,7 +64,7 @@ void main() {
   tile.x += mod(floor(tile.y), 2.0) * 0.5;
   vec2 edge = abs(fract(tile) - 0.5);
   float joint = smoothstep(0.44, 0.5, max(edge.x, edge.y)) * (1.0 - smoothstep(5.0, 18.0, t));
-  vec3 stone = vec3(0.62, 0.51, 0.422) * (0.79 + 0.2 * grain(floor(tile)) - 0.17 * joint);
+  vec3 stone = vec3(0.72, 0.64, 0.525) * (0.79 + 0.2 * grain(floor(tile)) - 0.17 * joint);
   vec4 edges = distancesAt(p);
   float footprint = length(fwidth(p));
   float detail = 1.0 - smoothstep(0.005, 0.065, footprint);
@@ -68,6 +94,8 @@ void main() {
   vec3 granite =
     vec3(0.65, 0.59, 0.51) * (0.92 + 0.15 * noiseAt(p * 3.0) + detail * 0.35 * (fleck - 0.5));
   stone = mix(stone, granite, curb);
+  float marks = groundStipple(p, footprint);
+  stone *= 1.0 + marks * (0.74 + 0.22 * ground.y) * (1.0 - ground.w);
   vec4 grid = texture(field, p / 256.0 + 0.5);
   float shade = mix(grid.b, grid.a, occurred(1969.0));
   float dust = (fleck - 0.5) * detail + (grain(gl_FragCoord.xy) - 0.5) * 0.47;

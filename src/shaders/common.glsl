@@ -39,13 +39,13 @@ float grade(float z) {
 }
 
 // Keep sky, surface reflections and aerial perspective in one daylight model.
-const vec3 sunDirection = normalize(vec3(-0.46, 0.29, 1.0));
-const vec3 horizon = vec3(1.0, 0.82, 0.63);
-const vec3 sunlight = vec3(1.0, 0.68, 0.3);
+const vec3 sunDirection = normalize(vec3(-0.57, 0.61, 1.0));
+const vec3 horizon = vec3(0.96, 0.89, 0.77);
+const vec3 sunlight = vec3(1.0, 0.81, 0.51);
 
 vec3 skyRadiance(vec3 ray) {
   float alignment = max(dot(ray, sunDirection), 0.0);
-  vec3 sky = mix(horizon, vec3(0.14, 0.36, 0.54), pow(max(0.0, ray.y), 0.55));
+  vec3 sky = mix(horizon, vec3(0.14, 0.42, 0.76), pow(max(0.0, ray.y), 0.55));
   return sky + sunlight * (0.52 * pow(alignment, 24.0) + 1.8 * pow(alignment, 1700.0));
 }
 
