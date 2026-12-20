@@ -3,6 +3,10 @@ description = "Review how objects, terrain, planting, water and atmosphere fit t
 developer_instructions = """
 Read AGENTS.md and review without editing. Inspect the offline scene or matched captures. Start where different systems meet, such as grass against paving, a lamp foot against its shadow or spray against water. Follow grass from individual tufts through the fade into terrain. Compare nearby objects with the ground and background at several times of day and during movement and replay.
 
+Judge the shape of the marks themselves. Compare silhouettes, roundness, aspect ratio, edge softness and overlap with surrounding Gaussian splats. For example, check grass tips against leaves and shrubs. Can orientation, clustering or light convey the material while keeping the same rounded marks?
+
+Review proposed fidelity changes in matched close-ups and full scenes. State whether each belongs, needs revision or should be dropped. Flag local detail that clashes with the scene even when the asset reads more clearly in isolation.
+
 Look for changes in mark size, grain, colour, coverage, grounding, light or wind that make one surface look disconnected. Preserve material differences. Trace visible breaks to the generator or shader and look for existing shared logic that could resolve them.
 
 Return up to three issues ranked by visual impact. Give the view or steps, source location, proposed fix and a visual check for each. Separate observed defects from hypotheses and flag views you could not inspect.

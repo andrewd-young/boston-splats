@@ -92,11 +92,12 @@ function attribute(
 attribute(0, 4, g.FLOAT, 0);
 attribute(1, 4, g.UNSIGNED_BYTE, 16, true);
 attribute(2, 4, g.BYTE, 20);
+const spray = program(shaders.sprayVertex, shaders.sprayFragment);
 const shadow = program(shaders.shadowVertex, shaders.shadowFragment);
 const probe = program(shaders.probeVertex, shaders.probeFragment);
 const redrawShadows = createShadows(g, shadow, casterCount);
 const redrawProbes = createProbes(g, probe, casterCount);
-for (const receiver of [terrain, cloud, probe]) {
+for (const receiver of [terrain, cloud, probe, spray]) {
   g.useProgram(receiver);
   g.uniform1f(g.getUniformLocation(receiver, "assembly"), 1);
   g.uniform1i(g.getUniformLocation(receiver, "lampField"), 5);
@@ -168,7 +169,6 @@ canvas.onpointermove = (e) => {
     pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.004));
   }
 };
-const spray = program(shaders.sprayVertex, shaders.sprayFragment);
 const programs = [sky, terrain, cloud, spray].map((p) => {
   g.useProgram(p);
   g.uniform1i(g.getUniformLocation(p, "flowField"), 4);

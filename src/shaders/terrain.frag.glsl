@@ -130,7 +130,7 @@ vec3 basinWater(vec2 p, float edge, float pixel, float sun, vec3 view) {
   float glint = pow(max(0.0, dot(ray, sunDirection)), 440.0) * sun;
   water += sunlight * glint * 0.82 + daylight(vec3(0.17, 0.19, 0.2), sun) * dots;
   float froth = foam * (0.55 + 0.68 * noiseAt(p * 23.0 + clock) + dots);
-  return mix(water, daylight(vec3(0.91, 0.97, 1.0), 0.65), clamp(froth, 0.0, 1.0));
+  return mix(water, daylight(vec3(0.91, 0.97, 1.0), 0.28 + 0.37 * sun), clamp(froth, 0.0, 1.0));
 }
 void main() {
   vec2 p = world.xz;

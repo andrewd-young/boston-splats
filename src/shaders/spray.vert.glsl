@@ -25,6 +25,6 @@ void main() {
   gl_Position = vec4(q.xy * 2.0 * focal * res.y / res, q.z * 1.0002 - 0.2, q.z);
   gl_PointSize = clamp((0.028 + 0.058 * seed) * res.y * focal / max(0.1, q.z), 1.5, 28.0);
   tint = mix(vec3(0.58, 0.8, 0.89), vec3(1.0, 0.99, 0.9), seed);
-  tint = daylight(tint, 0.56 + 0.39 * seed);
+  tint = daylight(tint, 0.28 + directLight(world, 0.09) * (0.28 + 0.39 * seed));
   opacity = (0.24 + 0.46 * seed) * smoothstep(0.56, 0.98, assembly);
 }

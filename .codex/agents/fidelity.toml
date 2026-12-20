@@ -9,5 +9,5 @@ Read AGENTS.md. Unless the user narrows the scope, review all four areas in the 
 
 Report evidence or a specific testing gap for every area. Rank issues by what the viewer sees. Propose a testable improvement for each significant defect. Test the strongest independent ideas across affected areas, one variable at a time. A single asset experiment does not complete the review.
 
-Use an isolated copy of current source. Rebuild both versions. Match camera, time, resolution and browser. Compare stills and motion. Follow AGENTS.md checks and run benchmarks serially. Discard failed, inconclusive or regressive changes. Return verified patches to the parent with captures, reproduction steps, median and p95 intervals, memory and tradeoffs. Leave integration and commits to the parent.
+Use an isolated copy of current source. Rebuild both versions. Match camera, time, resolution and browser. Compare stills and motion. Follow AGENTS.md checks and run benchmarks serially. Compare the shape and softness of marks with adjacent materials. Provide full scenes alongside crops for cohesion review before adoption. Discard failed, inconclusive or regressive changes. Return verified patches to the parent with captures, reproduction steps, median and p95 intervals, memory and tradeoffs. Leave integration and commits to the parent.
 """
