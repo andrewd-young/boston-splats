@@ -1,6 +1,9 @@
 // Illustrative public space details. All components use one local frame so
 // planting, lighting and furniture can follow the same path without a mesh asset.
-use crate::{landscape::index, World};
+use crate::{
+    landscape::{index, TreeDetail},
+    World,
+};
 
 pub(super) const IRON: u32 = 0x253239;
 const WOOD: u32 = 0xa9723f;
@@ -84,13 +87,22 @@ impl World {
         }
     }
 
-    pub(super) fn foliage(
+    pub(super) fn shrub(&mut self, center: [f32; 3], r: f32, palette: [u32; 3], count: usize) {
+        let size = r * match count {
+            0..=99 => 0.41,
+            100..=179 => 0.28,
+            _ => 0.215,
+        };
+        self.foliage(center, r, 0.92, palette, count, size);
+    }
+    fn foliage(
         &mut self,
         center: [f32; 3],
         r: f32,
         scale: f32,
         palette: [u32; 3],
         count: usize,
+        size: f32,
     ) {
         // Consume one seed per crown. Adding leaves must not move the next branch.
         let next = self.fork_seed();
@@ -116,52 +128,87 @@ impl World {
                 center[1] + radial[1] * r * scale,
                 center[2] + radial[2] * r,
                 c,
-                0.031 + r * 0.021,
+                size,
             );
             self.orient_since(self.points.len() - 1, normal, 2);
         }
         self.seed = next;
     }
 
-    fn bed(&mut self, f: Frame) {
+    pub(super) fn bed(&mut self, f: Frame, length: f32, width: f32, detail: TreeDetail) {
+        let at = |u: f32, h, v: f32| f.at(u * (length / 3.), h, v * width);
         // Raised granite edging around a narrow soil bed.
         for i in 0..=3 {
             let h = i as f32 * 0.079;
             for sign in [-1., 1.] {
-                self.line(f.at(-3., h, sign), f.at(3., h, sign), GRANITE, 0.09);
-                self.line(
-                    f.at(3. * sign, h, -1.),
-                    f.at(3. * sign, h, 1.),
-                    GRANITE,
-                    0.09,
-                );
+                let start = self.points.len();
+                self.line(at(-3., h, sign), at(3., h, sign), GRANITE, 0.09);
+                self.orient_since(start, [-sign * f.sin, 0., sign * f.cos], 1);
+                let start = self.points.len();
+                self.line(at(3. * sign, h, -1.), at(3. * sign, h, 1.), GRANITE, 0.09);
+                self.orient_since(start, [sign * f.cos, 0., sign * f.sin], 1);
             }
         }
+        let soil = self.points.len();
         for i in -8..=8 {
             let v = i as f32 * 0.11;
-            self.line(f.at(-2.92, 0.17, v), f.at(2.92, 0.17, v), 0x55402e, 0.14);
+            self.line(at(-2.92, 0.17, v), at(2.92, 0.17, v), 0x55402e, 0.14);
         }
-        for i in 0..13 {
-            let along = i as f32 * 0.43 - 2.65;
+        self.orient_since(soil, [0., 1., 0.], 1);
+        let groups = (length * 4.).round().max(1.) as usize + 1;
+        for i in 0..groups {
+            let along = i as f32 * 0.43 * (12. / (groups - 1) as f32) - 2.65;
             let across = if i % 2 == 0 { 0.39 } else { -0.39 };
-            let r = 0.28 + self.r() * 0.32;
+            let r = (0.28 + self.r() * 0.32) * width;
             let palette = match i % 4 {
                 0 => [0x4d6626, 0x94ae39, 0xc6cc5c],
                 1 => [0x344832, 0x566d45, 0xc1b6db],
                 _ => [0x193b25, 0x437034, 0x80a347],
             };
-            self.foliage(f.at(along, 0.21 + r * 0.4, across), r, 0.78, palette, 760);
+            let (count, size) = if detail == TreeDetail::Specimen {
+                (760, 0.031 + r * 0.021)
+            } else {
+                (210, r * 0.215)
+            };
+            self.foliage(
+                at(along, 0.21 + r * 0.4, across),
+                r,
+                0.78,
+                palette,
+                count,
+                size,
+            );
         }
+    }
+    pub(super) fn sapling(&mut self, f: Frame, detail: TreeDetail) {
+        let (step, count, footprint) = match detail {
+            TreeDetail::Skyline => (0.23, 8, 0.91),
+            TreeDetail::Street => (0.12, 48, 0.54),
+            TreeDetail::Close => (0.05, 360, 0.15),
+            _ => (0.031, 1296, 0.021),
+        };
         // Young tree with visible scaffold branches between the crowns.
         let trunk = 0x69543f;
         let h = 3.65 + self.r() * 1.45;
+        let stem = self.seed;
         self.taper(
-            f.at(0., 0.18, 0.),
+            f.at(
+                0.,
+                if matches!(detail, TreeDetail::Street | TreeDetail::Skyline) {
+                    0.
+                } else {
+                    0.18
+                },
+                0.,
+            ),
             f.at(0.12, h, 0.),
             [0.065, 0.023],
             trunk,
-            0.031,
+            step,
         );
+        if detail != TreeDetail::Specimen {
+            self.seed = stem;
+        }
         for i in 0..12 {
             let angle = i as f32 * 2.4;
             let reach = 0.43 + self.r() * 1.13;
@@ -170,9 +217,26 @@ impl World {
                 h - 1.2 + i as f32 * 0.21,
                 angle.sin() * reach,
             );
-            self.line(f.at(0.08, end[1] - 1.14, 0.), end, trunk, 0.035);
+            let branch = self.seed;
+            self.line(f.at(0.08, end[1] - 1.14, 0.), end, trunk, step + 0.004);
+            if detail != TreeDetail::Specimen {
+                self.seed = branch;
+            }
             let spread = 0.48 + self.r() * 0.45;
-            self.foliage(end, spread, 1.17, [0x536f30, 0x749635, 0xa2bc50], 1296);
+            let size = spread * footprint
+                + if detail == TreeDetail::Specimen {
+                    0.031
+                } else {
+                    0.
+                };
+            self.foliage(
+                end,
+                spread,
+                1.17,
+                [0x536f30, 0x749635, 0xa2bc50],
+                count,
+                size,
+            );
         }
     }
 
@@ -190,7 +254,8 @@ impl World {
             (-32., 13., 0.46),
         ] {
             let f = Frame::new(x, z, angle);
-            self.bed(f);
+            self.bed(f, 3., 1., TreeDetail::Specimen);
+            self.sapling(f, TreeDetail::Specimen);
             for i in -6..=6 {
                 for j in -2..=2 {
                     let [a, _, b] = f.at(i as f32 * 0.5, 0., j as f32 * 0.5);
@@ -265,6 +330,7 @@ mod tests {
                 1.17,
                 [0x394f29, 0x749635, 0xb6cc58],
                 count,
+                0.0436,
             );
             assert_eq!(world.points.len(), count);
             assert!(world.points.iter().all(|p| p.surface[3] == 2));
@@ -279,7 +345,7 @@ mod tests {
             seed: 617,
             points: vec![],
         };
-        world.foliage([0.; 3], 1., 1., [0xff0000, 0x00ff00, 0x0000ff], 1296);
+        world.foliage([0.; 3], 1., 1., [0xff0000, 0x00ff00, 0x0000ff], 1296, 0.052);
         let mut pigments = [false; 3];
         for p in world.points.iter().filter(|p| p.position_size[1] < -0.27) {
             for (seen, channel) in pigments.iter_mut().zip(p.tint_seed) {

@@ -376,18 +376,3 @@ impl Entry {
         }
     }
 }
-impl World {
-    pub(super) fn shrub(&mut self, center: [f32; 3], r: f32, palette: [u32; 3], count: usize) {
-        let first = self.points.len();
-        self.foliage(center, r, 0.92, palette, count);
-        for p in &mut self.points[first..] {
-            p.position_size[3] = r * if count < 100 {
-                0.41
-            } else if count < 180 {
-                0.28
-            } else {
-                0.215
-            };
-        }
-    }
-}

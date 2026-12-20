@@ -146,6 +146,7 @@ impl super::Site {
         };
         match self.feature {
             Feature::Equipment(..) | Feature::Junction(..) => dab([x, 0., z], 0.85),
+            Feature::Tree(_) => dab([x, 0., z], 1.12),
             Feature::Hedge => dab([x, 0., z], 1.15),
             Feature::Seat(angle) => {
                 let f = Frame::new(x, z, angle);

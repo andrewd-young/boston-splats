@@ -10,7 +10,7 @@ use crate::{
     district_ground::{bake, index, SIDE},
     frontage::Frontage,
     lamps::Fixture,
-    landscape::{numbers, rows, Pixel},
+    landscape::{numbers, rows, Pixel, TreeDetail},
     park::{Frame, IRON},
     Splat, World, FACADE, TAU,
 };
@@ -277,8 +277,31 @@ impl District {
                 Feature::Mast => prudential::mast(w, f),
                 Feature::Wall { .. } => s.wall(w, level, self.ground, self.retail),
                 Feature::Tree(r) => {
-                    w.canopy(x, z, r, near, self.canopy_scale);
-                    if near && self.ground[index(x, z)].iter().all(|v| *v < 110) {
+                    let detail = match level {
+                        Level::Skyline => TreeDetail::Skyline,
+                        Level::Street => TreeDetail::Street,
+                        Level::Close => TreeDetail::Close,
+                    };
+                    let paved = self.ground[index(x, z)].iter().all(|v| *v < 110);
+                    let seed = w.seed;
+                    let bed = paved
+                        && !seed.rotate_left(13).is_multiple_of(3)
+                        && [-0.69, 0.69].iter().all(|dx| {
+                            [-0.69, 0.69].iter().all(|dz| {
+                                let (u, v) = (x + dx, z + dz);
+                                self.ground[index(u, v)].iter().all(|k| *k < 125)
+                                    && self.plan[district_cell(u, v)] < 5
+                            })
+                        });
+                    if bed && r <= 2.6 {
+                        w.sapling(f, detail);
+                    } else {
+                        w.canopy(x, z, r, detail, self.canopy_scale);
+                    }
+                    if near && bed {
+                        w.seed = seed;
+                        w.bed(f, 0.69, 0.69, detail);
+                    } else if near && paved {
                         w.tree_pit(f, r);
                     }
                 }
@@ -539,91 +562,6 @@ impl World {
             }
         }
     }
-    fn canopy(&mut self, x: f32, z: f32, r: f32, near: bool, [spread, height]: [f32; 2]) {
-        let h = (2. + r * (1.1 + self.r() * 0.6)) * height;
-        let spread = spread * (0.91 + 0.27 * self.r());
-        let lean = (self.r() - 0.5) * 0.32 * r;
-        let step = if near { 0.063 } else { 0.31 };
-        let palette = match self.seed % 4 {
-            0 => [0x283d2c, 0x40653d, 0x87a35d],
-            1 => [0x3f4721, 0x727d34, 0xb0bb5a],
-            2 => [0x324428, 0x506636, 0x86964b],
-            _ => [0x304529, 0x5b7935, 0x9eb65c],
-        };
-        self.taper(
-            [x, 0., z],
-            [x + lean, h * 0.83, z],
-            [r * 0.069, 0.065],
-            0x514337,
-            step,
-        );
-        if near {
-            for i in 0..5 {
-                let a = i as f32 * TAU / 5. + self.r() * 0.42;
-                self.taper(
-                    [x, 0.69, z],
-                    [x + r * 0.16 * a.sin(), 0.02, z + r * 0.16 * a.cos()],
-                    [r * 0.042, 0.057],
-                    0x504236,
-                    0.07,
-                );
-            }
-        }
-        for b in 0..8 {
-            self.seed = x.to_bits().rotate_left(5) ^ z.to_bits() ^ ((b + 123) * 156733);
-            let a = b as f32 * 2.4 + self.r() * 1.4;
-            let reach = spread * r * (0.36 + 0.45 * self.r());
-            let p = [
-                x + lean + reach * a.sin(),
-                h + r * (self.r() - 0.4),
-                z + reach * a.cos(),
-            ];
-            let fork_y = 0.32 + b as f32 * 0.058 + 0.06 * self.r();
-            let fork = [x + lean * fork_y / 0.83, h * fork_y, z];
-            if near {
-                let bend = [
-                    fork[0] + (p[0] - fork[0]) * 0.57,
-                    fork[1] + (p[1] - fork[1]) * 0.38,
-                    z + (p[2] - z) * 0.57,
-                ];
-                self.taper(fork, bend, [r * 0.035, 0.074], 0x554336, 0.088);
-                self.taper(bend, p, [0.074, 0.023], 0x554336, 0.09);
-                let tip = [
-                    p[0] + a.cos() * r * 0.4,
-                    p[1] - r * 0.23,
-                    p[2] - a.sin() * r * 0.4,
-                ];
-                self.taper(bend, tip, [0.048, 0.016], 0x504034, 0.09);
-            } else {
-                self.line(fork, p, 0x554336, 0.28)
-            }
-            self.seed = x.to_bits().rotate_left(7) ^ z.to_bits() ^ ((b + 1) * 851311);
-            let mut clump = [0.; 3];
-            for i in 0..if near { 448 } else { 15 } {
-                let t = self.r() * TAU;
-                let y = self.r() * 2. - 1.;
-                let l = (1. - y * y).sqrt();
-                let normal = [t.cos() * l, y, t.sin() * l];
-                let dist = self.r().cbrt() * r * 0.64;
-                if i % 5 == 0 || !near {
-                    clump = normal.map(|v| v * dist);
-                }
-                let q = std::array::from_fn(|j| {
-                    p[j] + (0.79 * clump[j] + 0.31 * normal[j] * dist)
-                        * if j == 1 { 1.25 } else { spread }
-                });
-                let tone = (q[1] - h) / r + self.r() * 0.59;
-                let color = if tone > 0.81 {
-                    palette[2]
-                } else if tone > 0.25 {
-                    palette[1]
-                } else {
-                    palette[0]
-                };
-                self.mark(q, color, r * if near { 0.06 } else { 0.315 }, normal, 2);
-            }
-        }
-    }
     // Empty moored dinghies with furled canvas and a curved hull.
     fn moored_boat(&mut self, f: Frame) {
         for i in -23..=23 {
@@ -746,7 +684,7 @@ pub extern "C" fn district() -> u64 {
         spans: vec![],
         ramps: vec![],
         world: World {
-            points: Vec::with_capacity(3_635_000),
+            points: Vec::with_capacity(3_585_000),
             seed: 1,
         },
         ground,
@@ -816,7 +754,7 @@ pub extern "C" fn district() -> u64 {
                 .find(|&x| ground[index(x as f32, z)][1] > 198)
             {
                 city.world
-                    .canopy(x as f32 - setback, z, radius, false, [1., 1.]);
+                    .canopy(x as f32 - setback, z, radius, TreeDetail::Skyline, [1., 1.]);
             }
         }
     }

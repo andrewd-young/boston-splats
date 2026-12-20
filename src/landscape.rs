@@ -1,4 +1,13 @@
 use crate::{frontage::Frontage, park::Frame, World, TAU};
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum TreeDetail {
+    Specimen,
+    Avenue,
+    Background,
+    Close,
+    Street,
+    Skyline,
+}
 pub(crate) const N: usize = 512;
 pub(crate) type Pixel = [u8; 4];
 pub(crate) fn index(x: f32, z: f32) -> usize {
@@ -299,84 +308,14 @@ impl World {
     }
 
     pub(crate) fn tree(&mut self, grid: &mut [u8], x: f32, z: f32, r: f32, near: bool) {
-        let h = r * (1.45 + self.r() * 0.62);
-        let palette = match self.seed >> 30 {
-            0 => [0x384024, 0x748040, 0xb1bd5b],
-            1 => [0x243f28, 0x567238, 0x97b549],
-            2 => [0x3c4920, 0x819333, 0xcad663],
-            _ => [0x294636, 0x517549, 0x94ae55],
-        };
-        let lean = (self.r() - 0.5) * r * 0.55;
-        let street = (x + 66.).abs() < 16. && (-70. ..90.).contains(&z);
-        let (spacing, count) = if near {
-            (0.073, 2800)
-        } else if street {
-            (0.085, 1480)
+        let detail = if near {
+            TreeDetail::Specimen
+        } else if (x + 66.).abs() < 16. && (-70. ..90.).contains(&z) {
+            TreeDetail::Avenue
         } else {
-            (0.255, 172)
+            TreeDetail::Background
         };
-        let step = if near || street { 0.034 } else { 0.085 };
-        let base = [x, 0.34, z];
-        let crown = [x + lean * 0.63, h, z];
-        let radius = (r * 0.052).clamp(0.13, 0.25);
-        self.taper([x, -0.04, z], base, [radius * 1.45, radius], 0x504234, step);
-        self.taper(base, crown, [radius, 0.055], 0x55463b, step);
-        for branch in 0..9 {
-            let a = branch as f32 * 2.4;
-            // Lower branches reach farther out. Upper forks fill the crown.
-            let tier = branch as f32 / 8.;
-            let d = r * (0.56 + self.r() * 0.42 - 0.39 * tier);
-            let bx = x + lean + d * a.cos();
-            let bz = z + d * a.sin();
-            let by = h + r * (tier * 0.94 + self.r() * 0.49 - 0.52);
-            let reach = r * (0.33 + self.r() * 0.25);
-            let fork = [
-                x + 0.53 * (bx - x),
-                h * (0.53 + 0.038 * branch as f32 + self.r() * 0.12),
-                z + 0.53 * (bz - z),
-            ];
-            let t = 0.29 + 0.43 * (branch as f32 + self.r()) / 9.;
-            let join = [x + t * (crown[0] - x), 0.34 + t * (h - 0.34), z];
-            self.taper(join, fork, [radius * 0.49, 0.061], 0x504035, step * 1.25);
-            self.taper(fork, [bx, by, bz], [0.061, 0.021], 0x594839, step * 1.25);
-            let next = self.fork_seed();
-            let mut cluster = [0.; 3];
-            let mut tip = [0.; 3];
-            for i in 0..count {
-                if i % 85 == 0 {
-                    let azimuth = self.r() * TAU;
-                    let d = reach * self.r().sqrt() * 0.94;
-                    cluster = [
-                        bx + d * azimuth.cos(),
-                        by + (self.r() - 0.5) * reach * 1.5,
-                        bz + d * azimuth.sin(),
-                    ];
-                    if (near || street) && i % 170 == 0 {
-                        self.line([bx, by, bz], cluster, 0x524133, 0.043);
-                    }
-                }
-                let (offset, normal) = self.leaf_group(i % 5 == 0, &mut tip);
-                let s = reach * if near || street { 0.49 } else { 0.93 };
-                let y = cluster[1] + s * offset[1];
-                let tone = (y - h) / r + self.r() * 0.58;
-                let c = palette[if tone > 0.84 {
-                    2
-                } else if tone > 0.32 {
-                    1
-                } else {
-                    0
-                }];
-                self.point(
-                    cluster[0] + s * offset[0],
-                    y,
-                    cluster[2] + s * offset[2],
-                    c,
-                    spacing * r / 3.7,
-                );
-                self.orient_since(self.points.len() - 1, normal, 2);
-            }
-            self.seed = next;
-        }
+        self.canopy(x, z, r, detail, [1., 1.]);
         for j in -28..29 {
             for i in -28..29 {
                 let a = i as f32 * 0.5;
@@ -389,6 +328,148 @@ impl World {
                 let cell = &mut grid[index(x + a, z + b)];
                 *cell = (*cell).min(shade as u8);
             }
+        }
+    }
+
+    // One branch scaffold for the fixed foreground and the streamed tiles.
+    pub(super) fn canopy(
+        &mut self,
+        x: f32,
+        z: f32,
+        r: f32,
+        detail: TreeDetail,
+        [spread, height]: [f32; 2],
+    ) {
+        use TreeDetail::*;
+        let streamed = matches!(detail, Close | Street | Skyline);
+        // Stem step, leaf size at radius 3.7 m, leaves per fork, leaves per spray.
+        let (step, spacing, count, group) = match detail {
+            Specimen => (0.034, 0.073, 2800, 85),
+            Avenue => (0.034, 0.085, 1480, 85),
+            Background => (0.085, 0.255, 172, 85),
+            Close => (0.065, 0.183, 540, 45),
+            Street => (0.18, 0.49, 60, 5),
+            Skyline => (0.36, 1.12, 12, 1),
+        };
+        let h = r * (1.45 + self.r() * 0.62) * height;
+        let palette = match self.seed >> 30 {
+            0 => [0x384024, 0x748040, 0xb1bd5b],
+            1 => [0x243f28, 0x567238, 0x97b549],
+            2 => [0x3c4920, 0x819333, 0xcad663],
+            _ => [0x294636, 0x517549, 0x94ae55],
+        };
+        let lean = (self.r() - 0.5) * r * 0.55;
+        let base = [x, 0.34, z];
+        let crown = [x + lean * 0.63, h, z];
+        let rotation = if streamed { self.r() * TAU } else { 0. };
+        let scaffold = self.seed;
+        if detail == Close {
+            for i in 0..5 {
+                let a = i as f32 * TAU / 5. + self.r() * 0.42;
+                self.taper(
+                    base,
+                    [x + r * 0.16 * a.sin(), 0.02, z + r * 0.16 * a.cos()],
+                    [r * 0.042, 0.057],
+                    0x504236,
+                    0.07,
+                );
+            }
+        }
+        let radius = (r * 0.052).clamp(0.13, 0.25);
+        self.taper([x, -0.04, z], base, [radius * 1.45, radius], 0x504234, step);
+        self.taper(base, crown, [radius, 0.055], 0x55463b, step);
+        // Isolate shape from the number of trunk and branch surface samples.
+        if streamed {
+            self.seed = scaffold;
+        }
+        for branch in 0..9 {
+            let a = rotation + branch as f32 * 2.4;
+            let bend = if streamed {
+                (self.r() - 0.5) * r * 0.34
+            } else {
+                0.
+            };
+            // Lower branches reach farther out. Upper forks fill the crown.
+            let tier = branch as f32 / 8.;
+            let d = spread * r * (0.56 + self.r() * 0.42 - 0.39 * tier);
+            let bx = x + lean + d * a.cos();
+            let bz = z + d * a.sin();
+            let by = h + r * (tier * 0.94 + self.r() * 0.49 - 0.52);
+            let reach = r * (0.33 + self.r() * 0.25);
+            let fork = [
+                x + 0.53 * (bx - x) - bend * a.sin(),
+                h * (0.53 + 0.038 * branch as f32 + self.r() * 0.12),
+                z + 0.53 * (bz - z) + bend * a.cos(),
+            ];
+            let t = 0.29 + 0.43 * (branch as f32 + self.r()) / 9.;
+            let join = [x + t * (crown[0] - x), 0.34 + t * (h - 0.34), z];
+            let wood_seed = self.seed;
+            if matches!(detail, Street | Skyline) {
+                // The branch diameter falls below the sample step at street distance.
+                let width = if detail == Skyline { 0.32 } else { 0.19 };
+                self.line(join, fork, 0x504035, width);
+                self.line(fork, [bx, by, bz], 0x594839, width);
+            } else {
+                self.taper(join, fork, [radius * 0.49, 0.061], 0x504035, step * 1.25);
+                self.taper(fork, [bx, by, bz], [0.061, 0.021], 0x594839, step * 1.25);
+            }
+            if streamed {
+                self.seed = wood_seed;
+            }
+            let next = self.fork_seed();
+            let mut spray_seed = self.seed;
+            let mut cluster = [0.; 3];
+            let mut tip = [0.; 3];
+            for i in 0..count {
+                if i % group == 0 {
+                    if streamed {
+                        self.seed = spray_seed;
+                    }
+                    let azimuth = self.r() * TAU;
+                    let d = spread * reach * self.r().sqrt() * 0.94;
+                    cluster = [
+                        bx + d * azimuth.cos(),
+                        by + (self.r() - 0.5) * reach * if streamed { 1.85 } else { 1.5 },
+                        bz + d * azimuth.sin(),
+                    ];
+                    spray_seed = self.seed;
+                    if matches!(detail, Specimen | Avenue | Close) && i % (group * 2) == 0 {
+                        self.line(
+                            [bx, by, bz],
+                            cluster,
+                            0x524133,
+                            if streamed { 0.074 } else { 0.043 },
+                        );
+                    }
+                }
+                let (offset, normal) = self.leaf_group((i % group) % 5 == 0, &mut tip);
+                let s = reach
+                    * if detail == Background {
+                        0.93
+                    } else if detail == Skyline {
+                        0.23
+                    } else {
+                        0.49
+                    };
+                let y = cluster[1] + s * offset[1];
+                let tone = (y - h) / r + self.r() * 0.58;
+                let c = palette[if tone > 0.84 {
+                    2
+                } else if tone > 0.32 {
+                    1
+                } else {
+                    0
+                }];
+                self.point(
+                    cluster[0] + spread * s * offset[0],
+                    y,
+                    cluster[2] + spread * s * offset[2],
+                    c,
+                    spacing * r / 3.7,
+                );
+                self.orient_since(self.points.len() - 1, normal, 2);
+            }
+            self.seed = next;
         }
     }
     pub(super) fn ground_cover(&mut self) -> Vec<u8> {

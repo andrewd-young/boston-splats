@@ -114,6 +114,33 @@ test("all detailed tiles reuse one allocation and regenerate deterministically",
   assert.equal(detail(tiles).length, 0);
 });
 
+test("Newbury shares the square’s planted granite beds and keeps the same saplings at street distance", () => {
+  const key = 39 * TILE_SIDE + 36;
+  function planting(tile: Uint8Array) {
+    const view = new DataView(tile.buffer, tile.byteOffset, tile.byteLength);
+    const roots = new Set<string>();
+    let granite = 0,
+      leaves = 0;
+    for (let i = 0; i < tile.length; i += SPLAT_BYTES) {
+      const color = view.getUint32(i + 16) >>> 8;
+      if (color === 0xb6a797 && tile[i + 23] === 1) granite++;
+      if (color === 0xa2bc50 && tile[i + 23] === 2) leaves++;
+      // The first point around each young trunk is on its positive x side.
+      if (color === 0x69543f && tile[i + 20] === 127 && view.getFloat32(i + 4, true) < 0.6) {
+        const x = view.getFloat32(i, true),
+          z = view.getFloat32(i + 8, true);
+        roots.add(Math.round(x) + "," + Math.round(z));
+      }
+    }
+    return { granite, leaves, roots };
+  }
+  const street = planting(detail(key, true));
+  const close = planting(detail(key));
+  assert.ok(close.granite > 0 && close.leaves > street.leaves && street.leaves > 0);
+  assert.ok(close.roots.size > 0);
+  assert.deepEqual(close.roots, street.roots);
+});
+
 test("Marlborough reserves one entry on the split frontage and varies stair heights", () => {
   // Each vertical brass pull marks one door. B018375 spans two street-facing
   // sections between z = -656.60 and -646.98 in the preset 5 tile.
