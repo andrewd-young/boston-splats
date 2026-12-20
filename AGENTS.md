@@ -1,3 +1,4 @@
 Keep responses very short. Lead with the result, mention important limitations, and leave room for feedback. Expand only on request.
 
 Boston Unbuilt is a historical first-person game. Keep eras grounded in evidence, label approximations and avoid alternate history. Use a shared rendering and asset pipeline, minimal white serif UI and fine lines. Preserve the tree transition. Test the offline build across periods.
+Commit tested milestones locally. Do not publish without explicit permission.
