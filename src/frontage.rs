@@ -1,7 +1,7 @@
 // A facade sample is an offset from a map edge and a diffuse colour.
 // Use the existing sampling grid so relief adds no new vertex buffers.
 mod mesh;
-pub(super) const MESH_FACADE: i8 = 16;
+pub(super) const MESH_REPLAY: i8 = 16;
 pub(super) const SASH: u32 = 0x3a3531;
 pub(super) struct Frontage {
     bays: usize,

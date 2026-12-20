@@ -12,6 +12,27 @@ pub(super) enum Fixture {
 }
 
 impl Fixture {
+    fn asset(self) -> &'static [u8] {
+        match self {
+            Self::Twin => include_bytes!(concat!(env!("OUT_DIR"), "/twin.mesh")),
+            Self::Globe => include_bytes!(concat!(env!("OUT_DIR"), "/globe.mesh")),
+            Self::Lantern => include_bytes!(concat!(env!("OUT_DIR"), "/lantern.mesh")),
+        }
+    }
+
+    pub(super) fn mesh(self, out: &mut Vec<crate::Splat>, frame: Frame) {
+        crate::furniture::asset(out, frame, self.asset());
+    }
+
+    pub(super) fn scratch() -> Vec<crate::Splat> {
+        let bytes = [Self::Twin, Self::Globe, Self::Lantern]
+            .into_iter()
+            .map(|fixture| fixture.asset().len())
+            .max()
+            .unwrap();
+        Vec::with_capacity(bytes / crate::furniture::ASSET_VERTEX_BYTES)
+    }
+
     fn height(self) -> f32 {
         match self {
             Self::Twin => 4.82,
@@ -108,7 +129,10 @@ impl World {
     }
 
     pub(super) fn street_light(&mut self, f: Frame, style: Fixture) {
+        let start = self.points.len();
         self.post(f, style, 1.);
+        crate::furniture::replay(&mut self.points[start..]);
+        self.lamp_assets.push((f, style));
     }
     pub(super) fn post(&mut self, f: Frame, style: Fixture, spacing: f32) {
         let height = style.height();

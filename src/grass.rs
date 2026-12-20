@@ -95,6 +95,7 @@ mod tests {
         let mut w = World {
             seed: 0,
             points: vec![],
+            lamp_assets: vec![],
         };
         w.lawn(&field);
         assert!(!w.points.is_empty());

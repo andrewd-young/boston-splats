@@ -2,7 +2,7 @@ flat in vec2 compression;
 flat in float cutoff;
 flat in float relief;
 flat in float rootShade;
-flat in float meshFacade;
+flat in float meshReplay;
 uniform float meshCoverage;
 in vec3 rgb;
 in float opacity;
@@ -11,9 +11,9 @@ uniform bool multisampled;
 uniform vec2 lodInterval;
 out vec4 frag;
 void main() {
-  if (district && (lodInterval.x > 0.0 || lodInterval.y < 1.0 || meshFacade * meshCoverage > 0.0)) {
+  if (lodInterval.x > 0.0 || lodInterval.y < 1.0 || meshReplay * meshCoverage > 0.0) {
     float rank = coverageRank(gl_FragCoord.xy);
-    float lower = max(lodInterval.x, meshFacade * meshCoverage);
+    float lower = max(lodInterval.x, meshReplay * meshCoverage);
     if (rank < lower || rank >= lodInterval.y) discard;
   }
   vec2 v = gl_PointCoord * 2.0 - 1.0;

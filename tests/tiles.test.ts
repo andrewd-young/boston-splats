@@ -33,7 +33,7 @@ test("nearby tiles stay resident across the load boundary, retire together, and 
       ranges: new Uint32Array(4097),
       plan: new Uint8Array(),
       deck: () => 0,
-      facadeMesh: () => new Uint8Array(3 * SPLAT_BYTES),
+      detailMesh: () => new Uint8Array(3 * SPLAT_BYTES),
       detail(k: number) {
         loads[k]++;
         return new Uint8Array(k === tile ? SPLAT_BYTES : 0);
@@ -96,7 +96,7 @@ test("loaded street and close geometry partition coverage without a gap", () => 
     ranges,
     plan: new Uint8Array(),
     deck: () => 0,
-    facadeMesh: () => new Uint8Array(3 * SPLAT_BYTES),
+    detailMesh: () => new Uint8Array(3 * SPLAT_BYTES),
     detail: (k: number) => (k === tile ? bytes : new Uint8Array()),
   };
   const draw = tileCache(

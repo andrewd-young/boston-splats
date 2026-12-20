@@ -605,6 +605,7 @@ mod tests {
         assert!(!faces_road(&roads, -100., -59.6, 0., -1., 19.3));
         let mut w = World {
             points: vec![],
+            lamp_assets: vec![],
             seed: 7,
         };
         w.facade(
@@ -636,6 +637,7 @@ mod park_tests {
     fn planter_contact_darkens_the_paving() {
         let mut w = World {
             points: vec![],
+            lamp_assets: vec![],
             seed: 0,
         };
         let mut grid = vec![255; N * N];

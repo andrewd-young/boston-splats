@@ -1,7 +1,7 @@
 import { cells, terrainMesh } from "./terrain.ts";
 import { backBay, copley, travel } from "./travel.ts";
 import { atlas } from "./atlas.ts";
-import { tileCache } from "./tiles.ts";
+import { solidCoverage, tileCache } from "./tiles.ts";
 import { temporalHistory } from "./temporal.ts";
 import { setLighting } from "./lighting.ts";
 import { windField } from "./wind.ts";
@@ -27,8 +27,14 @@ const g =
   fail("WebGL 2 is required.");
 const district = location.hash !== "#square";
 const squareVAO = g.createVertexArray() ?? fail("Square allocation failed");
+const lampVAO = g.createVertexArray() ?? fail("Square lamp allocation failed");
+let lampCount = 0;
+let lampGroups: ReturnType<typeof partition> = [];
 type LoadedWorld = Awaited<ReturnType<typeof generateWorld>>;
-function upload({ points, incident, lamps, edges, surface, map }: LoadedWorld, local: boolean) {
+function upload(
+  { points, incident, lamps, edges, surface, map, squareMeshes }: LoadedWorld,
+  local: boolean,
+) {
   g.bindVertexArray(local ? squareVAO : null);
   for (const [unit, bytes, internal, format] of [
     [local ? g.TEXTURE10 : g.TEXTURE0, surface, g.R8, g.RED],
@@ -53,6 +59,23 @@ function upload({ points, incident, lamps, edges, surface, map }: LoadedWorld, l
   g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
   g.bufferData(g.ARRAY_BUFFER, points, g.STATIC_DRAW);
   bindPoints();
+  if (!map) {
+    const meshes = Array.from(squareMeshes(), (mesh) => mesh.slice());
+    lampCount = meshes.reduce((count, mesh) => count + mesh.length / SPLAT_BYTES, 0);
+    g.bindVertexArray(lampVAO);
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
+    g.bufferData(g.ARRAY_BUFFER, lampCount * SPLAT_BYTES, g.STATIC_DRAW);
+    lampGroups = [];
+    let start = 0;
+    for (const mesh of meshes) {
+      g.bufferSubData(g.ARRAY_BUFFER, start * SPLAT_BYTES, mesh);
+      for (const group of partition(mesh, true)) {
+        lampGroups.push({ ...group, i: group.i + start, end: group.end + start });
+      }
+      start += mesh.length / SPLAT_BYTES;
+    }
+    bindPoints();
+  }
   g.bindVertexArray(null);
 }
 let groups: ReturnType<typeof partition> = [];
@@ -115,8 +138,8 @@ const drawGround = terrainMesh(g);
 g.useProgram(terrain);
 g.uniform1i(g.getUniformLocation(terrain, "cells"), cells);
 g.uniform1i(g.getUniformLocation(terrain, "edgeField"), 2);
-const facade = program(shaders.facadeVertex, shaders.facadeFragment);
-const facadeCoverage = g.getUniformLocation(facade, "meshCoverage");
+const solid = program(shaders.solidVertex, shaders.solidFragment);
+const meshCoverage = g.getUniformLocation(solid, "meshCoverage");
 const cloud = program(shaders.cloudVertex, shaders.cloudFragment);
 const multisampled = Number(g.getParameter(g.SAMPLES)) > 1;
 g.useProgram(cloud);
@@ -140,6 +163,7 @@ function bindPoints() {
   attribute(2, 4, g.BYTE, 20);
 }
 const lodInterval = g.getUniformLocation(cloud, "lodInterval");
+g.uniform2f(lodInterval, 0, 1);
 const cloudMeshCoverage = g.getUniformLocation(cloud, "meshCoverage");
 const drawDistrict = map
   ? tileCache(g, map, points, bindPoints, (lo, hi, mesh = 0) => {
@@ -151,19 +175,33 @@ const spray = program(shaders.sprayVertex, shaders.sprayFragment);
 const shadow = program(shaders.shadowVertex, shaders.shadowFragment);
 const solidCaster = g.getUniformLocation(shadow, "solidCaster");
 const probe = program(shaders.probeVertex, shaders.probeFragment);
-const redrawShadows = createShadows(g, shadow, drawCasters);
 const localShadow = district ? program(shaders.shadowVertex, shaders.shadowFragment, false) : null;
+for (const [p, unit] of [
+  [shadow, 2],
+  ...(localShadow ? [[localShadow, 11] as const] : []),
+] as const) {
+  g.useProgram(p);
+  g.uniform1i(g.getUniformLocation(p, "edgeField"), unit);
+  g.uniform1i(g.getUniformLocation(p, "squareEdges"), 11);
+}
+function squareCasters(p: WebGLProgram) {
+  const replace = g.getUniformLocation(p, "replaceCasters");
+  const solid = g.getUniformLocation(p, "solidCaster");
+  return () => {
+    g.uniform1i(replace, 1);
+    if (district) g.bindVertexArray(squareVAO);
+    g.drawArrays(g.POINTS, 0, squareCount);
+    g.uniform1i(replace, 0);
+    g.uniform1i(solid, 1);
+    g.bindVertexArray(lampVAO);
+    g.drawArrays(g.TRIANGLES, 0, lampCount);
+    g.bindVertexArray(null);
+    g.uniform1i(solid, 0);
+  };
+}
+const redrawShadows = createShadows(g, shadow, district ? drawCasters : squareCasters(shadow));
 const redrawLocal = localShadow
-  ? createShadows(
-      g,
-      localShadow,
-      () => {
-        g.bindVertexArray(squareVAO);
-        g.drawArrays(g.POINTS, 0, squareCount);
-        g.bindVertexArray(null);
-      },
-      g.TEXTURE13,
-    )
+  ? createShadows(g, localShadow, squareCasters(localShadow), g.TEXTURE13)
   : null;
 let shadowX = Infinity,
   shadowZ = Infinity,
@@ -183,10 +221,11 @@ const redrawClose = drawDistrict
     )
   : null;
 const redrawProbes = createProbes(g, probe, drawCasters, district ? 4 : 3);
-for (const receiver of [terrain, cloud, probe, spray, facade]) {
+for (const receiver of [terrain, cloud, probe, spray, solid]) {
   g.useProgram(receiver);
   g.uniform1f(g.getUniformLocation(receiver, "assembly"), 1);
   g.uniform1i(g.getUniformLocation(receiver, "lampField"), 5);
+  g.uniform1i(g.getUniformLocation(receiver, "edgeField"), 2);
   g.uniform1i(g.getUniformLocation(receiver, "probes"), 3);
   g.uniform1i(g.getUniformLocation(receiver, "shadowMap"), 1);
   g.uniform1i(g.getUniformLocation(receiver, "closeDepth"), 14);
@@ -282,7 +321,7 @@ canvas.onpointermove = (e) => {
     pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.004));
   }
 };
-const programs = [sky, cloud, terrain, facade, spray].map((p) => {
+const programs = [sky, cloud, terrain, solid, spray].map((p) => {
   g.useProgram(p);
   g.uniform1i(g.getUniformLocation(p, "flowField"), 4);
   const uniforms = new Map(
@@ -312,7 +351,7 @@ function frame(now: number) {
   const minutes = slider.valueAsNumber;
   if (minutes !== renderedMinutes) {
     temporal.reset();
-    setLighting(g, [shadow, probe, sky, terrain, cloud, spray, facade], minutes);
+    setLighting(g, [shadow, probe, sky, terrain, cloud, spray, solid], minutes);
     if (localShadow) setLighting(g, [localShadow], minutes);
     redrawLocal?.();
     redrawShadows();
@@ -352,7 +391,7 @@ function frame(now: number) {
     shadowX = x;
     shadowZ = z;
     shadowTime = minutes;
-    for (const receiver of [terrain, cloud, spray, facade, shadow]) {
+    for (const receiver of [terrain, cloud, spray, solid, shadow]) {
       g.useProgram(receiver);
       g.uniform3f(g.getUniformLocation(receiver, "closeRegion"), x, z, 96);
     }
@@ -361,6 +400,9 @@ function frame(now: number) {
   }
   const basis = new Float32Array([c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);
   const eye = 1.8 + Math.max(-0.36, Math.min(0.36, -0.003 * z)) + floorHeight;
+  const camera = { x, z, yaw, pitch, eye };
+  const aspect = width / height;
+  const lampCoverage = solidCoverage(assembly);
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {
     g.useProgram(p);
@@ -376,10 +418,16 @@ function frame(now: number) {
     } else if (p === terrain) {
       g.enable(g.DEPTH_TEST);
       drawGround();
-    } else if (p === facade) {
-      drawDistrict?.surfaces({ x, z, yaw, pitch, eye }, width / height, (coverage) =>
-        g.uniform1f(facadeCoverage, coverage),
-      );
+    } else if (p === solid) {
+      drawDistrict?.surfaces(camera, aspect, (coverage) => g.uniform1f(meshCoverage, coverage));
+      if (lampCoverage > 0) {
+        g.uniform1f(meshCoverage, lampCoverage);
+        g.bindVertexArray(lampVAO);
+        drawVisible(lampGroups, camera, aspect, false, (first, count) => {
+          g.drawArrays(g.TRIANGLES, first, count);
+        });
+        g.bindVertexArray(null);
+      }
     } else if (p === spray) {
       if (assembly > 0.56 && Math.hypot(x + 37, z - 58) < 95) {
         g.enable(g.DEPTH_TEST);
@@ -394,15 +442,11 @@ function frame(now: number) {
       // A partially covered leaf may occlude only the samples it actually covers.
       g.disable(g.BLEND);
       if (multisampled) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
-      if (drawDistrict)
-        drawDistrict({ x, z, yaw, pitch, eye }, canvas.width / canvas.height, assembly);
+      drawDistrict?.(camera, aspect, assembly);
+      g.uniform1f(cloudMeshCoverage, lampCoverage);
       if (district) g.bindVertexArray(squareVAO);
-      drawVisible(
-        groups,
-        { x, z, yaw, pitch, eye },
-        canvas.width / canvas.height,
-        assembly < 1,
-        (first, count, instances) => g.drawArraysInstanced(g.POINTS, first, count, instances),
+      drawVisible(groups, camera, aspect, assembly < 1, (first, count, instances) =>
+        g.drawArraysInstanced(g.POINTS, first, count, instances),
       );
       if (district) g.bindVertexArray(null);
       if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);

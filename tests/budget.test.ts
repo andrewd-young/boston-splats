@@ -23,7 +23,7 @@ test("lamp bake supplies both terrain and individual surface samples", () => {
   assert.equal(lamps.length, 2048 * 2048 * 2);
   const receivers = new Set<number>();
   for (let i = 0; i < incident.length; i++) {
-    if (incident[i]) receivers.add(points[i * SPLAT_BYTES + 23] & ~FACADE);
+    if (incident[i]) receivers.add(points[i * SPLAT_BYTES + 23] & 7);
   }
   for (const kind of [1, 2, 4]) assert.ok(receivers.has(kind));
 });
@@ -45,7 +45,7 @@ test("surface normals survive the Rust to WebGL vertex layout", () => {
   const categories = new Set<number>();
   let maxError = 0;
   for (let i = 20; i < bytes.length; i += SPLAT_BYTES) {
-    const type = bytes[i + 3] & ~FACADE;
+    const type = bytes[i + 3] & 7;
     if (bytes[i + 3] & FACADE) assert.ok(type === 1 || type === 3);
     categories.add(type);
     if (type === 0) continue;

@@ -323,6 +323,7 @@ mod tests {
             let mut world = World {
                 seed: 617,
                 points: vec![],
+                lamp_assets: vec![],
             };
             world.foliage(
                 [1., 3., 4.],
@@ -344,6 +345,7 @@ mod tests {
         let mut world = World {
             seed: 617,
             points: vec![],
+            lamp_assets: vec![],
         };
         world.foliage([0.; 3], 1., 1., [0xff0000, 0x00ff00, 0x0000ff], 1296, 0.052);
         let mut pigments = [false; 3];

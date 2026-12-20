@@ -8,7 +8,8 @@ mod signs;
 mod stoop;
 use crate::{
     district_ground::{bake, index, SIDE},
-    frontage::{Frontage, MESH_FACADE},
+    frontage::Frontage,
+    furniture,
     lamps::Fixture,
     landscape::{numbers, rows, Pixel, TreeDetail},
     park::{Frame, IRON},
@@ -40,11 +41,45 @@ enum Feature {
     Seat(f32),
     Hedge,
     Fence(f32, f32),
+    Rail(Rail),
     Lamp(bool, Fixture),
     Signal(f32),
     Mast,
     Boat(f32),
     Bench,
+}
+#[derive(Clone, Copy)]
+struct Rail {
+    a: [f32; 3],
+    b: [f32; 3],
+    section: [f32; 2],
+    color: u32,
+}
+impl Rail {
+    fn new(a: [f32; 3], b: [f32; 3], section: [f32; 2], color: u32) -> Self {
+        Self {
+            a,
+            b,
+            section,
+            color,
+        }
+    }
+    fn mesh(self, out: &mut Vec<Splat>) {
+        furniture::bar(out, self.a, self.b, self.section, self.color);
+    }
+    fn splats(self, w: &mut World, detail: Level) {
+        let first = w.points.len();
+        let size = self.section[0].max(self.section[1]);
+        let spacing = match detail {
+            Level::Close => size * 1.12,
+            Level::Street => size * 1.7,
+            Level::Skyline => size * 2.8,
+        };
+        w.line(self.a, self.b, self.color, spacing);
+        if detail == Level::Close {
+            furniture::replay(&mut w.points[first..]);
+        }
+    }
 }
 struct Site {
     x: f32,
@@ -57,7 +92,7 @@ struct District {
     spans: Vec<[f32; 7]>,
     ramps: Vec<ramp::Run>,
     world: World,
-    facade_start: usize,
+    mesh_start: usize,
     ground: &'static [Pixel],
     plan: Vec<u8>,
     canopy_scale: [f32; 2],
@@ -172,6 +207,7 @@ impl District {
         // Plant only the interior of mapped lawns. Reject path and water edges.
         let mut seed = World {
             points: vec![],
+            lamp_assets: vec![],
             seed: 5121,
         };
         let mut avenues = vec![];
@@ -266,6 +302,22 @@ impl District {
             }
         }
         self.junctions(&avenues, &crossings);
+        // Each short member belongs to the tile containing its midpoint.
+        // Deck surfaces and walking still use the original ramp runs.
+        let mut rails = vec![];
+        for run in &self.ramps {
+            run.rails(&mut |rail| rails.push(rail));
+        }
+        for &span in self.spans.iter().skip(self.ramps.len()) {
+            span_rails(span, &self.ramps, &mut |rail| rails.push(rail));
+        }
+        for rail in rails {
+            self.add(
+                (rail.a[0] + rail.b[0]) * 0.5,
+                (rail.a[2] + rail.b[2]) * 0.5,
+                Feature::Rail(rail),
+            );
+        }
     }
     fn render(&mut self, k: usize, level: Level) {
         let near = level == Level::Close;
@@ -335,9 +387,12 @@ impl District {
                 }
                 Feature::Fence(angle, len) => {
                     if near {
+                        let start = w.points.len();
                         w.fence(Frame::new(x, z, angle), len);
+                        furniture::replay(&mut w.points[start..]);
                     }
                 }
+                Feature::Rail(rail) => rail.splats(w, level),
                 Feature::Car(angle) => {
                     let paints = [0x9a4030, 0x41516b, 0xb9b8af, 0x25292c, 0x55615c, 0xe2e2dd];
                     let paint = paints[w.seed as usize % paints.len()];
@@ -355,7 +410,9 @@ impl District {
                 Feature::Lamp(rack, style) => {
                     if near {
                         // Keep the detailed head and space stem rings 5 cm apart.
+                        let start = w.points.len();
                         w.post(f, style, 1.45);
+                        furniture::replay(&mut w.points[start..]);
                         if rack {
                             w.bike_stand(Frame::new(x, z + 1.25, 0.));
                         }
@@ -429,6 +486,33 @@ impl Site {
         Some((Frame::new(self.x, self.z, dz.atan2(dx)), len, top, front))
     }
 
+    fn mesh(&self, out: &mut Vec<Splat>) {
+        match self.feature {
+            Feature::Lamp(_, style) => style.mesh(out, Frame::new(self.x, self.z, 0.)),
+            Feature::Fence(angle, length) => {
+                parks::fence_mesh(out, Frame::new(self.x, self.z, angle), length)
+            }
+            Feature::Rail(rail) => rail.mesh(out),
+            Feature::Wall {
+                end: [ex, ez],
+                yard,
+                ..
+            } => {
+                if let Some((frame, length, top, front)) = self.facade() {
+                    front.mesh(out, frame, length, top);
+                }
+                if yard > 0. {
+                    let (dx, dz) = (ex - self.x, ez - self.z);
+                    let len = dx.hypot(dz);
+                    if let Some(entry) = self.frontage(len, Level::Close).1 {
+                        entry.mesh(out, Frame::new(self.x, self.z, dz.atan2(dx)), len);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn frontage(&self, len: f32, level: Level) -> (Frontage, Option<stoop::Entry>) {
         let Feature::Wall {
             style, top, yard, ..
@@ -486,9 +570,7 @@ impl Site {
                 &front,
             );
             if self.facade().is_some() {
-                for point in &mut w.points[first..] {
-                    point.surface[3] = (point.surface[3] & !FACADE) | MESH_FACADE;
-                }
+                furniture::replay(&mut w.points[first..]);
             }
         } else {
             // Elevated setbacks retain the same absolute floor positions.
@@ -641,7 +723,7 @@ impl World {
         );
         self.line(f.at(-2.3, 0., 0.), f.at(0.5, 5.85, 0.), 0xa5a89f, 0.045);
     }
-    fn span(&mut self, [r, y0, y1, x, z, a, b]: [f32; 7], ramps: &[ramp::Run]) {
+    fn span(&mut self, [r, y0, y1, x, z, a, b]: [f32; 7]) {
         let len = (a - x).hypot(b - z);
         let f = Frame::new(x, z, (b - z).atan2(a - x));
         let highway = r > 4.;
@@ -671,32 +753,6 @@ impl World {
             }
         }
         for v in [-r, r] {
-            if !dock {
-                // Leave room to turn onto the next deck at a switchback.
-                let gap = if highway { 0. } else { (r / len).min(0.48) };
-                let posts = (len / 1.55).ceil() as usize;
-                let mut previous = None;
-                for i in 0..=posts {
-                    let t = gap + (1. - 2. * gap) * i as f32 / posts as f32;
-                    let y = y0 + (y1 - y0) * t;
-                    let [px, _, pz] = f.at(len * t, y, v);
-                    if highway
-                        && ramps
-                            .iter()
-                            .any(|r| r.sample(px, pz).is_some_and(|(_, h)| (y - h).abs() < 0.3))
-                    {
-                        previous = None;
-                        continue;
-                    }
-                    if let Some((u, level)) = previous {
-                        for h in [0.5, 1.] {
-                            self.line(f.at(u, level + h, v), f.at(len * t, y + h, v), IRON, 0.087);
-                        }
-                    }
-                    self.line(f.at(len * t, y, v), f.at(len * t, y + 1., v), IRON, 0.095);
-                    previous = Some((len * t, y));
-                }
-            }
             let count = (len / if highway { 19. } else { 7. }).ceil() as usize;
             for i in 0..count {
                 let t = (i as f32 + 0.5) / count as f32;
@@ -713,7 +769,50 @@ impl World {
         }
     }
 }
-fn handle(points: &[Splat]) -> u64 {
+fn span_rails([r, y0, y1, x, z, a, b]: [f32; 7], ramps: &[ramp::Run], add: &mut impl FnMut(Rail)) {
+    let highway = r > 4.;
+    if r > 2. && !highway {
+        return;
+    }
+    let length = (a - x).hypot(b - z);
+    let f = Frame::new(x, z, (b - z).atan2(a - x));
+    let gap = if highway { 0. } else { (r / length).min(0.48) };
+    let posts = (length / 1.55).ceil() as usize;
+    for v in [-r, r] {
+        let mut previous = None;
+        for i in 0..=posts {
+            let t = gap + (1. - 2. * gap) * i as f32 / posts as f32;
+            let y = y0 + (y1 - y0) * t;
+            let [px, _, pz] = f.at(length * t, y, v);
+            if highway
+                && ramps
+                    .iter()
+                    .any(|r| r.sample(px, pz).is_some_and(|(_, h)| (y - h).abs() < 0.3))
+            {
+                previous = None;
+                continue;
+            }
+            if let Some((u, level)) = previous {
+                for h in [0.5, 1.] {
+                    add(Rail::new(
+                        f.at(u, level + h, v),
+                        f.at(length * t, y + h, v),
+                        [0.052, 0.066],
+                        IRON,
+                    ));
+                }
+            }
+            add(Rail::new(
+                f.at(length * t, y - 0.04, v),
+                f.at(length * t, y + 1.04, v),
+                [0.074, 0.074],
+                IRON,
+            ));
+            previous = Some((length * t, y));
+        }
+    }
+}
+pub(super) fn handle(points: &[Splat]) -> u64 {
     ((points.len() as u64) << 32) | points.as_ptr() as u64
 }
 
@@ -728,10 +827,11 @@ pub extern "C" fn district() -> u64 {
         ramps: vec![],
         world: World {
             points: Vec::with_capacity(3_585_000),
+            lamp_assets: vec![],
             seed: 1,
         },
         ground,
-        facade_start: 0,
+        mesh_start: 0,
         canopy_scale: [1., 1.],
         retail: [0.; 3],
         gaps: vec![],
@@ -750,7 +850,7 @@ pub extern "C" fn district() -> u64 {
         if let Some(run) = city.ramps.get(i) {
             run.draw(&mut city.world);
         } else {
-            city.world.span(s, &city.ramps);
+            city.world.span(s);
         }
         for p in &city.world.points[start..] {
             let [x, _, z, _] = p.position_size;
@@ -863,24 +963,24 @@ fn stream(k: usize, level: Level) -> u64 {
                 p.position_size[1] += crate::grade(p.position_size[2]);
             }
         }
-        city.facade_start = city.world.points.len();
+        city.mesh_start = city.world.points.len();
         if level == Level::Close {
             if let Some(sites) = city.tiles.get(k) {
-                for (frame, length, height, front) in sites.iter().filter_map(Site::facade) {
-                    front.mesh(&mut city.world.points, frame, length, height);
+                for site in sites {
+                    site.mesh(&mut city.world.points);
                 }
             }
         }
-        handle(&city.world.points[..city.facade_start])
+        handle(&city.world.points[..city.mesh_start])
     })
 }
 // Read after detail(), before requesting another tile.
 #[no_mangle]
-pub extern "C" fn facade_mesh() -> u64 {
+pub extern "C" fn detail_mesh() -> u64 {
     CITY.with(|c| {
         let state = c.borrow();
         let city = state.as_ref().unwrap();
-        handle(&city.world.points[city.facade_start..])
+        handle(&city.world.points[city.mesh_start..])
     })
 }
 

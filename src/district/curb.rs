@@ -8,6 +8,7 @@ impl District {
             let f = Frame::new(x, z, angle);
             let mut rng = super::World {
                 points: vec![],
+                lamp_assets: vec![],
                 seed: x.to_bits().rotate_left(11) ^ z.to_bits(),
             };
             for slot in [-1., 0., 1.] {

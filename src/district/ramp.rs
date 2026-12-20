@@ -1,6 +1,6 @@
 // Offset both edges to the angle bisectors. Keep a flat landing on
 // either side of a bend so the walking plane meets both adjoining runs.
-use super::{Frame, World, IRON};
+use super::{Frame, Rail, World, IRON};
 pub(super) struct Run {
     f: Frame,
     width: f32,
@@ -45,6 +45,29 @@ impl Run {
             && u <= self.length + self.turns[1] * v + 0.001)
             .then(|| (v.abs(), self.height(u)))
     }
+    pub(super) fn rails(&self, add: &mut impl FnMut(Rail)) {
+        for v in [-self.width, self.width] {
+            let a = self.turns[0] * v;
+            let b = self.length + self.turns[1] * v;
+            let n = ((b - a) / 1.85).ceil() as usize;
+            let at = |u, h| self.f.at(u, self.height(u) + h, v);
+            for i in 0..=n {
+                let u = a + (b - a) * i as f32 / n as f32;
+                add(Rail::new(at(u, -0.06), at(u, 1.155), [0.066, 0.07], IRON));
+                if i < n {
+                    let next = a + (b - a) * (i + 1) as f32 / n as f32;
+                    for h in [0.28, 0.7, 1.12] {
+                        add(Rail::new(
+                            at(u, h),
+                            at(next, h),
+                            [0.051, 0.057],
+                            if h > 1. { 0x607281 } else { IRON },
+                        ));
+                    }
+                }
+            }
+        }
+    }
     pub(super) fn draw(&self, w: &mut World) {
         let [nx, _, nz] = self.f.outward();
         let r = self.width;
@@ -80,23 +103,6 @@ impl Run {
                 let first = w.points.len();
                 w.line(at(u, -0.46, v), at(u, 0.075, v), 0x99aaba, 0.154);
                 w.orient_since(first, [-nz * sign, 0., nx * sign], 1);
-            }
-            let n = ((b - a) / 1.85).ceil() as usize;
-            for i in 0..=n {
-                let u = a + (b - a) * i as f32 / n as f32;
-                w.taper(at(u, 0.04, v), at(u, 1.13, v), [0.044, 0.031], IRON, 0.065);
-                if i == n {
-                    continue;
-                }
-                let next = u + (b - a) / n as f32;
-                for h in [0.28, 0.7, 1.12] {
-                    w.line(
-                        at(u, h, v),
-                        at(next, h, v),
-                        if h > 1. { 0x607281 } else { IRON },
-                        0.063,
-                    );
-                }
             }
         }
         let n = (self.length / 10.).ceil() as usize;

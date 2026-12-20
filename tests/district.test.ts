@@ -28,7 +28,7 @@ test("district includes the Copley foreground and its refinable walls", () => {
   assert.deepEqual(backBay[0].slice(1), [0, -19, 0, 0.175]);
 });
 if (!map) throw Error("Missing district");
-const { ranges, deck, detail, facadeMesh, plan } = map;
+const { ranges, deck, detail, detailMesh, plan } = map;
 
 test("the complete district has ordered buffer ranges and fits the memory guardrail", () => {
   assert.equal(ranges.length, tiles + 1);
@@ -83,13 +83,23 @@ test("Newbury, Exeter and the Mall retain lit posts through tile changes", () =>
   for (const { key, heads } of sites) {
     assert.deepEqual(bulbs(detail(key, true)), heads);
     assert.deepEqual(bulbs(detail(key)), heads);
+    const mesh = detailMesh();
+    const packed = new DataView(mesh.buffer, mesh.byteOffset, mesh.byteLength);
+    const diffusers: number[][] = [];
+    for (let i = 0; i < mesh.length; i += SPLAT_BYTES) {
+      if (mesh[i + 23] !== 15) continue;
+      diffusers.push([0, 4, 8].map((coord) => packed.getFloat32(i + coord, true)));
+    }
+    for (const [x, y, z] of heads) {
+      assert.ok(diffusers.some(([a, b, c]) => Math.hypot(x - a, y - b, z - c) < 0.23));
+    }
   }
 });
 
 test("all detailed tiles reuse one allocation and regenerate deterministically", () => {
   const key = 39 * TILE_SIDE + 36;
   const first = detail(key).slice();
-  const facade = facadeMesh().slice();
+  const facade = detailMesh().slice();
   assert.ok(facade.length > 0 && facade.length % (3 * SPLAT_BYTES) === 0);
   assert.ok(facade.some((tag, i) => i % SPLAT_BYTES === 23 && tag === 3));
   const middle = detail(key, true).slice();
@@ -97,7 +107,7 @@ test("all detailed tiles reuse one allocation and regenerate deterministically",
     middle.length > (ranges[key + 1] - ranges[key]) * SPLAT_BYTES && middle.length < first.length,
   );
   assert.deepEqual(detail(key, true), middle);
-  assert.equal(facadeMesh().length, 0);
+  assert.equal(detailMesh().length, 0);
   assert.ok(first.some((tag, i) => i % SPLAT_BYTES === 23 && (tag & 16) !== 0));
   const initialBytes = points.buffer.byteLength;
   let total = 0;
@@ -115,7 +125,7 @@ test("all detailed tiles reuse one allocation and regenerate deterministically",
   }
   assert.ok(total > points.byteLength / SPLAT_BYTES);
   assert.deepEqual(detail(key), first);
-  assert.deepEqual(facadeMesh(), facade);
+  assert.deepEqual(detailMesh(), facade);
   assert.equal(detail(tiles).length, 0);
 });
 

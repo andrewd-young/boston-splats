@@ -1,6 +1,6 @@
 in vec3 world;
 in vec2 course;
-flat in vec3 normal;
+in vec3 normal;
 flat in vec3 baseColor;
 flat in float finish;
 uniform float meshCoverage;
@@ -47,7 +47,18 @@ void main() {
   float direct = directLight(world + 0.018 * n, 0.095);
   float exposure = surfaceExposure(n, max(0.0, dot(n, sunDirection)), direct);
   vec3 lit = daylight(albedo, exposure) * ambient;
-  if (finish == 3.0) {
+  if (finish == 5.0 || finish == 6.0) {
+    // Rough paint reveals the cast mouldings in raking light. A wider
+    // lobe on the socket keeps the patina and grit from looking polished.
+    vec3 halfRay = normalize(view + sunDirection);
+    float highlight = pow(max(0.0, dot(n, halfRay)), finish == 6.0 ? 22.0 : 49.0);
+    float paint = 0.87 + 0.23 * noiseAt(world.xz * 17.0 + world.yy * vec2(11.0, 19.0));
+    float edge = fresnel(abs(dot(n, view)), 0.04);
+    lit = lit * paint + sunlight * direct * highlight * 0.2 + skyTop * 0.19 * edge;
+  } else if (finish == 7.0) {
+    lit = daylight(albedo, 0.38 + 0.51 * exposure);
+    lit += albedo * dusk() * vec3(0.88, 0.6, 0.31);
+  } else if (finish == 3.0) {
     vec3 reflected = reflect(-view, n);
     int layer = world.x < -510.0 ? 3 : world.x < -48.0 ? 1 : 2;
     vec3 scene = environment(world, reflected, layer, 1.15);
@@ -57,7 +68,7 @@ void main() {
     lit += dusk() * room * vec3(0.51, 0.31, 0.13) * (1.0 - reflection);
   }
   if (h < 4.0) {
-    float incident = textureLod(lampField, mapUV(world.xz), 0.0).r;
+    float incident = fieldAt(lampField, squareLamps, world.xz).r;
     lit += lamplight(incident * (1.0 - smoothstep(0.0, 4.0, h))) * albedo;
   }
   if (meshCoverage < 1.0 && coverageRank(gl_FragCoord.xy) >= meshCoverage) discard;

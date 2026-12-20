@@ -76,7 +76,7 @@ float surfaceExposure(vec3 normal, float diffuse, float visibilityToSun) {
 }
 // The wall refinement bit shares the packed material byte.
 const float facadeBit = 8.0;
-const float meshFacadeBit = 16.0;
+const float meshReplayBit = 16.0;
 float materialKind(float tag) {
   return mod(tag, facadeBit);
 }
@@ -247,3 +247,33 @@ float fresnel(float cosine, float reflectance) {
 // The water plane stays level while the surrounding paving slopes.
 const float poolLevel = -0.115;
 const vec2 jets[3] = vec2[3](vec2(-37.0, 51.0), vec2(-37.0, 58.0), vec2(-37.0, 65.0));
+
+float groundHeight(vec2 p) {
+  vec4 edges = distancesAt(p);
+  vec4 ground = surfaceAt(edges, 0.29);
+  float lip = 0.058 * curbCoverage(edges, 0.185, 0.185);
+  float h = grade(p.y) + lip + dot(ground, vec4(-0.09, 0.12, 0.21, 0.06));
+  // Ease the river bank over a metre. Grass and the curb must not
+  // independently lift the same samples as they descend to water.
+  if (district && p.x < -480.0 && edges.z > -0.76) {
+    if (edges.z >= 0.58) return -0.42;
+    float bank = smoothstep(-0.76, -0.48, edges.z);
+    float slope = smoothstep(-0.49, 0.58, edges.z);
+    return mix(h, mix(grade(p.y) + 0.12, -0.42, slope), bank);
+  }
+  h = mix(h, poolLevel, ground.w);
+  h += 0.064 * (1.0 - smoothstep(0.13, 0.54, abs(edges.z)));
+  return h;
+}
+
+// Match the lamp skirt to the terrain through its socket. The top of
+// the shaft and the emitting centre keep their existing grade offset.
+vec3 meshPosition(vec3 p, float tag) {
+  if (tag < 8.0) return p;
+  float datum = grade(p.z);
+  float height = p.y - datum;
+  if (height < 0.88) {
+    p.y += (groundHeight(p.xz) - datum) * (1.0 - smoothstep(0.12, 0.88, height));
+  }
+  return p;
+}

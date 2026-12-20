@@ -150,7 +150,8 @@ pub(super) fn bake_at<const WIDTH: usize>(
             let [x, y, z, size] = p.position_size;
             let (dx, drop, dz) = (x - lx, h - y, z - lz);
             let ray = Ray::<WIDTH>::new(dx, drop, dz);
-            let [nx, ny, nz, kind] = p.surface;
+            let [nx, ny, nz, tag] = p.surface;
+            let kind = tag & 7;
             let cosine =
                 (-dx * nx as f32 + drop * ny as f32 - dz * nz as f32) / (127. * ray.distance);
             let diffuse = match kind {

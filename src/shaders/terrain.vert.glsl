@@ -1,20 +1,3 @@
-float groundHeight(vec2 p) {
-  vec4 edges = distancesAt(p);
-  vec4 ground = surfaceAt(edges, 0.29);
-  float lip = 0.058 * curbCoverage(edges, 0.185, 0.185);
-  float h = grade(p.y) + lip + dot(ground, vec4(-0.09, 0.12, 0.21, 0.06));
-  // Ease the river bank over a metre. Grass and the curb must not
-  // independently lift the same samples as they descend to water.
-  if (district && p.x < -480.0 && edges.z > -0.76) {
-    if (edges.z >= 0.58) return -0.42;
-    float bank = smoothstep(-0.76, -0.48, edges.z);
-    float slope = smoothstep(-0.49, 0.58, edges.z);
-    return mix(h, mix(grade(p.y) + 0.12, -0.42, slope), bank);
-  }
-  h = mix(h, poolLevel, ground.w);
-  h += 0.064 * (1.0 - smoothstep(0.13, 0.54, abs(edges.z)));
-  return h;
-}
 uniform int cells;
 out vec3 world;
 out vec3 groundNormal;

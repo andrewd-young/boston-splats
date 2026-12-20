@@ -11,6 +11,7 @@ struct Splat {
 const FACADE: i8 = 8;
 struct World {
     points: Vec<Splat>,
+    lamp_assets: Vec<(park::Frame, lamps::Fixture)>,
     seed: u32,
 }
 impl World {
@@ -286,6 +287,7 @@ mod edges;
 mod grass;
 static EDGES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 mod frontage;
+mod furniture;
 mod lamp_field;
 mod lamps;
 mod landscape;
@@ -309,6 +311,8 @@ pub extern "C" fn edges() -> *const u8 {
 // its buffers together before the surrounding district uses the same heap.
 struct Square {
     points: Vec<Splat>,
+    lamp_assets: Vec<(park::Frame, lamps::Fixture)>,
+    lamp_scratch: Vec<Splat>,
     surface: Vec<u8>,
     edges: Vec<landscape::Pixel>,
     lamps: Vec<[u8; 2]>,
@@ -323,10 +327,26 @@ pub extern "C" fn generate() -> u64 {
 pub extern "C" fn copley() -> u64 {
     square(false)
 }
+// Reuse enough room for one fixed model. The caller uploads each copy
+// before placing the next lamp, leaving the square's splat buffer intact.
+#[no_mangle]
+pub extern "C" fn square_mesh(i: usize) -> u64 {
+    SQUARE.with(|slot| {
+        let mut state = slot.borrow_mut();
+        let square = state.as_mut().unwrap();
+        let Some(&(frame, fixture)) = square.lamp_assets.get(i) else {
+            return 0;
+        };
+        square.lamp_scratch.clear();
+        fixture.mesh(&mut square.lamp_scratch, frame);
+        district::handle(&square.lamp_scratch)
+    })
+}
 fn square(skyline: bool) -> u64 {
     use std::sync::atomic::Ordering::Relaxed;
     let mut w = World {
         points: Vec::with_capacity(4_680_000),
+        lamp_assets: vec![],
         seed: 1789,
     };
     w.scene(skyline);
@@ -341,6 +361,8 @@ fn square(skyline: bool) -> u64 {
     }
     let scene = Square {
         points: w.points,
+        lamp_assets: w.lamp_assets,
+        lamp_scratch: lamps::Fixture::scratch(),
         surface,
         edges,
         lamps,
@@ -350,7 +372,7 @@ fn square(skyline: bool) -> u64 {
     INCIDENT.store(scene.incident.as_ptr() as usize, Relaxed);
     EDGES.store(scene.edges.as_ptr() as usize, Relaxed);
     SURFACE.store(scene.surface.as_ptr() as usize, Relaxed);
-    let handle = ((scene.points.len() as u64) << 32) | scene.points.as_ptr() as u64;
+    let handle = district::handle(&scene.points);
     SQUARE.with(|slot| *slot.borrow_mut() = Some(scene));
     handle
 }

@@ -4,12 +4,13 @@ export const FACADE = 8;
 
 type WorldExports = {
   generate(): bigint;
+  square_mesh(i: number): bigint;
   copley(): bigint;
   district(): bigint;
   ranges(): number;
   plan(): number;
   detail(k: number): bigint;
-  facade_mesh(): bigint;
+  detail_mesh(): bigint;
   street(k: number): bigint;
   deck(x: number, z: number): number;
   walking_deck(x: number, z: number, previous: number): number;
@@ -54,13 +55,21 @@ function readWorld(wasm: WorldExports, handle: bigint, district: boolean) {
           const tile = street ? wasm.street(k) : wasm.detail(k);
           return readVertices(wasm, tile);
         },
-        facadeMesh() {
-          return readVertices(wasm, wasm.facade_mesh());
+        detailMesh() {
+          return readVertices(wasm, wasm.detail_mesh());
         },
       }
     : null;
   return {
     map,
+    squareMeshes: function* () {
+      if (district) return;
+      for (let i = 0; ; i++) {
+        const mesh = wasm.square_mesh(i);
+        if (mesh === 0n) break;
+        yield readVertices(wasm, mesh);
+      }
+    },
     incident: new Uint8Array(buffer, wasm.incident(), count),
     lamps: new Uint8Array(buffer, wasm.lamps(), 2048 * 2048 * 2),
     edges: new Uint8Array(buffer, edgeOffset, side * side * 4),

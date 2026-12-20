@@ -7,6 +7,9 @@ export function coverage(distance: number, start: number, end: number) {
   const t = Math.min(1, Math.max(0, (end - distance) / (end - start)));
   return t * t * (3 - 2 * t);
 }
+export function solidCoverage(assembly: number) {
+  return Math.min(1, Math.max(0, (assembly - 0.85) / 0.12));
+}
 export function tileCache(
   g: WebGL2RenderingContext,
   map: District,
@@ -53,7 +56,7 @@ export function tileCache(
       return;
     }
     const tile = upload(bytes, false);
-    const mesh = street ? null : map.facadeMesh();
+    const mesh = street ? null : map.detailMesh();
     cache.set(key, {
       ...tile,
       mesh: mesh?.length ? upload(mesh, true) : null,
@@ -66,7 +69,7 @@ export function tileCache(
   }
   const render = (camera: Camera, aspect: number, assembly: number, now = performance.now()) => {
     visibleMeshes.length = 0;
-    const solid = Math.min(1, Math.max(0, (assembly - 0.85) / 0.12));
+    const solid = solidCoverage(assembly);
     const candidates = [];
     for (let k = 0; k < count; k++) {
       const distance = distanceToTile(k, camera.x, camera.z);

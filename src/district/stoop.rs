@@ -1,8 +1,10 @@
 // Frontage coordinates are metres along the wall, above grade and toward the street.
-use super::{index, tile, District, Feature, Frame, Frontage, World, IRON, TILES};
+use super::{index, tile, District, Feature, Frame, Frontage, Splat, World, IRON, TILES};
+use crate::furniture::{self, bar, block, tread};
 const RISE: f32 = 0.16;
 const RUN: f32 = 0.29;
 const LANDING: f32 = 0.93;
+const PAVEMENT: f32 = 0.12;
 const UP: [f32; 3] = [0., 1., 0.];
 
 impl District {
@@ -73,12 +75,153 @@ impl Entry {
     pub(super) fn foot(&self) -> f32 {
         LANDING + (self.steps - 1) as f32 * RUN
     }
+    fn rail(&self, t: f32) -> [f32; 2] {
+        let h = self.steps as f32 * RISE;
+        [
+            PAVEMENT + h + 0.83 - t * (h - RISE),
+            LANDING - 0.15 + t * (self.foot() - LANDING + 0.1),
+        ]
+    }
+
+    fn garden_bounds(&self, len: f32) -> [(f32, f32); 2] {
+        [
+            (0.14, self.center - self.half - 0.22),
+            (self.center + self.half + 0.22, len - 0.14),
+        ]
+    }
+
+    pub(super) fn mesh(&self, out: &mut Vec<Splat>, f: Frame, len: f32) {
+        let c = self.center;
+        let a = self.half;
+        let top = PAVEMENT + self.steps as f32 * RISE;
+        let foot = self.foot();
+        for i in 0..self.steps {
+            let y = PAVEMENT + (i + 1) as f32 * RISE;
+            let front = foot - i as f32 * RUN;
+            let back = if i + 1 == self.steps {
+                0.088
+            } else {
+                front - RUN
+            };
+            tread(
+                out,
+                f,
+                [c - a, c + a],
+                [-0.14, y],
+                [front, back],
+                self.stone,
+            );
+        }
+        for side in [-1., 1.] {
+            let u = c + side * (a - 0.058);
+            let at = |y, d: f32| f.at(u, y, -d);
+            let rail = |t| {
+                let [y, d] = self.rail(t);
+                at(y, d)
+            };
+            bar(out, at(top + 0.83, 0.24), rail(0.), [0.05, 0.034], IRON);
+            bar(out, rail(0.), rail(1.), [0.05, 0.034], IRON);
+            let count = self.steps * 2;
+            for i in 0..count {
+                let t = i as f32 / (count - 1) as f32;
+                let [y, d] = self.rail(t);
+                let step = ((foot - d) / RUN).ceil().clamp(1., self.steps as f32);
+                bar(
+                    out,
+                    at(PAVEMENT + step * RISE - 0.037, d),
+                    at(y, d),
+                    [0.019, 0.023],
+                    IRON,
+                );
+            }
+            for (y, d) in [(top, 0.39), (PAVEMENT + RISE, foot - 0.085)] {
+                let rail_y = if d < LANDING - 0.15 {
+                    top + 0.85
+                } else {
+                    let t = (d - (LANDING - 0.15)) / (foot - LANDING + 0.1);
+                    self.rail(t)[0] + 0.025
+                };
+                block(
+                    out,
+                    f,
+                    [u - 0.048, u + 0.048],
+                    [y - 0.012, y + 0.026],
+                    [d + 0.04, d - 0.04],
+                    self.stone,
+                );
+                bar(out, at(y, d), at(rail_y, d), [0.044, 0.044], IRON);
+                bar(
+                    out,
+                    at(rail_y - 0.042, d),
+                    at(rail_y - 0.019, d),
+                    [0.062, 0.062],
+                    IRON,
+                );
+            }
+        }
+        for (lo, hi) in self.garden_bounds(len) {
+            if hi - lo <= 0.88 || self.yard <= 1.6 {
+                continue;
+            }
+            let d = self.yard - 0.07;
+            let curb = PAVEMENT + 0.14;
+            block(
+                out,
+                f,
+                [lo, hi],
+                [-0.14, curb],
+                [self.yard, self.yard - 0.16],
+                self.stone,
+            );
+            for span in [[lo, lo + 0.13], [hi - 0.13, hi]] {
+                block(
+                    out,
+                    f,
+                    span,
+                    [-0.14, curb],
+                    [self.yard - 0.16, 0.19],
+                    self.stone,
+                );
+            }
+            if (self.seed >> 21).is_multiple_of(5) {
+                continue;
+            }
+            let h = PAVEMENT + if self.seed & 0x10000 != 0 { 1.03 } else { 0.79 };
+            for y in [curb + 0.10, h - 0.09] {
+                bar(out, f.at(lo, y, -d), f.at(hi, y, -d), [0.031, 0.032], IRON);
+            }
+            let n = ((hi - lo) / 0.18).ceil() as usize;
+            for i in 0..=n {
+                let u = lo + (hi - lo) * i as f32 / n as f32;
+                let post = i == 0 || i == n || i.is_multiple_of(12);
+                let width = if post { 0.059 } else { 0.018 };
+                let y = h + if post { 0.075 } else { 0. };
+                bar(
+                    out,
+                    f.at(u, curb - 0.022, -d),
+                    f.at(u, y, -d),
+                    [width, width],
+                    IRON,
+                );
+                if post {
+                    bar(
+                        out,
+                        f.at(u, y - 0.03, -d),
+                        f.at(u, y, -d),
+                        [0.073, 0.073],
+                        IRON,
+                    );
+                }
+            }
+        }
+    }
+
     pub(super) fn draw(&self, w: &mut World, f: Frame, len: f32, close: bool) {
         let c = self.center;
         let h = self.steps as f32 * RISE;
         let foot = self.foot();
         let [nx, _, nz] = f.outward();
-        let at = |u, y, d: f32| f.at(c + u, y, -d);
+        let at = |u, y, d: f32| f.at(c + u, y + PAVEMENT, -d);
         let a = self.half;
         let stone = self.stone;
         // Preserve the main masses through the street-to-close fade.
@@ -107,7 +250,8 @@ impl Entry {
                 w.orient_since(start, f.outward(), 1);
             }
         } else {
-            // Closed risers, landing and stair cheeks. Each face has its own normal.
+            let stair_start = w.points.len();
+            // The same step profile supplies the dissolve and distant captures.
             for i in 0..self.steps {
                 let y = (i + 1) as f32 * RISE;
                 let d = foot - i as f32 * RUN;
@@ -142,12 +286,9 @@ impl Entry {
             }
             for sign in [-1., 1.] {
                 let u = sign * (a - 0.055);
-                let rail = |t: f32| {
-                    at(
-                        u,
-                        h + 0.83 - t * (h - RISE),
-                        LANDING - 0.15 + t * (foot - LANDING + 0.1),
-                    )
+                let rail = |t| {
+                    let [y, d] = self.rail(t);
+                    at(u, y - PAVEMENT, d)
                 };
                 w.line(at(u, h + 0.83, 0.24), rail(0.), IRON, 0.055);
                 w.line(rail(0.), rail(1.), IRON, 0.055);
@@ -163,6 +304,7 @@ impl Entry {
                     0.05,
                 );
             }
+            furniture::replay(&mut w.points[stair_start..]);
             // The door sits behind the projecting frame. Tall glazed panels share
             // the reflection response of the windows above.
             let double = self.seed & 0x40000 != 0;
@@ -241,7 +383,7 @@ impl Entry {
                 0.045,
             );
         }
-        for (lo, hi, sign) in [(0.14, c - a - 0.22, -1.), (c + a + 0.22, len - 0.14, 1.)] {
+        for ((lo, hi), sign) in self.garden_bounds(len).into_iter().zip([-1., 1.]) {
             if hi - lo > 0.88 && self.yard > 1.6 {
                 self.garden(w, f, lo, hi, close);
             }
@@ -271,7 +413,7 @@ impl Entry {
     fn garden(&self, w: &mut World, f: Frame, lo: f32, hi: f32, close: bool) {
         let d = self.yard;
         let span = hi - lo;
-        let at = |u, y, v: f32| f.at(u, y, -v);
+        let at = |u, y, v: f32| f.at(u, y + PAVEMENT, -v);
         let high = self.seed & 0x10000 != 0;
         let h = if high { 1.03 } else { 0.79 };
         let palette = match (self.seed >> 23) % 3 {
@@ -296,6 +438,7 @@ impl Entry {
             0x544130,
             0.185,
         );
+        let wall_start = w.points.len();
         w.panel(
             at(lo, 0., d),
             at(hi, 0., d),
@@ -353,6 +496,7 @@ impl Entry {
                 }
             }
         }
+        furniture::replay(&mut w.points[wall_start..]);
         for i in 0..n {
             let u = lo + span * (i as f32 + 0.5) / n as f32;
             let r = if high { 0.5 } else { 0.31 + w.r() * 0.17 };

@@ -226,3 +226,48 @@ impl super::World {
         }
     }
 }
+
+pub(super) fn fence_mesh(out: &mut Vec<super::Splat>, f: Frame, length: f32) {
+    use super::IRON;
+    use crate::furniture::{bar, block};
+    for y in [0.3, 0.86] {
+        bar(
+            out,
+            f.at(0., y, 0.),
+            f.at(length, y, 0.),
+            [0.043, 0.047],
+            IRON,
+        );
+    }
+    block(
+        out,
+        f,
+        [-0.086, 0.086],
+        [-0.14, 0.25],
+        [0.076, -0.076],
+        0x726b5d,
+    );
+    for (start, end, width) in [
+        (0.19, 1.13, 0.081),
+        (1.09, 1.15, 0.096),
+        (1.15, 1.18, 0.059),
+    ] {
+        bar(
+            out,
+            f.at(0., start, 0.),
+            f.at(0., end, 0.),
+            [width, width],
+            IRON,
+        );
+    }
+    for i in 1..20 {
+        let u = i as f32 * length / 20.;
+        bar(
+            out,
+            f.at(u, 0.22, 0.),
+            f.at(u, 1.046, 0.),
+            [0.023, 0.024],
+            IRON,
+        );
+    }
+}
