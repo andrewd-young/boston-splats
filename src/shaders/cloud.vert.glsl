@@ -28,7 +28,15 @@ void main() {
     1.35,
     124.0
   );
-  vec3 base = mix(color.rgb, vec3(0.99, 0.79, 0.62), 1.0 - exp(-max(q.z - 22.0, 0.0) * 0.0032));
+  // Surface samples share the ground's shadow field at their feet.
+  float height = max(0.0, p.y - grade(p.z));
+  float exposure = 1.0;
+  if (height < 3.0) {
+    vec2 shade = textureLod(field, p.xz / 256.0 + 0.5, 0.0).ba;
+    float ambient = mix(shade.x, shade.y, occurred(1969.0));
+    exposure = mix(ambient, 1.0, smoothstep(0.0, 3.0, height));
+  }
+  vec3 base = aerialPerspective(daylight(color.rgb, exposure), p - cam);
   rgb = mix(
     base,
     mix(vec3(0.68, 0.85, 0.91), vec3(1.0, 0.92, 0.66), step(0.78, k)),

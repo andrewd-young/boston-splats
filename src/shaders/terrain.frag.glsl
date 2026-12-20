@@ -10,15 +10,13 @@ void main() {
   float t = distance(cam, world);
   float fill = smoothstep(1859.0, 1876.0, year - p.x * 0.05 + sin(p.y * 0.23) * 2.0);
   vec3 normal = normalize(cross(dFdx(world), dFdy(world)));
-  float glint = pow(
-    max(0.0, dot(reflect(normalize(world - cam), normal), normalize(vec3(-0.46, 0.29, 1)))),
-    18.0
-  );
-  vec3 water = mix(
-    vec3(0.18, 0.34, 0.38),
-    vec3(0.92, 0.75, 0.52),
-    0.18 + glint * 0.78 + world.y * 0.55
-  );
+  vec3 view = normalize(world - cam);
+  // Short ripples perturb reflections without adding vertices to the mesh.
+  vec2 ripple = vec2(sin(p.x * 4.3 + p.y + clock), cos(p.y * 7.2 - 1.3 * clock));
+  vec3 waterNormal = normalize(vec3(ripple.x * 0.026, 1.0, ripple.y * 0.039));
+  float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(-view, waterNormal), 0.0, 1.0), 5.0);
+  vec3 reflected = skyRadiance(reflect(view, waterNormal));
+  vec3 water = mix(vec3(0.12, 0.3, 0.34), reflected, fresnel * 0.84);
   water = mix(water, vec3(0.49, 0.35, 0.18), smoothstep(0.04, 0.12, world.y));
   vec2 tile = p * vec2(1.35, 2.7);
   tile.x += mod(floor(tile.y), 2.0) * 0.5;
@@ -44,15 +42,16 @@ void main() {
     occurred(1969.0)
   );
   stone = mix(stone, road, ground.x);
-  stone = mix(
-    stone,
-    vec3(0.25, 0.48, 0.52) + 0.16 * sin(p.x * 11.0 + clock) * sin(p.y * 9.0),
-    ground.w
-  );
+  stone = mix(stone, mix(vec3(0.16, 0.38, 0.4), reflected, fresnel * 0.74), ground.w);
   vec4 grid = texture(field, p / 256.0 + 0.5);
   float shade = mix(grid.b, grid.a, occurred(1969.0));
   float dust = grain(floor(p * 24.0)) - 0.5;
-  vec3 col = mix(water, stone * max(0.31, shade), fill) + dust * 0.089;
-  col = mix(col, vec3(1.0, 0.82, 0.63), smoothstep(34.0, 76.0, t));
+  float diffuse = max(0.0, dot(normal, sunDirection));
+  float exposure = shade * clamp(0.63 + diffuse, 0.0, 1.0);
+  vec3 col = mix(water, daylight(stone, exposure), fill) + dust * 0.07;
+  col = aerialPerspective(col, world - cam);
+  // Fade only at the outside boundary of the finite terrain patch.
+  float edgeDistance = max(abs(p.x), abs(p.y - 20.0));
+  col = mix(col, horizon, smoothstep(70.0, 80.0, edgeDistance));
   frag = vec4(col, 1);
 }
