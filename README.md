@@ -6,7 +6,8 @@ Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders
 
 | Control     | Action                          |
 | ----------- | ------------------------------- |
-| 1 / 2       | Copley Square / Boylston Street |
+| 1 / 2 / 3   | Square / Boylston / fountain    |
+| F           | Toggle frame timing             |
 | Drag / WASD | Look around / walk              |
 | Space       | Replay splat assembly           |
 | R / H       | Reset camera / toggle interface |
@@ -45,6 +46,12 @@ in ground coordinates. The marks stay attached to paving, grass and stone
 as the camera moves. Filtering reduces shimmer at distance. They require
 no extra stored points and cannot be sliced by the ground depth test.
 
+## Shared motion and reflections
+
+The [common shader](src/shaders/common.glsl) defines one clock, wind field and reflection lookup. Foliage bends more with height. Water slopes and airborne droplets respond to the same gusts. The three jets are illustrative. Their positions drive both the ballistic spray and the expanding wave packets, inspired by [GLSL Studies, Liquids 02](https://github.com/gokayfem/glsl-studies#liquid-behavior-and-water-surfaces). The spray uses Gaussian point sprites. The basin uses a level surface with animated normals, refracted floor patterns and soft highlights.
+
+At startup, [three reflection probes](src/probes.ts) capture the generated splats around the fountain, Boylston and the square. Water, vehicle glass and windows sample those images with view-dependent angles and different blur levels. Empty pixels reveal the sky. The captures are static, so nearby reflections can shift out of alignment and reflected leaves and shadows do not follow the wind.
+
 ## What kind of splatting is this?
 
 A helpful search term is **procedural surfel rendering**. A surfel is a small sample of a surface. Here Rust assigns positions, colours, sizes and normals. WebGL projects points into elliptical footprints with Gaussian falloff. Shading comes from scene geometry, a sky model and light calculations. No photograph, camera texture or trained scene is required.
@@ -77,13 +84,15 @@ standalone toolchain in `.tools/rust` when Cargo is absent from PATH.
 The template and styles are in `src/view.html`. Controls and WebGL setup live in
 `src/main.ts`. Shaders, visibility and WebAssembly loading have separate modules.
 Rust generates the geometry in `src/lib.rs` and `src/landscape.rs`.
-The budget tests measure WebAssembly memory and submitted vertices at 1440 × 900.
+Use **F** at each preset to compare the same drawing resolution. The readout shows median and 95th percentile animation callback intervals in milliseconds over 120 frames. It includes browser scheduling and can be refresh-rate limited. It does not isolate GPU time. Changing views, resizing and hiding the tab reset the sample window.
+
+The 128 MiB guardrail covers WebAssembly memory only. It excludes GPU allocations such as the three 1024² RGBA reflection layers with mipmaps (about 16 MiB total). Use frame pacing and visual comparisons to guide quality decisions.
 
 Camera culling skip inactive groups of 2,048 vertices. Each packed vertex uses 24 bytes including the normal and material tag.
 
 ## Shaders
 
-Edit the sky, terrain, cloud and shadow programs in `src/shaders/*.vert.glsl` and
+Edit the sky, terrain, spray, probe, cloud and shadow programs in `src/shaders/*.vert.glsl` and
 `*.frag.glsl`. The renderer prepends `common.glsl` to each stage. The TypeScript
 barrel only exports file contents. esbuild embeds them in the offline game.
 

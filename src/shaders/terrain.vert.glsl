@@ -16,6 +16,7 @@ void main() {
   vec4 ground = surfaceAt(edges, 0.29);
   float lip = 0.058 * curbCoverage(edges, 0.185, 0.185);
   float h = grade(z) + lip + dot(ground, vec4(-0.09, 0.12, 0.21, 0.06));
+  h = mix(h, poolLevel, ground.w);
   world = vec3(x, h, z);
   vec3 q = transpose(basis) * (world - cam);
   gl_Position = vec4(q.xy * 2.0 * focal * res.y / res, q.z * 1.0002 - 0.2, q.z);

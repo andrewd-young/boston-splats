@@ -22,10 +22,16 @@
     canvas:active {
       cursor: grabbing;
     }
-    aside {
+    output {
+      position: fixed;
+      bottom: 3%;
+      width: 100%;
+      text-align: center;
+      text-shadow: 0 1px 4px black;
       pointer-events: none;
     }
     aside {
+      pointer-events: none;
       position: fixed;
       top: 6%;
       width: 100%;
@@ -35,8 +41,10 @@
     }
   </style>
   <canvas></canvas>
+  <output hidden></output>
   <aside>
-    Drag to look　·　WASD to walk　·　Space to reassemble　·　1 Square / 2 Boylston　·　H for help
+    Drag to look　·　WASD to walk　·　Space to reassemble　·　1 Square / 2 Boylston / 3
+    Fountain　·　F timing　·　H for help
   </aside>
   <script type="module">
     /* GAME */

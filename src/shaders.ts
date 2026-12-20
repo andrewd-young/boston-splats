@@ -7,3 +7,7 @@ export { default as cloudVertex } from "./shaders/cloud.vert.glsl";
 export { default as cloudFragment } from "./shaders/cloud.frag.glsl";
 export { default as shadowVertex } from "./shaders/shadow.vert.glsl";
 export { default as shadowFragment } from "./shaders/shadow.frag.glsl";
+export { default as probeVertex } from "./shaders/probe.vert.glsl";
+export { default as probeFragment } from "./shaders/probe.frag.glsl";
+export { default as sprayVertex } from "./shaders/spray.vert.glsl";
+export { default as sprayFragment } from "./shaders/spray.frag.glsl";

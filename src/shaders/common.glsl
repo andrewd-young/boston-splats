@@ -79,3 +79,39 @@ float directLight(vec3 point, float bias) {
       textureLod(shadowMap, uv - b, 0.0));
   return mix(1.0, sun, smoothstep(0.65, 1.0, assembly));
 }
+
+// Travelling gusts in metres, shared across materials. Secondary motion
+// samples the same field at the resting position to keep clusters together.
+const vec2 breeze = vec2(0.8, 0.6);
+float gust(vec2 p) {
+  return 0.55 * sin(dot(p, breeze) * 0.49 - clock * 1.7) +
+  0.3 * sin(dot(p, vec2(0.22, 0.77)) - clock * 2.4) +
+  0.15 * sin(dot(p, breeze) * 1.81 - clock * 5.1);
+}
+
+uniform highp sampler2DArray probes;
+const vec3 origins[3] = vec3[3](
+  vec3(-37.0, 0.28, 58.0),
+  vec3(-66.0, 1.7, -10.0),
+  vec3(0.0, 3.0, 12.0)
+);
+// Stereographic projection packs the sky and a strip below the horizon.
+vec2 probeXY(vec3 ray) {
+  return 0.77 * ray.xz / max(0.55, 1.0 + ray.y);
+}
+vec3 environment(vec3 p, vec3 ray, int layer, float roughness) {
+  vec3 base = mix(vec3(0.29, 0.25, 0.21), skyRadiance(ray), smoothstep(-0.24, 0.04, ray.y));
+  vec3 local = normalize(ray + clamp((p - origins[layer]) / 55.0, vec3(-0.52), vec3(0.52)));
+  vec2 uv = 0.5 + 0.5 * probeXY(local);
+  vec4 sampleColor = textureLod(probes, vec3(uv, float(layer)), roughness);
+  float weight = smoothstep(-0.24, -0.08, local.y) * smoothstep(0.65, 1.0, assembly);
+  return base * (1.0 - sampleColor.a * weight) + sampleColor.rgb * weight;
+}
+float fresnel(float cosine, float reflectance) {
+  return reflectance + (1.0 - reflectance) * pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0);
+}
+
+// Illustrative nozzles along the long axis of the mapped basin.
+// The water plane stays level while the surrounding paving slopes.
+const float poolLevel = -0.115;
+const vec2 jets[3] = vec2[3](vec2(-37.0, 51.0), vec2(-37.0, 58.0), vec2(-37.0, 65.0));

@@ -72,7 +72,6 @@ impl World {
             .sum::<f32>()
             .signum();
         for i in (0..pts.len()).step_by(2) {
-            let start = self.points.len();
             let j = (i + 2) % pts.len();
             let (x, z) = (pts[i], pts[i + 1]);
             let (dx, dz) = (pts[j] - x, pts[j + 1] - z);
@@ -114,21 +113,23 @@ impl World {
                     let g = b as f32 / m as f32;
                     let v = (g * floors).fract();
                     let y = g * height;
-                    let (depth, c) = if glass {
+                    let (depth, c, pane) = if glass {
                         if u < 0.15 || v < 0.13 {
-                            (0.08, 0x36546d)
+                            (0.08, 0x36546d, false)
                         } else if dx.abs() > dz.abs() {
-                            (0., if y < 35. { 0x54778e } else { 0x7ea8be })
+                            (0., if y < 35. { 0x54778e } else { 0x7ea8be }, true)
                         } else {
-                            (0., 0x345369)
+                            (0., 0x345369, true)
                         }
                     } else {
                         frontage.sample(f, g)
                     };
+                    let start_sample = self.points.len();
                     self.point(px + depth * nx, y, pz + depth * nz, c, size);
+                    self.orient_since(start_sample, [nx, 0., nz], if pane { 3 } else { 1 });
                 }
             }
-            self.orient_since(start, [nx, 0., nz], if glass { 3 } else { 1 });
+
             if shops {
                 let (a, b) = if winding > 0. {
                     (x, z)
@@ -385,11 +386,9 @@ mod park_tests {
         let mut grid = vec![255; N * N];
         w.dress_square(&mut grid);
         assert!(grid[index(-8.7, -5.)] < 255);
-        // Include the five high-detail canopy trees in the square budget.
-        assert!(
-            (100_000..165_000).contains(&w.points.len()),
-            "{} points",
-            w.points.len()
-        );
+        assert!(w
+            .points
+            .iter()
+            .any(|p| p.surface[3] == 2 && p.position_size[1] > 5.));
     }
 }

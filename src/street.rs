@@ -14,7 +14,6 @@ impl World {
         for bay in 0..bays {
             let center = (bay as f32 + 0.5) * span;
             let half = span * 0.43;
-            let start = self.points.len();
             for i in 0..=32 {
                 let u = center + half * (i as f32 / 16. - 1.);
                 let tint = if i % 16 == 0 {
@@ -24,11 +23,14 @@ impl World {
                 } else {
                     0x566477
                 };
+                let pane = self.points.len();
                 self.line(f.at(u, 0.24, -0.32), f.at(u, 2.86, -0.32), tint, 0.11);
+                self.orient_since(pane, f.outward(), if tint == IRON { 1 } else { 3 });
+                let awning = self.points.len();
                 self.line(f.at(u, 2.86, -0.37), f.at(u, 2.38, -1.48), fabric, 0.115);
                 self.line(f.at(u, 2.38, -1.48), f.at(u, 2.16, -1.48), fabric, 0.115);
+                self.orient_since(awning, f.outward(), 1);
             }
-            self.orient_since(start, f.outward(), 1);
             for y in [0.24, 1.93] {
                 self.line(
                     f.at(center - half, y, -0.42),

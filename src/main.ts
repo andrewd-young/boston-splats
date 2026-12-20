@@ -1,3 +1,5 @@
+import { captureProbes } from "./probes.ts";
+import { frameMeter } from "./timing.ts";
 import { createShadows } from "./shadows.ts";
 import { SPLAT_BYTES, generateWorld } from "./world.ts";
 import { partition, drawVisible } from "./visibility.ts";
@@ -75,10 +77,14 @@ attribute(0, 4, g.FLOAT, 0);
 attribute(1, 4, g.UNSIGNED_BYTE, 16, true);
 attribute(2, 4, g.BYTE, 20);
 createShadows(g, program(shaders.shadowVertex, shaders.shadowFragment), count);
+captureProbes(g, program(shaders.probeVertex, shaders.probeFragment), count);
 for (const receiver of [terrain, cloud]) {
   g.useProgram(receiver);
+  g.uniform1i(g.getUniformLocation(receiver, "probes"), 3);
   g.uniform1i(g.getUniformLocation(receiver, "shadowMap"), 1);
 }
+const meter = frameMeter(element("output"));
+document.addEventListener("visibilitychange", meter.reset);
 const hint = element("aside");
 let shown = performance.now();
 let x = 0,
@@ -91,6 +97,14 @@ const keys = new Set<string>();
 window.onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
+  if (e.code === "KeyF") meter.toggle();
+  if (["KeyR", "Digit1", "Digit2", "Digit3"].includes(e.code)) meter.reset();
+  if (e.code === "Digit3") {
+    x = -31;
+    z = 45;
+    yaw = -0.54;
+    pitch = -0.08;
+  }
   if (e.code === "KeyH") shown = performance.now() - shown < 5500 ? -Infinity : performance.now();
   if (e.code === "Space") {
     e.preventDefault();
@@ -117,7 +131,8 @@ canvas.onpointermove = (e) => {
     pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.004));
   }
 };
-const programs = [sky, terrain, cloud].map((p) => {
+const spray = program(shaders.sprayVertex, shaders.sprayFragment);
+const programs = [sky, terrain, cloud, spray].map((p) => {
   const uniforms = new Map(
     ["res", "cam", "assembly", "clock", "basis"].map((name) => [
       name,
@@ -133,11 +148,13 @@ function frame(now: number) {
   const width = Math.round(innerWidth * Math.min(devicePixelRatio, 1.5)),
     height = Math.round(innerHeight * Math.min(devicePixelRatio, 1.5));
   if (canvas.width !== width || canvas.height !== height) {
+    meter.reset();
     canvas.width = width;
     canvas.height = height;
     g.viewport(0, 0, width, height);
   }
 
+  meter.tick(performance.now(), width, height);
   hint.style.opacity = now - shown < 5500 ? "1" : "0";
   const assembly = Math.min(1, Math.abs(1 - Math.max(0, now - replayStart) / 1450));
   const s = Math.sin(yaw),
@@ -164,6 +181,15 @@ function frame(now: number) {
     } else if (p === terrain) {
       g.enable(g.DEPTH_TEST);
       g.drawArrays(g.TRIANGLE_STRIP, 0, 802 * 400);
+    } else if (p === spray) {
+      if (assembly > 0.56 && Math.hypot(x + 37, z - 58) < 95) {
+        g.enable(g.DEPTH_TEST);
+        g.enable(g.BLEND);
+        g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+        g.depthMask(false);
+        g.drawArrays(g.POINTS, 0, 3 * 1850);
+        g.depthMask(true);
+      }
     } else {
       g.enable(g.DEPTH_TEST);
       g.enable(g.BLEND);

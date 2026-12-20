@@ -32,8 +32,8 @@ impl Frontage {
         }
     }
 
-    // Return wall depth in metres. Group bays into repeating townhouse widths.
-    pub fn sample(&self, along: f32, up: f32) -> (f32, u32) {
+    // Return wall depth in metres, albedo and glazing flag. Group bays into repeating townhouse widths.
+    pub fn sample(&self, along: f32, up: f32) -> (f32, u32, bool) {
         let horizontal = along * self.bays as f32;
         let bay = horizontal.floor() as usize;
         let side = (horizontal.fract() - 0.5).abs();
@@ -49,16 +49,16 @@ impl Frontage {
             0.
         };
         if below_roof < 0.12 {
-            return (0.43, self.trim);
+            return (0.43, self.trim, false);
         }
         if below_roof < 0.22 {
-            return (0.21, 0x614037);
+            return (0.21, 0x614037, false);
         }
         if course < 0.18 {
-            return (0.12, 0x826553);
+            return (0.12, 0x826553, false);
         }
         if floor == 1 && v < 0.09 {
-            return (0.22 + projection, self.trim);
+            return (0.22 + projection, self.trim, false);
         }
         let opening = if floor == 0 { 0.31 } else { 0.225 };
         let sill = if floor == 0 { 0.17 } else { 0.24 };
@@ -68,7 +68,7 @@ impl Frontage {
             0.76
         };
         if side < opening + 0.055 && ((v - head).abs() < 0.053 || (v - sill).abs() < 0.04) {
-            return (projection + 0.12, self.trim);
+            return (projection + 0.12, self.trim, false);
         }
         if side < opening && v > sill && v < head {
             let tone = (group * 17 + floor * 7 + self.seed) % 11;
@@ -78,9 +78,9 @@ impl Frontage {
                 _ if v > 0.54 => 0x43515c,
                 _ => 0x202931,
             };
-            return (projection - 0.21, pane);
+            return (projection - 0.21, pane, true);
         }
-        (projection, self.masonry)
+        (projection, self.masonry, false)
     }
 }
 
@@ -90,9 +90,10 @@ mod tests {
     #[test]
     fn common_profile_has_real_relief() {
         let wall = Frontage::new(0., 0., 9.45, 16., false);
-        let (glass, _) = wall.sample(0.5, 0.375);
-        let (sill, _) = wall.sample(0.5, 0.31);
-        let (flat, _) = wall.sample(1. / 6., 0.375);
+        let (glass, _, is_pane) = wall.sample(0.5, 0.375);
+        let (sill, _, trim_is_pane) = wall.sample(0.5, 0.31);
+        let (flat, _, _) = wall.sample(1. / 6., 0.375);
+        assert!(is_pane && !trim_is_pane);
         assert!(sill > glass && glass > flat);
         assert!(wall.sample(0., 1.).0 > 0.);
     }

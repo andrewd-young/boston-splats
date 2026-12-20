@@ -81,16 +81,53 @@ vec3 sidewalk(vec2 p, float pixel) {
     smoothstep(0.012, 0.14, pixel)
   );
 }
+// Compute slopes analytically so sub-metre waves still resolve between vertices.
+vec3 pool(vec2 p, float edge, float pixel, float sun, vec3 view) {
+  float wind = gust(p);
+  float a = dot(p, vec2(4.6, 3.45)) - clock * 3.7 + 0.64 * wind;
+  float b = dot(p, vec2(-5.3, 8.2)) - clock * 4.9;
+  float fine = 1.0 - smoothstep(0.025, 0.16, pixel);
+  vec2 slope = 0.028 * breeze * cos(a) + 0.018 * vec2(-0.54, 0.84) * cos(b);
+  slope += fine * 0.013 * vec2(sin(2.7 * b + a), cos(3.4 * a - b));
+  float foam = 0.0;
+  float activeJets = smoothstep(0.56, 0.98, assembly);
+  for (int i = 0; i < 3; i++) {
+    vec2 offset = p - jets[i];
+    float r = length(offset);
+    float wave = r * 13.0 - clock * 7.5;
+    float packet = 0.5 + 0.5 * cos(r * 3.2 - clock * 2.7);
+    slope +=
+      activeJets *
+      offset /
+      max(0.04, r) *
+      (0.046 + 0.065 * packet) *
+      sin(wave) *
+      exp(-0.45 * r) *
+      fine;
+    foam += activeJets * exp(-1.7 * r * r) * (0.62 + 0.28 * sin(wave));
+  }
+  float depth = smoothstep(0.0, 1.4, edge);
+  vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+  vec3 ray = reflect(view, n);
+  vec3 reflection = environment(world, ray, 0, 0.52 + 1.9 * (1.0 - fine));
+  float shine = fresnel(dot(-view, n), 0.046);
+  vec2 bed = p - 0.24 * view.xz / max(0.35, -view.y) + slope * 1.6;
+  float focus = abs(sin(bed.x * 6.0 + a * 0.32) + cos(bed.y * 5.2 + b * 0.38));
+  float caustic = exp(-focus * 9.0) * sun * fine;
+  float dots = surfaceSplat(p * vec2(11.0, 19.0) + slope * 2.0, pixel * 15.0);
+  vec3 bottom = mix(vec3(0.33, 0.55, 0.53), vec3(0.045, 0.265, 0.305), depth);
+  bottom *= 0.73 + 0.26 * sun + 0.18 * noiseAt(bed * 2.0) + 0.65 * caustic;
+  vec3 water = mix(bottom, reflection, 0.14 + 0.81 * shine);
+  float glint = pow(max(0.0, dot(ray, sunDirection)), 440.0) * sun;
+  water += sunlight * glint * 0.82 + vec3(0.17, 0.23, 0.25) * dots;
+  float froth = foam * (0.55 + 0.68 * noiseAt(p * 23.0 + clock) + dots);
+  return mix(water, vec3(0.91, 0.97, 1.0), clamp(froth, 0.0, 1.0));
+}
 void main() {
   vec2 p = world.xz;
   float t = distance(cam, world);
   vec3 normal = normalize(cross(dFdx(world), dFdy(world)));
   vec3 view = normalize(world - cam);
-  // Short ripples perturb reflections without adding vertices to the mesh.
-  vec2 ripple = vec2(sin(p.x * 4.3 + p.y + clock), cos(p.y * 7.2 - 1.3 * clock));
-  vec3 waterNormal = normalize(vec3(ripple.x * 0.026, 1.0, ripple.y * 0.039));
-  float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(-view, waterNormal), 0.0, 1.0), 5.0);
-  vec3 reflected = skyRadiance(reflect(view, waterNormal));
   vec2 tile = p * vec2(1.35, 2.7);
   tile.x += mod(floor(tile.y), 2.0) * 0.5;
   vec2 edge = abs(fract(tile) - 0.5);
@@ -109,7 +146,6 @@ void main() {
   if (p.x < -74.0 || p.y < -53.0) stone = sidewalk(p, footprint);
   vec3 road = asphalt(p, footprint);
   stone = mix(stone, road, ground.x);
-  stone = mix(stone, mix(vec3(0.16, 0.38, 0.4), reflected, fresnel * 0.74), ground.w);
   float edgeWidth = clamp(footprint, 0.006, 0.15);
   float curb = curbCoverage(edges, 0.145, edgeWidth);
   float fleck = noiseAt(p * 110.0);
@@ -124,6 +160,8 @@ void main() {
   float visibilityToSun = directLight(world, 0.22);
   float exposure = 0.14 + visibilityToSun * clamp(0.56 + diffuse, 0.0, 0.86);
   vec3 col = daylight(stone, exposure) * shade + dust * 0.07;
+  float wet = ground.w * (1.0 - curb);
+  if (wet > 0.001) col = mix(col, pool(p, edges.z, footprint, visibilityToSun, view), wet);
   col = aerialPerspective(col, world - cam);
   // Fade only at the outside boundary of the finite terrain patch.
   float edgeDistance = max(abs(p.x), abs(p.y - 20.0));

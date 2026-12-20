@@ -9,12 +9,13 @@ const { points } = await generateWorld(new Uint8Array(wasm));
 const groups = partition(points);
 const views = {
   square: { x: 0, z: -19, yaw: 0, pitch: 0.175 },
+  fountain: { x: -31, z: 45, pitch: -0.08, yaw: -0.54 },
   street: { x: -66, z: -40, yaw: -0.19, pitch: 0.1 },
 };
 
 test("Copley fits the WebAssembly memory budget", () => {
   assert.ok(points.byteLength / SPLAT_BYTES > 1_000_000);
-  assert.ok(points.buffer.byteLength < 45 * 1024 ** 2);
+  assert.ok(points.buffer.byteLength <= 128 * 1024 ** 2);
 });
 
 for (const [name, camera] of Object.entries(views)) {

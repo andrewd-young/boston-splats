@@ -17,6 +17,12 @@ void main() {
     return;
   }
   vec3 p = pos.xyz;
+  if (surface.w == 2.0) {
+    float bend = gust(pos.xz);
+    float flutter = sin(clock * 7.2 + pos.y * 3.5 + 6.28 * k);
+    p.xz += breeze * (bend * min(0.16, max(0.0, pos.y) * 0.018) + 0.019 * flutter);
+    p.y += 0.025 * bend + 0.014 * flutter;
+  }
   if (phase > 0.0) {
     float a = k * 79.0 + clock * 0.65;
     p.y += phase * phase * (5.0 + k * 23.0);
@@ -65,11 +71,9 @@ void main() {
   vec3 lit = daylight(color.rgb, exposure) * ambient;
   if (glass) {
     vec3 reflected = reflect(-view, normal);
-    lit = mix(
-      lit,
-      skyRadiance(reflected) * vec3(0.48, 0.67, 0.84),
-      0.13 + 0.28 * pow(1.0 - facing, 3.0)
-    );
+    int layer = p.x < -48.0 ? 1 : 2;
+    vec3 scene = environment(p, reflected, layer, 1.45);
+    lit = mix(lit, scene * vec3(0.79, 0.9, 0.99), 0.32 + 0.56 * fresnel(facing, 0.12));
   }
   vec3 base = aerialPerspective(lit, p - cam);
   rgb = mix(
