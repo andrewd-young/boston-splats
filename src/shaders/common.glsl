@@ -83,10 +83,26 @@ float directLight(vec3 point, float bias) {
 // Travelling gusts in metres, shared across materials. Secondary motion
 // samples the same field at the resting position to keep clusters together.
 const vec2 breeze = vec2(0.8, 0.6);
-float gust(vec2 p) {
-  return 0.55 * sin(dot(p, breeze) * 0.49 - clock * 1.7) +
-  0.3 * sin(dot(p, vec2(0.22, 0.77)) - clock * 2.4) +
-  0.15 * sin(dot(p, breeze) * 1.81 - clock * 5.1);
+uniform highp sampler2D flowField;
+vec2 windAt(vec2 p, float time) {
+  vec2 uv = (p - breeze * time * 2.1) / 64.0;
+  vec2 large = textureLod(flowField, uv, 0.0).rg * 2.0 - 1.0;
+  vec2 small = textureLod(flowField, uv * 3.2 + vec2(0.014, -0.008) * time, 0.0).rg * 2.0 - 1.0;
+  return 0.78 * large + 0.32 * small;
+}
+// Stable patches of warm and cool pigment cross the seam between
+// ground cover and the individual plant samples.
+vec3 foliageTint(vec2 p) {
+  vec2 variation = textureLod(flowField, p / 23.0, 0.0).rg - 0.5;
+  return vec3(1.0) + vec3(0.41, 0.29, 0.14) * variation.x + vec3(0.18, 0.025, -0.15) * variation.y;
+}
+const vec3 night = vec3(0.003, 0.006, 0.013);
+float sceneLight() {
+  return smoothstep(0.31, 0.97, assembly);
+}
+float gaussian(vec2 delta, vec2 compression) {
+  float projected = dot(vec2(delta.x, -delta.y), compression);
+  return exp(-3.6 * (dot(delta, delta) + projected * projected));
 }
 
 uniform highp sampler2DArray probes;

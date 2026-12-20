@@ -1,3 +1,4 @@
+import { windField } from "./wind.ts";
 import { captureProbes } from "./probes.ts";
 import { frameMeter } from "./timing.ts";
 import { createShadows } from "./shadows.ts";
@@ -16,12 +17,13 @@ function fail(message: string): never {
   throw Error(message);
 }
 const g =
-  canvas.getContext("webgl2", { alpha: false, antialias: false }) ?? fail("WebGL 2 is required.");
+  canvas.getContext("webgl2", { alpha: false, antialias: true }) ?? fail("WebGL 2 is required.");
 async function uploadWorld() {
   const { points, surface, edges } = await generateWorld(
     Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
   );
   for (const [unit, bytes, internal, format] of [
+    [g.TEXTURE4, windField(512), g.RG8, g.RG],
     [g.TEXTURE0, surface, g.R8, g.RED],
     [g.TEXTURE2, edges, g.RGBA8, g.RGBA],
   ] as const) {
@@ -31,7 +33,7 @@ async function uploadWorld() {
     for (const key of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER])
       g.texParameteri(g.TEXTURE_2D, key, g.LINEAR);
     for (const key of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
-      g.texParameteri(g.TEXTURE_2D, key, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, key, unit === g.TEXTURE4 ? g.REPEAT : g.CLAMP_TO_EDGE);
   }
   g.activeTexture(g.TEXTURE0);
   const buf = g.createBuffer();
@@ -61,6 +63,9 @@ const terrain = program(shaders.terrainVertex, shaders.terrainFragment);
 g.useProgram(terrain);
 g.uniform1i(g.getUniformLocation(terrain, "edgeField"), 2);
 const cloud = program(shaders.cloudVertex, shaders.cloudFragment);
+const multisampled = Number(g.getParameter(g.SAMPLES)) > 1;
+g.useProgram(cloud);
+g.uniform1i(g.getUniformLocation(cloud, "multisampled"), Number(multisampled));
 
 // Mirrors the repr(C) Splat in lib.rs.
 function attribute(
@@ -109,6 +114,7 @@ window.onkeydown = (e) => {
   if (e.code === "Space") {
     e.preventDefault();
     replayStart = performance.now();
+    shown = -Infinity;
   }
   if (e.code === "Digit2") {
     x = -66;
@@ -133,6 +139,8 @@ canvas.onpointermove = (e) => {
 };
 const spray = program(shaders.sprayVertex, shaders.sprayFragment);
 const programs = [sky, terrain, cloud, spray].map((p) => {
+  g.useProgram(p);
+  g.uniform1i(g.getUniformLocation(p, "flowField"), 4);
   const uniforms = new Map(
     ["res", "cam", "assembly", "clock", "basis"].map((name) => [
       name,
@@ -192,8 +200,9 @@ function frame(now: number) {
       }
     } else {
       g.enable(g.DEPTH_TEST);
-      g.enable(g.BLEND);
-      g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+      // A partially covered leaf may occlude only the samples it actually covers.
+      g.disable(g.BLEND);
+      if (multisampled) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
       drawVisible(
         groups,
         { x, z, yaw, pitch },
@@ -201,6 +210,7 @@ function frame(now: number) {
         assembly < 1,
         (first, count) => g.drawArrays(g.POINTS, first, count),
       );
+      if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     }
   }
   requestAnimationFrame(frame);

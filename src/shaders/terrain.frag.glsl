@@ -16,10 +16,10 @@ float noiseAt(vec2 p) {
   );
 }
 vec3 turf(vec2 p, float nearDetail) {
-  float patchiness = noiseAt(p * 1.4);
-  float blades = noiseAt(vec2(p.x + p.y * 0.42, p.y) * vec2(88, 23));
-  return mix(vec3(0.23, 0.33, 0.105), vec3(0.54, 0.6, 0.225), patchiness) *
-  (1.0 + nearDetail * (blades - 0.5) * 0.68);
+  float patches = noiseAt(p * 1.4);
+  return foliageTint(p) *
+  mix(vec3(0.19, 0.26, 0.1), vec3(0.41, 0.5, 0.18), patches) *
+  (1.0 - 0.16 * nearDetail);
 }
 // Evaluate small elliptical splats in the tangent plane of the ground.
 // Jitter stays inside each cell. Tapering at its borders avoids seams.
@@ -31,7 +31,7 @@ float surfaceSplat(vec2 uv, float pixelSize) {
   vec2 offset = vec2(seed, grain(cell + 17.8)) - 0.5;
   vec2 delta = local - 0.47 * offset;
   float spread = 0.026 + pixelSize * pixelSize * 0.25;
-  float weight = exp(-dot(delta, delta) / spread);
+  float weight = gaussian(delta * inversesqrt(3.6 * spread), vec2(0.0));
   float mask = 1.0 - smoothstep(0.32, 0.5, max(abs(local.x), abs(local.y)));
   return (grain(cell + 5.6) - 0.5) * weight * mask * (0.026 / spread);
 }
@@ -83,16 +83,17 @@ vec3 sidewalk(vec2 p, float pixel) {
 }
 // Compute slopes analytically so sub-metre waves still resolve between vertices.
 vec3 pool(vec2 p, float edge, float pixel, float sun, vec3 view) {
-  float wind = gust(p);
+  vec2 flow = windAt(p, clock);
+  float wind = dot(flow, breeze);
   float a = dot(p, vec2(4.6, 3.45)) - clock * 3.7 + 0.64 * wind;
-  float b = dot(p, vec2(-5.3, 8.2)) - clock * 4.9;
+  float b = dot(p, vec2(-5.3, 8.2)) - clock * 4.9 + flow.y;
   float fine = 1.0 - smoothstep(0.025, 0.16, pixel);
   vec2 slope = 0.028 * breeze * cos(a) + 0.018 * vec2(-0.54, 0.84) * cos(b);
   slope += fine * 0.013 * vec2(sin(2.7 * b + a), cos(3.4 * a - b));
   float foam = 0.0;
   float activeJets = smoothstep(0.56, 0.98, assembly);
   for (int i = 0; i < 3; i++) {
-    vec2 offset = p - jets[i];
+    vec2 offset = p - jets[i] - 0.28 * windAt(jets[i], clock - 0.9);
     float r = length(offset);
     float wave = r * 13.0 - clock * 7.5;
     float packet = 0.5 + 0.5 * cos(r * 3.2 - clock * 2.7);
@@ -112,7 +113,9 @@ vec3 pool(vec2 p, float edge, float pixel, float sun, vec3 view) {
   vec3 reflection = environment(world, ray, 0, 0.52 + 1.9 * (1.0 - fine));
   float shine = fresnel(dot(-view, n), 0.046);
   vec2 bed = p - 0.24 * view.xz / max(0.35, -view.y) + slope * 1.6;
-  float focus = abs(sin(bed.x * 6.0 + a * 0.32) + cos(bed.y * 5.2 + b * 0.38));
+  float focus = abs(
+    sin(bed.x * 6.0 + a * 0.32 + flow.x * 1.6) + cos(bed.y * 5.2 + b * 0.38 + flow.y * 1.6)
+  );
   float caustic = exp(-focus * 9.0) * sun * fine;
   float dots = surfaceSplat(p * vec2(11.0, 19.0) + slope * 2.0, pixel * 15.0);
   vec3 bottom = mix(vec3(0.33, 0.55, 0.53), vec3(0.045, 0.265, 0.305), depth);
@@ -166,5 +169,12 @@ void main() {
   // Fade only at the outside boundary of the finite terrain patch.
   float edgeDistance = max(abs(p.x), abs(p.y - 20.0));
   col = mix(col, horizon, smoothstep(125.0, 195.0, edgeDistance));
-  frag = vec4(col, 1);
+  if (assembly < 1.0) {
+    float dissolve = clamp(assembly + 0.36 * marks + 0.14 * (noiseAt(p * 1.8) - 0.5), 0.0, 1.0);
+    float weight = smoothstep(0.28, 0.92, dissolve);
+    float sparks = max(marks, 0.0) * sin(3.14159 * assembly) * smoothstep(0.1, 0.45, assembly);
+    col = mix(night, col, weight * sceneLight()) + sparks * vec3(0.59, 0.78, 0.92);
+  }
+  frag = vec4(col, 1.0);
+
 }

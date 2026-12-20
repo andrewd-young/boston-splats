@@ -90,7 +90,7 @@ impl World {
             self.orient_since(
                 start,
                 [0., length / norm, slope / norm],
-                if windshield { 3 } else { 1 },
+                if windshield { 5 } else { 1 },
             );
             for side in [-1., 1.] {
                 let start = self.points.len();
@@ -115,7 +115,7 @@ impl World {
                         if pane { 0x283f50 } else { IRON },
                         radius,
                     );
-                    self.orient_since(start, [-side, 0., 0.], if pane { 3 } else { 1 });
+                    self.orient_since(start, [-side, 0., 0.], if pane { 5 } else { 1 });
                 }
             }
         }

@@ -9,5 +9,5 @@ float hash(vec2 p) {
 void main() {
   vec3 ray = normalize(basis * vec3(uv * res / res.y / (2.0 * focal), 1));
   vec3 col = skyRadiance(ray);
-  frag = vec4(col + (hash(gl_FragCoord.xy) - 0.5) * 0.026, 1);
+  frag = vec4(mix(night, col + (hash(gl_FragCoord.xy) - 0.5) * 0.026, sceneLight()), 1.0);
 }

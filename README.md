@@ -14,7 +14,7 @@ Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders
 
 ## What comes from a map?
 
-The renderer generates roughly 1.6 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
+The renderer generates roughly 2.6 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
 
 | Input                                 | What the generator does                                                                         | What is inferred                                                  |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -46,11 +46,17 @@ in ground coordinates. The marks stay attached to paving, grass and stone
 as the camera moves. Filtering reduces shimmer at distance. They require
 no extra stored points and cannot be sliced by the ground depth test.
 
+[Grass](src/grass.rs) grows in seeded tufts of eight elliptical splats. The same signed distances keep the roots clear of granite, paving and water. Individual tufts fade between 12 and 26 metres. The terrain carries the same patches of foliage colour underneath. Only nearby groups enter the main draw pass.
+
 ## Shared motion and reflections
 
 The [common shader](src/shaders/common.glsl) defines one clock, wind field and reflection lookup. Foliage bends more with height. Water slopes and airborne droplets respond to the same gusts. The three jets are illustrative. Their positions drive both the ballistic spray and the expanding wave packets, inspired by [GLSL Studies, Liquids 02](https://github.com/gokayfem/glsl-studies#liquid-behavior-and-water-surfaces). The spray uses Gaussian point sprites. The basin uses a level surface with animated normals, refracted floor patterns and soft highlights.
 
 At startup, [three reflection probes](src/probes.ts) capture the generated splats around the fountain, Boylston and the square. Water, vehicle glass and windows sample those images with view-dependent angles and different blur levels. Empty pixels reveal the sky. The captures are static, so nearby reflections can shift out of alignment and reflected leaves and shadows do not follow the wind.
+
+A splat stores a normal and a material tag. It has no independent reflectivity slider. [The vertex shader](src/shaders/cloud.vert.glsl) reflects the viewing ray around that normal, then looks up the scene in the local probe. A Fresnel curve strengthens reflections at grazing angles. Building glass (3) uses a blurrier lookup than car glass (5). Tuning is artistic. Water computes its normal and reflection per pixel from the wave slopes.
+
+[The wind generator](src/wind.ts) bakes the rotated gradient of four scales of periodic noise into a 512 × 512 two-channel texture. Two moving lookups give nearby leaves, tufts and jets related motion. Spray carries the wind at launch. This is a filtered approximation to curl noise. Quantization and interpolation can introduce divergence.
 
 ## What kind of splatting is this?
 
@@ -58,13 +64,20 @@ A helpful search term is **procedural surfel rendering**. A surfel is a small sa
 
 In [3D Gaussian Splatting for Real-Time Radiance Field Rendering](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/), photographs supervise optimization of a 3D scene. The model can store direction-dependent colour using spherical harmonics. Seeing photographic detail does not mean the viewer is projecting the original photos onto the scene each frame.
 
-This game uses a simpler approximation. A depth test and alpha blending can leave hard edges and imperfect overlaps. Normals control ellipse orientation and foreshortening. There is no learned covariance, full visibility sort or reconstruction pass.
+This game uses a simpler approximation. The [shared Gaussian](src/shaders/common.glsl) shapes vegetation, architecture, paving marks and droplets. The opaque splats use a pixel-width transition at the contour and alpha-to-coverage when multisampling is available. This lets the next leaf fill uncovered samples. The fallback uses a screen-space coverage threshold and can appear grainier. Spray blends without writing depth. Space fades the sky and ground to near-black while the city disperses. Normals control ellipse orientation and foreshortening. There is no learned covariance, full visibility sort or reconstruction pass.
 
 ### Open-source inspirations
 
 - [3merillon/Solar-System](https://github.com/3merillon/Solar-System) inspired the offline Rust/WebAssembly approach and the use of geographic data at different scales. Boston Unbuilt uses WebGL 2.
 - [gokayfem/glsl-studies](https://github.com/gokayfem/glsl-studies) inspired the procedural materials and early shoreline experiments, especially the [tidal salt marsh](https://github.com/gokayfem/glsl-studies/blob/main/terrain/lib/08_tidal_marsh.glsl).
 - [Bndrwe/bob](https://github.com/Bndrwe/bob) informed the idea of parameterized architectural parts. The current game generates facades directly in Rust. Bob is an authoring reference and is not required to build the game.
+
+### Rendering sources
+
+- [Bridson, Hourihan and Nordenstam, Curl-Noise for Procedural Fluid Flow (SIGGRAPH 2007)](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf) inspired the shared swirling velocity field.
+- [GPU Gems 3, Vegetation Procedural Animation and Shading in Crysis](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) informed the split between broad canopy bending and finer leaf flutter.
+- [GPU Gems, Rendering Countless Blades of Waving Grass](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-7-rendering-countless-blades-waving-grass) covers grouping and wind motion. Here each group consists of point samples.
+- [Physically Based Rendering, Rough Dielectric BSDF](https://www.pbr-book.org/4ed/Reflection_Models/Rough_Dielectric_BSDF) gives the physical context for rough glass. This renderer approximates roughness with filtered environment captures.
 
 ### Further reading
 

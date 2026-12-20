@@ -3,6 +3,7 @@ layout(location = 1) in vec4 color;
 layout(location = 2) in vec4 surface;
 flat out vec2 compression;
 flat out float cutoff;
+flat out float rootShade;
 out vec3 rgb;
 out float opacity;
 void main() {
@@ -17,11 +18,19 @@ void main() {
     return;
   }
   vec3 p = pos.xyz;
-  if (surface.w == 2.0) {
-    float bend = gust(pos.xz);
-    float flutter = sin(clock * 7.2 + pos.y * 3.5 + 6.28 * k);
-    p.xz += breeze * (bend * min(0.16, max(0.0, pos.y) * 0.018) + 0.019 * flutter);
-    p.y += 0.025 * bend + 0.014 * flutter;
+  bool grass = surface.w == 4.0;
+  float fade = grass ? 1.0 - smoothstep(12.0, 26.0, distance(cam.xz, pos.xz)) : 1.0;
+  rootShade = grass ? fade : 0.0;
+  vec2 bend = vec2(0.0);
+  if (surface.w == 2.0 || grass) {
+    bend = windAt(pos.xz, clock);
+    if (grass) {
+      p.xz += pos.w * bend * 0.27;
+    } else {
+      vec2 flutter = windAt(pos.xz * 3.0 + pos.y * 0.6, clock * 1.45);
+      p.xz += bend * min(0.22, max(0.0, pos.y) * 0.023) + 0.031 * flutter;
+      p.y += 0.034 * dot(flutter, breeze);
+    }
   }
   if (phase > 0.0) {
     float a = k * 79.0 + clock * 0.65;
@@ -38,8 +47,9 @@ void main() {
   // A tilted circular patch projects to an ellipse. Its short axis follows
   // the projected normal. Keep a finite thickness for grazing views.
   bool leaf = surface.w == 2.0;
-  cutoff = leaf ? 0.17 : 0.22;
-  bool glass = surface.w == 3.0;
+  cutoff = leaf || grass ? 0.17 : 0.22;
+  bool car = surface.w == 5.0;
+  bool glass = surface.w == 3.0 || car;
   vec3 normal = surface.w > 0.0 ? normalize(surface.xyz) : vec3(0, 1, 0);
   vec3 view = normalize(cam - p);
   vec3 cameraNormal = transpose(basis) * normal;
@@ -48,6 +58,13 @@ void main() {
   float facing = abs(dot(normal, view));
   float ratio = leaf ? 0.48 + 0.22 * k : mix(0.52, 1.0, facing);
   if (surface.w == 0.0) ratio = 1.0;
+  if (grass) {
+    vec3 blade = transpose(basis) * vec3(normal.x + bend.x * 0.48, 0.72, normal.z + bend.y * 0.48);
+    axis = blade.xy / max(0.001, length(blade.xy));
+    axis = vec2(axis.y, -axis.x);
+    ratio = mix(0.28, 0.55, k);
+    gl_PointSize *= 0.84 + 0.16 * fade;
+  }
   ratio = mix(ratio, 1.0, phase);
   compression = axis * sqrt(max(0.0, 1.0 / (ratio * ratio) - 1.0));
   gl_PointSize *= leaf ? 1.22 : 1.11;
@@ -56,6 +73,7 @@ void main() {
   if (height < 3.0) {
     ambient = mix(ambientAt(p.xz), 1.0, smoothstep(0.0, 3.0, height));
   }
+  rootShade *= 1.0 - phase;
   float incidence = dot(normal, sunDirection);
   float diffuse = leaf ? abs(incidence) : max(incidence, 0.0);
   float visibilityToSun = directLight(p, 0.18 + pos.w * 1.2);
@@ -69,11 +87,16 @@ void main() {
     exposure += visibilityToSun * (0.18 * max(-incidence, 0.0) + 0.28 * throughLeaf);
   }
   vec3 lit = daylight(color.rgb, exposure) * ambient;
+  if (grass || leaf) lit *= foliageTint(pos.xz);
   if (glass) {
     vec3 reflected = reflect(-view, normal);
     int layer = p.x < -48.0 ? 1 : 2;
-    vec3 scene = environment(p, reflected, layer, 1.45);
-    lit = mix(lit, scene * vec3(0.79, 0.9, 0.99), 0.32 + 0.56 * fresnel(facing, 0.12));
+    vec3 scene = environment(p, reflected, layer, car ? 0.69 : 1.45);
+    lit = mix(
+      lit,
+      scene * vec3(0.79, 0.9, 0.99),
+      (car ? 0.41 : 0.32) + 0.56 * fresnel(facing, car ? 0.05 : 0.12)
+    );
   }
   vec3 base = aerialPerspective(lit, p - cam);
   rgb = mix(
@@ -82,5 +105,5 @@ void main() {
     smoothstep(0.01, 0.37, phase)
   );
   rgb += vec3(0.22, 0.235, 0.25) * exp(-abs(phase - 0.23) * 23.0);
-  opacity = 1.0 - smoothstep(0.52, 1.0, phase);
+  opacity = fade * (1.0 - smoothstep(0.52, 1.0, phase));
 }

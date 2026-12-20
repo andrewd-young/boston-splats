@@ -6,6 +6,7 @@ export function partition(points: Uint8Array) {
     groups = [];
   for (let i = 0; i < count; i += 2048) {
     const end = Math.min(i + 2048, count);
+    let lawn = true;
     let x0 = Infinity,
       x1 = -Infinity,
       y0 = Infinity,
@@ -13,6 +14,7 @@ export function partition(points: Uint8Array) {
       z0 = Infinity,
       z1 = -Infinity;
     for (let j = i; j < end; j++) {
+      lawn &&= points[j * SPLAT_BYTES + 23] === 4;
       const x = pos[j * (SPLAT_BYTES / 4)],
         y = pos[j * (SPLAT_BYTES / 4) + 1],
         z = pos[j * (SPLAT_BYTES / 4) + 2];
@@ -26,6 +28,7 @@ export function partition(points: Uint8Array) {
     groups.push({
       i,
       end,
+      lawn,
       x: (x0 + x1) / 2,
       y: (y0 + y1) / 2,
       z: (z0 + z1) / 2,
@@ -68,6 +71,7 @@ export function drawVisible(
     // Allow for 11 m horizontal and 28 m vertical drift while splats are in flight.
     const r = group.r + (assembling ? 31 : 0);
     if (
+      (group.lawn && dx * dx + dz * dz > (26 + group.r) ** 2) ||
       depth + r < 0.1 ||
       Math.abs(c * dx - s * dz) > depth * kx + r * ax ||
       Math.abs(v * dy - u * forward) > depth * ky + r * ay

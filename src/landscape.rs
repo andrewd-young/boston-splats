@@ -163,11 +163,11 @@ impl World {
         let lean = (self.r() - 0.5) * r * 0.55;
         let street = (x + 66.).abs() < 16. && (-70. ..90.).contains(&z);
         let (spacing, count) = if near {
-            (0.114, 1400)
+            (0.089, 2200)
         } else if street {
-            (0.153, 625)
+            (0.116, 1060)
         } else {
-            (0.36, 92)
+            (0.255, 172)
         };
         self.line([x, 0., z], [x, h, z], 0x473533, 0.29);
         for branch in 0..9 {
@@ -200,7 +200,7 @@ impl World {
                 }
                 let angle = self.r() * TAU;
                 let v = self.r() * 2. - 1.;
-                let s = reach * (if near || street { 0.51 } else { 0.88 }) * self.r().cbrt();
+                let s = reach * (if near || street { 0.46 } else { 0.88 }) * self.r().cbrt();
                 let b = s * (1. - v * v).sqrt();
                 let y = cluster[1] + s * v;
                 let tone = (y - h) / r + self.r() * 0.58;

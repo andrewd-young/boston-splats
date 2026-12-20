@@ -190,22 +190,30 @@ impl World {
 }
 
 mod edges;
+mod grass;
+static EDGES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 mod frontage;
 mod landscape;
 mod park;
 mod street;
 #[no_mangle]
 pub extern "C" fn edges() -> *const u8 {
-    edges::bake().leak().as_ptr().cast()
+    EDGES.load(std::sync::atomic::Ordering::Relaxed) as *const u8
 }
 #[no_mangle]
 pub extern "C" fn generate() -> u64 {
     let mut w = World {
-        points: Vec::with_capacity(1_720_000),
+        points: Vec::with_capacity(3_000_000),
         seed: 1789,
     };
     w.scene();
     let surface = w.ground_cover();
+    let edges = edges::bake();
+    w.lawn(&edges);
+    EDGES.store(
+        edges.leak().as_ptr() as usize,
+        std::sync::atomic::Ordering::Relaxed,
+    );
     for point in &mut w.points {
         let p = &mut point.position_size;
         p[1] += grade(p[2]);
