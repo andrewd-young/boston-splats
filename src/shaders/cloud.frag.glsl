@@ -13,7 +13,7 @@ void main() {
   float weight = gaussian(v, compression * (1.0 + 0.42 * tip * tip));
   // Filter the Gaussian contour over the pixel footprint. Alpha becomes a
   // sample mask, never a mix with the sky written into opaque depth.
-  float width = clamp(0.6 * fwidth(weight), 0.001, cutoff);
+  float width = clamp(0.6 * fwidth(weight), 0.63 * cutoff, cutoff);
   float coverage = smoothstep(cutoff - width, cutoff + width, weight) * opacity;
   if (coverage < 0.01) discard;
   if (!multisampled) {

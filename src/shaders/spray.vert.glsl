@@ -11,8 +11,8 @@ void main() {
   float id = float(gl_VertexID);
   float seed = randomSeed(id + 0.3);
   float angle = randomSeed(id + 24.8) * 6.283185;
-  float speed = (nozzle == 1 ? 6.25 : 4.75) * (0.62 + 0.38 * seed);
-  float duration = 2.0 * speed / 9.81;
+  float speed = jetSpeed(nozzle, seed);
+  float duration = flightTime(speed);
   float age = fract(clock / duration + randomSeed(id + 1.7));
   float time = age * duration;
   float lift = time * (speed - 4.905 * time);

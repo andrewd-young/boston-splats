@@ -58,7 +58,7 @@ At startup and whenever the time changes, [three reflection probes](src/probes.t
 
 A splat stores a normal and a material tag. It has no independent reflectivity slider. [The vertex shader](src/shaders/cloud.vert.glsl) reflects the viewing ray around that normal, then looks up the scene in the local probe. A Fresnel curve strengthens reflections at grazing angles. Building glass (3) uses a blurrier lookup than car glass (5). Tuning is artistic. Water computes its normal and reflection per pixel from the wave slopes.
 
-[The wind generator](src/wind.ts) bakes the rotated gradient of four scales of periodic noise into a 512 × 512 two-channel texture. A single horizontal velocity carries a band of gusts across the noise field. Grass responds immediately, leaves trail by 0.36 seconds, and the same moving coordinates drive ripple direction and reflection blur. Spray and impact rings sample launch wind. This is a filtered approximation to curl noise. Quantization and interpolation can introduce divergence.
+[The wind generator](src/wind.ts) bakes a periodic field of eddies. A broad gust travels at 3 m/s over grass and water. In the canopy, smaller eddies vary with height and leaves lag by 0.18–0.46 seconds. Water roughness follows the gust, while rings spread separately from each jet. Their centres use the launch wind of a representative droplet. These speeds and delays are illustrative.
 
 ## What kind of splatting is this?
 
@@ -66,7 +66,7 @@ A helpful search term is **procedural surfel rendering**. A surfel is a small sa
 
 In [3D Gaussian Splatting for Real-Time Radiance Field Rendering](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/), photographs supervise optimization of a 3D scene. The model can store direction-dependent colour using spherical harmonics. Seeing photographic detail does not mean the viewer is projecting the original photos onto the scene each frame.
 
-This game uses a simpler approximation. The [shared Gaussian](src/shaders/common.glsl) shapes vegetation, architecture, paving marks and droplets. The opaque splats use a pixel-width transition at the contour and alpha-to-coverage when multisampling is available. This lets the next leaf fill uncovered samples. The fallback uses a screen-space coverage threshold and can appear grainier. Spray blends without writing depth. Space fades the sky and ground to near-black while the city disperses. Normals control ellipse orientation and foreshortening. There is no learned covariance, full visibility sort or reconstruction pass.
+This game uses a simpler approximation. The [shared Gaussian](src/shaders/common.glsl) shapes vegetation, architecture, paving marks and droplets. The opaque splats use a soft contour that widens for subpixel marks and alpha-to-coverage when multisampling is available. This lets the next leaf fill uncovered samples. The fallback uses a screen-space coverage threshold and can appear grainier. Spray blends without writing depth. A [final pass](src/shaders/diffuse.frag.glsl) diffuses highlights over two scales using a mipmapped copy of the scene. Space fades the sky and ground to near-black while the city disperses. Normals control ellipse orientation and foreshortening. There is no learned covariance, full visibility sort or reconstruction pass.
 
 ### Open-source inspirations
 

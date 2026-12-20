@@ -95,20 +95,30 @@ float directLight(vec3 point, float bias) {
   return mix(1.0, sun, smoothstep(0.65, 1.0, assembly));
 }
 
-// Horizontal velocity in metres per second. All responses follow the
-// same moving air parcel. The canopy samples its slightly earlier state.
+// The same parcel travels 3 m/s over land and water. The broad gust
+// persists through the crown, while smaller eddies vary with height.
 const vec2 windVelocity = vec2(2.4, 1.8);
-const float gustStrength = 1.15;
 uniform highp sampler2D flowField;
-vec2 windAt(vec2 p, float time) {
-  vec2 parcel = p - windVelocity * time;
-  vec2 noise = textureLod(flowField, parcel / 64.0, 0.0).rg * 2.0 - 1.0;
-  float phase = dot(parcel, normalize(windVelocity)) * 0.39 + noise.x * 1.4;
-  float gust = smoothstep(-0.2, 1.0, sin(phase));
-  return windVelocity * (0.29 + gustStrength * gust + noise.y * 0.13);
+vec2 windParcel(vec2 p, float time) {
+  return p - windVelocity * time;
+}
+vec2 eddy(vec2 uv) {
+  return textureLod(flowField, uv, 0.0).rg * 2.0 - 1.0;
+}
+vec2 windAt(vec2 parcel, float height) {
+  vec2 broad = eddy(parcel / 128.0);
+  vec2 local = eddy((parcel + vec2(0.46, -0.31) * height) / 56.0);
+  float gust = smoothstep(-0.62, 0.72, broad.x + 0.35 * local.y);
+  return windVelocity * (0.24 + 1.12 * gust) + 0.84 * local + 0.55 * broad;
+}
+float jetSpeed(int nozzle, float seed) {
+  return (nozzle == 1 ? 6.25 : 4.75) * (0.62 + 0.38 * seed);
+}
+float flightTime(float speed) {
+  return 2.0 * speed / 9.81;
 }
 vec2 sprayDrift(vec2 source, float flight) {
-  return windAt(source, clock - flight) * (0.135 * flight * flight);
+  return windAt(windParcel(source, clock - flight), 0.0) * (0.135 * flight * flight);
 }
 // Stable patches of warm and cool pigment cross the seam between
 // ground cover and the individual plant samples.

@@ -69,7 +69,15 @@ function program(v: string, f: string) {
   if (!g.getProgramParameter(p, g.LINK_STATUS)) fail(g.getProgramInfoLog(p) ?? "Link error");
   return p;
 }
-const sky = program(shaders.skyVertex, shaders.skyFragment);
+const diffusion = program(shaders.fullscreenVertex, shaders.diffusion);
+const scene = g.createTexture() ?? fail("Diffusion texture allocation failed");
+g.activeTexture(g.TEXTURE6);
+g.bindTexture(g.TEXTURE_2D, scene);
+for (const axis of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
+  g.texParameteri(g.TEXTURE_2D, axis, g.CLAMP_TO_EDGE);
+g.useProgram(diffusion);
+g.uniform1i(g.getUniformLocation(diffusion, "scene"), 6);
+const sky = program(shaders.fullscreenVertex, shaders.skyFragment);
 const terrain = program(shaders.terrainVertex, shaders.terrainFragment);
 g.useProgram(terrain);
 g.uniform1i(g.getUniformLocation(terrain, "edgeField"), 2);
@@ -104,6 +112,8 @@ for (const receiver of [terrain, cloud, probe, spray]) {
   g.uniform1i(g.getUniformLocation(receiver, "probes"), 3);
   g.uniform1i(g.getUniformLocation(receiver, "shadowMap"), 1);
 }
+// Allocate the scene texture on the first frame even at the default canvas size.
+canvas.width = 0;
 const meter = frameMeter(element("output"));
 document.addEventListener("visibilitychange", meter.reset);
 const hint = element("aside");
@@ -190,6 +200,8 @@ function frame(now: number) {
     meter.reset();
     canvas.width = width;
     canvas.height = height;
+    g.activeTexture(g.TEXTURE6);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGB, width, height, 0, g.RGB, g.UNSIGNED_BYTE, null);
     g.viewport(0, 0, width, height);
   }
 
@@ -255,6 +267,14 @@ function frame(now: number) {
       if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     }
   }
+  g.activeTexture(g.TEXTURE6);
+  // Resolve coverage before diffusing the highlights, leaving the UI crisp.
+  g.copyTexSubImage2D(g.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+  g.generateMipmap(g.TEXTURE_2D);
+  g.disable(g.DEPTH_TEST);
+  g.disable(g.BLEND);
+  g.useProgram(diffusion);
+  g.drawArrays(g.TRIANGLES, 0, 3);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

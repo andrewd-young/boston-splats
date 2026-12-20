@@ -30,10 +30,11 @@ float surfaceSplat(vec2 uv, float pixelSize) {
   float seed = grain(cell);
   vec2 offset = vec2(seed, grain(cell + 17.8)) - 0.5;
   vec2 delta = local - 0.47 * offset;
-  float spread = 0.026 + pixelSize * pixelSize * 0.25;
+  const float variance = 0.046;
+  float spread = variance + pixelSize * pixelSize * 0.25;
   float weight = gaussian(delta * inversesqrt(3.6 * spread), vec2(0.0));
   float mask = 1.0 - smoothstep(0.32, 0.5, max(abs(local.x), abs(local.y)));
-  return (grain(cell + 5.6) - 0.5) * weight * mask * (0.026 / spread);
+  return (grain(cell + 5.6) - 0.5) * weight * mask * (variance / spread);
 }
 
 float groundStipple(vec2 p, float footprint) {
@@ -85,16 +86,16 @@ vec3 sidewalk(vec2 p, float pixel) {
 // break up the reflection near the spray without striping the whole basin.
 vec3 basinWater(vec2 p, float edge, float pixel, float sun, vec3 view) {
   float fine = 1.0 - smoothstep(0.025, 0.16, pixel);
-  vec2 flow = windAt(p, clock) * 0.333;
+  vec2 parcel = windParcel(p, clock);
+  vec2 flow = windAt(parcel, 0.0) / length(windVelocity);
   float strength = length(flow);
-  vec2 parcel = p - windVelocity * clock;
-  vec2 chop = textureLod(flowField, parcel / 8.0, 0.0).rg * 2.0 - 1.0;
-  float wavePhase = dot(parcel, normalize(windVelocity)) * 8.0;
-  vec2 slope = 0.012 * flow * sin(wavePhase + chop.x) + 0.019 * strength * fine * chop;
+  vec2 chop = eddy(parcel / 28.0);
+  vec2 slope = strength * (0.035 * fine * chop + 0.014 * flow);
   float foam = 0.0;
   float activeJets = smoothstep(0.56, 0.98, assembly);
   for (int i = 0; i < 3; i++) {
-    vec2 offset = p - jets[i] - sprayDrift(jets[i], i == 1 ? 1.04 : 0.79);
+    // A representative droplet sets the centre of each jet's impact patch.
+    vec2 offset = p - jets[i] - sprayDrift(jets[i], flightTime(jetSpeed(i, 0.5)));
     float r = length(offset);
     float wave = r * 13.0 - clock * 7.5 + dot(chop, offset) * 0.82;
     float packet = 0.5 + 0.5 * cos(r * 3.2 - clock * 2.7);
@@ -119,16 +120,16 @@ vec3 basinWater(vec2 p, float edge, float pixel, float sun, vec3 view) {
   granite *= 0.72 + 0.22 * sun + 0.16 * noiseAt(bed * 2.4) + 0.2 * groundStipple(bed, pixel);
   // Keep the stone bed visible through a broken reflection.
   float broken =
-    0.76 + 0.24 * noiseAt(p * 5.0 + flow) + 0.46 * groundStipple(p + chop * 0.025, pixel);
+    0.76 + 0.24 * noiseAt(p * 5.0 + flow) + 0.27 * groundStipple(p + chop * 0.08, pixel);
   vec3 water = mix(
     daylight(granite, 0.28 + 0.52 * sun),
     reflection,
     (0.105 + 0.55 * shine) * broken
   );
   water *= 0.61 + 0.39 * smoothstep(0.14, 0.44, edge);
-  float dots = surfaceSplat(p * vec2(11.0, 19.0) + chop * 0.23, pixel * 15.0);
+  float dots = surfaceSplat(p * vec2(7.0, 11.0) + chop * 0.65, pixel * 9.0) * strength;
   float glint = pow(max(0.0, dot(ray, sunDirection)), 440.0) * sun;
-  water += sunlight * glint * 0.82 + daylight(vec3(0.17, 0.19, 0.2), sun) * dots;
+  water += sunlight * glint * 0.82 + daylight(vec3(0.17, 0.19, 0.2), sun) * max(0.0, dots);
   float froth = foam * (0.55 + 0.68 * noiseAt(p * 23.0 + clock) + dots);
   return mix(water, daylight(vec3(0.91, 0.97, 1.0), 0.28 + 0.37 * sun), clamp(froth, 0.0, 1.0));
 }

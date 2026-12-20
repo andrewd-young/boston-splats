@@ -1,5 +1,5 @@
 export { default as common } from "./shaders/common.glsl";
-export { default as skyVertex } from "./shaders/sky.vert.glsl";
+export { default as fullscreenVertex } from "./shaders/fullscreen.vert.glsl";
 export { default as skyFragment } from "./shaders/sky.frag.glsl";
 export { default as terrainVertex } from "./shaders/terrain.vert.glsl";
 export { default as terrainFragment } from "./shaders/terrain.frag.glsl";
@@ -11,3 +11,4 @@ export { default as probeVertex } from "./shaders/probe.vert.glsl";
 export { default as probeFragment } from "./shaders/probe.frag.glsl";
 export { default as sprayVertex } from "./shaders/spray.vert.glsl";
 export { default as sprayFragment } from "./shaders/spray.frag.glsl";
+export { default as diffusion } from "./shaders/diffuse.frag.glsl";

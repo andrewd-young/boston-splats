@@ -24,11 +24,13 @@ void main() {
   rootShade = grass ? fade : 0.0;
   vec2 bend = vec2(0.0);
   if (surface.w == 2.0 || grass) {
-    bend = windAt(pos.xz, clock - (grass ? 0.0 : 0.36)) * 0.333;
+    float h = grass ? 0.0 : max(0.0, pos.y - grade(pos.z));
+    float lag = grass ? 0.0 : 0.18 + 0.28 * smoothstep(0.0, 12.0, h);
+    bend = windAt(windParcel(pos.xz, clock - lag), h) / length(windVelocity);
     if (grass) {
       p.xz += pos.w * bend * 0.36;
     } else {
-      float flex = clamp((pos.y - grade(pos.z)) * 0.018, 0.0, 0.19);
+      float flex = min(h * 0.021, 0.22);
       p.xz += bend * flex;
       p.y -= 0.13 * flex * dot(bend, bend);
     }
