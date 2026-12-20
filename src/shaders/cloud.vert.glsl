@@ -48,8 +48,7 @@ void main() {
   float height = max(0.0, p.y - grade(p.z));
   float ambient = 1.0;
   if (height < 3.0) {
-    vec2 shade = textureLod(field, p.xz / 256.0 + 0.5, 0.0).ba;
-    ambient = mix(mix(shade.x, shade.y, occurred(1969.0)), 1.0, smoothstep(0.0, 3.0, height));
+    ambient = mix(ambientAt(p.xz), 1.0, smoothstep(0.0, 3.0, height));
   }
   float incidence = dot(normal, sunDirection);
   float diffuse = leaf ? abs(incidence) : max(incidence, 0.0);

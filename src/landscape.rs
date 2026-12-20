@@ -1,7 +1,7 @@
 use crate::{frontage::Frontage, World, TAU};
 pub(crate) const N: usize = 512;
 pub(crate) type Pixel = [u8; 4];
-fn index(x: f32, z: f32) -> usize {
+pub(crate) fn index(x: f32, z: f32) -> usize {
     let cell = |v: f32| ((v * 2. + 256.) as usize).min(N - 1);
     cell(x) + N * cell(z)
 }
@@ -99,6 +99,9 @@ impl World {
                 && (z + dz * 0.5).abs() < 115.
             {
                 0.405
+            } else if facing < -2. || (z + dz * 0.5).abs() > 135. {
+                // Rear and distant walls still cast shadows, but need fewer samples.
+                size * 1.28
             } else {
                 size
             };
@@ -168,7 +171,7 @@ impl World {
             self.facade(&p[2..], p[0], tower, id == "B014353" || id == "B014366");
         }
     }
-    fn tree(&mut self, grid: &mut [Pixel], x: f32, z: f32, r: f32, near: bool) {
+    pub(crate) fn tree(&mut self, grid: &mut [Pixel], x: f32, z: f32, r: f32, near: bool) {
         let h = r * (1.45 + self.r() * 0.62);
         let palette = match self.seed % 4 {
             0 => [0x384024, 0x748040, 0xb1bd5b],
@@ -299,6 +302,13 @@ impl World {
             }
         }
         self.bake_occlusion(&mut grid);
+        // At this point only road membership is needed from the two class
+        // maps. Pack it into R and keep a separate contact layer for 2025.
+        for pixel in &mut grid {
+            pixel[0] = u8::from(pixel[0] == 1) | (u8::from(pixel[1] == 1) << 1);
+            pixel[1] = pixel[3];
+        }
+        self.dress_square(&mut grid);
         grid
     }
 
@@ -404,5 +414,28 @@ mod tests {
         assert_eq!(m[index(-37., 55.)][1], 4);
         assert_eq!(m[index(-28., 0.)][1], 3);
         assert_eq!(m[index(-64., 10.)][0..2], [1, 1]);
+    }
+}
+
+#[cfg(test)]
+mod park_tests {
+    use super::*;
+    #[test]
+    fn planters_and_contact_shading_share_a_start_date() {
+        let mut w = World {
+            points: vec![],
+            seed: 0,
+            start: 0.,
+            end: 0.,
+        };
+        let grid = w.ground_cover();
+        let [_, before, _, after] = grid[index(-8.7, -5.)];
+        assert!(before > after);
+        let count = w
+            .points
+            .iter()
+            .filter(|p| p.lifetime[0] == 2025 * 4)
+            .count();
+        assert!((40000..135000).contains(&count));
     }
 }

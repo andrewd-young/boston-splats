@@ -209,6 +209,7 @@ impl World {
 mod edges;
 mod frontage;
 mod landscape;
+mod park;
 #[no_mangle]
 pub extern "C" fn edges() -> *const u8 {
     edges::bake().leak().as_ptr().cast()

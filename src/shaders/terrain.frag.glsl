@@ -96,8 +96,7 @@ void main() {
   stone = mix(stone, granite, curb);
   float marks = groundStipple(p, footprint);
   stone *= 1.0 + marks * (0.74 + 0.22 * ground.y) * (1.0 - ground.w);
-  vec4 grid = texture(field, p / 256.0 + 0.5);
-  float shade = mix(grid.b, grid.a, occurred(1969.0));
+  float shade = ambientAt(p);
   float dust = (fleck - 0.5) * detail + (grain(gl_FragCoord.xy) - 0.5) * 0.47;
   float diffuse = max(0.0, dot(normal, sunDirection));
   float visibilityToSun = directLight(world, 0.22);

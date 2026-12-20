@@ -1,0 +1,225 @@
+// Illustrative public space details. All components use one local frame so
+// planting, lighting and furniture can follow the same path without a mesh asset.
+use crate::{
+    landscape::{index, Pixel},
+    World, TAU,
+};
+
+const IRON: u32 = 0x253239;
+const WOOD: u32 = 0xa9723f;
+const GRANITE: u32 = 0xb6a797;
+
+#[derive(Clone, Copy)]
+struct Frame {
+    x: f32,
+    z: f32,
+    sin: f32,
+    cos: f32,
+}
+
+impl Frame {
+    fn new(x: f32, z: f32, angle: f32) -> Self {
+        let (sin, cos) = angle.sin_cos();
+        Self { x, z, sin, cos }
+    }
+    fn at(self, u: f32, y: f32, v: f32) -> [f32; 3] {
+        [
+            self.x + u * self.cos - v * self.sin,
+            y,
+            self.z + u * self.sin + v * self.cos,
+        ]
+    }
+}
+
+impl World {
+    fn bench(&mut self, f: Frame) {
+        // Seat, slightly raked back and two cast-iron supports.
+        let seat = self.points.len();
+        for i in 0..6 {
+            let v = i as f32 * 0.085 - 0.2;
+            self.line(f.at(-1.15, 0.46, v), f.at(1.15, 0.46, v), WOOD, 0.065);
+        }
+        self.orient_since(seat, [0., 1., 0.], 1);
+        let back = self.points.len();
+        for i in 0..5 {
+            let h = 0.59 + i as f32 * 0.095;
+            let v = 0.23 + (h - 0.59) * 0.2;
+            self.line(f.at(-1.15, h, v), f.at(1.15, h, v), WOOD, 0.07);
+        }
+        self.orient_since(back, [f.sin, 0., -f.cos], 1);
+        for u in [-0.94, 0.94] {
+            for v in [-0.17, 0.18] {
+                self.line(f.at(u, 0., v), f.at(u, 0.68, v), IRON, 0.055);
+            }
+            self.line(f.at(u, 0.68, -0.21), f.at(u, 0.68, 0.25), IRON, 0.048);
+            self.line(f.at(u, 0.39, 0.21), f.at(u, 1.01, 0.34), IRON, 0.052);
+        }
+    }
+
+    fn street_light(&mut self, f: Frame) {
+        self.line(f.at(0., 0., 0.), f.at(0., 5.1, 0.), IRON, 0.086);
+        self.line(f.at(0., 0., 0.), f.at(0., 0.55, 0.), IRON, 0.165);
+        for s in [-1., 1.] {
+            self.line(f.at(0., 4.56, 0.), f.at(0.5 * s, 4.98, 0.), IRON, 0.045);
+            self.line(f.at(0., 4.98, 0.), f.at(0.67 * s, 4.98, 0.), IRON, 0.06);
+            for (h, r, c) in [
+                (5.05, 0.14, IRON),
+                (5.25, 0.24, 0xffefc9),
+                (5.43, 0.16, IRON),
+                (5.56, 0.069, IRON),
+            ] {
+                let [x, y, z] = f.at(s * 0.53, h, 0.);
+                self.point(x, y, z, c, r);
+            }
+        }
+    }
+
+    fn foliage(&mut self, center: [f32; 3], r: f32, scale: f32, palette: [u32; 3], count: usize) {
+        for _ in 0..count {
+            let angle = self.r() * TAU;
+            let v = self.r() * 2. - 1.;
+            let b = (1. - v * v).sqrt();
+            let radial = [angle.cos() * b, v, angle.sin() * b];
+            let reach = r * (0.48 + 0.59 * self.r());
+            let c = palette[if v > 0.52 {
+                2
+            } else if v > -0.27 {
+                1
+            } else {
+                0
+            }];
+            self.point(
+                center[0] + radial[0] * reach,
+                center[1] + v * reach * scale,
+                center[2] + radial[2] * reach,
+                c,
+                0.075 + r * 0.065,
+            );
+            self.orient_since(self.points.len() - 1, radial, 2);
+        }
+    }
+
+    fn bed(&mut self, f: Frame) {
+        // Raised granite edging around a narrow soil bed.
+        for i in 0..=3 {
+            let h = i as f32 * 0.079;
+            for sign in [-1., 1.] {
+                self.line(f.at(-3., h, sign), f.at(3., h, sign), GRANITE, 0.09);
+                self.line(
+                    f.at(3. * sign, h, -1.),
+                    f.at(3. * sign, h, 1.),
+                    GRANITE,
+                    0.09,
+                );
+            }
+        }
+        for i in -8..=8 {
+            let v = i as f32 * 0.11;
+            self.line(f.at(-2.92, 0.17, v), f.at(2.92, 0.17, v), 0x55402e, 0.14);
+        }
+        for i in 0..13 {
+            let along = i as f32 * 0.43 - 2.65;
+            let across = if i % 2 == 0 { 0.39 } else { -0.39 };
+            let r = 0.28 + self.r() * 0.32;
+            let palette = match i % 4 {
+                0 => [0x4d6626, 0x94ae39, 0xc6cc5c],
+                1 => [0x344832, 0x566d45, 0xc1b6db],
+                _ => [0x193b25, 0x437034, 0x80a347],
+            };
+            self.foliage(f.at(along, 0.21 + r * 0.4, across), r, 0.78, palette, 122);
+        }
+        // Young tree with visible scaffold branches between the crowns.
+        let trunk = 0x69543f;
+        let h = 3.65 + self.r() * 1.45;
+        self.line(f.at(0., 0.18, 0.), f.at(0.12, h, 0.), trunk, 0.071);
+        for i in 0..12 {
+            let angle = i as f32 * 2.4;
+            let reach = 0.43 + self.r() * 1.13;
+            let end = f.at(
+                angle.cos() * reach,
+                h - 1.2 + i as f32 * 0.21,
+                angle.sin() * reach,
+            );
+            self.line(f.at(0.08, end[1] - 1.14, 0.), end, trunk, 0.035);
+            let spread = 0.48 + self.r() * 0.45;
+            self.foliage(end, spread, 1.17, [0x394f29, 0x749635, 0xb6cc58], 170);
+        }
+    }
+
+    pub(super) fn dress_square(&mut self, grid: &mut [Pixel]) {
+        self.seed = 410;
+        self.start = 1890.;
+        self.end = 1969.;
+        // Follow the sidewalk beside the former avenue.
+        for i in 0..4 {
+            let z = -11. + i as f32 * 18.;
+            self.bench(Frame::new(-16.7 - z * 0.53, z, 2.06));
+        }
+        self.start = 2025.;
+        self.end = 2100.;
+        self.seed = 617;
+        // Keep the centerline open from Dartmouth Street to the church.
+        for (x, z, angle) in [
+            (-8.7, -5., 1.23),
+            (9.3, -1., -1.06),
+            (-14., 12., 1.19),
+            (7., 17., -1.27),
+            (-10., 34., 1.86),
+            (19., -12., 0.12),
+            (-32., -11., 1.35),
+            (-32., 13., 0.46),
+        ] {
+            let f = Frame::new(x, z, angle);
+            self.bed(f);
+            for i in -6..=6 {
+                for j in -2..=2 {
+                    let [a, _, b] = f.at(i as f32 * 0.5, 0., j as f32 * 0.5);
+                    grid[index(a, b)][3] = 110;
+                }
+            }
+        }
+        for (x, z, a) in [
+            (-6.4, -7., 1.10),
+            (6.1, -5.3, -0.95),
+            (-6.3, 0., 1.26),
+            (4.9, 12.9, -1.25),
+            (-11., 15., 1.17),
+            (-8., 28., 1.73),
+            (-15., 45., 2.15),
+            (3., 35., -1.33),
+            (-32., 35., 0.1),
+            (8., -15., -0.4),
+            (-14., -17., 0.48),
+            (-8., -26., std::f32::consts::PI),
+        ] {
+            let f = Frame::new(x, z, a);
+            self.bench(f);
+            for side in [-0.94, 0.94] {
+                let [px, _, pz] = f.at(side, 0., 0.);
+                grid[index(px, pz)][3] = 125;
+            }
+        }
+        for (x, z) in [
+            (-8., 0.),
+            (7., 7.),
+            (-12., 19.),
+            (5., 26.),
+            (-10., 44.),
+            (15., 58.),
+            (-28., -15.),
+            (19., -19.),
+        ] {
+            self.street_light(Frame::new(x, z, 0.2));
+            grid[index(x, z)][3] = 105;
+        }
+        for (x, z, r) in [
+            (-13., -9., 5.6),
+            (14., -6., 5.3),
+            (-13., 23., 4.6),
+            (10., 42., 4.1),
+            (-17., 53., 4.3),
+        ] {
+            self.tree(grid, x, z, r, true);
+        }
+    }
+}

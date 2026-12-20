@@ -20,9 +20,9 @@ async function uploadWorld() {
   const { points, surface, edges } = await generateWorld(
     Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
   );
-  // Discrete material IDs use nearest sampling, signed edges interpolate.
+  // Road flags use texelFetch. Interpolate shade and distance values.
   for (const [unit, bytes, filter] of [
-    [g.TEXTURE0, surface, g.NEAREST],
+    [g.TEXTURE0, surface, g.LINEAR],
     [g.TEXTURE2, edges, g.LINEAR],
   ] as const) {
     g.activeTexture(unit);

@@ -17,11 +17,17 @@ uniform highp sampler2D edgeField;
 vec4 distancesAt(vec2 p) {
   return textureLod(edgeField, p / 256.0 + 0.5, 0.0) * 3.0 - 1.5;
 }
+float ambientAt(vec2 p) {
+  vec4 data = textureLod(field, p / 256.0 + 0.5, 0.0);
+  float plaza = mix(data.g, data.a, occurred(2025.0));
+  return mix(data.b, plaza, occurred(1969.0));
+}
 vec4 surfaceAt(vec2 p, vec4 edges, float width) {
-  vec2 kind = round(textureLod(field, p / 256.0 + 0.5, 0.0).rg * 255.0);
+  ivec2 cell = clamp(ivec2(floor(p * 2.0 + 256.0)), ivec2(0), ivec2(511));
+  float flags = round(texelFetch(field, cell, 0).r * 255.0);
   vec4 coverage = smoothstep(vec4(-width), vec4(width), edges);
   float modern = occurred(1969.0);
-  vec2 roads = vec2(equal(kind, vec2(1.0)));
+  vec2 roads = vec2(mod(flags, 2.0), floor(flags * 0.5));
   return vec4(
     mix(roads.x, roads.y, modern),
     mix(coverage.x, coverage.y, modern),
