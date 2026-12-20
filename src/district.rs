@@ -1,6 +1,7 @@
 // Whole-district silhouettes and on-demand close geometry share the same records.
 mod curb;
 mod parks;
+mod prudential;
 mod ramp;
 mod retail;
 mod signs;
@@ -41,6 +42,7 @@ enum Feature {
     Fence(f32, f32),
     Lamp(bool),
     Signal(f32),
+    Mast,
     Boat(f32),
     Bench,
 }
@@ -120,7 +122,11 @@ impl District {
                         a[3],
                         a[4],
                         Feature::Wall {
-                            style: kind,
+                            style: if id == "B014343" && a[0] >= 207.3 {
+                                "prudential"
+                            } else {
+                                kind
+                            },
                             top: a[0],
                             base: a[1],
                             street: a[2] > 0.,
@@ -263,6 +269,7 @@ impl District {
             w.seed = x.to_bits().rotate_left(11) ^ z.to_bits().wrapping_mul(31337);
             let f = Frame::new(x, z, 0.);
             match s.feature {
+                Feature::Mast => prudential::mast(w, f),
                 Feature::Wall { .. } => s.wall(w, level, self.ground, self.retail),
                 Feature::Tree(r) => {
                     w.canopy(x, z, r, near, self.canopy_scale);
@@ -388,6 +395,10 @@ impl Site {
         }
         let f = Frame::new(self.x, self.z, dz.atan2(dx));
         let normal = f.outward();
+        if style == "prudential" {
+            prudential::wall(w, f, len, base, top, level);
+            return;
+        }
         let mut front = Frontage::new(self.x, self.z, len, top, style == "stone");
         let entry = (level != Level::Skyline && yard > 0.)
             .then(|| stoop::Entry::new(&mut front, len, yard, top, w.seed));
@@ -723,7 +734,7 @@ pub extern "C" fn district() -> u64 {
         spans: vec![],
         ramps: vec![],
         world: World {
-            points: Vec::with_capacity(3_550_000),
+            points: Vec::with_capacity(3_585_000),
             seed: 1,
         },
         ground,
@@ -733,6 +744,8 @@ pub extern "C" fn district() -> u64 {
         plan: crate::district_ground::plan(ground),
     };
     city.load();
+    let [x, z] = prudential::CENTER;
+    city.add(x, z, Feature::Mast);
     for k in 0..city.tiles.len() {
         city.ranges.push(city.world.points.len() as u32);
         city.render(k, Level::Skyline);
