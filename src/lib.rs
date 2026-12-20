@@ -32,6 +32,42 @@ impl World {
             point.surface = [packed[0], packed[1], packed[2], kind];
         }
     }
+    // Sweep a closed ring along an arbitrary axis. Keep the density of
+    // surface samples constant as the cross section narrows.
+    fn taper(&mut self, a: [f32; 3], b: [f32; 3], radii: [f32; 2], color: u32, step: f32) {
+        let delta: [f32; 3] = std::array::from_fn(|i| b[i] - a[i]);
+        let length = delta.iter().map(|v| v * v).sum::<f32>().sqrt();
+        if length < 0.001 {
+            return;
+        }
+        let [x, y, z] = delta.map(|v| v / length);
+        let u = if y.abs() > 0.99 {
+            [y, -x, 0.]
+        } else {
+            [-z, 0., x]
+        };
+        let norm = u.iter().map(|v| v * v).sum::<f32>().sqrt();
+        let u = u.map(|v| v / norm);
+        let v = [
+            y * u[2] - z * u[1],
+            z * u[0] - x * u[2],
+            x * u[1] - y * u[0],
+        ];
+        let rows = (length / step).ceil() as usize;
+        for j in 0..=rows {
+            let t = j as f32 / rows as f32;
+            let r = radii[0] + t * (radii[1] - radii[0]);
+            let count = (TAU * r / step).ceil().max(4.) as usize;
+            for k in 0..count {
+                let angle = TAU * (k as f32 + 0.42 * (j % 2) as f32) / count as f32;
+                let (s, c) = angle.sin_cos();
+                let n: [f32; 3] = std::array::from_fn(|i| u[i] * c + v[i] * s);
+                let [px, py, pz] = std::array::from_fn(|i| a[i] + delta[i] * t + n[i] * r);
+                self.point(px, py, pz, color, step * 1.18);
+                self.orient_since(self.points.len() - 1, n, 1);
+            }
+        }
+    }
     fn line(&mut self, a: [f32; 3], b: [f32; 3], c: u32, s: f32) {
         let n = ((0..3).map(|i| (a[i] - b[i]).abs()).fold(0., f32::max) / s * 1.6).ceil() as i32;
         for i in 0..=n {
@@ -201,6 +237,11 @@ static LAMPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::n
 pub extern "C" fn lamps() -> usize {
     LAMPS.load(std::sync::atomic::Ordering::Relaxed)
 }
+static INCIDENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[no_mangle]
+pub extern "C" fn incident() -> usize {
+    INCIDENT.load(std::sync::atomic::Ordering::Relaxed)
+}
 mod park;
 mod street;
 #[no_mangle]
@@ -210,17 +251,22 @@ pub extern "C" fn edges() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn generate() -> u64 {
     let mut w = World {
-        points: Vec::with_capacity(3_000_000),
+        points: Vec::with_capacity(4_200_000),
         seed: 1789,
     };
     w.scene();
     let surface = w.ground_cover();
     let edges = edges::bake();
+    w.lawn(&edges);
+    let mut light = vec![0; w.points.len()];
     LAMPS.store(
-        lamp_field::bake(&w.points).leak().as_ptr() as usize,
+        lamp_field::bake(&w.points, &mut light).leak().as_ptr() as usize,
         std::sync::atomic::Ordering::Relaxed,
     );
-    w.lawn(&edges);
+    INCIDENT.store(
+        light.leak().as_ptr() as usize,
+        std::sync::atomic::Ordering::Relaxed,
+    );
     EDGES.store(
         edges.leak().as_ptr() as usize,
         std::sync::atomic::Ordering::Relaxed,

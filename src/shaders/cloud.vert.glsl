@@ -1,3 +1,4 @@
+layout(location = 3) in float incidentLight;
 layout(location = 0) in vec4 pos;
 layout(location = 1) in vec4 color;
 layout(location = 2) in vec4 surface;
@@ -23,13 +24,13 @@ void main() {
   rootShade = grass ? fade : 0.0;
   vec2 bend = vec2(0.0);
   if (surface.w == 2.0 || grass) {
-    bend = windAt(pos.xz, clock);
+    bend = windAt(pos.xz, clock - (grass ? 0.0 : 0.36)) * 0.333;
     if (grass) {
-      p.xz += pos.w * bend * 0.27;
+      p.xz += pos.w * bend * 0.36;
     } else {
-      vec2 flutter = windAt(pos.xz * 3.0 + pos.y * 0.6, clock * 1.45);
-      p.xz += bend * min(0.22, max(0.0, pos.y) * 0.023) + 0.031 * flutter;
-      p.y += 0.034 * dot(flutter, breeze);
+      float flex = clamp((pos.y - grade(pos.z)) * 0.018, 0.0, 0.19);
+      p.xz += bend * flex;
+      p.y -= 0.13 * flex * dot(bend, bend);
     }
   }
   if (phase > 0.0) {
@@ -51,6 +52,7 @@ void main() {
   bool car = surface.w == 5.0;
   bool glass = surface.w == 3.0 || car;
   vec3 normal = surface.w > 0.0 ? normalize(surface.xyz) : vec3(0, 1, 0);
+  if (leaf || grass) normal = normalize(normal + vec3(bend.x, 0.0, bend.y) * (grass ? 0.28 : 0.12));
   vec3 view = normalize(cam - p);
   vec3 cameraNormal = transpose(basis) * normal;
   vec2 axis = cameraNormal.xy;
@@ -61,7 +63,11 @@ void main() {
   if (grass) {
     vec3 blade =
       transpose(basis) *
-      vec3(normal.x * 0.72 + bend.x * 0.48, 0.92, normal.z * 0.72 + bend.y * 0.48);
+      vec3(
+        surface.x / 127.0 * 0.72 + bend.x * 0.48,
+        0.92,
+        surface.z / 127.0 * 0.72 + bend.y * 0.48
+      );
     axis = blade.xy / max(0.001, length(blade.xy));
     axis = vec2(axis.y, -axis.x);
     ratio = mix(0.19, 0.38, k);
@@ -78,12 +84,8 @@ void main() {
   rootShade *= 1.0 - phase;
   float incidence = dot(normal, sunDirection);
   float diffuse = leaf || grass ? abs(incidence) : max(incidence, 0.0);
-  float visibilityToSun = directLight(p, 0.18 + pos.w * 1.2);
-  float exposure = clamp(
-    0.4 + 0.09 * normal.y + visibilityToSun * (0.15 + 0.8 * diffuse),
-    0.0,
-    1.0
-  );
+  float visibilityToSun = directLight(p, 0.09 + pos.w * 0.84);
+  float exposure = surfaceExposure(normal, diffuse, visibilityToSun);
   if (leaf || grass) {
     float throughLeaf = pow(max(0.0, dot(-view, sunDirection)), 3.0);
     exposure += visibilityToSun * (0.18 * max(-incidence, 0.0) + 0.28 * throughLeaf);
@@ -101,7 +103,7 @@ void main() {
     );
   }
   lit += emission(pos.xyz, surface.w);
-  if (p.y < 8.0) lit += lamplight(p) * color.rgb;
+  lit += lamplight(incidentLight) * color.rgb;
   vec3 base = aerialPerspective(lit, p - cam);
   rgb = mix(
     base,
@@ -109,5 +111,5 @@ void main() {
     smoothstep(0.01, 0.37, phase)
   );
   rgb += vec3(0.22, 0.235, 0.25) * exp(-abs(phase - 0.23) * 23.0);
-  opacity = fade * (1.0 - smoothstep(0.52, 1.0, phase));
+  opacity = smoothstep(0.14, 0.42, q.z) * fade * (1.0 - smoothstep(0.52, 1.0, phase));
 }

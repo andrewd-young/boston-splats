@@ -31,11 +31,11 @@ uniform highp sampler2D lampField;
 float dusk() {
   return 1.0 - smoothstep(-0.095, 0.09, sunDirection.y);
 }
-vec3 lamplight(vec3 p) {
-  float height = p.y - grade(p.z);
-  vec3 light = textureLod(lampField, p.xz / 256.0 + 0.5, 0.0).rgb;
-  float incident = mix(light.r, light.g, smoothstep(0.15, 0.65, height));
-  return vec3(0.96, 0.62, 0.31) * dusk() * (1.0 - smoothstep(3.0, 8.0, height)) * incident;
+vec3 lamplight(float incident) {
+  return vec3(0.96, 0.62, 0.31) * dusk() * incident;
+}
+float surfaceExposure(vec3 normal, float diffuse, float visibilityToSun) {
+  return 0.28 + 0.08 * normal.y + visibilityToSun * (0.18 + 0.74 * diffuse);
 }
 vec3 emission(vec3 p, float kind) {
   if (kind == 6.0 || kind == 7.0) return vec3(1.0, 0.79, 0.43) * dusk();
@@ -95,15 +95,20 @@ float directLight(vec3 point, float bias) {
   return mix(1.0, sun, smoothstep(0.65, 1.0, assembly));
 }
 
-// Travelling gusts in metres, shared across materials. Secondary motion
-// samples the same field at the resting position to keep clusters together.
-const vec2 breeze = vec2(0.8, 0.6);
+// Horizontal velocity in metres per second. All responses follow the
+// same moving air parcel. The canopy samples its slightly earlier state.
+const vec2 windVelocity = vec2(2.4, 1.8);
+const float gustStrength = 1.15;
 uniform highp sampler2D flowField;
 vec2 windAt(vec2 p, float time) {
-  vec2 uv = (p - breeze * time * 2.1) / 64.0;
-  vec2 large = textureLod(flowField, uv, 0.0).rg * 2.0 - 1.0;
-  vec2 small = textureLod(flowField, uv * 3.2 + vec2(0.014, -0.008) * time, 0.0).rg * 2.0 - 1.0;
-  return 0.78 * large + 0.32 * small;
+  vec2 parcel = p - windVelocity * time;
+  vec2 noise = textureLod(flowField, parcel / 64.0, 0.0).rg * 2.0 - 1.0;
+  float phase = dot(parcel, normalize(windVelocity)) * 0.39 + noise.x * 1.4;
+  float gust = smoothstep(-0.2, 1.0, sin(phase));
+  return windVelocity * (0.29 + gustStrength * gust + noise.y * 0.13);
+}
+vec2 sprayDrift(vec2 source, float flight) {
+  return windAt(source, clock - flight) * (0.135 * flight * flight);
 }
 // Stable patches of warm and cool pigment cross the seam between
 // ground cover and the individual plant samples.

@@ -18,8 +18,7 @@ void main() {
   float lift = time * (speed - 4.905 * time);
   float spread = 0.055 + age * (0.22 + 1.15 * pow(randomSeed(id + 11.0), 3.0));
   // A droplet carries the gust it encountered on launch.
-  vec2 launch = windAt(source, clock - time);
-  vec2 drift = (0.48 * launch + 0.16 * windAt(source + lift, clock)) * age * age;
+  vec2 drift = sprayDrift(source, time);
   vec2 p = source + spread * vec2(cos(angle), sin(angle)) + drift;
   vec3 world = vec3(p.x, poolLevel + lift, p.y);
   vec3 q = transpose(basis) * (world - cam);

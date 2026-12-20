@@ -113,7 +113,13 @@ impl World {
         // Young tree with visible scaffold branches between the crowns.
         let trunk = 0x69543f;
         let h = 3.65 + self.r() * 1.45;
-        self.line(f.at(0., 0.18, 0.), f.at(0.12, h, 0.), trunk, 0.071);
+        self.taper(
+            f.at(0., 0.18, 0.),
+            f.at(0.12, h, 0.),
+            [0.065, 0.023],
+            trunk,
+            0.031,
+        );
         for i in 0..12 {
             let angle = i as f32 * 2.4;
             let reach = 0.43 + self.r() * 1.13;

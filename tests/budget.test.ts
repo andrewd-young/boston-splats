@@ -5,7 +5,7 @@ import { SPLAT_BYTES, generateWorld } from "../src/world.ts";
 import { partition, drawVisible } from "../src/visibility.ts";
 
 const wasm = await readFile("target/wasm32-unknown-unknown/release/boston_unbuilt.wasm");
-const { points } = await generateWorld(new Uint8Array(wasm));
+const { points, incident, lamps } = await generateWorld(new Uint8Array(wasm));
 const groups = partition(points);
 const views = {
   square: { x: 0, z: -19, yaw: 0, pitch: 0.175 },
@@ -16,6 +16,16 @@ const views = {
 test("Copley fits the WebAssembly memory budget", () => {
   assert.ok(points.byteLength / SPLAT_BYTES > 1_000_000);
   assert.ok(points.buffer.byteLength <= 128 * 1024 ** 2);
+});
+
+test("lamp bake supplies both terrain and individual surface samples", () => {
+  assert.equal(incident.length, points.length / SPLAT_BYTES);
+  assert.equal(lamps.length, 2048 * 2048 * 2);
+  const receivers = new Set<number>();
+  for (let i = 0; i < incident.length; i++) {
+    if (incident[i]) receivers.add(points[i * SPLAT_BYTES + 23]);
+  }
+  for (const kind of [1, 2, 4]) assert.ok(receivers.has(kind));
 });
 
 for (const [name, camera] of Object.entries(views)) {

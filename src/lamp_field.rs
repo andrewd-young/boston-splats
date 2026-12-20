@@ -1,12 +1,11 @@
-// Project each bulb's nearby static casters onto the local ground before
-// applying the shared grade. R is shadowed light, G is unblocked light for
-// elevated receivers and B is contact occlusion. One texel spans 12.5 cm.
+// Each bulb uses a temporary downward stereographic depth map. Both
+// ground and elevated receivers compare distances along the same ray.
 use crate::Splat;
 const N: usize = 2048;
 const SCALE: f32 = 8.;
 const REACH: i32 = 80;
 const SIDE: usize = (2 * REACH + 1) as usize;
-type Pixel = [u8; 3];
+type Pixel = [u8; 2];
 
 fn texel(x: f32) -> f32 {
     x * SCALE + N as f32 / 2. - 0.5
@@ -25,9 +24,59 @@ fn stamp(mask: &mut [u8], x: f32, z: f32, r: f32, soft: f32) {
     }
 }
 
-pub(super) fn bake(points: &[Splat]) -> Vec<Pixel> {
-    let mut map: Vec<Pixel> = vec![[0; 3]; N * N];
-    let mut shadow = vec![0; SIDE * SIDE];
+const WIDTH: usize = 512;
+
+struct Ray {
+    u: f32,
+    v: f32,
+    distance: f32,
+    scale: f32,
+}
+impl Ray {
+    fn new(x: f32, drop: f32, z: f32) -> Self {
+        let distance = (x * x + z * z + drop * drop).sqrt();
+        let scale = 250. / (distance + drop).max(0.1);
+        Self {
+            u: 256. + x * scale,
+            v: 256. + z * scale,
+            distance,
+            scale,
+        }
+    }
+    fn cast(&self, depth: &mut [f32], size: f32) {
+        let radius = (size * self.scale * 0.83).max(0.8);
+        let range = |x: f32| (x - radius).ceil() as usize..=((x + radius) as usize).min(WIDTH - 1);
+        for j in range(self.v) {
+            for i in range(self.u) {
+                if (i as f32 - self.u).powi(2) + (j as f32 - self.v).powi(2) <= radius * radius {
+                    let cell = &mut depth[j * WIDTH + i];
+                    *cell = cell.min(self.distance);
+                }
+            }
+        }
+    }
+    fn visibility(&self, depth: &[f32], bias: f32) -> f32 {
+        let mut hits = 0;
+        for j in 0..3 {
+            for i in 0..3 {
+                let index =
+                    (self.v.round() as usize + j - 1) * WIDTH + self.u.round() as usize + i - 1;
+                if depth[index] + bias < self.distance {
+                    hits += 1;
+                }
+            }
+        }
+        1. - 0.94 * hits as f32 / 9.
+    }
+}
+fn intensity(d2: f32, h: f32) -> f32 {
+    151. * (1. - d2 / 100.).max(0.).powi(2) / (1. + d2 / (h * h))
+}
+
+pub(super) fn bake(points: &[Splat], incident: &mut [u8]) -> Vec<Pixel> {
+    let mut map: Vec<Pixel> = vec![[0; 2]; N * N];
+    let mut shadow = vec![f32::INFINITY; WIDTH * WIDTH];
+    let mut nearby = Vec::new();
     let mut contact = vec![0; SIDE * SIDE];
     for bulb in points.iter().filter(|p| p.surface[3] == 6) {
         let [lx, h, lz, _] = bulb.position_size;
@@ -35,13 +84,18 @@ pub(super) fn bake(points: &[Splat]) -> Vec<Pixel> {
         let top = texel(lz).round() as i32 - REACH;
         let cx = texel(lx) - left as f32;
         let cz = texel(lz) - top as f32;
-        shadow.fill(0);
+        shadow.fill(f32::INFINITY);
+        nearby.clear();
         contact.fill(0);
-        for p in points {
+        for (index, p) in points.iter().enumerate() {
             let [x, y, z, size] = p.position_size;
             let dx = x - lx;
             let dz = z - lz;
-            if dx.abs() > 10.5 || dz.abs() > 10.5 || y > h - 0.62 || y < -0.08 {
+            if dx.abs() > 10.5 || dz.abs() > 10.5 || y >= h || y < -0.08 {
+                continue;
+            }
+            nearby.push(index);
+            if p.surface[3] == 4 || y > h - 0.38 {
                 continue;
             }
             let radius = size * 0.77 * SCALE;
@@ -58,11 +112,25 @@ pub(super) fn bake(points: &[Splat]) -> Vec<Pixel> {
             if dx * dx + dz * dz < 0.09 && y > 0.32 {
                 continue;
             }
-            let magnification = h / (h - y);
-            let u = cx + dx * SCALE * magnification;
-            let v = cz + dz * SCALE * magnification;
-            let penumbra = 0.62 + 1.35 * (magnification - 1.);
-            stamp(&mut shadow, u, v, radius * magnification, penumbra);
+            Ray::new(dx, h - y, dz).cast(&mut shadow, size);
+        }
+        for &index in &nearby {
+            let p = &points[index];
+            let [x, y, z, size] = p.position_size;
+            let (dx, drop, dz) = (x - lx, h - y, z - lz);
+            let ray = Ray::new(dx, drop, dz);
+            let [nx, ny, nz, kind] = p.surface;
+            let cosine =
+                (-dx * nx as f32 + drop * ny as f32 - dz * nz as f32) / (127. * ray.distance);
+            let diffuse = match kind {
+                0 => 0.68,
+                2 | 4 => 0.32 + 0.68 * cosine.abs(),
+                _ => 0.08 + 0.92 * cosine.max(0.),
+            };
+            let light = intensity(dx * dx + dz * dz, h)
+                * diffuse
+                * ray.visibility(&shadow, 0.055 + size * 0.86);
+            incident[index] = incident[index].saturating_add(light as u8);
         }
         for j in 0..SIDE {
             for i in 0..SIDE {
@@ -74,11 +142,10 @@ pub(super) fn bake(points: &[Splat]) -> Vec<Pixel> {
                 let dst = &mut map[z as usize * N + x as usize];
                 let k = j * SIDE + i;
                 let d2 = ((i as f32 - cx).powi(2) + (j as f32 - cz).powi(2)) / SCALE.powi(2);
-                let intensity = 151. * (1. - d2 / 100.).max(0.).powi(2) / (1. + d2 / (h * h));
-                dst[0] = dst[0]
-                    .saturating_add((intensity * (1. - 0.93 * shadow[k] as f32 / 255.)) as u8);
-                dst[1] = dst[1].saturating_add(intensity as u8);
-                dst[2] = dst[2].max(contact[k]);
+                let ray = Ray::new((i as f32 - cx) / SCALE, h, (j as f32 - cz) / SCALE);
+                let light = intensity(d2, h) * h / ray.distance * ray.visibility(&shadow, 0.045);
+                dst[0] = dst[0].saturating_add(light as u8);
+                dst[1] = dst[1].max(contact[k]);
             }
         }
     }
@@ -94,16 +161,23 @@ mod tests {
             surface: [0, 127, 0, kind],
             tint_seed: [0; 4],
         };
-        let field = bake(&[
-            point(0., 4., 0.1, 6),
-            point(1., 0., 0.24, 1),
-            point(1., 2., 0.24, 1),
-        ]);
+        let mut light = [0; 6];
+        let field = bake(
+            &[
+                point(0., 4., 0.1, 6),
+                point(1., 0., 0.24, 1),
+                point(1., 2., 0.24, 1),
+                point(1.5, 1., 0.04, 1),
+                point(-1.5, 1., 0.04, 1),
+                point(1.5, 2.5, 0.04, 1),
+            ],
+            &mut light,
+        );
+        assert!(light[3] < light[4] / 2 && light[5] > light[3]);
         let sample = |x: f32| field[N / 2 * N + texel(x).round() as usize];
-        assert!(sample(1.)[2] > sample(1.5)[2]);
+        assert!(sample(1.)[1] > sample(1.5)[1]);
         // The source sits on a texel boundary. Mirror the chosen pixel centre.
         let opposite = field[N / 2 * N + N - 1 - texel(2.).round() as usize];
         assert!(sample(2.)[0] < opposite[0] / 2);
-        assert_eq!(sample(2.)[1], opposite[1]);
     }
 }

@@ -58,7 +58,7 @@ At startup and whenever the time changes, [three reflection probes](src/probes.t
 
 A splat stores a normal and a material tag. It has no independent reflectivity slider. [The vertex shader](src/shaders/cloud.vert.glsl) reflects the viewing ray around that normal, then looks up the scene in the local probe. A Fresnel curve strengthens reflections at grazing angles. Building glass (3) uses a blurrier lookup than car glass (5). Tuning is artistic. Water computes its normal and reflection per pixel from the wave slopes.
 
-[The wind generator](src/wind.ts) bakes the rotated gradient of four scales of periodic noise into a 512 × 512 two-channel texture. Two moving lookups give nearby leaves, tufts and jets related motion. Spray carries the wind at launch. This is a filtered approximation to curl noise. Quantization and interpolation can introduce divergence.
+[The wind generator](src/wind.ts) bakes the rotated gradient of four scales of periodic noise into a 512 × 512 two-channel texture. A single horizontal velocity carries a band of gusts across the noise field. Grass responds immediately, leaves trail by 0.36 seconds, and the same moving coordinates drive ripple direction and reflection blur. Spray and impact rings sample launch wind. This is a filtered approximation to curl noise. Quantization and interpolation can introduce divergence.
 
 ## What kind of splatting is this?
 
@@ -80,7 +80,7 @@ See [AGENTS.md](AGENTS.md) for the project’s drawing rules and visual checks.
 
 - [Boston Complete Streets, Sidewalks, Street Lights](https://www.boston.gov/sites/default/files/file/2020/09/02%20CHAPTER%202%20-%20SIDEWALKS.pdf#page=77) describes standard fixtures and special lighting districts, including Back Bay. The three [lamp profiles](src/lamps.rs) use the supplied photographs for the twin acorns, globe and framed lantern. Heights and locations are illustrative.
 - [Zwicker et al., Surface Splatting](https://cgl.ethz.ch/Downloads/Publications/Papers/2001/p_Zwi01a.pdf) informs the use of overlapping, filtered elliptical surface samples. Our implementation approximates the footprints.
-- [GPU Gems 3, Summed-Area Variance Shadow Maps](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps) discusses filtering depth comparisons. The sun uses percentage-closer filtering. The local lamps use a separate projected ground mask.
+- [GPU Gems 3, Summed-Area Variance Shadow Maps](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps) discusses filtering depth comparisons. The sun uses percentage-closer filtering. The local lamps use a temporary depth map for each bulb.
 
 - [Bridson, Hourihan and Nordenstam, Curl-Noise for Procedural Fluid Flow (SIGGRAPH 2007)](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf) inspired the shared swirling velocity field.
 - [GPU Gems 3, Vegetation Procedural Animation and Shading in Crysis](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) informed the split between broad canopy bending and finer leaf flutter.
@@ -125,7 +125,7 @@ when the game opens. Rebuild and open it to check GPU compatibility.
 
 Press **T** to scrub a full day. The [lighting model](src/lighting.ts) approximates a summer sun at Boston’s latitude with solar noon at 12:45. The sky colours, haze, shadow direction and reflections share that sun. The clock is illustrative and stays at the selected time while wind and water continue to move. At dusk, streetlights and selected windows glow.
 
-At startup, [the lamp baker](src/lamp_field.rs) projects nearby static splats from each bulb onto a ground plane. Shadow edges broaden with caster height. Each bulb contributes separately, so another bulb can fill part of a shadow. A 2048 × 2048 RGB texture stores shadowed light, unblocked light and contact occlusion at 12.5 cm per texel. The bake uses the local ground plane before the common slope is applied. Raised surfaces are approximate. Vertical surfaces receive unoccluded light above 65 cm, and moving leaves do not update the mask. Windows are emissive only.
+At startup, [the lamp baker](src/lamp_field.rs) projects nearby casters onto a temporary 512² downward depth map for each bulb. Pavement and individual splats compare their distance to the first blocker on the same ray with nine filtered samples. Each source adds light according to angle and distance. The ground stores light and contact darkening in a 2048² RG texture. Objects and grass use one extra byte per splat, also read by reflection probes. The bake approximates the ground as flat before applying the common slope, skips low turf as a caster and ignores light above the bulb. Shadows stay fixed as leaves move. Windows are emissive only.
 
 Rust packs a signed three-component normal and a surface tag into the last
 four bytes of each splat. Walls and roofs use plane normals, leaves use

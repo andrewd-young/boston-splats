@@ -169,7 +169,12 @@ impl World {
         } else {
             (0.255, 172)
         };
-        self.line([x, 0., z], [x, h, z], 0x473533, 0.29);
+        let step = if near || street { 0.031 } else { 0.068 };
+        let base = [x, 0.34, z];
+        let crown = [x + lean * 0.63, h, z];
+        let radius = (r * 0.052).clamp(0.13, 0.25);
+        self.taper([x, -0.04, z], base, [radius * 1.45, radius], 0x504234, step);
+        self.taper(base, crown, [radius, 0.055], 0x55463b, step);
         for branch in 0..9 {
             let a = branch as f32 * 2.4;
             let d = r * (0.34 + self.r() * 0.36);
@@ -179,11 +184,13 @@ impl World {
             let reach = r * (0.37 + self.r() * 0.24);
             let fork = [
                 x + 0.53 * (bx - x),
-                h * (0.58 + self.r() * 0.18),
+                h * (0.53 + 0.038 * branch as f32 + self.r() * 0.12),
                 z + 0.53 * (bz - z),
             ];
-            self.line([x, h * 0.38, z], fork, 0x4b3930, 0.145);
-            self.line(fork, [bx, by, bz], 0x654834, 0.101);
+            let t = 0.29 + 0.43 * (branch as f32 + self.r()) / 9.;
+            let join = [x + t * (crown[0] - x), 0.34 + t * (h - 0.34), z];
+            self.taper(join, fork, [radius * 0.49, 0.061], 0x504035, step * 1.25);
+            self.taper(fork, [bx, by, bz], [0.061, 0.021], 0x594839, step * 1.25);
             let mut cluster = [0.; 3];
             for i in 0..count {
                 if i % 85 == 0 {

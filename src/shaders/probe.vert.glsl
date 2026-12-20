@@ -1,3 +1,4 @@
+layout(location = 3) in float incidentLight;
 layout(location = 0) in vec4 pos;
 layout(location = 1) in vec4 color;
 layout(location = 2) in vec4 surface;
@@ -16,13 +17,10 @@ void main() {
   gl_Position = vec4(probeXY(ray), d / 150.0 - 1.0, 1.0);
   gl_PointSize = clamp(1.05 * pos.w * captureSize / (d * (1.0 + ray.y)), 1.4, 80.0);
   vec3 n = surface.w > 0.0 ? normalize(surface.xyz) : vec3(0.0, 1.0, 0.0);
-  float sun = directLight(pos.xyz, 0.18 + pos.w * 1.2);
-  vec3 colorAtPoint = daylight(
-    color.rgb,
-    0.39 + sun * (0.14 + 0.8 * max(0.0, dot(n, sunDirection)))
-  );
+  float sun = directLight(pos.xyz, 0.09 + pos.w * 0.84);
+  vec3 colorAtPoint = daylight(color.rgb, surfaceExposure(n, max(0.0, dot(n, sunDirection)), sun));
   tint = aerialPerspective(
-    colorAtPoint + emission(pos.xyz, surface.w) + color.rgb * lamplight(pos.xyz),
+    colorAtPoint + emission(pos.xyz, surface.w) + color.rgb * lamplight(incidentLight),
     delta
   );
 }

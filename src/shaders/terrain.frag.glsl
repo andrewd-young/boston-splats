@@ -85,13 +85,16 @@ vec3 sidewalk(vec2 p, float pixel) {
 // break up the reflection near the spray without striping the whole basin.
 vec3 basinWater(vec2 p, float edge, float pixel, float sun, vec3 view) {
   float fine = 1.0 - smoothstep(0.025, 0.16, pixel);
-  vec2 flow = windAt(p, clock);
-  vec2 chop = windAt(p * 5.3 + flow * 0.6, clock * 0.93);
-  vec2 slope = 0.012 * flow + 0.009 * fine * chop;
+  vec2 flow = windAt(p, clock) * 0.333;
+  float strength = length(flow);
+  vec2 parcel = p - windVelocity * clock;
+  vec2 chop = textureLod(flowField, parcel / 8.0, 0.0).rg * 2.0 - 1.0;
+  float wavePhase = dot(parcel, normalize(windVelocity)) * 8.0;
+  vec2 slope = 0.012 * flow * sin(wavePhase + chop.x) + 0.019 * strength * fine * chop;
   float foam = 0.0;
   float activeJets = smoothstep(0.56, 0.98, assembly);
   for (int i = 0; i < 3; i++) {
-    vec2 offset = p - jets[i] - 0.28 * windAt(jets[i], clock - 0.9);
+    vec2 offset = p - jets[i] - sprayDrift(jets[i], i == 1 ? 1.04 : 0.79);
     float r = length(offset);
     float wave = r * 13.0 - clock * 7.5 + dot(chop, offset) * 0.82;
     float packet = 0.5 + 0.5 * cos(r * 3.2 - clock * 2.7);
@@ -108,7 +111,7 @@ vec3 basinWater(vec2 p, float edge, float pixel, float sun, vec3 view) {
   float depth = smoothstep(0.0, 1.4, edge);
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
   vec3 ray = reflect(view, n);
-  vec3 reflection = environment(world, ray, 0, 1.95 + 1.35 * (1.0 - fine));
+  vec3 reflection = environment(world, ray, 0, 1.65 + 0.72 * strength + 1.35 * (1.0 - fine));
   float shine = fresnel(dot(-view, n), 0.046);
   // Refract the same mineral grain and stipple as the surrounding paving.
   vec2 bed = p + 0.16 * view.xz / max(0.35, -view.y) + slope * 0.74;
@@ -162,17 +165,19 @@ void main() {
   stone = mix(stone, granite, max(curb, rim));
   float marks = groundStipple(p, footprint);
   stone *= 1.0 + marks * (0.74 + 0.22 * ground.y) * (1.0 - ground.w);
-  float contact = textureLod(lampField, p / 256.0 + 0.5, 0.0).b;
+  vec2 lamp = textureLod(lampField, p / 256.0 + 0.5, 0.0).rg;
+  float contact = lamp.g;
   float shade = ambientAt(p) * (1.0 - 0.58 * contact * smoothstep(0.72, 1.0, assembly));
   float dust = (fleck - 0.5) * detail + (grain(gl_FragCoord.xy) - 0.5) * 0.47;
+  if (normal.y < 0.0) normal = -normal;
   float diffuse = max(0.0, dot(normal, sunDirection));
   float visibilityToSun = directLight(
     world,
     mix(0.19, 0.085, smoothstep(0.18, 0.65, sunDirection.y))
   );
-  float exposure = 0.14 + visibilityToSun * clamp(0.56 + diffuse, 0.0, 0.86);
+  float exposure = surfaceExposure(normal, diffuse, visibilityToSun);
   vec3 col =
-    (daylight(stone, exposure) + stone * lamplight(world) * smoothstep(0.72, 1.0, assembly)) *
+    (daylight(stone, exposure) + stone * lamplight(lamp.r) * smoothstep(0.72, 1.0, assembly)) *
       shade +
     dust * 0.07;
   float wet = ground.w * (1.0 - max(curb, rim));
