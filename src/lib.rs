@@ -203,7 +203,7 @@ mod landscape;
 #[no_mangle]
 pub extern "C" fn generate() -> u64 {
     let mut w = World {
-        points: Vec::with_capacity(1000000),
+        points: Vec::with_capacity(1_450_000),
         seed: 1789,
         start: 1800.,
         end: 2100.,

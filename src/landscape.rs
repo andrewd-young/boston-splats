@@ -241,6 +241,39 @@ impl World {
                 self.tree(&mut grid, x, z, 4.5, true);
             }
         }
+        // Illustrative period fixtures follow the traced edges of the avenue.
+        self.start = 1889.;
+        self.end = 1969.;
+        for (x, z) in [
+            (-10., -15.),
+            (-20., 4.),
+            (-30., 22.),
+            (-40., 40.),
+            (-50., 59.),
+            (13., 15.),
+            (3., 33.),
+            (-7., 52.),
+        ] {
+            self.line([x, 0., z], [x, 4.2, z], 0x26303a, 0.093);
+            for (y, r) in [
+                (0.17, 0.25),
+                (0.42, 0.19),
+                (3.93, 0.16),
+                (4.53, 0.23),
+                (4.69, 0.11),
+            ] {
+                self.point(x, y, z, 0x242932, r);
+            }
+            self.line([x, 4.12, z], [x, 4.37, z], 0xffda91, 0.21);
+            for j in -4..=4 {
+                for i in -4..=4 {
+                    let a = i as f32 * 0.5;
+                    let b = j as f32 * 0.5;
+                    let pixel = &mut grid[index(x + a, z + b)];
+                    pixel[2] = pixel[2].min((115. + a.hypot(b) * 88.) as u8);
+                }
+            }
+        }
         for era in 0..2 {
             self.start = if era == 0 { 1885. } else { 1969. };
             self.end = if era == 0 { 1969. } else { 2100. };
