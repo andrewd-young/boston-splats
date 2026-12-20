@@ -394,9 +394,7 @@ impl District {
                 }
                 Feature::Rail(rail) => rail.splats(w, level),
                 Feature::Car(angle) => {
-                    let paints = [0x9a4030, 0x41516b, 0xb9b8af, 0x25292c, 0x55615c, 0xe2e2dd];
-                    let paint = paints[w.seed as usize % paints.len()];
-                    let hatch = w.seed & 256 != 0;
+                    let (paint, hatch) = s.car_style();
                     if near {
                         w.car(Frame::new(x, z, angle), paint, hatch, true);
                     } else {
@@ -461,6 +459,11 @@ impl District {
     }
 }
 impl Site {
+    fn car_style(&self) -> (u32, bool) {
+        let paints = [0x9a4030, 0x41516b, 0xb9b8af, 0x25292c, 0x55615c, 0xe2e2dd];
+        let seed = self.seed();
+        (paints[seed as usize % paints.len()], seed & 256 != 0)
+    }
     fn seed(&self) -> u32 {
         self.x.to_bits().rotate_left(11) ^ self.z.to_bits().wrapping_mul(31337)
     }
@@ -488,6 +491,14 @@ impl Site {
 
     fn mesh(&self, out: &mut Vec<Splat>) {
         match self.feature {
+            Feature::Car(angle) => {
+                let (paint, hatch) = self.car_style();
+                crate::vehicle::Profile::new(hatch).mesh(
+                    out,
+                    Frame::new(self.x, self.z, angle),
+                    paint,
+                );
+            }
             Feature::Lamp(_, style) => style.mesh(out, Frame::new(self.x, self.z, 0.)),
             Feature::Fence(angle, length) => {
                 parks::fence_mesh(out, Frame::new(self.x, self.z, angle), length)

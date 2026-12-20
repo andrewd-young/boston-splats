@@ -10,7 +10,7 @@ void main() {
   world = meshPosition(pos.xyz, surface.w);
   normal = normalize(surface.xyz);
   baseColor = color.rgb;
-  finish = mod(surface.w, 8.0);
+  finish = surface.w >= 16.0 ? surface.w : mod(surface.w, 8.0);
   vec2 along = vec2(cos(pos.w), sin(pos.w));
   course = vec2(dot(world.xz, along), world.y);
   vec3 q = transpose(basis) * (world - cam);

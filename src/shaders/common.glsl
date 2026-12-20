@@ -269,7 +269,7 @@ float groundHeight(vec2 p) {
 // Match the lamp skirt to the terrain through its socket. The top of
 // the shaft and the emitting centre keep their existing grade offset.
 vec3 meshPosition(vec3 p, float tag) {
-  if (tag < 8.0) return p;
+  if (tag < 8.0 || tag >= 16.0) return p;
   float datum = grade(p.z);
   float height = p.y - datum;
   if (height < 0.88) {

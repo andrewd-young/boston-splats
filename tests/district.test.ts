@@ -236,16 +236,22 @@ test("movement stops at open water, the bridge edge and occupied lots", () => {
 test("Marlborough parks on both curbs while leaving the walking start clear", () => {
   const [, x, z] = backBay[4];
   const tile = detail(21 * TILE_SIDE + 29);
-  const data = new DataView(tile.buffer, tile.byteOffset, tile.byteLength);
-  const sides = new Set<number>();
-  for (let i = 0; i < tile.length; i += SPLAT_BYTES) {
-    if (tile[i + 23] !== 5) continue;
-    const u = data.getFloat32(i, true),
-      v = data.getFloat32(i + 8, true);
-    assert.ok(Math.hypot(u - x, v - z) > 5);
-    if (u >= -401 && u <= -388) sides.add(Math.sign(u + 395));
+  // Check both the replay glass and the assembled windows.
+  for (const [bytes, glass] of [
+    [tile, 16 + 5],
+    [detailMesh(), 17],
+  ] as const) {
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const sides = new Set<number>();
+    for (let i = 0; i < bytes.length; i += SPLAT_BYTES) {
+      if (bytes[i + 23] !== glass) continue;
+      const u = data.getFloat32(i, true),
+        v = data.getFloat32(i + 8, true);
+      assert.ok(Math.hypot(u - x, v - z) > 5);
+      if (u >= -401 && u <= -388) sides.add(Math.sign(u + 395));
+    }
+    assert.deepEqual(sides, new Set([-1, 1]));
   }
-  assert.deepEqual(sides, new Set([-1, 1]));
 });
 
 test("Esplanade switchback reaches Harvard Bridge and leaves the lower path open", () => {
@@ -282,4 +288,16 @@ test("Esplanade switchback reaches Harvard Bridge and leaves the lower path open
     }
     assert.equal(y, path === route ? 7 : 0);
   }
+});
+
+test("Newbury switches between solid close cars and sampled street glass", () => {
+  const key = 39 * TILE_SIDE + 37;
+  const has = (bytes: Uint8Array, tag: number) =>
+    bytes.some((value, i) => i % SPLAT_BYTES === 23 && value === tag);
+  const close = detail(key);
+  assert.ok(has(close, 16 + 5));
+  assert.ok(!has(close, 5));
+  assert.ok(has(detailMesh(), 16) && has(detailMesh(), 17));
+  assert.ok(has(detail(key, true), 5));
+  assert.equal(detailMesh().length, 0);
 });

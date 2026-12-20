@@ -303,6 +303,7 @@ pub extern "C" fn incident() -> usize {
 }
 mod park;
 mod street;
+mod vehicle;
 #[no_mangle]
 pub extern "C" fn edges() -> *const u8 {
     EDGES.load(std::sync::atomic::Ordering::Relaxed) as *const u8
@@ -312,7 +313,7 @@ pub extern "C" fn edges() -> *const u8 {
 struct Square {
     points: Vec<Splat>,
     lamp_assets: Vec<(park::Frame, lamps::Fixture)>,
-    lamp_scratch: Vec<Splat>,
+    mesh_scratch: Vec<Splat>,
     surface: Vec<u8>,
     edges: Vec<landscape::Pixel>,
     lamps: Vec<[u8; 2]>,
@@ -328,18 +329,27 @@ pub extern "C" fn copley() -> u64 {
     square(false)
 }
 // Reuse enough room for one fixed model. The caller uploads each copy
-// before placing the next lamp, leaving the square's splat buffer intact.
+// before placing the next model, leaving the square's splat buffer intact.
 #[no_mangle]
 pub extern "C" fn square_mesh(i: usize) -> u64 {
     SQUARE.with(|slot| {
         let mut state = slot.borrow_mut();
         let square = state.as_mut().unwrap();
-        let Some(&(frame, fixture)) = square.lamp_assets.get(i) else {
+        square.mesh_scratch.clear();
+        if let Some(&(frame, fixture)) = square.lamp_assets.get(i) {
+            fixture.mesh(&mut square.mesh_scratch, frame);
+        } else if let Some(&(z, paint, hatch)) =
+            vehicle::SQUARE_CARS.get(i - square.lamp_assets.len())
+        {
+            vehicle::Profile::new(hatch).mesh(
+                &mut square.mesh_scratch,
+                vehicle::square_frame(z),
+                paint,
+            );
+        } else {
             return 0;
-        };
-        square.lamp_scratch.clear();
-        fixture.mesh(&mut square.lamp_scratch, frame);
-        district::handle(&square.lamp_scratch)
+        }
+        district::handle(&square.mesh_scratch)
     })
 }
 fn square(skyline: bool) -> u64 {
@@ -362,7 +372,7 @@ fn square(skyline: bool) -> u64 {
     let scene = Square {
         points: w.points,
         lamp_assets: w.lamp_assets,
-        lamp_scratch: lamps::Fixture::scratch(),
+        mesh_scratch: lamps::Fixture::scratch(),
         surface,
         edges,
         lamps,

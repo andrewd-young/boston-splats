@@ -54,7 +54,7 @@ fn triangle(out: &mut Vec<Splat>, p: [[f32; 3]; 3], color: u32, finish: i8) {
     out.extend(p.map(|v| vertex(v, normal, rgb, finish)));
 }
 
-fn quad(out: &mut Vec<Splat>, [a, b, c, d]: [[f32; 3]; 4], color: u32, finish: i8) {
+pub(super) fn quad(out: &mut Vec<Splat>, [a, b, c, d]: [[f32; 3]; 4], color: u32, finish: i8) {
     triangle(out, [a, b, c], color, finish);
     triangle(out, [a, c, d], color, finish);
 }

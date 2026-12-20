@@ -5,7 +5,7 @@ import { FACADE, SPLAT_BYTES, generateWorld } from "../src/world.ts";
 import { FACADE_RANGE, partition, drawVisible } from "../src/visibility.ts";
 
 const wasm = await readFile("target/wasm32-unknown-unknown/release/boston_unbuilt.wasm");
-const { points, incident, lamps } = await generateWorld(new Uint8Array(wasm));
+const { points, incident, lamps, squareMeshes } = await generateWorld(new Uint8Array(wasm));
 const groups = partition(points);
 const views = {
   square: { x: 0, z: -19, yaw: 0, pitch: 0.175 },
@@ -92,4 +92,42 @@ test("only nearby wall batches split, with no skipped or duplicated ranges", () 
     [1, 1, 9],
     [2, 2, 1],
   ]);
+});
+
+test("Copley cars pair each replay body with a solid shell and retain splat wheels", () => {
+  const cars = new Set<number>();
+  for (const mesh of squareMeshes()) {
+    const view = new DataView(mesh.buffer, mesh.byteOffset, mesh.byteLength);
+    let low = Infinity,
+      high = -Infinity,
+      glass = false;
+    for (let i = 0; i < mesh.length; i += SPLAT_BYTES) {
+      const finish = mesh[i + 23];
+      if (finish !== 16 && finish !== 17) continue;
+      const z = view.getFloat32(i + 8, true);
+      low = Math.min(z, low);
+      high = Math.max(z, high);
+      glass ||= finish === 17;
+      const normal = [20, 21, 22].map((k) => view.getInt8(i + k));
+      assert.ok(Math.abs(Math.hypot(...normal) - 127) < 1);
+    }
+    if (!glass) continue;
+    assert.ok(high - low > 4 && high - low < 4.7);
+    cars.add(Math.round((low + high) / 2));
+  }
+  assert.deepEqual(cars, new Set([-28, -20, -4, 4, 29, 48]));
+  const view = new DataView(points.buffer, points.byteOffset, points.byteLength);
+  const glass = new Set<number>(),
+    wheels = new Set<number>();
+  for (let i = 0; i < points.length; i += SPLAT_BYTES) {
+    if (Math.abs(view.getFloat32(i, true) + 59.35) > 1.1) continue;
+    const z = view.getFloat32(i + 8, true);
+    for (const center of cars) {
+      if (Math.abs(center - z) > 2.34) continue;
+      if (points[i + 23] === 21) glass.add(center);
+      if (points[i + 23] === 0 && view.getUint32(i + 16) >>> 8 === 0x16171b) wheels.add(center);
+    }
+  }
+  assert.deepEqual(glass, cars);
+  assert.deepEqual(wheels, cars);
 });

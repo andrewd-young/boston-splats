@@ -27,9 +27,9 @@ const g =
   fail("WebGL 2 is required.");
 const district = location.hash !== "#square";
 const squareVAO = g.createVertexArray() ?? fail("Square allocation failed");
-const lampVAO = g.createVertexArray() ?? fail("Square lamp allocation failed");
-let lampCount = 0;
-let lampGroups: ReturnType<typeof partition> = [];
+const squareMeshVAO = g.createVertexArray() ?? fail("Square mesh allocation failed");
+let squareMeshCount = 0;
+let squareMeshGroups: ReturnType<typeof partition> = [];
 type LoadedWorld = Awaited<ReturnType<typeof generateWorld>>;
 function upload(
   { points, incident, lamps, edges, surface, map, squareMeshes }: LoadedWorld,
@@ -61,16 +61,16 @@ function upload(
   bindPoints();
   if (!map) {
     const meshes = Array.from(squareMeshes(), (mesh) => mesh.slice());
-    lampCount = meshes.reduce((count, mesh) => count + mesh.length / SPLAT_BYTES, 0);
-    g.bindVertexArray(lampVAO);
+    squareMeshCount = meshes.reduce((count, mesh) => count + mesh.length / SPLAT_BYTES, 0);
+    g.bindVertexArray(squareMeshVAO);
     g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
-    g.bufferData(g.ARRAY_BUFFER, lampCount * SPLAT_BYTES, g.STATIC_DRAW);
-    lampGroups = [];
+    g.bufferData(g.ARRAY_BUFFER, squareMeshCount * SPLAT_BYTES, g.STATIC_DRAW);
+    squareMeshGroups = [];
     let start = 0;
     for (const mesh of meshes) {
       g.bufferSubData(g.ARRAY_BUFFER, start * SPLAT_BYTES, mesh);
       for (const group of partition(mesh, true)) {
-        lampGroups.push({ ...group, i: group.i + start, end: group.end + start });
+        squareMeshGroups.push({ ...group, i: group.i + start, end: group.end + start });
       }
       start += mesh.length / SPLAT_BYTES;
     }
@@ -187,8 +187,8 @@ function squareCasters(p: WebGLProgram) {
     g.drawArrays(g.POINTS, 0, squareCount);
     g.uniform1i(replace, 0);
     g.uniform1i(solid, 1);
-    g.bindVertexArray(lampVAO);
-    g.drawArrays(g.TRIANGLES, 0, lampCount);
+    g.bindVertexArray(squareMeshVAO);
+    g.drawArrays(g.TRIANGLES, 0, squareMeshCount);
     g.bindVertexArray(null);
     g.uniform1i(solid, 0);
   };
@@ -394,7 +394,7 @@ function frame(now: number) {
   const eye = 1.8 + Math.max(-0.36, Math.min(0.36, -0.003 * z)) + floorHeight;
   const camera = { x, z, yaw, pitch, eye };
   const aspect = width / height;
-  const lampCoverage = solidCoverage(assembly);
+  const squareMeshCoverage = solidCoverage(assembly);
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {
     g.useProgram(p);
@@ -412,10 +412,10 @@ function frame(now: number) {
       drawGround();
     } else if (p === solid) {
       drawDistrict?.surfaces(camera, aspect, (coverage) => g.uniform1f(meshCoverage, coverage));
-      if (lampCoverage > 0) {
-        g.uniform1f(meshCoverage, lampCoverage);
-        g.bindVertexArray(lampVAO);
-        drawVisible(lampGroups, camera, aspect, false, (first, count) => {
+      if (squareMeshCoverage > 0) {
+        g.uniform1f(meshCoverage, squareMeshCoverage);
+        g.bindVertexArray(squareMeshVAO);
+        drawVisible(squareMeshGroups, camera, aspect, false, (first, count) => {
           g.drawArrays(g.TRIANGLES, first, count);
         });
         g.bindVertexArray(null);
@@ -435,7 +435,7 @@ function frame(now: number) {
       g.disable(g.BLEND);
       if (multisampled) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
       drawDistrict?.(camera, aspect, assembly);
-      g.uniform1f(cloudMeshCoverage, lampCoverage);
+      g.uniform1f(cloudMeshCoverage, squareMeshCoverage);
       if (district) g.bindVertexArray(squareVAO);
       drawVisible(groups, camera, aspect, assembly < 1, (first, count, instances) =>
         g.drawArraysInstanced(g.POINTS, first, count, instances),

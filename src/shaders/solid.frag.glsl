@@ -47,7 +47,14 @@ void main() {
   float direct = directLight(world + 0.018 * n, 0.095);
   float exposure = surfaceExposure(n, max(0.0, dot(n, sunDirection)), direct);
   vec3 lit = daylight(albedo, exposure) * ambient;
-  if (finish == 5.0 || finish == 6.0) {
+  if (finish >= 16.0) {
+    bool glass = finish == 17.0;
+    int layer = district && world.x < -510.0 ? 3 : world.x < -48.0 ? 1 : 2;
+    vec3 scene = environment(world, reflect(-view, n), layer, glass ? 0.69 : 2.1);
+    float edge = fresnel(abs(dot(n, view)), 0.05);
+    float reflection = glass ? 0.41 + 0.56 * edge : 0.095 + 0.32 * edge;
+    lit = mix(lit, scene * vec3(0.79, 0.9, 0.99), reflection);
+  } else if (finish == 5.0 || finish == 6.0) {
     // Rough paint reveals the cast mouldings in raking light. A wider
     // lobe on the socket keeps the patina and grit from looking polished.
     vec3 halfRay = normalize(view + sunDirection);

@@ -1,5 +1,6 @@
 // Street furniture is illustrative. The local frame follows the curb or facade.
 use crate::{
+    furniture::replay,
     landscape::index,
     park::{Frame, IRON},
     World,
@@ -76,29 +77,22 @@ impl World {
 
     // Sweep a variable roofline along the curb. Wheel wells, glass and
     // trim follow the same profile on a short hatchback or a longer sedan.
-    pub(super) fn parked_car(&mut self, x: f32, z: f32, paint: u32, hatch: bool) {
-        self.car(Frame::new(x, z, FRAC_PI_2), paint, hatch, false);
-    }
     pub(super) fn car(&mut self, f: Frame, paint: u32, hatch: bool, district: bool) {
         let radius: f32 = if district { 0.126 } else { 0.085 };
         let [nx, _, nz] = f.outward();
-        let length = if hatch { 2.04 } else { 2.34 };
+        let profile = crate::vehicle::Profile::new(hatch);
+        let length = profile.length;
+        // Keep generation order for the square's random stream. Wheels,
+        // arches, handles and mirrors stay visible after the body assembles.
+        let body = self.points.len();
 
         // Sample steep rear glass densely enough for the projected splats to overlap.
         let steps = ((if hatch { 104. } else { 68. }) * 0.085 / radius).ceil() as i32;
         for i in -steps..=steps {
             let t = i as f32 / steps as f32;
             let u = t * length;
-            let width = 0.91 - 0.18 * t.powi(8);
-            let rise = if hatch { 0.79 } else { 0.62 };
-            let back = if hatch {
-                (-t - 0.69) * 4.8
-            } else {
-                (-t - 0.4) * 2.9
-            };
-            let roof =
-                0.79 + rise * (1. - back.max((t - 0.23) * 2.45).clamp(0., 1.)) - 0.11 * t.powi(6);
-            let top = width - 0.25 * (roof - 0.79).max(0.);
+            let [width, roof, top] = profile.section(t);
+            let rise = profile.rise;
             let start = self.points.len();
             let windshield = roof > 0.86 && roof < 0.72 + rise;
             self.line(
@@ -156,8 +150,10 @@ impl World {
                 }
             }
         }
+        replay(&mut self.points[body..]);
         for end in [-1., 1.] {
             let u = end * length;
+            let mut trim_start = self.points.len();
             for j in 0..=10 {
                 let h = 0.12 + j as f32 * 0.055;
                 self.line(
@@ -168,6 +164,7 @@ impl World {
                 );
             }
             if district {
+                replay(&mut self.points[trim_start..]);
                 let v = end * 0.94;
                 for center in [-length * 0.62, length * 0.62] {
                     for i in 0..=32 {
@@ -184,12 +181,13 @@ impl World {
                 }
                 for handle in [-0.96, -0.04] {
                     self.line(
-                        f.at(handle, 0.67, v * 1.04),
-                        f.at(handle + 0.18, 0.67, v * 1.04),
+                        f.at(handle, 0.67, v),
+                        f.at(handle + 0.18, 0.67, v),
                         0x9fa09c,
                         0.036,
                     );
                 }
+                let trim = self.points.len();
                 let normal = [-nz * end, 0., nx * end];
                 self.panel(
                     f.at(u + end * 0.12, 0.15, -0.71),
@@ -213,12 +211,14 @@ impl World {
                     0x9c9994,
                     0.039,
                 );
+                replay(&mut self.points[trim..]);
                 self.line(
                     f.at(0.64, 0.92, end * 0.84),
                     f.at(0.61, 0.95, end * 1.06),
                     paint,
                     0.09,
                 );
+                trim_start = self.points.len();
                 self.line(
                     f.at(-1.25, 0.77, end * 0.94),
                     f.at(1.1, 0.77, end * 0.94),
@@ -232,13 +232,16 @@ impl World {
                 0xe9e3cc,
                 0.088,
             );
+            replay(&mut self.points[trim_start..]);
             for side in [-1., 1.] {
+                let lens = self.points.len();
                 self.line(
                     f.at(u + end * 0.07, 0.55, side * 0.42),
                     f.at(u + end * 0.07, 0.55, side * 0.72),
                     if end < 0. { 0xb3251c } else { 0xf7ebce },
                     0.095,
                 );
+                replay(&mut self.points[lens..]);
                 for j in 0..50 {
                     let a = j as f32 * PI / 25.;
                     let center = u * 0.62;
@@ -298,15 +301,8 @@ impl World {
     }
 
     pub(super) fn street(&mut self, shade: &mut [u8]) {
-        for (z, paint, hatch) in [
-            (-28., 0x90382e, true),
-            (-20., 0x4e6277, false),
-            (-4., 0xd4d1c7, false),
-            (4., 0x293339, true),
-            (29., 0x9b9ba0, true),
-            (48., 0x363f5c, false),
-        ] {
-            self.parked_car(-59.35, z, paint, hatch);
+        for (z, paint, hatch) in crate::vehicle::SQUARE_CARS {
+            self.car(crate::vehicle::square_frame(z), paint, hatch, false);
             for i in -4..=4 {
                 for j in -2..=2 {
                     shade[index(-59.35 + j as f32 * 0.5, z + i as f32 * 0.5)] = 105;
