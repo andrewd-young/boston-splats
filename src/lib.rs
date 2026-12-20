@@ -207,6 +207,7 @@ impl World {
 }
 
 mod edges;
+mod frontage;
 mod landscape;
 #[no_mangle]
 pub extern "C" fn edges() -> *const u8 {

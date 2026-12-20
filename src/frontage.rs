@@ -1,0 +1,99 @@
+// A facade sample is an offset from a map edge and a diffuse colour.
+// Use the existing sampling grid so relief adds no new vertex buffers.
+pub(super) struct Frontage {
+    bays: usize,
+    floors: usize,
+    masonry: u32,
+    trim: u32,
+    projecting: bool,
+    seed: usize,
+}
+
+impl Frontage {
+    pub fn new(x: f32, z: f32, length: f32, height: f32, stone: bool) -> Self {
+        let seed = (x.round() as i32 * 31 + z.round() as i32 * 17).unsigned_abs() as usize;
+        let brick = [0x904639, 0x9c503b, 0x794032, 0xb06348, 0x874737];
+        let span = if stone {
+            4.4
+        } else {
+            3.15 + (seed % 5) as f32 * 0.16
+        };
+        Self {
+            bays: (length / span).round().max(1.) as usize,
+            floors: (height / 4.).round().max(1.) as usize,
+            masonry: if stone {
+                0xcbb092
+            } else {
+                brick[seed % brick.len()]
+            },
+            trim: if stone { 0xe0c6a2 } else { 0xbb9272 },
+            projecting: !stone && height <= 25. && length > 6.,
+            seed,
+        }
+    }
+
+    // Return wall depth in metres. Group bays into repeating townhouse widths.
+    pub fn sample(&self, along: f32, up: f32) -> (f32, u32) {
+        let horizontal = along * self.bays as f32;
+        let bay = horizontal.floor() as usize;
+        let side = (horizontal.fract() - 0.5).abs();
+        let course = up * self.floors as f32;
+        let floor = course.floor() as usize;
+        let v = course.fract();
+        let below_roof = self.floors as f32 - course;
+        let group = bay + self.seed % 3;
+        let raised = self.projecting && group % 3 == 1 && floor > 0;
+        let projection = if raised {
+            0.72 * ((0.48 - side) / 0.20).clamp(0., 1.)
+        } else {
+            0.
+        };
+        if below_roof < 0.12 {
+            return (0.43, self.trim);
+        }
+        if below_roof < 0.22 {
+            return (0.21, 0x614037);
+        }
+        if course < 0.18 {
+            return (0.12, 0x826553);
+        }
+        if floor == 1 && v < 0.09 {
+            return (0.22 + projection, self.trim);
+        }
+        let opening = if floor == 0 { 0.31 } else { 0.225 };
+        let sill = if floor == 0 { 0.17 } else { 0.24 };
+        let head = if floor == 0 {
+            0.89 - 1.6 * side * side
+        } else {
+            0.76
+        };
+        if side < opening + 0.055 && ((v - head).abs() < 0.053 || (v - sill).abs() < 0.04) {
+            return (projection + 0.12, self.trim);
+        }
+        if side < opening && v > sill && v < head {
+            let tone = (group * 17 + floor * 7 + self.seed) % 11;
+            let pane = match tone {
+                0 => 0xbc945f,
+                1 | 2 => 0x645649,
+                _ if v > 0.54 => 0x43515c,
+                _ => 0x202931,
+            };
+            return (projection - 0.21, pane);
+        }
+        (projection, self.masonry)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn common_profile_has_real_relief() {
+        let wall = Frontage::new(0., 0., 9.45, 16., false);
+        let (glass, _) = wall.sample(0.5, 0.375);
+        let (sill, _) = wall.sample(0.5, 0.31);
+        let (flat, _) = wall.sample(1. / 6., 0.375);
+        assert!(sill > glass && glass > flat);
+        assert!(wall.sample(0., 1.).0 > 0.);
+    }
+}

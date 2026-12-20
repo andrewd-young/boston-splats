@@ -78,6 +78,6 @@ void main() {
   col = aerialPerspective(col, world - cam);
   // Fade only at the outside boundary of the finite terrain patch.
   float edgeDistance = max(abs(p.x), abs(p.y - 20.0));
-  col = mix(col, horizon, smoothstep(70.0, 80.0, edgeDistance));
+  col = mix(col, horizon, smoothstep(125.0, 195.0, edgeDistance));
   frag = vec4(col, 1);
 }

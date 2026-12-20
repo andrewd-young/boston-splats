@@ -1,4 +1,4 @@
-use crate::{World, TAU};
+use crate::{frontage::Frontage, World, TAU};
 pub(crate) const N: usize = 512;
 pub(crate) type Pixel = [u8; 4];
 fn index(x: f32, z: f32) -> usize {
@@ -86,6 +86,22 @@ impl World {
             if len < 0.1 || x.min(pts[j]) > 135. || z.min(pts[j + 1]) > 165. {
                 continue;
             }
+            let nx = winding * dz / len;
+            let nz = -winding * dx / len;
+            let frontage = Frontage::new(x, z, len, height, stone);
+            // Spend extra samples on street faces looking into the square.
+            let facing = -x * nx + (12. - z) * nz;
+            let size = if !glass
+                && height < 33.
+                && facing > 0.
+                && facing < 88.
+                && (x + dx * 0.5).abs() < 98.
+                && (z + dz * 0.5).abs() < 115.
+            {
+                0.405
+            } else {
+                size
+            };
             let n = (len * 1.24 / size).ceil() as usize;
             let m = (height * 1.24 / size).ceil() as usize;
             let bays = (len / 3.6).round().max(1.);
@@ -99,39 +115,21 @@ impl World {
                     let g = b as f32 / m as f32;
                     let v = (g * floors).fract();
                     let y = g * height;
-                    let c = if glass {
+                    let (depth, c) = if glass {
                         if u < 0.15 || v < 0.13 {
-                            0x36546d
+                            (0.08, 0x36546d)
                         } else if dx.abs() > dz.abs() {
-                            if y < 35. {
-                                0x54778e
-                            } else {
-                                0x7ea8be
-                            }
+                            (0., if y < 35. { 0x54778e } else { 0x7ea8be })
                         } else {
-                            0x345369
+                            (0., 0x345369)
                         }
-                    } else if y > height - 0.7 || v < 0.09 {
-                        0xd5b497
-                    } else if (0.20..0.77).contains(&u) && (0.19..0.85).contains(&v) {
-                        if v > 0.68 {
-                            0x52616a
-                        } else {
-                            0x263242
-                        }
-                    } else if stone {
-                        0xd6b491
                     } else {
-                        0xa4604c
+                        frontage.sample(f, g)
                     };
-                    self.point(px, y, pz, c, size);
+                    self.point(px + depth * nx, y, pz + depth * nz, c, size);
                 }
             }
-            self.orient_since(
-                start,
-                [winding * dz / len, 0., -winding * dx / len],
-                if glass { 3 } else { 1 },
-            );
+            self.orient_since(start, [nx, 0., nz], if glass { 3 } else { 1 });
         }
     }
     pub(super) fn district(&mut self) {
@@ -171,29 +169,38 @@ impl World {
         }
     }
     fn tree(&mut self, grid: &mut [Pixel], x: f32, z: f32, r: f32, near: bool) {
-        let h = r * 1.7;
+        let h = r * (1.45 + self.r() * 0.62);
+        let palette = match self.seed % 4 {
+            0 => [0x585232, 0x918237, 0xc8ac55],
+            1 => [0x76351e, 0xb84922, 0xdb7531],
+            2 => [0x68401c, 0xa36b22, 0xe6ac39],
+            _ => [0x583526, 0x954225, 0xc77640],
+        };
+        let lean = (self.r() - 0.5) * r * 0.55;
         let spacing = if near { 0.155 } else { 0.36 };
         self.line([x, 0., z], [x, h, z], 0x473533, 0.29);
         for branch in 0..9 {
             let a = branch as f32 * 2.4;
             let d = r * (0.34 + self.r() * 0.36);
-            let bx = x + d * a.cos();
+            let bx = x + lean + d * a.cos();
             let bz = z + d * a.sin();
-            let by = h + r * (self.r() - 0.28);
+            let by = h + r * (self.r() - 0.32);
+            let reach = r * (0.37 + self.r() * 0.24);
             self.line([x, h * 0.43, z], [bx, by, bz], 0x523828, 0.14);
             for _ in 0..if near { 850 } else { 92 } {
                 let angle = self.r() * TAU;
                 let v = self.r() * 2. - 1.;
-                let s = r * 0.51 * self.r().cbrt();
+                let s = reach * self.r().cbrt();
                 let b = s * (1. - v * v).sqrt();
                 let y = by + s * v;
-                let c = if y > h + r * 0.5 {
-                    0xd99843
-                } else if y > h {
-                    0xb06527
+                let tone = (y - h) / r + self.r() * 0.58;
+                let c = palette[if tone > 0.84 {
+                    2
+                } else if tone > 0.32 {
+                    1
                 } else {
-                    0x794323
-                };
+                    0
+                }];
                 self.point(
                     bx + b * angle.cos(),
                     y,

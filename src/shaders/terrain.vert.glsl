@@ -5,6 +5,13 @@ void main() {
   int col = gl_VertexID % 802 / 2;
   float x = float(row % 2 == 0 ? col : 400 - col) * 0.4 - 80.0;
   float z = float(row + gl_VertexID % 2) * 0.4 - 60.0;
+  // Spread the outermost strips beyond the facades. Keep the central
+  // square at full resolution without introducing a second draw call.
+  vec2 offset = vec2(x, z - 20.0);
+  vec2 outer = max(abs(offset) - 66.0, 0.0);
+  vec2 extra = sign(offset) * outer * outer * 0.6;
+  x += extra.x;
+  z += extra.y;
   vec4 edges = distancesAt(vec2(x, z));
   vec4 ground = surfaceAt(vec2(x, z), edges, 0.29);
   float lip = 0.058 * curbCoverage(edges, 0.185, 0.185);
