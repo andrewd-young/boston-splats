@@ -5,6 +5,7 @@ pub(super) const STONE: i8 = 4;
 pub(super) const IRON_FINISH: i8 = 5;
 // Lamp vertices use the same ground profile in the color and depth passes.
 pub(super) const FIT_GROUND: i8 = 8;
+const TREE_FINISH: i8 = 25;
 
 fn vertex(p: [f32; 3], normal: [i8; 3], color: [u8; 3], finish: i8) -> Splat {
     let [x, y, z] = p;
@@ -71,12 +72,17 @@ fn prism(out: &mut Vec<Splat>, a: [[f32; 3]; 4], b: [[f32; 3]; 4], color: u32, f
 
 // Cross section stays upright on sloping rails. The same bar makes pickets,
 // rails and square posts, including the hidden ends in a mounting shoe.
-pub(super) fn bar(
+pub(super) fn bar(out: &mut Vec<Splat>, a: [f32; 3], b: [f32; 3], profile: [f32; 2], color: u32) {
+    bar_with_finish(out, a, b, profile, color, IRON_FINISH);
+}
+
+pub(super) fn bar_with_finish(
     out: &mut Vec<Splat>,
     a: [f32; 3],
     b: [f32; 3],
     [width, depth]: [f32; 2],
     color: u32,
+    finish: i8,
 ) {
     let axis = unit(sub(b, a));
     let lateral = if axis[1].abs() > 0.999 {
@@ -90,7 +96,7 @@ pub(super) fn bar(
             std::array::from_fn(|i| p[i] + lateral[i] * u * width * 0.5 + up[i] * v * depth * 0.5)
         })
     };
-    prism(out, section(a), section(b), color, IRON_FINISH);
+    prism(out, section(a), section(b), color, finish);
 }
 
 pub(super) fn block(
@@ -147,13 +153,17 @@ pub(super) fn replay(points: &mut [Splat]) {
 }
 
 // A closed, low-sided ring around the same axis used by the canopy splats.
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn stem(
+pub(super) fn stem(out: &mut Vec<Splat>, a: [f32; 3], b: [f32; 3], radii: [f32; 2], color: u32) {
+    tube(out, a, b, radii, color, TREE_FINISH);
+}
+
+pub(super) fn tube(
     out: &mut Vec<Splat>,
     a: [f32; 3],
     b: [f32; 3],
     [base, tip]: [f32; 2],
     color: u32,
+    finish: i8,
 ) {
     const SIDES: usize = 10;
     let axis = unit(sub(b, a));
@@ -174,8 +184,8 @@ pub(super) fn stem(
     let hi = ring(b, tip);
     for i in 0..SIDES {
         let k = (i + 1) % SIDES;
-        quad(out, [lo[i], lo[k], hi[k], hi[i]], color, 25);
-        triangle(out, [a, lo[k], lo[i]], color, 25);
-        triangle(out, [b, hi[i], hi[k]], color, 25);
+        quad(out, [lo[i], lo[k], hi[k], hi[i]], color, finish);
+        triangle(out, [a, lo[k], lo[i]], color, finish);
+        triangle(out, [b, hi[i], hi[k]], color, finish);
     }
 }

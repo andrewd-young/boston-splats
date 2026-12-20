@@ -1,4 +1,9 @@
 use crate::{frontage::Frontage, park::Frame, World, TAU};
+// Extra shape metadata in the shared material byte. Bit four is the
+// independent replay flag, and the low three bits keep the shading kind.
+pub(super) const PLANT_DETAIL: i8 = 32;
+const TREE_WOOD_REPLAY: i8 = PLANT_DETAIL | crate::frontage::MESH_REPLAY | 1;
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum TreeDetail {
     Specimen,
@@ -336,7 +341,30 @@ impl World {
         self.canopy_with_wood([x, z], r, detail, scale, Self::taper);
     }
 
-    pub(super) fn canopy_with_wood(
+    pub(super) fn canopy_mesh(
+        &mut self,
+        position: [f32; 2],
+        r: f32,
+        scale: [f32; 2],
+        meshes: &mut Vec<crate::Splat>,
+    ) {
+        self.canopy_with_wood(
+            position,
+            r,
+            TreeDetail::Close,
+            scale,
+            |world, a, b, radii, color, step| {
+                let first = world.points.len();
+                world.taper(a, b, radii, color, step);
+                for point in &mut world.points[first..] {
+                    point.surface[3] = TREE_WOOD_REPLAY;
+                }
+                crate::furniture::stem(meshes, a, b, radii, color);
+            },
+        );
+    }
+
+    fn canopy_with_wood(
         &mut self,
         [x, z]: [f32; 2],
         r: f32,
@@ -460,15 +488,20 @@ impl World {
                     ];
                     spray_seed = self.seed;
                     if matches!(detail, Specimen | Avenue | Close) && i % (group * 2) == 0 {
+                        let first = self.points.len();
                         self.line(
                             [bx, by, bz],
                             cluster,
                             0x524133,
                             if streamed { 0.074 } else { 0.043 },
                         );
+                        if detail == Close {
+                            self.orient_since(first, [0., 1., 0.], PLANT_DETAIL);
+                        }
                     }
                 }
-                let (offset, normal) = self.leaf_group((i % group) % 5 == 0, &mut tip);
+                let leader = (i % group) % 5 == 0;
+                let (offset, normal) = self.leaf_group(leader, &mut tip);
                 let s = reach
                     * if detail == Background {
                         0.93
@@ -493,7 +526,13 @@ impl World {
                     c,
                     spacing * r / 3.7,
                 );
-                self.orient_since(self.points.len() - 1, normal, 2);
+                // Keep the leading sample at every tip through thinning.
+                let kind = if detail == Close && !leader {
+                    2 | PLANT_DETAIL
+                } else {
+                    2
+                };
+                self.orient_since(self.points.len() - 1, normal, kind);
             }
             self.seed = next;
         }
@@ -611,6 +650,28 @@ fn occlusion(heights: &[u8], idx: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mesh_canopy_preserves_the_replay_scaffold_and_leaves() {
+        let world = || World {
+            points: Vec::new(),
+            lamp_assets: Vec::new(),
+            seed: 691,
+        };
+        let mut splats = world();
+        splats.canopy(-158., -79., 3.7, TreeDetail::Close, [1., 1.]);
+        let mut hybrid = world();
+        let mut stems = Vec::new();
+        hybrid.canopy_mesh([-158., -79.], 3.7, [1., 1.], &mut stems);
+        assert!(!stems.is_empty());
+        assert_eq!(splats.seed, hybrid.seed);
+        assert_eq!(splats.points.len(), hybrid.points.len());
+        for (splat, replay) in splats.points.iter().zip(&hybrid.points) {
+            assert_eq!(splat.position_size, replay.position_size);
+            assert_eq!(splat.tint_seed, replay.tint_seed);
+            assert_eq!(splat.surface[3] & 7, replay.surface[3] & 7);
+        }
+    }
+
     #[test]
     fn occlusion_falls_off() {
         let mut heights = vec![0_u8; N * N];

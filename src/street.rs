@@ -1,15 +1,16 @@
 // Street furniture is illustrative. The local frame follows the curb or facade.
 use crate::{
+    district::props::{self, Props},
     furniture::replay,
     landscape::index,
     park::{Frame, IRON},
-    World,
+    Splat, World,
 };
 use std::f32::consts::{FRAC_PI_2, PI};
 
 impl World {
     pub(super) fn storefront(&mut self, f: Frame, width: f32) {
-        self.shop_windows(f, width, Some(1.48), false);
+        self.shop_windows(f, width, Some(1.48), false, None);
     }
     pub(super) fn shop_windows(
         &mut self,
@@ -17,6 +18,7 @@ impl World {
         width: f32,
         awning: Option<f32>,
         striped: bool,
+        mut mesh: Option<&mut Vec<Splat>>,
     ) {
         let fabric = [0x15574e, 0x893a32, 0x243953, 0x39544a, 0x975a32][self.seed as usize % 5];
         let bays = (width / 3.6).round().max(1.) as usize;
@@ -24,6 +26,16 @@ impl World {
         for bay in 0..bays {
             let center = (bay as f32 + 0.5) * span;
             let half = span * 0.43;
+            let fabric_color = |i| {
+                if striped && (i / 4) % 2 == 1 {
+                    0xe3d7bf
+                } else {
+                    fabric
+                }
+            };
+            let anchor = |u| f.at(u, 2.86, -0.37);
+            let fold = |u, depth: f32| f.at(u, 2.38, -depth);
+            let hem = |u, depth: f32| f.at(u, 2.16, -depth);
             for i in 0..=32 {
                 let u = center + half * (i as f32 / 16. - 1.);
                 let tint = if i % 16 == 0 {
@@ -37,13 +49,10 @@ impl World {
                 self.line(f.at(u, 0.24, -0.32), f.at(u, 2.86, -0.32), tint, 0.11);
                 self.orient_since(pane, f.outward(), if tint == IRON { 1 } else { 3 });
                 if let Some(depth) = awning {
-                    let cloth = if striped && (i / 4) % 2 == 1 {
-                        0xe3d7bf
-                    } else {
-                        fabric
-                    };
-                    let start = self.points.len();
-                    self.line(f.at(u, 2.86, -0.37), f.at(u, 2.38, -depth), cloth, 0.115);
+                    let cloth = fabric_color(i);
+                    let roof_start = self.points.len();
+                    let start = roof_start;
+                    self.line(anchor(u), fold(u, depth), cloth, 0.115);
                     let [nx, _, nz] = f.outward();
                     let norm = (depth - 0.37).hypot(0.48);
                     self.orient_since(
@@ -52,8 +61,11 @@ impl World {
                         1,
                     );
                     let start = self.points.len();
-                    self.line(f.at(u, 2.38, -depth), f.at(u, 2.16, -depth), cloth, 0.115);
+                    self.line(fold(u, depth), hem(u, depth), cloth, 0.115);
                     self.orient_since(start, f.outward(), 1);
+                    if mesh.is_some() {
+                        replay(&mut self.points[roof_start..]);
+                    }
                 }
             }
             for y in [0.24, 1.93] {
@@ -65,12 +77,41 @@ impl World {
                 );
             }
             if let Some(depth) = awning {
-                self.line(
+                let mut props = Props {
+                    world: self,
+                    mesh: mesh.as_deref_mut(),
+                };
+                props.line(
                     f.at(center - half, 2.16, -depth - 0.01),
                     f.at(center + half, 2.16, -depth - 0.01),
                     0xe2cfa7,
                     0.041,
                 );
+                if let Some(out) = props.mesh {
+                    for stripe in 0..if striped { 8 } else { 1 } {
+                        let bands = if striped { 8. } else { 1. };
+                        let u = |j| center + half * (2. * j as f32 / bands - 1.);
+                        let (a, b) = (u(stripe), u(stripe + 1));
+                        let cloth = fabric_color(stripe * 4);
+                        for (p, q, r, normal) in [
+                            (anchor(a), anchor(b), fold(a, depth), [0., 1., 0.]),
+                            (fold(a, depth), fold(b, depth), hem(a, depth), f.outward()),
+                        ] {
+                            props::panel(out, p, q, r, normal, cloth, 0);
+                            let lining =
+                                |v: [f32; 3]| std::array::from_fn(|i| v[i] - 0.004 * normal[i]);
+                            props::panel(
+                                out,
+                                lining(p),
+                                lining(q),
+                                lining(r),
+                                normal.map(|n| -n),
+                                cloth,
+                                0,
+                            );
+                        }
+                    }
+                }
             }
         }
     }
@@ -263,13 +304,50 @@ impl World {
     }
 
     pub(super) fn bike_stand(&mut self, f: Frame) {
+        self.bike_stand_at(f, None);
+    }
+
+    pub(super) fn bike_stand_at(&mut self, f: Frame, mesh: Option<&mut Vec<Splat>>) {
+        let first = self.points.len();
+        let leg = |s: f32, y| f.at(0., y, s * 0.32);
         for s in [-1., 1.] {
-            self.line(f.at(0., 0., s * 0.32), f.at(0., 0.54, s * 0.32), IRON, 0.04);
+            self.line(leg(s, 0.), leg(s, 0.54), IRON, 0.04);
         }
+        let arc = |a: f32, radius| f.at(0., 0.54 + radius * a.sin(), radius * a.cos());
         for i in 0..=44 {
-            let a = i as f32 * PI / 44.;
-            let [x, y, z] = f.at(0., 0.54 + 0.32 * a.sin(), 0.32 * a.cos());
+            let [x, y, z] = arc(i as f32 * PI / 44., 0.32);
             self.point(x, y, z, IRON, 0.04);
+        }
+        if let Some(out) = mesh {
+            let first_vertex = out.len();
+            let mut previous = None;
+            for ring in 0..=18 {
+                let a = ((ring as f32 - 1.) / 16.).clamp(0., 1.) * PI;
+                let current = std::array::from_fn::<_, 8, _>(|i| {
+                    let (s, c) = (i as f32 * crate::TAU / 8.).sin_cos();
+                    let [x, mut y, z] = arc(a, 0.32 + 0.022 * c);
+                    if ring == 0 || ring == 18 {
+                        y = 0.;
+                    }
+                    let [nx, _, nz] = f.outward();
+                    [x - nx * s * 0.022, y, z - nz * s * 0.022]
+                });
+                if let Some(last) = previous {
+                    let last: [[f32; 3]; 8] = last;
+                    for i in 0..8 {
+                        let j = (i + 1) % 8;
+                        crate::furniture::quad(
+                            out,
+                            [last[i], last[j], current[j], current[i]],
+                            IRON,
+                            crate::furniture::IRON_FINISH,
+                        );
+                    }
+                }
+                previous = Some(current);
+            }
+            props::fit_ground(&mut out[first_vertex..]);
+            replay(&mut self.points[first..]);
         }
     }
 

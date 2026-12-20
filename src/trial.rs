@@ -1,5 +1,5 @@
 //! Owned geometry for the native renderer. Positions are local metres.
-use crate::{district, district_ground, edges, furniture, grade, landscape, vehicle, World};
+use crate::{district, district_ground, edges, furniture, grade, landscape, park, vehicle, World};
 use landscape::Pixel;
 
 pub use crate::Splat as Vertex;
@@ -58,6 +58,9 @@ pub fn scene(x: f32, z: f32) -> Scene {
         }
         for (z, paint, hatch) in vehicle::SQUARE_CARS {
             vehicle::Profile::new(hatch).mesh(&mut triangles, vehicle::square_frame(z), paint);
+        }
+        for bench in park::SQUARE_BENCHES {
+            park::bench_mesh(&mut triangles, bench);
         }
     }
     for point in &mut points {

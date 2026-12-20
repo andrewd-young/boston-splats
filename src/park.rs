@@ -9,6 +9,30 @@ pub(super) const IRON: u32 = 0x253239;
 const WOOD: u32 = 0xa9723f;
 const GRANITE: u32 = 0xb6a797;
 
+pub(crate) const SQUARE_BENCHES: [(f32, f32, f32); 12] = [
+    (-6.4, -7., 1.10),
+    (6.1, -5.3, -0.95),
+    (-6.3, 0., 1.26),
+    (4.9, 12.9, -1.25),
+    (-11., 15., 1.17),
+    (-8., 28., 1.73),
+    (-15., 45., 2.15),
+    (3., 35., -1.33),
+    (-32., 35., 0.1),
+    (8., -15., -0.4),
+    (-14., -17., 0.48),
+    (-8., -26., std::f32::consts::PI),
+];
+
+pub(crate) fn bench_mesh(out: &mut Vec<crate::Splat>, (x, z, angle): (f32, f32, f32)) {
+    let mut scratch = World {
+        points: Vec::new(),
+        lamp_assets: Vec::new(),
+        seed: 0,
+    };
+    scratch.bench_at(Frame::new(x, z, angle), 0., Some(out));
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Frame {
     x: f32,
@@ -63,27 +87,52 @@ impl World {
         self.orient_since(start, normal, 1);
     }
 
-    pub(super) fn bench(&mut self, f: Frame) {
+    pub(super) fn bench_at(&mut self, f: Frame, rise: f32, mesh: Option<&mut Vec<crate::Splat>>) {
+        let mut props = crate::district::props::Props { world: self, mesh };
+        let at = |u, y, v| f.at(u, y + rise, v);
         // Seat, slightly raked back and two cast-iron supports.
-        let seat = self.points.len();
         for i in 0..6 {
             let v = i as f32 * 0.085 - 0.2;
-            self.line(f.at(-1.15, 0.46, v), f.at(1.15, 0.46, v), WOOD, 0.065);
+            props.slat(
+                at(-1.15, 0.46, v),
+                at(1.15, 0.46, v),
+                [0.071, 0.026],
+                WOOD,
+                0.065,
+                ([0., 1., 0.], 0),
+            );
         }
-        self.orient_since(seat, [0., 1., 0.], 1);
-        let back = self.points.len();
         for i in 0..5 {
             let h = 0.59 + i as f32 * 0.095;
             let v = 0.23 + (h - 0.59) * 0.2;
-            self.line(f.at(-1.15, h, v), f.at(1.15, h, v), WOOD, 0.07);
+            props.slat(
+                at(-1.15, h, v),
+                at(1.15, h, v),
+                [0.025, 0.077],
+                WOOD,
+                0.07,
+                (f.outward(), 0),
+            );
         }
-        self.orient_since(back, [f.sin, 0., -f.cos], 1);
+        let support_start = props.mesh.as_deref().map_or(0, Vec::len);
         for u in [-0.94, 0.94] {
             for v in [-0.17, 0.18] {
-                self.line(f.at(u, 0., v), f.at(u, 0.68, v), IRON, 0.055);
+                let first_vertex = props.mesh.as_deref().map_or(0, Vec::len);
+                props.line(at(u, 0., v), at(u, 0.68, v), IRON, 0.055);
+                if let Some(out) = props.mesh.as_deref_mut() {
+                    for point in &mut out[first_vertex..] {
+                        let [_, y, z, _] = point.position_size;
+                        if y < crate::grade(z) + rise + 0.02 {
+                            point.position_size[1] -= rise + 0.015;
+                        }
+                    }
+                }
             }
-            self.line(f.at(u, 0.68, -0.21), f.at(u, 0.68, 0.25), IRON, 0.048);
-            self.line(f.at(u, 0.39, 0.21), f.at(u, 1.01, 0.34), IRON, 0.052);
+            props.line(at(u, 0.68, -0.21), at(u, 0.68, 0.25), IRON, 0.048);
+            props.line(at(u, 0.39, 0.21), at(u, 1.01, 0.34), IRON, 0.052);
+        }
+        if let Some(out) = props.mesh {
+            crate::district::props::fit_ground(&mut out[support_start..]);
         }
     }
 
@@ -180,7 +229,12 @@ impl World {
             );
         }
     }
-    pub(super) fn sapling(&mut self, f: Frame, detail: TreeDetail) {
+    pub(super) fn sapling(
+        &mut self,
+        f: Frame,
+        detail: TreeDetail,
+        mut meshes: Option<&mut Vec<crate::Splat>>,
+    ) {
         let (step, count, footprint) = match detail {
             TreeDetail::Skyline => (0.23, 8, 0.91),
             TreeDetail::Street => (0.12, 48, 0.54),
@@ -191,21 +245,27 @@ impl World {
         let trunk = 0x69543f;
         let h = 3.65 + self.r() * 1.45;
         let stem = self.seed;
-        self.taper(
-            f.at(
-                0.,
-                if matches!(detail, TreeDetail::Street | TreeDetail::Skyline) {
-                    0.
-                } else {
-                    0.18
-                },
-                0.,
-            ),
-            f.at(0.12, h, 0.),
-            [0.065, 0.023],
-            trunk,
-            step,
-        );
+        let base = if matches!(detail, TreeDetail::Street | TreeDetail::Skyline) {
+            0.
+        } else {
+            0.18
+        };
+        let top = f.at(0.12, h, 0.);
+        let radii = [0.065, 0.023];
+        let replay = |points: &mut [crate::Splat]| {
+            crate::furniture::replay(points);
+            for p in points {
+                p.surface[3] |= crate::landscape::PLANT_DETAIL;
+            }
+        };
+        let first = self.points.len();
+        self.taper(f.at(0., base, 0.), top, radii, trunk, step);
+        if let Some(out) = meshes.as_deref_mut() {
+            // Extend through the raised soil so the signed grade correction
+            // cannot lift the visible trunk clear of its planting bed.
+            crate::furniture::stem(out, f.at(0., 0.04, 0.), top, radii, trunk);
+            replay(&mut self.points[first..]);
+        }
         if detail != TreeDetail::Specimen {
             self.seed = stem;
         }
@@ -218,7 +278,13 @@ impl World {
                 angle.sin() * reach,
             );
             let branch = self.seed;
-            self.line(f.at(0.08, end[1] - 1.14, 0.), end, trunk, step + 0.004);
+            let join = f.at(0.08, end[1] - 1.14, 0.);
+            let first = self.points.len();
+            self.line(join, end, trunk, step + 0.004);
+            if let Some(out) = meshes.as_deref_mut() {
+                crate::furniture::stem(out, join, end, [0.025, 0.009], trunk);
+                replay(&mut self.points[first..]);
+            }
             if detail != TreeDetail::Specimen {
                 self.seed = branch;
             }
@@ -255,7 +321,7 @@ impl World {
         ] {
             let f = Frame::new(x, z, angle);
             self.bed(f, 3., 1., TreeDetail::Specimen);
-            self.sapling(f, TreeDetail::Specimen);
+            self.sapling(f, TreeDetail::Specimen, None);
             for i in -6..=6 {
                 for j in -2..=2 {
                     let [a, _, b] = f.at(i as f32 * 0.5, 0., j as f32 * 0.5);
@@ -263,25 +329,16 @@ impl World {
                 }
             }
         }
-        for (x, z, a) in [
-            (-6.4, -7., 1.10),
-            (6.1, -5.3, -0.95),
-            (-6.3, 0., 1.26),
-            (4.9, 12.9, -1.25),
-            (-11., 15., 1.17),
-            (-8., 28., 1.73),
-            (-15., 45., 2.15),
-            (3., 35., -1.33),
-            (-32., 35., 0.1),
-            (8., -15., -0.4),
-            (-14., -17., 0.48),
-            (-8., -26., std::f32::consts::PI),
-        ] {
+        for (x, z, a) in SQUARE_BENCHES {
             let f = Frame::new(x, z, a);
-            self.bench(f);
-            for side in [-0.94, 0.94] {
-                let [px, _, pz] = f.at(side, 0., 0.);
-                grid[index(px, pz)] = 125;
+            let first = self.points.len();
+            self.bench_at(f, 0., None);
+            crate::furniture::replay(&mut self.points[first..]);
+            for u in [-0.94, 0.94] {
+                for v in [-0.17, 0.18] {
+                    let [px, _, pz] = f.at(u, 0., v);
+                    grid[index(px, pz)] = 125;
+                }
             }
         }
         for (x, z) in [

@@ -177,6 +177,7 @@ for (const [p, unit] of [
   g.useProgram(p);
   g.uniform1i(g.getUniformLocation(p, "edgeField"), unit);
   g.uniform1i(g.getUniformLocation(p, "squareEdges"), 11);
+  g.uniform1i(g.getUniformLocation(p, "flowField"), 4);
 }
 function squareCasters(p: WebGLProgram) {
   const replace = g.getUniformLocation(p, "replaceCasters");
@@ -199,21 +200,48 @@ const redrawLocal = localShadow
   : null;
 let shadowX = Infinity,
   shadowZ = Infinity,
-  shadowTime = -1;
-const redrawClose = drawDistrict
-  ? createShadows(
-      g,
-      shadow,
-      () => {
-        drawDistrict.ready(shadowX, shadowZ, true);
-        g.uniform1i(solidCaster, 1);
-        drawDistrict.solidCasters(shadowX, shadowZ);
-        g.uniform1i(solidCaster, 0);
-      },
-      g.TEXTURE14,
-      2048,
-    )
-  : null;
+  nextShadowFrame = 0,
+  sunAboveHorizon = false;
+const closeRegion = [terrain, cloud, spray, solid, shadow].map((p) => ({
+  p,
+  uniform: g.getUniformLocation(p, "closeRegion"),
+}));
+const shadowReplace = g.getUniformLocation(shadow, "replaceCasters");
+const shadowClock = g.getUniformLocation(shadow, "clock");
+function drawSquareCasters(list: typeof groups, mode: number) {
+  let from = -1,
+    to = 0;
+  for (const group of list) {
+    const near = !group.lawn && Math.hypot(group.x - shadowX, group.z - shadowZ) < 49 + group.r;
+    if (!near) {
+      if (from >= 0) g.drawArrays(mode, from, to - from);
+      from = -1;
+      continue;
+    }
+    if (from < 0) from = group.i;
+    to = group.end;
+  }
+  if (from >= 0) g.drawArrays(mode, from, to - from);
+}
+const redrawClose = createShadows(
+  g,
+  shadow,
+  () => {
+    g.uniform1i(shadowReplace, 1);
+    drawDistrict?.ready(shadowX, shadowZ, true);
+    if (district) g.bindVertexArray(squareVAO);
+    drawSquareCasters(groups, g.POINTS);
+    g.uniform1i(shadowReplace, 0);
+    g.uniform1i(solidCaster, 1);
+    drawDistrict?.solidCasters(shadowX, shadowZ);
+    g.bindVertexArray(squareMeshVAO);
+    drawSquareCasters(squareMeshGroups, g.TRIANGLES);
+    g.bindVertexArray(null);
+    g.uniform1i(solidCaster, 0);
+  },
+  g.TEXTURE14,
+  1536,
+);
 const redrawProbes = createProbes(g, probe, drawCasters, district ? 4 : 3);
 for (const receiver of [terrain, cloud, probe, spray, solid]) {
   g.useProgram(receiver);
@@ -343,11 +371,21 @@ function frame(now: number) {
   const minutes = slider.valueAsNumber;
   if (minutes !== renderedMinutes) {
     temporal.reset();
-    setLighting(g, [shadow, probe, sky, terrain, cloud, spray, solid], minutes);
+    const { sunDirection } = setLighting(
+      g,
+      [shadow, probe, sky, terrain, cloud, spray, solid],
+      minutes,
+    );
     if (localShadow) setLighting(g, [localShadow], minutes);
     redrawLocal?.();
     redrawShadows();
     redrawProbes();
+    sunAboveHorizon = sunDirection[1] > 0;
+    nextShadowFrame = 0;
+    for (const { p, uniform } of closeRegion) {
+      g.useProgram(p);
+      g.uniform3f(uniform, 0, 0, 0);
+    }
     renderedMinutes = minutes;
     timeLabel.textContent = [Math.floor(minutes / 60), minutes % 60]
       .map((n) => String(n).padStart(2, "0"))
@@ -375,20 +413,22 @@ function frame(now: number) {
   }
   guide?.locate(x, z, yaw);
   if (
-    redrawClose &&
-    drawDistrict &&
-    (minutes !== shadowTime || Math.hypot(x - shadowX, z - shadowZ) > 11) &&
-    drawDistrict.ready(x, z)
+    sunAboveHorizon &&
+    assembly === 1 &&
+    now >= nextShadowFrame &&
+    (!drawDistrict || drawDistrict.ready(x, z))
   ) {
     shadowX = x;
     shadowZ = z;
-    shadowTime = minutes;
-    for (const receiver of [terrain, cloud, spray, solid, shadow]) {
-      g.useProgram(receiver);
-      g.uniform3f(g.getUniformLocation(receiver, "closeRegion"), x, z, 96);
+    nextShadowFrame = now + 150;
+    for (const { p, uniform } of closeRegion) {
+      g.useProgram(p);
+      g.uniform3f(uniform, x, z, 96);
     }
+    g.uniform1f(shadowClock, now * 0.001);
     redrawClose();
-    g.uniform3f(g.getUniformLocation(shadow, "closeRegion"), 0, 0, 0);
+    g.uniform3f(closeRegion[4].uniform, 0, 0, 0);
+    g.uniform1f(shadowClock, 0);
   }
   const basis = new Float32Array([c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);
   const eye = 1.8 + Math.max(-0.36, Math.min(0.36, -0.003 * z)) + floorHeight;

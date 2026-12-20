@@ -9,6 +9,7 @@ out vec2 course;
 void main() {
   world = meshPosition(pos.xyz, surface.w);
   normal = normalize(surface.xyz);
+  if (surface.w == treeFinish) normal = treeNormal(pos.xyz, normal, world - pos.xyz);
   baseColor = color.rgb;
   finish = surface.w >= 16.0 ? surface.w : mod(surface.w, 8.0);
   vec2 along = vec2(cos(pos.w), sin(pos.w));

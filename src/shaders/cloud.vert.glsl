@@ -13,15 +13,15 @@ out float opacity;
 uniform float facadeRange;
 void main() {
   float kind = materialKind(surface.w);
-  meshReplay = float(surface.w >= meshReplayBit || kind == 6.0);
-  relief = float(surface.w >= facadeBit);
+  meshReplay = float(useMeshReplay(surface.w));
+  relief = float(mod(surface.w, meshReplayBit) >= facadeBit);
   if (meshReplay > 0.0 && meshCoverage >= 1.0) {
     gl_Position = vec4(2, 2, 2, 1);
     gl_PointSize = 1.0;
     return;
   }
   float detail = 0.0;
-  if (surface.w >= facadeBit && meshReplay == 0.0) {
+  if (relief > 0.0 && meshReplay == 0.0) {
     detail =
       (1.0 - smoothstep(10.0, facadeRange, distance(pos.xyz, cam))) *
       smoothstep(0.88, 1.0, assembly);
@@ -37,8 +37,21 @@ void main() {
     gl_PointSize = 1.0;
     return;
   }
-  vec3 p = pos.xyz;
+  float densityCoverage = 1.0;
   float diameterScale = 1.0;
+  if (surface.w == plantDetailBit + 2.0) {
+    float thinning =
+      0.28 * smoothstep(27.0, 58.0, distance(pos.xyz, cam)) * smoothstep(0.88, 1.0, assembly);
+    float rank = fract(k * 105.739);
+    densityCoverage = smoothstep(thinning, min(1.0, thinning + 0.1), rank + 0.1);
+    if (densityCoverage <= 0.0) {
+      gl_Position = vec4(2, 2, 2, 1);
+      gl_PointSize = 1.0;
+      return;
+    }
+    diameterScale = inversesqrt(1.0 - max(0.0, thinning - 0.05));
+  }
+  vec3 p = pos.xyz;
   if (detail > 0.0) {
     vec3 along = surface.y == 0.0 ? normalize(vec3(surface.z, 0, -surface.x)) : vec3(1, 0, 0);
     vec3 up = cross(normalize(surface.xyz), along);
@@ -54,25 +67,26 @@ void main() {
   rootShade = grass ? fade : 0.0;
   vec2 bend = vec2(0.0);
   vec3 halfBlade = vec3(0.0);
-  if (kind == 2.0 || grass) {
-    float h = grass ? 0.0 : max(0.0, pos.y - grade(pos.z));
-    float lag = grass ? 0.0 : 0.18 + 0.28 * smoothstep(0.0, 12.0, h);
-    bend = windAt(windParcel(pos.xz, clock - lag), h) / length(windVelocity);
-    if (grass) {
-      // Store the root in xz. The same half-vector controls the centre
-      // and the projected length, so a gust cannot translate the foot.
-      float height = max(0.0, pos.y - grade(pos.z) - 0.12);
-      float growth = 1.0 + 0.3 * eddy(pos.xz / 18.0).x;
-      vec2 lean = surface.xz / 127.0 * 0.44 + bend * 0.28;
-      halfBlade = vec3(lean.x, 1.0, lean.y) * height * growth;
-      p.y -= height;
-      p += halfBlade;
-    } else {
-      float flex = min(h * 0.021, 0.22);
-      p.xz += bend * flex;
-      p.y -= 0.13 * flex * dot(bend, bend);
-    }
+  bool leaf = kind == 2.0;
+  bool treeWood = movingWood(surface.w);
+  vec3 flutter = vec3(0.0);
+  if (grass) {
+    bend = windAt(windParcel(pos.xz, clock), 0.0) / length(windVelocity);
+    // Store the root in xz. The same half-vector controls the centre
+    // and the projected length, so a gust cannot translate the foot.
+    float height = max(0.0, pos.y - grade(pos.z) - 0.12);
+    float growth = 1.0 + 0.3 * eddy(pos.xz / 18.0).x;
+    vec2 lean = surface.xz / 127.0 * 0.44 + bend * 0.28;
+    halfBlade = vec3(lean.x, 1.0, lean.y) * height * growth;
+    p.y -= height;
+    p += halfBlade;
+  } else if (leaf) {
+    flutter = leafFlutter(pos.xyz, k);
+    p += treeFlex(pos.xyz) + flutter;
+  } else if (treeWood) {
+    p = treePosition(p);
   }
+  vec3 displacement = p - pos.xyz;
   if (phase > 0.0) {
     float a = k * 79.0 + clock * 0.65;
     p.y += phase * phase * (5.0 + k * 23.0);
@@ -80,11 +94,9 @@ void main() {
   }
   vec3 q = transpose(basis) * (p - cam);
   gl_Position = vec4(q.xy * 2.0 * focal * res.y / res, q.z * 1.0002 - 0.2, q.z);
-  gl_PointSize = clamp(
-    diameterScale * pos.w * res.y * focal * 2.15 / max(0.1, q.z) * (1.0 - phase * 0.69),
-    1.35,
-    124.0
-  );
+  float projectedDiameter =
+    diameterScale * pos.w * res.y * focal * 2.15 / max(0.1, q.z) * (1.0 - phase * 0.69);
+  gl_PointSize = clamp(projectedDiameter, 1.35, 124.0);
   // Even the widest leaf or bent blade fits inside this margin.
   if (q.z < 0.099 || any(greaterThan(abs(gl_Position.xy), q.z * (1.0 + 178.0 / res)))) {
     gl_Position = vec4(2, 2, 2, 1);
@@ -92,12 +104,13 @@ void main() {
   }
   // A tilted circular patch projects to an ellipse. Its short axis follows
   // the projected normal. Keep a finite thickness for grazing views.
-  bool leaf = kind == 2.0;
   cutoff = leaf || grass ? 0.17 : 0.22;
   bool car = kind == 5.0;
   bool glass = kind == 3.0 || car;
   vec3 normal = kind > 0.0 ? normalize(surface.xyz) : vec3(0, 1, 0);
-  if (leaf || grass) normal = normalize(normal + vec3(bend.x, 0.0, bend.y) * (grass ? 0.28 : 0.12));
+  if (grass) normal = normalize(normal + vec3(bend.x, 0.0, bend.y) * 0.28);
+  if (leaf) normal = normalize(treeNormal(pos.xyz, normal, displacement - flutter) + 2.3 * flutter);
+  if (treeWood) normal = treeNormal(pos.xyz, normal, displacement);
   vec3 view = normalize(cam - p);
   vec3 cameraNormal = transpose(basis) * normal;
   vec2 axis = cameraNormal.xy;
@@ -122,7 +135,19 @@ void main() {
   // Convolve both ellipse axes with a pixel-sized footprint.
   float minor = gl_PointSize * ratio;
   float resolved = smoothstep(1.0, 6.0, minor);
+  // Compensate for the widened edge footprint while keeping sufficient
+  // sample coverage for small silhouettes against the sky.
   float variance = leaf || grass ? 3.24 : 0.64;
+  float leafCoverage = 1.0;
+  if (leaf) {
+    float leafDiameter = min(projectedDiameter, 124.0) * mix(0.78, 1.42, k);
+    float area =
+      leafDiameter *
+      leafDiameter *
+      ratio /
+      sqrt((gl_PointSize * gl_PointSize + variance) * (minor * minor + variance));
+    leafCoverage = mix(0.82, 1.0, area);
+  }
   gl_PointSize = sqrt(gl_PointSize * gl_PointSize + variance);
   ratio = sqrt(minor * minor + variance) / gl_PointSize;
   compression = axis * sqrt(max(0.0, 1.0 / (ratio * ratio) - 1.0));
@@ -150,13 +175,12 @@ void main() {
   // On a continuous wall, sub-samples share most of the parent pigment.
   tint = mix(tint, 0.98, relief * 0.48);
   vec3 albedo = color.rgb * tint;
-  vec3 lit = daylight(albedo, exposure) * ambient;
+  vec3 lit = daylight(albedo, exposure, normal) * ambient;
   if (grass || leaf) lit *= foliageTint(pos.xz);
   if (leaf) lit *= mix(1.0, mix(0.87, 1.12, k), resolved);
   if (glass) {
     vec3 reflected = reflect(-view, normal);
-    int layer = district && p.x < -510.0 ? 3 : p.x < -48.0 ? 1 : 2;
-    vec3 scene = environment(p, reflected, layer, car ? 0.69 : 1.45);
+    vec3 scene = facadeEnvironment(p, reflected, car ? 0.69 : 1.45);
     lit = mix(
       lit,
       scene * vec3(0.79, 0.9, 0.99),
@@ -186,5 +210,7 @@ void main() {
       : smoothstep(0.0, 0.4, detail)) *
     smoothstep(0.14, 0.42, q.z) *
     fade *
+    densityCoverage *
+    leafCoverage *
     (1.0 - smoothstep(0.52, 1.0, phase));
 }

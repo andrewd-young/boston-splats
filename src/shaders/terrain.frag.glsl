@@ -88,7 +88,7 @@ vec3 basinWater(vec3 world, vec2 p, float edge, float pixel, float sun, vec3 vie
     vec3 ray = reflect(view, normal);
     vec3 reflection = environment(world, ray, 3, 1.8 + strength);
     float shine = fresnel(dot(-view, normal), 0.09);
-    vec3 body = daylight(vec3(0.065, 0.17, 0.19), 0.4 + 0.4 * sun);
+    vec3 body = daylight(vec3(0.065, 0.17, 0.19), 0.4 + 0.4 * sun, normal);
     float sparkle = pow(max(0.0, dot(ray, sunDirection)), 280.0);
     return mix(body, reflection, 0.29 + 0.65 * shine) * (0.7 + 0.3 * smoothstep(0.0, 1.4, edge)) +
     sunlight * sun * sparkle;
@@ -124,16 +124,16 @@ vec3 basinWater(vec3 world, vec2 p, float edge, float pixel, float sun, vec3 vie
   float broken =
     0.76 + 0.24 * noiseAt(p * 5.0 + flow) + 0.27 * groundStipple(p + chop * 0.08, pixel);
   vec3 water = mix(
-    daylight(granite, 0.28 + 0.52 * sun),
+    daylight(granite, 0.28 + 0.52 * sun, n),
     reflection,
     (0.105 + 0.55 * shine) * broken
   );
   water *= 0.61 + 0.39 * smoothstep(0.14, 0.44, edge);
   float dots = surfaceSplat(p * vec2(7.0, 11.0) + chop * 0.65, pixel * 9.0) * strength;
   float glint = pow(max(0.0, dot(ray, sunDirection)), 440.0) * sun;
-  water += sunlight * glint * 0.82 + daylight(vec3(0.17, 0.19, 0.2), sun) * max(0.0, dots);
+  water += sunlight * glint * 0.82 + daylight(vec3(0.17, 0.19, 0.2), sun, n) * max(0.0, dots);
   float froth = foam * (0.55 + 0.68 * noiseAt(p * 23.0 + clock) + dots);
-  return mix(water, daylight(vec3(0.91, 0.97, 1.0), 0.28 + 0.37 * sun), clamp(froth, 0.0, 1.0));
+  return mix(water, daylight(vec3(0.91, 0.97, 1.0), 0.28 + 0.37 * sun, n), clamp(froth, 0.0, 1.0));
 }
 
 in vec3 world;
@@ -201,7 +201,8 @@ void main() {
   );
   float exposure = surfaceExposure(normal, diffuse, visibilityToSun);
   vec3 col =
-    (daylight(stone, exposure) + stone * lamplight(lamp.r) * smoothstep(0.72, 1.0, assembly)) *
+    (daylight(stone, exposure, normal) +
+      stone * lamplight(lamp.r) * smoothstep(0.72, 1.0, assembly)) *
       shade +
     dust * 0.07;
   float wet = ground.w * (1.0 - max(curb, rim));

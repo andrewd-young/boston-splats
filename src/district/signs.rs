@@ -1,4 +1,8 @@
-use super::{index, District, Feature, Frame, World, IRON, TAU};
+use super::{
+    index,
+    props::{self, Props},
+    District, Feature, Frame, Splat, World, IRON, TAU,
+};
 
 // Local street centres and widths come from fixture records. Try each
 // sidewalk corner in turn so a small shift in a street cannot put a
@@ -31,14 +35,26 @@ impl District<'_> {
 }
 
 impl World {
-    pub(super) fn signpost(&mut self, x: f32, z: f32, avenue: &str, cross: &str) {
-        self.taper([x, 0., z], [x, 3.15, z], [0.043, 0.034], IRON, 0.05);
+    pub(super) fn signpost(
+        &mut self,
+        x: f32,
+        z: f32,
+        avenue: &str,
+        cross: &str,
+        mesh: Option<&mut Vec<Splat>>,
+    ) {
+        let mut props = Props { world: self, mesh };
+        let first = props.mesh.as_deref().map_or(0, Vec::len);
+        props.taper([x, 0., z], [x, 3.15, z], [0.043, 0.034], IRON, 0.05);
+        if let Some(out) = props.mesh.as_deref_mut() {
+            props::fit_ground(&mut out[first..]);
+        }
         for (text, h, angle) in [(avenue, 2.72, TAU * 0.25), (cross, 3., 0.)] {
             let half = text.len() as f32 * 0.06 + 0.08;
             for rotation in [angle, angle + TAU * 0.5] {
                 let f = Frame::new(x, z, rotation);
                 let at = |u, y, d: f32| f.at(u, h + y, -d);
-                self.panel(
+                props.panel(
                     at(-half, -0.115, 0.044),
                     at(half, -0.115, 0.044),
                     at(-half, 0.115, 0.044),
@@ -81,13 +97,23 @@ impl World {
                         for k in 0..3 {
                             if bits & (4 >> k) != 0 {
                                 let u = 0.11 - half + i as f32 * 0.12 + k as f32 * 0.029;
-                                self.mark(
-                                    at(u, 0.063 - j as f32 * 0.031, 0.078),
-                                    0xf9f6de,
-                                    0.025,
-                                    f.outward(),
-                                    1,
-                                );
+                                let y = 0.063 - j as f32 * 0.031;
+                                let first = props.world.points.len();
+                                props
+                                    .world
+                                    .mark(at(u, y, 0.078), 0xf9f6de, 0.025, f.outward(), 1);
+                                if let Some(out) = props.mesh.as_deref_mut() {
+                                    props::panel(
+                                        out,
+                                        at(u - 0.011, y - 0.011, 0.045),
+                                        at(u + 0.011, y - 0.011, 0.045),
+                                        at(u - 0.011, y + 0.011, 0.045),
+                                        f.outward(),
+                                        0xf9f6de,
+                                        0,
+                                    );
+                                    crate::furniture::replay(&mut props.world.points[first..]);
+                                }
                             }
                         }
                     }

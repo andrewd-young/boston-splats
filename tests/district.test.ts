@@ -129,6 +129,45 @@ test("all detailed tiles reuse one allocation and regenerate deterministically",
   assert.equal(detail(tiles).length, 0);
 });
 
+test("close Newbury tiles stream tree meshes, replay wood and independent foliage", () => {
+  const key = 39 * TILE_SIDE + 37;
+  const close = detail(key);
+  const bark = 49,
+    denseLeaf = 34,
+    treeFinish = 25;
+  const count = (vertices: Uint8Array, tag: number) => {
+    let n = 0;
+    for (let i = 23; i < vertices.length; i += SPLAT_BYTES) if (vertices[i] === tag) n++;
+    return n;
+  };
+  assert.ok(count(close, bark) > 0 && count(close, denseLeaf) > 0);
+  const mesh = detailMesh();
+  const treeVertices = count(mesh, treeFinish);
+  assert.ok(treeVertices > 0 && treeVertices % 3 === 0);
+
+  // Lower trunk edges must match their replay samples on the same grade.
+  const data = new DataView(mesh.buffer, mesh.byteOffset, mesh.byteLength);
+  const replay = new DataView(close.buffer, close.byteOffset, close.byteLength);
+  const lowerTrunks: number[][] = [];
+  for (let i = 0; i < mesh.length; i += SPLAT_BYTES) {
+    if (mesh[i + 23] !== treeFinish || data.getUint32(i + 16) >>> 8 !== 0x504234) continue;
+    lowerTrunks.push([0, 4, 8].map((d) => data.getFloat32(i + d, true)));
+  }
+  assert.ok(lowerTrunks.length > 0);
+  for (const trunk of lowerTrunks.filter((_, i) => i % 17 === 0)) {
+    let nearby = false;
+    for (let i = 0; i < close.length && !nearby; i += SPLAT_BYTES) {
+      if (close[i + 23] !== bark || replay.getUint32(i + 16) >>> 8 !== 0x504234) continue;
+      nearby = Math.hypot(...trunk.map((v, d) => v - replay.getFloat32(i + 4 * d, true))) < 0.31;
+    }
+    assert.ok(nearby);
+  }
+  const street = detail(key, true);
+  assert.equal(count(street, bark), 0);
+  assert.equal(count(street, denseLeaf), 0);
+  assert.equal(detailMesh().length, 0);
+});
+
 test("Newbury shares the square’s planted granite beds and keeps the same saplings at street distance", () => {
   const key = 39 * TILE_SIDE + 36;
   function planting(tile: Uint8Array) {
@@ -154,6 +193,18 @@ test("Newbury shares the square’s planted granite beds and keeps the same sapl
   assert.ok(close.granite > 0 && close.leaves > street.leaves && street.leaves > 0);
   assert.ok(close.roots.size > 0);
   assert.deepEqual(close.roots, street.roots);
+  const mesh = detailMesh();
+  const data = new DataView(mesh.buffer, mesh.byteOffset, mesh.byteLength);
+  const bases = new Set<string>();
+  for (let i = 0; i < mesh.length; i += SPLAT_BYTES) {
+    if (mesh[i + 23] !== 25 || data.getUint32(i + 16) >>> 8 !== 0x69543f) continue;
+    if (data.getFloat32(i + 4, true) < 0.5) {
+      const x = data.getFloat32(i, true),
+        z = data.getFloat32(i + 8, true);
+      bases.add(Math.round(x) + "," + Math.round(z));
+    }
+  }
+  for (const root of close.roots) assert.ok(bases.has(root));
 });
 
 test("Marlborough reserves one entry on the split frontage and varies stair heights", () => {
@@ -300,4 +351,27 @@ test("Newbury switches between solid close cars and sampled street glass", () =>
   assert.ok(has(detailMesh(), 16) && has(detailMesh(), 17));
   assert.ok(has(detail(key, true), 5));
   assert.equal(detailMesh().length, 0);
+});
+
+test("mapped benches retain sampled street slats and stream close meshes for replay", () => {
+  const slats = (bytes: Uint8Array, replay: number) =>
+    bytes.some(
+      (value, i) =>
+        i % SPLAT_BYTES === 16 &&
+        value === 0xa9 &&
+        bytes[i + 1] === 0x72 &&
+        bytes[i + 2] === 0x3f &&
+        bytes[i + 7] === replay,
+    );
+  const x = Math.floor((-282 + 1344) / 32);
+  let benches = 0;
+  for (let z = 0; z < TILE_SIDE; z++) {
+    const key = z * TILE_SIDE + x;
+    if (!slats(detail(key, true), 1)) continue;
+    assert.equal(detailMesh().length, 0);
+    assert.ok(slats(detail(key), 17));
+    assert.ok(slats(detailMesh(), 0));
+    benches++;
+  }
+  assert.ok(benches > 0);
 });

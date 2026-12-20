@@ -1,6 +1,7 @@
 // Whole-district silhouettes and on-demand close geometry share the same records.
 mod curb;
 mod parks;
+pub(super) mod props;
 mod prudential;
 mod ramp;
 mod retail;
@@ -323,6 +324,7 @@ impl District<'_> {
         &mut self,
         k: usize,
         level: Level,
+        close_meshes: &mut Vec<Splat>,
         #[cfg(not(target_arch = "wasm32"))] mut trial: Option<([f32; 2], &mut Vec<Splat>)>,
     ) {
         let near = level == Level::Close;
@@ -346,7 +348,13 @@ impl District<'_> {
             let f = Frame::new(x, z, 0.);
             match s.feature {
                 Feature::Mast => prudential::mast(w, f),
-                Feature::Wall { .. } => s.wall(w, level, self.ground, self.retail),
+                Feature::Wall { .. } => s.wall(
+                    w,
+                    level,
+                    self.ground,
+                    self.retail,
+                    near.then_some(&mut *close_meshes),
+                ),
                 Feature::Tree(r) => {
                     let detail = match level {
                         Level::Skyline => TreeDetail::Skyline,
@@ -364,28 +372,15 @@ impl District<'_> {
                                     && self.plan[district_cell(u, v)] < 5
                             })
                         });
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let out = meshes.as_deref_mut().unwrap_or(&mut *close_meshes);
+                    #[cfg(target_arch = "wasm32")]
+                    let out = &mut *close_meshes;
                     if bed && r <= 2.6 {
-                        w.sapling(f, detail);
+                        w.sapling(f, detail, near.then_some(out));
+                    } else if near {
+                        w.canopy_mesh([x, z], r, self.canopy_scale, out);
                     } else {
-                        #[cfg(not(target_arch = "wasm32"))]
-                        if let Some(out) = meshes.as_deref_mut() {
-                            w.canopy_with_wood(
-                                [x, z],
-                                r,
-                                detail,
-                                self.canopy_scale,
-                                |world, a, b, radii, color, step| {
-                                    // Preserve the exact root angles and scaffold RNG stream.
-                                    let first = world.points.len();
-                                    world.taper(a, b, radii, color, step);
-                                    world.points.truncate(first);
-                                    furniture::stem(out, a, b, radii, color);
-                                },
-                            );
-                        } else {
-                            w.canopy(x, z, r, detail, self.canopy_scale);
-                        }
-                        #[cfg(target_arch = "wasm32")]
                         w.canopy(x, z, r, detail, self.canopy_scale);
                     }
                     if near && bed {
@@ -395,24 +390,28 @@ impl District<'_> {
                         w.tree_pit(f, r);
                     }
                 }
-                Feature::Bench => w.bench(Frame::new(x, z, TAU * 0.25)),
+                Feature::Bench => w.bench_at(
+                    Frame::new(x, z, TAU * 0.25),
+                    0.,
+                    near.then_some(&mut *close_meshes),
+                ),
                 Feature::Junction(name, cross) => {
                     if near {
-                        w.signpost(x, z, name, cross)
+                        w.signpost(x, z, name, cross, Some(&mut *close_meshes))
                     }
                 }
                 Feature::Equipment(angle, kind) => {
                     if near {
-                        w.equipment(Frame::new(x, z, angle), kind)
+                        w.equipment(Frame::new(x, z, angle), kind, Some(&mut *close_meshes))
                     }
                 }
                 Feature::Seat(angle) => {
                     if level != Level::Skyline {
-                        let start = w.points.len();
-                        w.bench(Frame::new(x, z, angle));
-                        for p in &mut w.points[start..] {
-                            p.position_size[1] += 0.12;
-                        }
+                        w.bench_at(
+                            Frame::new(x, z, angle),
+                            0.12,
+                            near.then_some(&mut *close_meshes),
+                        );
                     }
                 }
                 Feature::Hedge => {
@@ -449,7 +448,7 @@ impl District<'_> {
                         w.post(f, style, 1.45);
                         furniture::replay(&mut w.points[start..]);
                         if rack {
-                            w.bike_stand(Frame::new(x, z + 1.25, 0.));
+                            w.bike_stand_at(Frame::new(x, z + 1.25, 0.), Some(&mut *close_meshes));
                         }
                     } else {
                         w.distant_light(f, style, level == Level::Skyline);
@@ -462,7 +461,8 @@ impl District<'_> {
                 let mut kept = first;
                 for i in first..w.points.len() {
                     let point = w.points[i];
-                    if point.surface[3] < crate::frontage::MESH_REPLAY && point.surface[3] != 6 {
+                    if point.surface[3] & crate::frontage::MESH_REPLAY == 0 && point.surface[3] != 6
+                    {
                         w.points[kept] = point;
                         kept += 1;
                     }
@@ -598,7 +598,14 @@ impl Site {
         (front, entry)
     }
 
-    fn wall(&self, w: &mut World, level: Level, ground: &[Pixel], retail: [f32; 3]) {
+    fn wall(
+        &self,
+        w: &mut World,
+        level: Level,
+        ground: &[Pixel],
+        retail: [f32; 3],
+        mesh: Option<&mut Vec<Splat>>,
+    ) {
         let near = level == Level::Close;
         let Feature::Wall {
             style,
@@ -707,7 +714,7 @@ impl Site {
         if let Some(entry) = entry {
             entry.draw(w, f, len, near);
         } else if near && street && base == 0. && len > 3.6 && top > 3.5 && style == "shop" {
-            w.shop(f, len, ground, retail);
+            w.shop(f, len, ground, retail, mesh);
         }
     }
 }
@@ -922,6 +929,7 @@ pub extern "C" fn district() -> u64 {
         city.render(
             k,
             Level::Skyline,
+            &mut Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             None,
         );
@@ -1039,10 +1047,12 @@ fn stream(k: usize, level: Level) -> u64 {
         let mut state = c.borrow_mut();
         let city = state.as_mut().unwrap();
         city.world.points.clear();
+        let mut close_meshes = Vec::new();
         if k < city.tiles.len() {
             city.render(
                 k,
                 level,
+                &mut close_meshes,
                 #[cfg(not(target_arch = "wasm32"))]
                 None,
             );
@@ -1051,6 +1061,7 @@ fn stream(k: usize, level: Level) -> u64 {
             }
         }
         city.mesh_start = city.world.points.len();
+        city.world.points.append(&mut close_meshes);
         if level == Level::Close {
             if let Some(sites) = city.tiles.get(k) {
                 for site in sites {
@@ -1129,6 +1140,7 @@ pub(super) fn trial_geometry(
 ) -> (Vec<Splat>, f32) {
     let mut city = district_sites(ground, 0);
     let mut points = Vec::new();
+    let mut close_meshes = Vec::new();
     for k in 0..city.tiles.len() {
         let left = (k % TILES) as f32 * WIDTH - 1344.;
         let bottom = (k / TILES) as f32 * WIDTH - 1344.;
@@ -1145,8 +1157,10 @@ pub(super) fn trial_geometry(
         city.render(
             k,
             level,
+            &mut close_meshes,
             (level == Level::Close).then_some(([x, z], &mut *meshes)),
         );
+        meshes.append(&mut close_meshes);
         points.append(&mut city.world.points);
     }
     let floor = deck_at(&city, x, z, f32::INFINITY);

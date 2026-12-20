@@ -39,6 +39,10 @@ void main() {
   vec3 albedo = baseColor;
   if (finish == 1.0 || finish == 2.0) {
     albedo = masonry(abs(n.y) < 0.5 ? course : world.xz, finish == 2.0);
+  } else if (finish == treeFinish) {
+    vec2 bark = world.xz * 9.0 + world.yy * vec2(0.9, 1.8);
+    float grainDetail = 1.0 - smoothstep(0.2, 1.1, length(fwidth(bark)));
+    albedo *= 0.98 + (noiseAt(bark) - 0.5) * 0.29 * grainDetail;
   } else if (finish == 4.0) {
     albedo *= 0.92 + 0.15 * noiseAt(world.xz * 3.1 + world.yy * vec2(4.3, 1.7));
   }
@@ -46,11 +50,10 @@ void main() {
   float ambient = mix(ambientAt(world.xz), 1.0, smoothstep(0.0, 3.0, h));
   float direct = directLight(world + 0.018 * n, 0.095);
   float exposure = surfaceExposure(n, max(0.0, dot(n, sunDirection)), direct);
-  vec3 lit = daylight(albedo, exposure) * ambient;
-  if (finish >= 16.0) {
+  vec3 lit = daylight(albedo, exposure, n) * ambient;
+  if (finish >= 16.0 && finish != treeFinish) {
     bool glass = finish == 17.0;
-    int layer = district && world.x < -510.0 ? 3 : world.x < -48.0 ? 1 : 2;
-    vec3 scene = environment(world, reflect(-view, n), layer, glass ? 0.69 : 2.1);
+    vec3 scene = facadeEnvironment(world, reflect(-view, n), glass ? 0.69 : 2.1);
     float edge = fresnel(abs(dot(n, view)), 0.05);
     float reflection = glass ? 0.41 + 0.56 * edge : 0.095 + 0.32 * edge;
     lit = mix(lit, scene * vec3(0.79, 0.9, 0.99), reflection);
@@ -63,12 +66,11 @@ void main() {
     float edge = fresnel(abs(dot(n, view)), 0.04);
     lit = lit * paint + sunlight * direct * highlight * 0.2 + skyTop * 0.19 * edge;
   } else if (finish == 7.0) {
-    lit = daylight(albedo, 0.38 + 0.51 * exposure);
+    lit = daylight(albedo, 0.38 + 0.51 * exposure, n);
     lit += albedo * dusk() * vec3(0.88, 0.6, 0.31);
   } else if (finish == 3.0) {
     vec3 reflected = reflect(-view, n);
-    int layer = world.x < -510.0 ? 3 : world.x < -48.0 ? 1 : 2;
-    vec3 scene = environment(world, reflected, layer, 1.15);
+    vec3 scene = facadeEnvironment(world, reflected, 1.15);
     float reflection = 0.26 + 0.66 * fresnel(abs(dot(n, view)), 0.045);
     lit = mix(lit * 0.69, scene * vec3(0.77, 0.87, 0.94), reflection);
     float room = smoothstep(0.61, 0.73, baseColor.r);

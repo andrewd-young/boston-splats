@@ -1,4 +1,8 @@
-use super::{index, Frame, Pixel, World, IRON, TAU};
+use super::{
+    index,
+    props::{self, Props},
+    Frame, Pixel, Splat, World, IRON, TAU,
+};
 
 impl World {
     pub(super) fn shop(
@@ -7,6 +11,7 @@ impl World {
         len: f32,
         ground: &[Pixel],
         [awnings, signs, cafes]: [f32; 3],
+        mut mesh: Option<&mut Vec<Splat>>,
     ) {
         let cover = self.r() < awnings;
         let blade = self.r() < signs;
@@ -22,7 +27,7 @@ impl World {
             })
         };
         let cloth = [0x254f48, 0x80362f, 0x343844, 0xc3ac85][self.seed as usize % 4];
-        self.shop_windows(f, len, cover.then_some(depth), stripe);
+        self.shop_windows(f, len, cover.then_some(depth), stripe, mesh.as_deref_mut());
         let [nx, _, nz] = f.outward();
         let side = [-nz, 0., nx];
         let cream = 0xf4e5c6;
@@ -55,8 +60,9 @@ impl World {
             cream,
             0.039,
         );
+        let mut props = Props { world: self, mesh };
         if !cover {
-            self.panel(
+            props.panel(
                 f.at(0.15, 2.57, -0.39),
                 f.at(len - 0.15, 2.57, -0.39),
                 f.at(0.15, 2.91, -0.39),
@@ -64,7 +70,7 @@ impl World {
                 cloth,
                 0.106,
             );
-            self.line(
+            props.line(
                 f.at(0.14, 2.54, -0.47),
                 f.at(len - 0.14, 2.54, -0.47),
                 cream,
@@ -73,11 +79,11 @@ impl World {
         }
         if blade {
             let at = |y, d: f32| f.at(0.16, y, -d);
-            self.line(at(3.16, 0.), at(3.16, 1.25), IRON, 0.06);
+            props.line(at(3.16, 0.), at(3.16, 1.25), IRON, 0.06);
             for d in [0.48, 1.06] {
-                self.line(at(3.16, d), at(3., d), IRON, 0.035);
+                props.line(at(3.16, d), at(3., d), IRON, 0.035);
             }
-            self.panel(
+            props.panel(
                 at(2.45, 0.36),
                 at(2.45, 1.18),
                 at(3., 0.36),
@@ -85,18 +91,40 @@ impl World {
                 cloth,
                 0.073,
             );
+            if let Some(out) = props.mesh.as_deref_mut() {
+                let back = |y, d: f32| f.at(0.135, y, -d);
+                props::panel(
+                    out,
+                    back(2.45, 0.36),
+                    back(2.45, 1.18),
+                    back(3., 0.36),
+                    side.map(|v| -v),
+                    cloth,
+                    0,
+                );
+            }
             for y in [2.46, 2.99] {
-                self.line(at(y, 0.36), at(y, 1.18), cream, 0.034);
+                props.line(at(y, 0.36), at(y, 1.18), cream, 0.034);
             }
             for i in 0..24 {
                 let a = i as f32 * TAU / 24.;
-                self.mark(
-                    at(2.72 + 0.15 * a.sin(), 0.77 + 0.15 * a.cos()),
-                    cream,
-                    0.043,
-                    side,
-                    1,
-                );
+                let point = at(2.72 + 0.15 * a.sin(), 0.77 + 0.15 * a.cos());
+                let first = props.world.points.len();
+                props.world.mark(point, cream, 0.043, side, 1);
+                if let Some(out) = props.mesh.as_deref_mut() {
+                    let dot =
+                        |y, d| f.at(0.161, 2.72 + 0.15 * a.sin() + y, -0.77 - 0.15 * a.cos() + d);
+                    props::panel(
+                        out,
+                        dot(-0.013, -0.013),
+                        dot(-0.013, 0.013),
+                        dot(0.013, -0.013),
+                        side,
+                        cream,
+                        0,
+                    );
+                    crate::furniture::replay(&mut props.world.points[first..]);
+                }
             }
         }
         // Leave a walking strip between the patio edge and the curb.

@@ -347,6 +347,10 @@ pub extern "C" fn square_mesh(i: usize) -> u64 {
                 vehicle::square_frame(z),
                 paint,
             );
+        } else if let Some(&bench) =
+            park::SQUARE_BENCHES.get(i - square.lamp_assets.len() - vehicle::SQUARE_CARS.len())
+        {
+            park::bench_mesh(&mut square.mesh_scratch, bench);
         } else {
             return 0;
         }

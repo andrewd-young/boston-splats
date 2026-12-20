@@ -131,3 +131,26 @@ test("Copley cars pair each replay body with a solid shell and retain splat whee
   assert.deepEqual(glass, cars);
   assert.deepEqual(wheels, cars);
 });
+
+test("all twelve Copley benches have solid slats and tagged replay samples", () => {
+  const wood = (bytes: Uint8Array, i: number) =>
+    bytes[i + 16] === 0xa9 && bytes[i + 17] === 0x72 && bytes[i + 18] === 0x3f;
+  let benches = 0;
+  for (const mesh of squareMeshes()) {
+    for (let i = 0; i < mesh.length; i += SPLAT_BYTES) {
+      if (!wood(mesh, i)) continue;
+      assert.equal(mesh[i + 23], 0);
+      benches++;
+      break;
+    }
+  }
+  assert.equal(benches, 12);
+  let replay = 0;
+  for (let i = 0; i < points.length; i += SPLAT_BYTES) {
+    if (!wood(points, i)) continue;
+    assert.equal(points[i + 23], 17);
+    replay++;
+  }
+  assert.ok(replay > 5000);
+  assert.ok(points.buffer.byteLength <= 128 * 1024 ** 2);
+});

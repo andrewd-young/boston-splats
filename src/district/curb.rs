@@ -131,6 +131,14 @@ impl super::World {
 }
 
 // Integrate short occlusion at texel centres, separately from sun shadows.
+fn bench_contact(dab: &mut impl FnMut([f32; 3], f32), f: Frame) {
+    for u in [-0.94, 0.94] {
+        for v in [-0.17, 0.18] {
+            dab(f.at(u, 0., v), 0.82);
+        }
+    }
+}
+
 impl super::Site {
     pub(super) fn contact(&self, shade: &mut [u8]) {
         let (x, z) = (self.x, self.z);
@@ -149,10 +157,12 @@ impl super::Site {
             Feature::Equipment(..) | Feature::Junction(..) => dab([x, 0., z], 0.85),
             Feature::Tree(_) => dab([x, 0., z], 1.12),
             Feature::Hedge => dab([x, 0., z], 1.15),
-            Feature::Seat(angle) => {
-                let f = Frame::new(x, z, angle);
-                for u in [-0.94, 0.94] {
-                    dab(f.at(u, 0., 0.), 0.88);
+            Feature::Seat(angle) => bench_contact(&mut dab, Frame::new(x, z, angle)),
+            Feature::Bench => bench_contact(&mut dab, Frame::new(x, z, super::TAU * 0.25)),
+            Feature::Lamp(true, _) => {
+                let f = Frame::new(x, z + 1.25, 0.);
+                for v in [-0.32, 0.32] {
+                    dab(f.at(0., 0., v), 0.7);
                 }
             }
             Feature::Car(angle) => {
@@ -240,27 +250,29 @@ impl District<'_> {
     }
 }
 impl super::World {
-    pub(super) fn equipment(&mut self, f: Frame, kind: u32) {
+    pub(super) fn equipment(&mut self, f: Frame, kind: u32, mesh: Option<&mut Vec<super::Splat>>) {
+        let mut props = super::props::Props { world: self, mesh };
         use super::IRON;
+        let first_vertex = props.mesh.as_deref().map_or(0, Vec::len);
         let at = |u, y, d: f32| f.at(u, y, -d);
-        let mut post = |low, high, r0, r1, color| {
-            self.taper(at(0., low, 0.), at(0., high, 0.), [r0, r1], color, 0.057)
+        let post = |props: &mut super::props::Props, low, high, r0, r1, color| {
+            props.taper(at(0., low, 0.), at(0., high, 0.), [r0, r1], color, 0.057)
         };
         let metal = 0x858887;
         let white = 0xeee9d9;
         match kind {
             0 => {
-                post(0., 0.57, 0.16, 0.123, 0xa83223);
-                post(0.53, 0.64, 0.17, 0.17, 0x94291b);
-                post(0.64, 0.77, 0.15, 0.045, 0xc33e29);
-                self.taper(
+                post(&mut props, 0., 0.57, 0.16, 0.123, 0xa83223);
+                post(&mut props, 0.53, 0.64, 0.17, 0.17, 0x94291b);
+                post(&mut props, 0.64, 0.77, 0.15, 0.045, 0xc33e29);
+                props.taper(
                     at(-0.235, 0.41, 0.),
                     at(0.235, 0.41, 0.),
                     [0.088; 2],
                     0xb33927,
                     0.049,
                 );
-                self.taper(
+                props.taper(
                     at(0., 0.4, 0.12),
                     at(0., 0.4, 0.23),
                     [0.102; 2],
@@ -269,12 +281,12 @@ impl super::World {
                 );
             }
             1 => {
-                post(0., 0.82, 0.27, 0.31, 0x254439);
-                post(0.82, 0.92, 0.34, 0.31, IRON);
-                post(0.92, 0.97, 0.31, 0.18, IRON);
+                post(&mut props, 0., 0.82, 0.27, 0.31, 0x254439);
+                post(&mut props, 0.82, 0.92, 0.34, 0.31, IRON);
+                post(&mut props, 0.92, 0.97, 0.31, 0.18, IRON);
                 for i in 0..16 {
                     let a = i as f32 * super::TAU / 16.;
-                    self.line(
+                    props.line(
                         at(0.27 * a.sin(), 0.03, 0.27 * a.cos()),
                         at(0.32 * a.sin(), 0.8, 0.32 * a.cos()),
                         IRON,
@@ -283,10 +295,10 @@ impl super::World {
                 }
             }
             2 | 3 => {
-                post(0., 1.03, 0.048, 0.041, metal);
-                post(0.94, 1.28, 0.108, 0.145, IRON);
-                post(1.28, 1.35, 0.145, 0.04, metal);
-                self.panel(
+                post(&mut props, 0., 1.03, 0.048, 0.041, metal);
+                post(&mut props, 0.94, 1.28, 0.108, 0.145, IRON);
+                post(&mut props, 1.28, 1.35, 0.145, 0.04, metal);
+                props.panel(
                     at(-0.09, 1.1, 0.14),
                     at(0.09, 1.1, 0.14),
                     at(-0.09, 1.23, 0.14),
@@ -297,7 +309,7 @@ impl super::World {
             }
             4 => {
                 let [nx, _, nz] = f.outward();
-                self.panel(
+                props.panel(
                     at(-0.33, 0., 0.19),
                     at(0.33, 0., 0.19),
                     at(-0.33, 1.08, 0.19),
@@ -305,7 +317,7 @@ impl super::World {
                     0x52645b,
                     0.09,
                 );
-                self.panel(
+                props.panel(
                     at(-0.33, 0., -0.19),
                     at(0.33, 0., -0.19),
                     at(-0.33, 1.08, -0.19),
@@ -315,7 +327,7 @@ impl super::World {
                 );
                 for sign in [-1., 1.] {
                     let u = sign * 0.33;
-                    self.panel(
+                    props.panel(
                         at(u, 0., -0.19),
                         at(u, 0., 0.19),
                         at(u, 1.08, -0.19),
@@ -324,7 +336,7 @@ impl super::World {
                         0.09,
                     );
                 }
-                self.panel(
+                props.panel(
                     at(-0.33, 1.08, -0.19),
                     at(0.33, 1.08, -0.19),
                     at(-0.33, 1.08, 0.19),
@@ -334,13 +346,13 @@ impl super::World {
                 );
                 for i in 0..5 {
                     let y = 0.72 + i as f32 * 0.05;
-                    self.line(at(-0.23, y, 0.245), at(0.23, y, 0.245), IRON, 0.028);
+                    props.line(at(-0.23, y, 0.245), at(0.23, y, 0.245), IRON, 0.028);
                 }
             }
             _ => {
-                post(0., 2.67, 0.042, 0.029, metal);
+                post(&mut props, 0., 2.67, 0.042, 0.029, metal);
                 let tint = if kind == 5 { 0x9f392b } else { 0x265547 };
-                self.panel(
+                props.panel(
                     at(-0.17, 1.86, 0.052),
                     at(0.17, 1.86, 0.052),
                     at(-0.17, 2.47, 0.052),
@@ -349,7 +361,7 @@ impl super::World {
                     0.052,
                 );
                 for y in [1.91, 2.01, 2.39] {
-                    self.line(at(-0.133, y, 0.094), at(0.133, y, 0.094), tint, 0.039);
+                    props.line(at(-0.133, y, 0.094), at(0.133, y, 0.094), tint, 0.039);
                 }
                 for (a, b, c, d) in [
                     (-0.05, 2.09, -0.05, 2.31),
@@ -357,12 +369,15 @@ impl super::World {
                     (0.067, 2.31, 0.067, 2.2),
                     (0.067, 2.2, -0.05, 2.2),
                 ] {
-                    self.line(at(a, b, 0.096), at(c, d, 0.096), tint, 0.032);
+                    props.line(at(a, b, 0.096), at(c, d, 0.096), tint, 0.032);
                 }
                 if kind == 5 {
-                    self.line(at(-0.11, 2.08, 0.132), at(0.11, 2.32, 0.132), tint, 0.03);
+                    props.line(at(-0.11, 2.08, 0.132), at(0.11, 2.32, 0.132), tint, 0.03);
                 }
             }
+        }
+        if let Some(out) = props.mesh {
+            super::props::fit_ground(&mut out[first_vertex..]);
         }
         if kind == 2 || kind == 6 {
             let center = if kind == 2 { 1.32 } else { 3.69 };
