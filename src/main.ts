@@ -1,3 +1,4 @@
+import { cells, terrainMesh } from "./terrain.ts";
 import { backBay, copley, travel } from "./travel.ts";
 import { atlas } from "./atlas.ts";
 import { tileCache } from "./tiles.ts";
@@ -110,7 +111,9 @@ let taa = true;
 const taaLabel = element("#taa");
 const sky = program(shaders.fullscreenVertex, shaders.skyFragment);
 const terrain = program(shaders.terrainVertex, shaders.terrainFragment);
+const drawGround = terrainMesh(g);
 g.useProgram(terrain);
+g.uniform1i(g.getUniformLocation(terrain, "cells"), cells);
 g.uniform1i(g.getUniformLocation(terrain, "edgeField"), 2);
 const cloud = program(shaders.cloudVertex, shaders.cloudFragment);
 const multisampled = Number(g.getParameter(g.SAMPLES)) > 1;
@@ -269,7 +272,7 @@ canvas.onpointermove = (e) => {
     pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.004));
   }
 };
-const programs = [sky, terrain, cloud, spray].map((p) => {
+const programs = [sky, cloud, terrain, spray].map((p) => {
   g.useProgram(p);
   g.uniform1i(g.getUniformLocation(p, "flowField"), 4);
   const uniforms = new Map(
@@ -362,9 +365,7 @@ function frame(now: number) {
       g.drawArrays(g.TRIANGLES, 0, 3);
     } else if (p === terrain) {
       g.enable(g.DEPTH_TEST);
-      if (multisampled) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
-      g.drawArraysInstanced(g.POINTS, 0, 512 * 512, 8);
-      if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
+      drawGround();
     } else if (p === spray) {
       if (assembly > 0.56 && Math.hypot(x + 37, z - 58) < 95) {
         g.enable(g.DEPTH_TEST);
