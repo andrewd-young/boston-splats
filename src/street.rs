@@ -50,8 +50,8 @@ impl World {
 
     // Sweep a variable roofline along the curb. Wheel wells, glass and
     // trim follow the same profile on a short hatchback or a longer sedan.
-    fn parked_car(&mut self, z: f32, paint: u32, hatch: bool) {
-        let f = Frame::new(-59.35, z, FRAC_PI_2);
+    pub(super) fn parked_car(&mut self, x: f32, z: f32, paint: u32, hatch: bool) {
+        let f = Frame::new(x, z, FRAC_PI_2);
         let length = if hatch { 2.04 } else { 2.34 };
         let radius = 0.085;
         // Sample steep rear glass densely enough for the projected splats to overlap.
@@ -163,7 +163,7 @@ impl World {
         }
     }
 
-    fn bike_stand(&mut self, f: Frame) {
+    pub(super) fn bike_stand(&mut self, f: Frame) {
         for s in [-1., 1.] {
             self.line(f.at(0., 0., s * 0.32), f.at(0., 0.54, s * 0.32), IRON, 0.04);
         }
@@ -174,7 +174,7 @@ impl World {
         }
     }
 
-    fn signal(&mut self, f: Frame) {
+    pub(super) fn signal(&mut self, f: Frame) {
         self.line(f.at(0., 0., 0.), f.at(0., 4.8, 0.), IRON, 0.095);
         self.line(f.at(0., 0., 0.), f.at(0., 0.5, 0.), IRON, 0.18);
         for y in [3.28, 4.43] {
@@ -210,7 +210,7 @@ impl World {
             (29., 0x9b9ba0, true),
             (48., 0x363f5c, false),
         ] {
-            self.parked_car(z, paint, hatch);
+            self.parked_car(-59.35, z, paint, hatch);
             for i in -4..=4 {
                 for j in -2..=2 {
                     shade[index(-59.35 + j as f32 * 0.5, z + i as f32 * 0.5)] = 105;

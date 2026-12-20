@@ -7,6 +7,7 @@ const REACH: i32 = 80;
 const SIDE: usize = (2 * REACH + 1) as usize;
 type Pixel = [u8; 2];
 
+#[cfg(test)]
 fn texel(x: f32) -> f32 {
     x * SCALE + N as f32 / 2. - 0.5
 }
@@ -74,6 +75,15 @@ fn intensity(d2: f32, h: f32) -> f32 {
 }
 
 pub(super) fn bake(points: &[Splat], incident: &mut [u8]) -> Vec<Pixel> {
+    bake_at(points, incident, SCALE, 0.)
+}
+pub(super) fn bake_at(
+    points: &[Splat],
+    incident: &mut [u8],
+    scale: f32,
+    offset: f32,
+) -> Vec<Pixel> {
+    let texel = |x: f32| (x + offset) * scale + N as f32 / 2. - 0.5;
     let mut map: Vec<Pixel> = vec![[0; 2]; N * N];
     let mut shadow = vec![f32::INFINITY; WIDTH * WIDTH];
     let mut nearby = Vec::new();
@@ -120,12 +130,12 @@ pub(super) fn bake(points: &[Splat], incident: &mut [u8]) -> Vec<Pixel> {
                 if p.surface[3] == 4 || y > h - 0.38 {
                     continue;
                 }
-                let radius = size * 0.77 * SCALE;
+                let radius = size * 0.77 * scale;
                 if y < 0.08 {
                     stamp(
                         &mut contact,
-                        cx + dx * SCALE,
-                        cz + dz * SCALE,
+                        cx + dx * scale,
+                        cz + dz * scale,
                         radius + 0.48,
                         1.32,
                     );
@@ -155,8 +165,9 @@ pub(super) fn bake(points: &[Splat], incident: &mut [u8]) -> Vec<Pixel> {
                 * ray.visibility(&shadow, 0.055 + size * 0.86);
             incident[index] = incident[index].saturating_add(light as u8);
         }
-        for j in 0..SIDE {
-            for i in 0..SIDE {
+        let margin = REACH as usize - (10. * scale) as usize;
+        for j in margin..SIDE - margin {
+            for i in margin..SIDE - margin {
                 let x = left + i as i32;
                 let z = top + j as i32;
                 if !(0..N as i32).contains(&x) || !(0..N as i32).contains(&z) {
@@ -164,8 +175,8 @@ pub(super) fn bake(points: &[Splat], incident: &mut [u8]) -> Vec<Pixel> {
                 }
                 let dst = &mut map[z as usize * N + x as usize];
                 let k = j * SIDE + i;
-                let d2 = ((i as f32 - cx).powi(2) + (j as f32 - cz).powi(2)) / SCALE.powi(2);
-                let ray = Ray::new((i as f32 - cx) / SCALE, h, (j as f32 - cz) / SCALE);
+                let d2 = ((i as f32 - cx).powi(2) + (j as f32 - cz).powi(2)) / scale.powi(2);
+                let ray = Ray::new((i as f32 - cx) / scale, h, (j as f32 - cz) / scale);
                 let light = intensity(d2, h) * h / ray.distance * ray.visibility(&shadow, 0.045);
                 dst[0] = dst[0].saturating_add(light as u8);
                 dst[1] = dst[1].max(contact[k]);

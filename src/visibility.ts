@@ -49,6 +49,7 @@ export interface Camera {
   z: number;
   yaw: number;
   pitch: number;
+  eye?: number;
 }
 export function drawVisible(
   groups: ReturnType<typeof partition>,
@@ -72,7 +73,7 @@ export function drawVisible(
     to = 0;
   for (const group of groups) {
     const dx = group.x - x,
-      dy = group.y - (1.8 - 0.003 * z),
+      dy = group.y - (camera.eye ?? 1.8 - 0.003 * z),
       dz = group.z - z;
     const forward = s * dx + c * dz,
       depth = v * forward + u * dy;

@@ -1,0 +1,647 @@
+// Whole-district silhouettes and on-demand close geometry share the same records.
+use crate::{
+    district_ground::{bake, index, SIDE},
+    frontage::Frontage,
+    lamps::Fixture,
+    landscape::{numbers, rows, Pixel},
+    park::{Frame, IRON},
+    Splat, World, FACADE, TAU,
+};
+use std::{cell::RefCell, sync::atomic::Ordering::Relaxed};
+
+const TILES: usize = 32;
+const WIDTH: f32 = 32.;
+enum Feature {
+    Wall {
+        style: &'static str,
+        top: f32,
+        base: f32,
+        street: bool,
+        end: [f32; 2],
+    },
+    Tree(f32),
+    Car,
+    Lamp(bool),
+    Signal(f32),
+    Boat(f32),
+    Bench,
+    Church,
+}
+struct Site {
+    x: f32,
+    z: f32,
+    feature: Feature,
+}
+struct District {
+    tiles: Vec<Vec<Site>>,
+    ranges: Vec<u32>,
+    spans: Vec<[f32; 7]>,
+    world: World,
+    ground: &'static [Pixel],
+    plan: Vec<u8>,
+}
+thread_local! {static CITY:RefCell<Option<District>>=const{RefCell::new(None)};}
+fn tile(v: f32) -> usize {
+    ((v + 672.) / WIDTH) as usize
+}
+impl District {
+    fn add(&mut self, x: f32, z: f32, feature: Feature) {
+        if (-672. ..352.).contains(&x) && (-672. ..352.).contains(&z) {
+            self.tiles[tile(z) * TILES + tile(x)].push(Site { x, z, feature });
+        }
+    }
+    fn load(&mut self) {
+        for row in rows(include_str!("../data/blocks.txt")) {
+            let mut t = row.split_whitespace();
+            let kind = t.next().unwrap();
+            match kind {
+                "car" => {
+                    let a = numbers(t);
+                    self.add(a[0], a[1], Feature::Car);
+                }
+                "lamp" | "rack" => {
+                    let a = numbers(t);
+                    if self.ground[index(a[0], a[1])][0] < 100 {
+                        self.add(a[0], a[1], Feature::Lamp(kind == "rack"));
+                    }
+                }
+                "tree" => {
+                    let a = numbers(t);
+                    self.add(a[1], a[2], Feature::Tree(a[0]));
+                }
+                _ => {
+                    let a = numbers(t.skip(1));
+                    self.add(
+                        a[3],
+                        a[4],
+                        Feature::Wall {
+                            style: kind,
+                            top: a[0],
+                            base: a[1],
+                            street: a[2] > 0.,
+                            end: [a[5], a[6]],
+                        },
+                    );
+                }
+            }
+        }
+
+        for source in [
+            include_str!("../data/waterfront.txt"),
+            include_str!("../data/fixtures.txt"),
+        ] {
+            for line in rows(source).filter_map(|s| s.strip_prefix("span ")) {
+                let a = numbers(line.split_whitespace());
+                for p in a[3..].windows(4).step_by(2) {
+                    self.spans.push([a[0], a[1], a[2], p[0], p[1], p[2], p[3]]);
+                }
+            }
+        }
+        // Plant only the interior of mapped lawns. Reject path and water edges.
+        let mut seed = World {
+            points: vec![],
+            seed: 5121,
+        };
+        for line in rows(include_str!("../data/fixtures.txt")) {
+            let mut row = line.split_whitespace();
+            let kind = row.next().unwrap();
+            let a = numbers(row);
+            let (x, z) = (a[0], a[1]);
+            match kind {
+                "span" => continue,
+                "boat" => self.add(x, z, Feature::Boat(a[2])),
+                "church" => self.add(x, z, Feature::Church),
+                "bench" => self.add(x, z, Feature::Bench),
+                "signal" => self.add(x, z, Feature::Signal(a[2])),
+                "row" => {
+                    let mut b = z;
+                    while b < a[2] {
+                        if self.ground[index(x, b)][1] > 180 {
+                            self.add(
+                                x,
+                                b,
+                                if a[4] > 0. {
+                                    Feature::Tree(a[4])
+                                } else {
+                                    Feature::Bench
+                                },
+                            );
+                        }
+                        b += a[3];
+                    }
+                }
+                "grove" => {
+                    let step = a[4];
+                    for i in 0..((a[2] - x) / step).floor() as usize {
+                        for j in 0..((a[3] - z) / step).floor() as usize {
+                            let u = x + (i as f32 + seed.r() * 0.8) * step;
+                            let v = z + (j as f32 + seed.r() * 0.8) * step;
+                            if self.ground[index(u, v)][1] > 205
+                                && !self
+                                    .spans
+                                    .iter()
+                                    .any(|s| span_height(s, u, v, 1.3).is_some())
+                            {
+                                self.add(u, v, Feature::Tree(2. + seed.r() * 1.7));
+                            }
+                        }
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+    fn render(&mut self, k: usize, near: bool) {
+        let w = &mut self.world;
+        for s in &self.tiles[k] {
+            let (x, z) = (s.x, s.z);
+            w.seed = x.to_bits().rotate_left(11) ^ z.to_bits().wrapping_mul(31337);
+            let f = Frame::new(x, z, 0.);
+            match s.feature {
+                Feature::Wall { .. } => s.wall(w, near),
+                Feature::Tree(r) => w.canopy(x, z, r, near),
+                Feature::Bench => w.bench(Frame::new(x, z, TAU * 0.25)),
+                Feature::Car => {
+                    let paints = [0x9a4030, 0x41516b, 0xb9b8af, 0x25292c, 0x55615c, 0xe2e2dd];
+                    let paint = paints[w.seed as usize % paints.len()];
+                    let hatch = w.seed & 256 != 0;
+                    if near {
+                        w.parked_car(x, z, paint, hatch);
+                    } else {
+                        w.block([x, 0.12, z], [1.78, 0.68, 4.2], paint, 0.37, 0);
+                        w.block([x, 0.8, z], [1.45, 0.61, 2.4], 0x394758, 0.37, 0);
+                    }
+                }
+                Feature::Signal(angle) => w.signal(Frame::new(x, z, angle)),
+                Feature::Boat(angle) => w.moored_boat(Frame::new(x, z, angle)),
+                Feature::Lamp(rack) => {
+                    if near {
+                        w.street_light(f, Fixture::Lantern);
+                        if rack {
+                            w.bike_stand(Frame::new(x, z + 1.25, 0.));
+                        }
+                    } else {
+                        w.taper([x, 0., z], [x, 3.7, z], [0.13, 0.065], IRON, 0.15);
+                        w.mark([x, 4., z], 0xffefc9, 0.24, [0., 1., 0.], 6);
+                    }
+                }
+                Feature::Church => {
+                    let start = w.points.len();
+                    w.church();
+                    for p in &mut w.points[start..] {
+                        let v = &mut p.position_size;
+                        v[0] = x + v[0] * 0.62;
+                        v[1] *= 0.61;
+                        v[2] = z + (v[2] - 49.6) * 0.63;
+                        v[3] *= 0.66;
+                    }
+                }
+            }
+        }
+        if near {
+            let x0 = (k % TILES) as f32 * WIDTH - 672.;
+            let z0 = (k / TILES) as f32 * WIDTH - 672.;
+            w.seed = k as u32;
+            for i in 0..96 {
+                for j in 0..96 {
+                    let x = x0 + (i as f32 + w.r()) / 3.;
+                    let z = z0 + (j as f32 + w.r()) / 3.;
+                    if self.ground[index(x, z)][1] < 176
+                        || self
+                            .spans
+                            .iter()
+                            .any(|s| span_height(s, x, z, 0.).is_some())
+                    {
+                        continue;
+                    }
+                    for l in 0..4 {
+                        let a = l as f32 * 2.4 + w.r();
+                        let h = 0.045 + w.r() * 0.06;
+                        w.mark(
+                            [x + a.cos() * 0.06, 0.12 + h, z + a.sin() * 0.06],
+                            if l % 2 == 0 { 0x789142 } else { 0x485b2c },
+                            0.061,
+                            [0.6 * a.cos(), 0.8, 0.6 * a.sin()],
+                            4,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+impl Site {
+    fn wall(&self, w: &mut World, near: bool) {
+        let Feature::Wall {
+            style,
+            top,
+            base,
+            street,
+            end: [ex, ez],
+        } = self.feature
+        else {
+            return;
+        };
+        let (dx, dz) = (ex - self.x, ez - self.z);
+        let len = dx.hypot(dz);
+        if len < 0.1 {
+            return;
+        }
+        let f = Frame::new(self.x, self.z, dz.atan2(dx));
+        let normal = f.outward();
+        let front = Frontage::new(self.x, self.z, len, top, style == "stone");
+        let height = top - base;
+        let size = if near {
+            if street {
+                0.24
+            } else {
+                0.38
+            }
+        } else if street {
+            0.78
+        } else {
+            1.18
+        };
+        let (n, m) = front.divisions(
+            (len * 1.2 / size).ceil() as usize,
+            (height * 1.2 / size).ceil() as usize,
+        );
+        let size = size.max(1.24 * (len / n as f32).max(height / m as f32));
+        let floor = (top / 3.5).round().max(1.);
+        for a in 0..=n {
+            let u = a as f32 / n as f32;
+            for b in 0..=m {
+                let v = b as f32 / m as f32;
+                let (level, stretch) = if near && base == 0. && style != "glass" {
+                    front.row_height(u, v)
+                } else {
+                    (v, 1.)
+                };
+                let y = base + level * height;
+                let (depth, color, pane) = if style == "glass" {
+                    if (u * (len / 2.5).round()).fract() < 0.095 || (y * floor / top).fract() < 0.12
+                    {
+                        (0.08, 0x354654, false)
+                    } else {
+                        (
+                            0.,
+                            if dx.abs() > dz.abs() {
+                                0x6590a5
+                            } else {
+                                0x395a74
+                            },
+                            true,
+                        )
+                    }
+                } else {
+                    front.sample(u, (base + v * height) / top, near && base == 0.)
+                };
+                let pos = f.at(u * len, y, -depth * 0.64);
+                w.mark(
+                    pos,
+                    color,
+                    size * stretch,
+                    normal,
+                    if pane { 3 } else { 1 } | if near { FACADE } else { 0 },
+                );
+            }
+        }
+        if near && street && base == 0. && len > 3.6 && top > 3.5 {
+            if style == "shop" {
+                w.storefront(f, len);
+            } else if style == "brick" {
+                for step in 0..4 {
+                    let y = (step + 1) as f32 * 0.155;
+                    for j in 0..4 {
+                        let d = 0.2 + (3 - step) as f32 * 0.26 + j as f32 * 0.07;
+                        w.line(f.at(0.36, y, -d), f.at(1.92, y, -d), 0xbbab99, 0.1);
+                    }
+                }
+                for u in [0.4, 1.88] {
+                    w.line(f.at(u, 1.4, -0.22), f.at(u, 0.93, -1.25), IRON, 0.052);
+                    for i in 0..6 {
+                        let v = i as f32 / 5.;
+                        w.line(
+                            f.at(u, 0.57 - v * 0.5, -0.22 - v),
+                            f.at(u, 1.4 - v * 0.47, -0.22 - v),
+                            IRON,
+                            0.046,
+                        );
+                    }
+                }
+                for i in 0..=16 {
+                    let u = 0.52 + i as f32 * 0.078;
+                    let start = w.points.len();
+                    w.line(
+                        f.at(u, 0.6, -0.19),
+                        f.at(u, 2.76, -0.19),
+                        if i % 8 == 0 { 0xb09a76 } else { 0x342c25 },
+                        0.105,
+                    );
+                    w.orient_since(start, normal, 1);
+                }
+            }
+        }
+    }
+}
+impl World {
+    fn mark(&mut self, [x, y, z]: [f32; 3], color: u32, size: f32, normal: [f32; 3], kind: i8) {
+        self.point(x, y, z, color, size);
+        self.orient_since(self.points.len() - 1, normal, kind);
+    }
+    fn canopy(&mut self, x: f32, z: f32, r: f32, near: bool) {
+        let h = 2. + r * (1.1 + self.r() * 0.6);
+        let step = if near { 0.063 } else { 0.31 };
+        let palette = match self.seed % 4 {
+            0 => [0x283d2c, 0x40653d, 0x87a35d],
+            1 => [0x3f4721, 0x727d34, 0xb0bb5a],
+            2 => [0x324428, 0x506636, 0x86964b],
+            _ => [0x304529, 0x5b7935, 0x9eb65c],
+        };
+        self.taper(
+            [x, 0., z],
+            [x, h * 0.83, z],
+            [r * 0.069, 0.065],
+            0x514337,
+            step,
+        );
+        for b in 0..8 {
+            self.seed = x.to_bits().rotate_left(5) ^ z.to_bits() ^ ((b + 123) * 156733);
+            let a = b as f32 * 2.4 + self.r() * 1.4;
+            let reach = r * (0.33 + 0.42 * self.r());
+            let p = [
+                x + reach * a.sin(),
+                h + r * (self.r() - 0.4),
+                z + reach * a.cos(),
+            ];
+            let fork = [x, h * (0.39 + b as f32 * 0.051), z];
+            if near {
+                self.taper(fork, p, [0.082, 0.023], 0x554336, 0.085)
+            } else {
+                self.line(fork, p, 0x554336, 0.28)
+            }
+            for _ in 0..if near { 510 } else { 31 } {
+                let t = self.r() * TAU;
+                let y = self.r() * 2. - 1.;
+                let l = (1. - y * y).sqrt();
+                let normal = [t.cos() * l, y, t.sin() * l];
+                let dist = self.r().cbrt() * r * 0.61;
+                let q = std::array::from_fn(|j| p[j] + normal[j] * dist);
+                let tone = (q[1] - h) / r + self.r() * 0.59;
+                let color = if tone > 0.81 {
+                    palette[2]
+                } else if tone > 0.25 {
+                    palette[1]
+                } else {
+                    palette[0]
+                };
+                self.mark(q, color, r * if near { 0.048 } else { 0.18 }, normal, 2);
+            }
+        }
+    }
+    // Empty moored dinghies with furled canvas and a curved hull.
+    fn moored_boat(&mut self, f: Frame) {
+        for i in -23..=23 {
+            let t = i as f32 / 23.;
+            let u = 2.45 * t;
+            let beam = 0.87 * (1. - t * t).sqrt();
+            for j in -12_i32..=12 {
+                let v = j as f32 / 12.;
+                let y = -0.51 + 0.42 * v * v + 0.16 * t * t;
+                let c = if j.abs() == 12 { 0x203850 } else { 0xe2dbbe };
+                self.mark(f.at(u, y, beam * v), c, 0.14, [0., 1., 0.], 1);
+                self.mark(
+                    f.at(u, -0.08 + 0.16 * t * t, beam * v),
+                    0x9f8261,
+                    0.14,
+                    [0., 1., 0.],
+                    1,
+                );
+            }
+        }
+        self.taper(
+            f.at(0.5, -0.1, 0.),
+            f.at(0.5, 5.9, 0.),
+            [0.054, 0.027],
+            0xdedbc5,
+            0.075,
+        );
+        self.taper(
+            f.at(-1.9, 0.68, 0.),
+            f.at(0.5, 0.65, 0.),
+            [0.1, 0.16],
+            0x344d72,
+            0.07,
+        );
+        self.line(f.at(-2.3, 0., 0.), f.at(0.5, 5.85, 0.), 0xa5a89f, 0.045);
+    }
+    fn span(&mut self, [r, y0, y1, x, z, a, b]: [f32; 7]) {
+        let len = (a - x).hypot(b - z);
+        let f = Frame::new(x, z, (b - z).atan2(a - x));
+        let highway = r > 4.;
+        let dock = r > 2. && !highway;
+        let step = if highway { 0.32 } else { 0.145 };
+        let n = (len / step).ceil() as usize;
+        let m = (2. * r / step).ceil() as usize;
+        let normal = [-(a - x) * (y1 - y0) / len, len, -(b - z) * (y1 - y0) / len]
+            .map(|q| q / len.hypot(y1 - y0));
+        for i in 0..=n {
+            let t = i as f32 / n as f32;
+            let y = y0 + (y1 - y0) * t;
+            for j in 0..=m {
+                let d = r * (2. * j as f32 / m as f32 - 1.);
+                let c = if highway {
+                    if d.abs() < 0.16 {
+                        0xd6b569
+                    } else {
+                        0x54545a
+                    }
+                } else if i % 4 == 0 {
+                    0x89654d
+                } else {
+                    0xb29472
+                };
+                self.mark(f.at(len * t, y, d), c, step * 1.36, normal, 1);
+            }
+        }
+        for v in [-r, r] {
+            if !dock {
+                // Leave room to turn onto the next deck at a switchback.
+                let gap = if highway { 0. } else { (r / len).min(0.48) };
+                for h in [0.5, 1.] {
+                    self.line(
+                        f.at(len * gap, y0 + (y1 - y0) * gap + h, v),
+                        f.at(len * (1. - gap), y1 - (y1 - y0) * gap + h, v),
+                        IRON,
+                        0.087,
+                    );
+                }
+                let posts = (len / 1.55).ceil() as usize;
+                for i in 0..=posts {
+                    let t = gap + (1. - 2. * gap) * i as f32 / posts as f32;
+                    let y = y0 + (y1 - y0) * t;
+                    self.line(f.at(len * t, y, v), f.at(len * t, y + 1., v), IRON, 0.095);
+                }
+            }
+            let count = (len / if highway { 19. } else { 7. }).ceil() as usize;
+            for i in 0..count {
+                let t = (i as f32 + 0.5) / count as f32;
+                let y = y0 + (y1 - y0) * t;
+                let radius = if highway { 1.15 } else { 0.18 };
+                self.taper(
+                    f.at(len * t, -0.55, v * 0.82),
+                    f.at(len * t, y + if dock { 0.6 } else { 0. }, v * 0.82),
+                    [radius, radius * 0.83],
+                    0x847868,
+                    0.21,
+                );
+            }
+        }
+    }
+}
+fn handle(points: &[Splat]) -> u64 {
+    ((points.len() as u64) << 32) | points.as_ptr() as u64
+}
+
+#[no_mangle]
+pub extern "C" fn district() -> u64 {
+    let ground = bake().leak();
+    let mut city = District {
+        tiles: (0..TILES * TILES).map(|_| Vec::new()).collect(),
+        ranges: vec![],
+        spans: vec![],
+        world: World {
+            points: Vec::with_capacity(3_550_000),
+            seed: 1,
+        },
+        ground,
+        plan: crate::district_ground::plan(ground),
+    };
+    city.load();
+    for k in 0..city.tiles.len() {
+        city.ranges.push(city.world.points.len() as u32);
+        city.render(k, false);
+    }
+    city.ranges.push(city.world.points.len() as u32);
+    for &s in &city.spans {
+        let start = city.world.points.len();
+        city.world.span(s);
+        for p in &city.world.points[start..] {
+            let [x, _, z, _] = p.position_size;
+            city.plan[crate::district_ground::cell(x) / 2
+                + 1024 * (crate::district_ground::cell(z) / 2)] = 4;
+        }
+    }
+    for row in rows(include_str!("../data/cambridge.txt")) {
+        let a = numbers(row.split_whitespace().skip(1));
+        let pts = &a[1..];
+        for i in (0..pts.len()).step_by(2) {
+            let j = (i + 2) % pts.len();
+            let (x, z) = (pts[i], pts[i + 1]);
+            let (dx, dz) = (pts[j] - x, pts[j + 1] - z);
+            let len = dx.hypot(dz);
+            if len < 0.1 {
+                continue;
+            }
+            let wall = Frontage::new(x, z, len, a[0], i % 4 == 0);
+            let n = len.ceil() as usize;
+            let m = a[0].ceil().max(1.) as usize;
+            for u in 0..=n {
+                for v in 0..=m {
+                    let (f, g) = (u as f32 / n as f32, v as f32 / m as f32);
+                    let (_, c, pane) = wall.sample(f, g, false);
+                    city.world.mark(
+                        [x + dx * f, a[0] * g, z + dz * f],
+                        c,
+                        1.34,
+                        [dz / len, 0., -dx / len],
+                        if pane { 3 } else { 1 },
+                    );
+                }
+            }
+        }
+    }
+    for z in (-620..293).step_by(9) {
+        let z = z as f32;
+        if let Some(x) = (-665..-570)
+            .rev()
+            .find(|&x| ground[index(x as f32, z)][1] > 198)
+        {
+            city.world.canopy(x as f32 - 3., z, 3.4, false);
+        }
+    }
+    let points = &city.world.points;
+    let mut incident = vec![0; points.len()];
+    let lamps = crate::lamp_field::bake_at(points, &mut incident, 2., 160.);
+    let mut shade = vec![255u8; SIDE * SIDE];
+    for p in points {
+        let [x, y, z, _] = p.position_size;
+        if y > 0.3 {
+            continue;
+        }
+        let i = index(x, z);
+        if i < SIDE + 1 || i >= shade.len() - SIDE - 1 {
+            continue;
+        }
+        for (j, d) in [
+            (i, 137),
+            (i - 1, 203),
+            (i + 1, 203),
+            (i - SIDE, 203),
+            (i + SIDE, 203),
+        ] {
+            shade[j] = shade[j].min(d);
+        }
+    }
+    crate::SURFACE.store(shade.leak().as_ptr() as usize, Relaxed);
+    crate::LAMPS.store(lamps.leak().as_ptr() as usize, Relaxed);
+    crate::INCIDENT.store(incident.leak().as_ptr() as usize, Relaxed);
+    crate::EDGES.store(ground.as_ptr() as usize, Relaxed);
+    let result = handle(points);
+    CITY.with(|c| *c.borrow_mut() = Some(city));
+    result
+}
+#[no_mangle]
+pub extern "C" fn ranges() -> usize {
+    CITY.with(|c| c.borrow().as_ref().unwrap().ranges.as_ptr() as usize)
+}
+// Reuse the base allocation once WebGL has copied it. The returned slice
+// remains valid only until the next request.
+#[no_mangle]
+pub extern "C" fn detail(k: usize) -> u64 {
+    CITY.with(|c| {
+        let mut state = c.borrow_mut();
+        let city = state.as_mut().unwrap();
+        city.world.points.clear();
+        if k < city.tiles.len() {
+            city.render(k, true);
+        }
+        handle(&city.world.points)
+    })
+}
+fn span_height(&[r, y0, y1, a, b, u, v]: &[f32; 7], x: f32, z: f32, margin: f32) -> Option<f32> {
+    let (dx, dz) = (u - a, v - b);
+    let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+    ((x - a - dx * t).hypot(z - b - dz * t) <= r + margin).then_some(y0 + t * (y1 - y0))
+}
+#[no_mangle]
+pub extern "C" fn deck(x: f32, z: f32) -> f32 {
+    CITY.with(|c| {
+        let state = c.borrow();
+        let city = state.as_ref().unwrap();
+        let floor = if x < -240. && city.ground[index(x, z)][2] > 127 {
+            -1.
+        } else {
+            0.
+        };
+        city.spans
+            .iter()
+            .filter_map(|s| span_height(s, x, z, 0.))
+            .fold(floor, f32::max)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn plan() -> usize {
+    CITY.with(|c| c.borrow().as_ref().unwrap().plan.as_ptr() as usize)
+}

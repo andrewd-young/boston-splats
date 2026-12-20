@@ -138,7 +138,7 @@ void main() {
   if (leaf) lit *= mix(1.0, mix(0.87, 1.12, k), resolved);
   if (glass) {
     vec3 reflected = reflect(-view, normal);
-    int layer = p.x < -48.0 ? 1 : 2;
+    int layer = p.x < (district ? -255.0 : -48.0) ? 1 : 2;
     vec3 scene = environment(p, reflected, layer, car ? 0.69 : 1.45);
     lit = mix(
       lit,
@@ -147,7 +147,13 @@ void main() {
     );
   }
   lit += emission(pos.xyz, kind);
-  lit += lamplight(incidentLight) * albedo;
+  float localLight = incidentLight;
+  if (district && height < 4.0)
+    localLight = max(
+      localLight,
+      textureLod(lampField, mapUV(p.xz), 0.0).r * (1.0 - smoothstep(0.0, 4.0, height))
+    );
+  lit += lamplight(localLight) * albedo;
   vec3 base = aerialPerspective(lit, p - cam);
   rgb = mix(
     base,

@@ -1,3 +1,6 @@
+import { backBay, copley, travel } from "./travel.ts";
+import { atlas } from "./atlas.ts";
+import { tileCache } from "./tiles.ts";
 import { temporalHistory } from "./temporal.ts";
 import { setLighting } from "./lighting.ts";
 import { windField } from "./wind.ts";
@@ -21,9 +24,11 @@ function fail(message: string): never {
 const g =
   canvas.getContext("webgl2", { alpha: false, antialias: true, stencil: true }) ??
   fail("WebGL 2 is required.");
+const district = location.hash !== "#square";
 async function uploadWorld() {
-  const { points, surface, edges, lamps, incident } = await generateWorld(
+  const { map, points, surface, edges, lamps, incident } = await generateWorld(
     Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
+    district,
   );
   for (const [unit, bytes, internal, format] of [
     [g.TEXTURE5, lamps, g.RG8, g.RG],
@@ -33,7 +38,7 @@ async function uploadWorld() {
   ] as const) {
     g.activeTexture(unit);
     g.bindTexture(g.TEXTURE_2D, g.createTexture());
-    const side = unit === g.TEXTURE5 ? 2048 : 512;
+    const side = unit === g.TEXTURE5 || (district && unit !== g.TEXTURE4) ? 2048 : 512;
     g.texImage2D(g.TEXTURE_2D, 0, internal, side, side, 0, format, g.UNSIGNED_BYTE, bytes);
     for (const key of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER])
       g.texParameteri(g.TEXTURE_2D, key, g.LINEAR);
@@ -48,13 +53,13 @@ async function uploadWorld() {
   const buf = g.createBuffer();
   g.bindBuffer(g.ARRAY_BUFFER, buf);
   g.bufferData(g.ARRAY_BUFFER, points, g.STATIC_DRAW);
-  const groups = partition(points);
+  const groups = map ? [] : partition(points);
   // Rust appends the low turf last. Skip it in the sun and
   // probe passes to avoid distant subpixel shadows.
   const casterCount = groups.find((group) => group.lawn)?.i ?? points.length / SPLAT_BYTES;
-  return { groups, casterCount };
+  return { groups, casterCount, map, points };
 }
-const { groups, casterCount } = await uploadWorld();
+const { groups, casterCount, map, points } = await uploadWorld();
 function program(v: string, f: string) {
   const p = g.createProgram() ?? fail("Program allocation failed");
   for (const [type, src] of [
@@ -62,7 +67,13 @@ function program(v: string, f: string) {
     [g.FRAGMENT_SHADER, f],
   ] as const) {
     const s = g.createShader(type) ?? fail("Shader allocation failed");
-    g.shaderSource(s, shaders.common + src);
+    g.shaderSource(
+      s,
+      shaders.common.replace(
+        "const bool district = false;",
+        "const bool district = " + String(district) + ";",
+      ) + src,
+    );
     g.compileShader(s);
     if (!g.getShaderParameter(s, g.COMPILE_STATUS)) fail(g.getShaderInfoLog(s) ?? "Shader error");
     g.attachShader(p, s);
@@ -103,9 +114,13 @@ function attribute(
   g.enableVertexAttribArray(slot);
   g.vertexAttribPointer(slot, components, type, normalized, SPLAT_BYTES, offset);
 }
-attribute(0, 4, g.FLOAT, 0);
-attribute(1, 4, g.UNSIGNED_BYTE, 16, true);
-attribute(2, 4, g.BYTE, 20);
+function bindPoints() {
+  attribute(0, 4, g.FLOAT, 0);
+  attribute(1, 4, g.UNSIGNED_BYTE, 16, true);
+  attribute(2, 4, g.BYTE, 20);
+}
+bindPoints();
+const drawDistrict = map ? tileCache(g, map, points, bindPoints) : null;
 const spray = program(shaders.sprayVertex, shaders.sprayFragment);
 const shadow = program(shaders.shadowVertex, shaders.shadowFragment);
 const probe = program(shaders.probeVertex, shaders.probeFragment);
@@ -124,12 +139,14 @@ const meter = frameMeter(element("output"));
 document.addEventListener("visibilitychange", meter.reset);
 const hint = element("aside");
 let shown = performance.now();
-let x = 0,
-  z = -19,
-  yaw = 0,
-  pitch = 0.175,
-  last = performance.now();
-let replayStart = -Infinity;
+const views = district ? backBay : copley;
+let [, x, z, yaw, pitch] = views[0];
+let last = performance.now();
+const trip = travel((stop) => {
+  [, x, z, yaw, pitch] = stop;
+  temporal.reset();
+  meter.reset();
+});
 const panel = element("#sun");
 const slider = element<HTMLInputElement>("#hour");
 const timeLabel = element("time");
@@ -139,8 +156,31 @@ function toggleTime() {
   if (panel.hidden) slider.blur();
   shown = -Infinity;
 }
+function visit(index?: number) {
+  if (index !== undefined && !views[index]) return;
+  if (!panel.hidden) toggleTime();
+  trip.start(performance.now(), index === undefined ? undefined : views[index]);
+  shown = -Infinity;
+}
+const guide = map ? atlas(map.plan, views, visit) : null;
+if (!guide) element("#places").textContent = "1 Square / 2 Boylston / 3 Fountain";
 const keys = new Set<string>();
 window.onkeydown = (e) => {
+  if (guide && e.code === "KeyM") {
+    if (!e.repeat) {
+      keys.clear();
+      guide.toggle();
+      shown = -Infinity;
+    }
+    return;
+  }
+  if (document.querySelector("dialog")?.open) {
+    if (/^Digit[1-9]$/.test(e.code)) {
+      guide?.toggle();
+      visit(Number(e.code.at(-1)) - 1);
+    }
+    return;
+  }
   keys.add(e.code);
   if (e.code === "BracketLeft" || e.code === "BracketRight") {
     if (panel.hidden) toggleTime();
@@ -156,30 +196,17 @@ window.onkeydown = (e) => {
     shown = performance.now();
   }
   if (e.code === "KeyF") meter.toggle();
-  if (["KeyR", "Digit1", "Digit2", "Digit3"].includes(e.code)) meter.reset();
-  if (e.code === "Digit3") {
-    x = -31;
-    z = 45;
-    yaw = -0.54;
-    pitch = -0.08;
+  if (e.code === "KeyC") {
+    location.hash = district ? "square" : "";
+    location.reload();
+    return;
   }
+  const key = e.code === "KeyR" ? 1 : Number(e.code.replace("Digit", ""));
+  if (key) visit(key - 1);
   if (e.code === "KeyH") shown = performance.now() - shown < 5500 ? -Infinity : performance.now();
   if (e.code === "Space") {
     e.preventDefault();
-    if (!panel.hidden) toggleTime();
-    replayStart = performance.now();
-    shown = -Infinity;
-  }
-  if (e.code === "Digit2") {
-    x = -66;
-    z = -40;
-    yaw = -0.19;
-    pitch = 0.1;
-  }
-  if (e.code === "KeyR" || e.code === "Digit1") {
-    x = yaw = 0;
-    pitch = 0.175;
-    z = -19;
+    visit();
   }
 };
 window.onkeyup = (e) => keys.delete(e.code);
@@ -232,22 +259,45 @@ function frame(now: number) {
   }
   meter.tick(performance.now(), width, height);
   hint.style.opacity = now - shown < 5500 ? "1" : "0";
-  const assembly = Math.min(1, Math.abs(1 - Math.max(0, now - replayStart) / 1450));
+  const assembly = trip.frame(now);
   const s = Math.sin(yaw),
     c = Math.cos(yaw),
     u = Math.sin(pitch),
     v = Math.cos(pitch);
   const f = Number(keys.has("KeyW")) - Number(keys.has("KeyS")),
     r = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
-  x = Math.max(-82, Math.min(19, x + (s * f + c * r) * dt * 9));
-  z = Math.max(-64, Math.min(61, z + (c * f - s * r) * dt * 9));
+  const stride = assembly === 1 ? dt * 9 : 0;
+  const nextX = Math.max(
+    district ? -643 : -82,
+    Math.min(district ? 327 : 19, x + (s * f + c * r) * stride),
+  );
+  const nextZ = Math.max(
+    district ? -620 : -64,
+    Math.min(district ? 297 : 61, z + (c * f - s * r) * stride),
+  );
 
+  if (!map) {
+    x = nextX;
+    z = nextZ;
+  } else {
+    // Try each axis separately so the viewer can slide along a bank or rail.
+    const level = map.deck(x, z);
+    const walkable = (a: number, b: number) => {
+      const lot = (u: number, v: number) =>
+        map.plan[Math.floor(u + 672) + 1024 * Math.floor(v + 672)];
+      return (lot(a, b) < 5 || lot(x, z) >= 5) && Math.abs(map.deck(a, b) - level) < 0.55;
+    };
+    if (walkable(nextX, z)) x = nextX;
+    if (walkable(x, nextZ)) z = nextZ;
+  }
+  guide?.locate(x, z, yaw);
   const basis = new Float32Array([c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);
+  const eye = map ? 1.8 + map.deck(x, z) : 1.8 - 0.003 * z;
   g.clear(g.DEPTH_BUFFER_BIT);
   for (const { p, loc } of programs) {
     g.useProgram(p);
     g.uniform2f(loc("res"), width, height);
-    g.uniform3f(loc("cam"), x, 1.8 - 0.003 * z, z);
+    g.uniform3f(loc("cam"), x, eye, z);
     g.uniform1f(loc("assembly"), assembly);
     g.uniform1f(loc("clock"), now * 0.001);
     g.uniformMatrix3fv(loc("basis"), false, basis);
@@ -261,7 +311,10 @@ function frame(now: number) {
       g.drawArraysInstanced(g.POINTS, 0, 512 * 512, 8);
       if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     } else if (p === spray) {
-      if (assembly > 0.56 && Math.hypot(x + 37, z - 58) < 95) {
+      if (
+        assembly > 0.56 &&
+        Math.hypot(x + (district ? 18.5 : 37), z - (district ? 29 : 58)) < 95
+      ) {
         g.enable(g.DEPTH_TEST);
         g.enable(g.BLEND);
         g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
@@ -274,13 +327,16 @@ function frame(now: number) {
       // A partially covered leaf may occlude only the samples it actually covers.
       g.disable(g.BLEND);
       if (multisampled) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
-      drawVisible(
-        groups,
-        { x, z, yaw, pitch },
-        canvas.width / canvas.height,
-        assembly < 1,
-        (first, count, instances) => g.drawArraysInstanced(g.POINTS, first, count, instances),
-      );
+      if (drawDistrict)
+        drawDistrict({ x, z, yaw, pitch, eye }, canvas.width / canvas.height, assembly < 1);
+      else
+        drawVisible(
+          groups,
+          { x, z, yaw, pitch },
+          canvas.width / canvas.height,
+          assembly < 1,
+          (first, count, instances) => g.drawArraysInstanced(g.POINTS, first, count, instances),
+        );
       if (multisampled) g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
     }
   }
@@ -294,7 +350,7 @@ function frame(now: number) {
   temporal.resolve(
     width,
     height,
-    { x, z, yaw, pitch, basis },
+    { x, z, yaw, pitch, basis, eye },
     taa && assembly === 1 && elapsed < 0.15,
   );
   const state = temporal.supported ? (taa ? "on" : "off") : "unavailable";

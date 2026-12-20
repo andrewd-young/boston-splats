@@ -25,7 +25,7 @@ export function temporalHistory(g: WebGL2RenderingContext, program: WebGLProgram
   let index = 0,
     valid = false,
     supported = !!target;
-  let previous = { x: 0, z: 0, yaw: 0, pitch: 0, basis: new Float32Array(9) };
+  let previous = { eye: 1.8, x: 0, z: 0, yaw: 0, pitch: 0, basis: new Float32Array(9) };
   return {
     get supported() {
       return supported;
@@ -78,7 +78,7 @@ export function temporalHistory(g: WebGL2RenderingContext, program: WebGLProgram
       g.uniform1f(weight, valid && supported && enabled && !cut ? 0.58 : 0);
       g.uniformMatrix3fv(basis, false, pose.basis);
       g.uniformMatrix3fv(rotation, false, previous.basis);
-      g.uniform3f(offset, dx, -0.003 * dz, dz);
+      g.uniform3f(offset, dx, pose.eye - previous.eye, dz);
       g.drawArrays(g.TRIANGLES, 0, 3);
       valid = enabled && supported;
       if (valid) {

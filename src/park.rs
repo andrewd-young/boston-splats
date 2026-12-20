@@ -32,7 +32,7 @@ impl Frame {
 }
 
 impl World {
-    fn bench(&mut self, f: Frame) {
+    pub(super) fn bench(&mut self, f: Frame) {
         // Seat, slightly raked back and two cast-iron supports.
         let seat = self.points.len();
         for i in 0..6 {
