@@ -2,7 +2,7 @@
 // continuous boundary even though the map is sampled at 50 cm.
 use crate::landscape::{coord, numbers, rows, Pixel, N};
 const BAND: f32 = 1.5;
-fn distance(x: f32, z: f32, points: &[f32]) -> f32 {
+pub(super) fn distance(x: f32, z: f32, points: &[f32]) -> f32 {
     let mut inside = false;
     let mut nearest = BAND * BAND;
     for i in (0..points.len()).step_by(2) {

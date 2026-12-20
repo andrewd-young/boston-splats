@@ -17,7 +17,7 @@ Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders
 
 ## What comes from a map?
 
-The renderer generates roughly 4.1 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
+The renderer generates roughly 4.6 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
 
 | Input                                 | What the generator does                                                                         | What is inferred                                                  |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -30,7 +30,7 @@ The existing Trinity Church proxy is a hand-authored composition of arches, bloc
 ## From a footprint to a street
 
 1. **Register the layers.** The local origin is near the middle of the square. The long axis follows Boylston Street.
-2. **Build the street wall.** [Landscape generation](src/landscape.rs) finds the outward normal of each edge. [Frontage rules](src/frontage.rs) divide the edge into bays and floors, then move individual samples inward for glass and outward for sills, projecting bays and cornices. A stable location seed selects colour and spacing. Selected nearby walls use 22.5 cm splats and shop fronts use 17 cm splats. Even subdivisions put a sample on each sash centre. Glazing sits 21 cm behind the wall face.
+2. **Build the street wall.** [Landscape generation](src/landscape.rs) finds the outward normal of each edge. [Frontage rules](src/frontage.rs) divide the edge into bays and floors, then move individual samples inward for glass and outward for sills, projecting bays and cornices. A stable location seed selects colour and spacing. Nearby masonry walls below 33 m use 22.5 cm splats when facing the square or a mapped road within 18 m. Short returns also check diagonally across the sidewalk. Shop fronts use 17 cm splats. Extra samples close the sides of projecting bays and the undersides of sills. Even subdivisions put a sample on each sash centre. Glazing sits 21 cm behind the wall face.
 3. **Use a few local cues.** The street grid, the library facing the church and the modern glass tower carry the large-scale identity. At walking distance, red brick, stone bands, repeated bay widths and strong rooflines carry it. The [Back Bay Architectural Commission guidelines](https://documents.boston.gov/images_documents/Back%20Bay%20Guidelines%20for%20the%20Residential%20District_tcm3-13458.pdf) are useful context for this rhythm. The residential vocabulary is an approximation when applied to commercial blocks.
 4. **Sample the ground in points.** The [terrain shader](src/shaders/terrain.vert.glsl) generates eight overlapping rings of world-anchored splats. Spacing starts at 1.2 cm and doubles per ring. WebGL submits 512 × 512 candidates per ring and culls them before shading, keeping the terrain out of the WebAssembly point buffer. The same [signed distances](src/edges.rs) drive height and colour across pavement, turf, roads and water.
 

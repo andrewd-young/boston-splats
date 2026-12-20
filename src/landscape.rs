@@ -53,8 +53,24 @@ fn raster() -> Vec<u8> {
     }
     grid
 }
+// A return around a corner can face away from the square yet be
+// directly across the sidewalk from a mapped street.
+fn faces_road(roads: &[Vec<f32>], x: f32, z: f32, nx: f32, nz: f32, length: f32) -> bool {
+    // Short corner returns can meet the same street at an oblique angle.
+    let hits = |dx: f32, dz: f32| {
+        roads
+            .iter()
+            .any(|road| crate::edges::distance(x + dx, z + dz, road) >= 0.)
+    };
+    (1..=18).any(|step| hits(nx * step as f32, nz * step as f32))
+        || (length < 18.
+            && [-16., 16.]
+                .iter()
+                .any(|side| hits(nx * 6. - nz * side, nz * 6. + nx * side)))
+}
+
 impl World {
-    fn facade(&mut self, pts: &[f32], height: f32, glass: bool, stone: bool) {
+    fn facade(&mut self, pts: &[f32], height: f32, glass: bool, stone: bool, roads: &[Vec<f32>]) {
         let size = if glass {
             1.04
         } else if height > 40. {
@@ -82,17 +98,17 @@ impl World {
             let nx = winding * dz / len;
             let nz = -winding * dx / len;
             let frontage = Frontage::new(x, z, len, height, stone);
-            // Spend extra samples on street faces looking into the square.
+            // Keep fine sampling on both the square and its cross streets.
             let facing = -x * nx + (12. - z) * nz;
+            let mx = x + dx * 0.5;
+            let mz = z + dz * 0.5;
             let size = if !glass
                 && height < 33.
-                && facing > 0.
-                && facing < 88.
-                && (x + dx * 0.5).abs() < 98.
-                && (z + dz * 0.5).abs() < 115.
+                && ((facing > 0. && facing < 88. && mx.abs() < 98. && mz.abs() < 115.)
+                    || (mz.abs() < 128. && faces_road(roads, mx, mz, nx, nz, len)))
             {
                 0.225
-            } else if facing < -2. || (z + dz * 0.5).abs() > 135. {
+            } else if facing < -2. || mz.abs() > 135. {
                 // Rear and distant walls still cast shadows, but need fewer samples.
                 size * 1.28
             } else {
@@ -130,6 +146,50 @@ impl World {
                     } else {
                         frontage.sample(f, g, detailed)
                     };
+                    // Connect neighbouring profile samples in depth. The reveal
+                    // belongs to the projecting stone or brick, never the glass.
+                    if detailed {
+                        let mut join =
+                            |(other, tint, _): (f32, u32, bool), span: f32, normal: [f32; 3]| {
+                                let jump = depth - other;
+                                let steps = (jump.abs() / (0.66 * size)).ceil() as usize;
+                                if steps < 2 {
+                                    return;
+                                }
+                                let first = self.points.len();
+                                let material = if jump > 0. { c } else { tint };
+                                for k in 1..steps {
+                                    let t = k as f32 / steps as f32;
+                                    let d = depth - t * jump;
+                                    self.point(
+                                        px + normal[0] * span * t + nx * d,
+                                        y + normal[1] * span * t,
+                                        pz + normal[2] * span * t + nz * d,
+                                        material,
+                                        size,
+                                    );
+                                }
+                                self.orient_since(first, normal.map(|v| v * jump.signum()), 1);
+                            };
+                        if a > 0 {
+                            join(
+                                frontage.sample((a - 1) as f32 / n as f32, g, true),
+                                len / n as f32,
+                                [-dx / len, 0., -dz / len],
+                            );
+                        }
+                        if b > 0 {
+                            join(
+                                frontage.sample(f, (b - 1) as f32 / m as f32, true),
+                                height / m as f32,
+                                [0., -1., 0.],
+                            );
+                        }
+                        if a == 0 || a == n {
+                            let sign = if a == 0 { -1. } else { 1. };
+                            join((0., c, false), 0., [sign * dx / len, 0., sign * dz / len]);
+                        }
+                    }
                     let start_sample = self.points.len();
                     self.point(
                         px + depth * nx,
@@ -157,6 +217,10 @@ impl World {
         }
     }
     pub(super) fn district(&mut self) {
+        let roads: Vec<_> = rows(include_str!("../data/ground.txt"))
+            .filter_map(|line| line.strip_prefix("road "))
+            .map(|line| numbers(line.split_whitespace()))
+            .collect();
         for row in rows(include_str!("../data/roofs.txt")) {
             let mut words = row.split_whitespace();
             let id = words.next().unwrap();
@@ -165,7 +229,13 @@ impl World {
             } // detailed Trinity proxy
             let p = numbers(words);
             let tower = id == "B014387";
-            self.facade(&p[2..], p[0], tower, id == "B014353" || id == "B014366");
+            self.facade(
+                &p[2..],
+                p[0],
+                tower,
+                id == "B014353" || id == "B014366",
+                &roads,
+            );
         }
     }
     // Grow small sprays of leaves around a common tip. The direction
@@ -400,6 +470,29 @@ mod tests {
         assert!(near > occlusion(&heights, center + 4));
         assert_eq!(occlusion(&heights, center + 8), 0.);
     }
+    #[test]
+    fn cross_street_detail_follows_the_exposed_side() {
+        let roads = vec![vec![-140., -53., 140., -53., 140., -37., -140., -37.]];
+        // Long wall and short return at B016291, plus its sheltered back.
+        assert!(faces_road(&roads, -100., -59.6, 0., 1., 19.3));
+        assert!(faces_road(&roads, -90.55, -61.85, 1., 0., 4.5));
+        assert!(!faces_road(&roads, -100., -59.6, 0., -1., 19.3));
+        let mut w = World {
+            points: vec![],
+            seed: 7,
+        };
+        w.facade(
+            &[-109.9, -59.6, -90.6, -59.6, -90.6, -80., -109.9, -80.],
+            21.6,
+            false,
+            false,
+            &roads,
+        );
+        let face = || w.points.iter().filter(|p| p.position_size[2] > -60.);
+        assert!(face().any(|p| p.surface[3] == 3 && p.position_size[3] < 0.3));
+        assert!(face().any(|p| p.surface[1] == -127));
+    }
+
     #[test]
     fn registered_surfaces() {
         let m = raster();

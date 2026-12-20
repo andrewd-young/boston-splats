@@ -303,7 +303,7 @@ pub extern "C" fn edges() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn generate() -> u64 {
     let mut w = World {
-        points: Vec::with_capacity(4_400_000),
+        points: Vec::with_capacity(4_680_000),
         seed: 1789,
     };
     w.scene();
