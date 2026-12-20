@@ -8,6 +8,15 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 impl World {
     pub(super) fn storefront(&mut self, f: Frame, width: f32) {
+        self.shop_windows(f, width, Some(1.48), false);
+    }
+    pub(super) fn shop_windows(
+        &mut self,
+        f: Frame,
+        width: f32,
+        awning: Option<f32>,
+        striped: bool,
+    ) {
         let fabric = [0x15574e, 0x893a32, 0x243953, 0x39544a, 0x975a32][self.seed as usize % 5];
         let bays = (width / 3.6).round().max(1.) as usize;
         let span = width / bays as f32;
@@ -26,10 +35,25 @@ impl World {
                 let pane = self.points.len();
                 self.line(f.at(u, 0.24, -0.32), f.at(u, 2.86, -0.32), tint, 0.11);
                 self.orient_since(pane, f.outward(), if tint == IRON { 1 } else { 3 });
-                let awning = self.points.len();
-                self.line(f.at(u, 2.86, -0.37), f.at(u, 2.38, -1.48), fabric, 0.115);
-                self.line(f.at(u, 2.38, -1.48), f.at(u, 2.16, -1.48), fabric, 0.115);
-                self.orient_since(awning, f.outward(), 1);
+                if let Some(depth) = awning {
+                    let cloth = if striped && (i / 4) % 2 == 1 {
+                        0xe3d7bf
+                    } else {
+                        fabric
+                    };
+                    let start = self.points.len();
+                    self.line(f.at(u, 2.86, -0.37), f.at(u, 2.38, -depth), cloth, 0.115);
+                    let [nx, _, nz] = f.outward();
+                    let norm = (depth - 0.37).hypot(0.48);
+                    self.orient_since(
+                        start,
+                        [nx * 0.48 / norm, (depth - 0.37) / norm, nz * 0.48 / norm],
+                        1,
+                    );
+                    let start = self.points.len();
+                    self.line(f.at(u, 2.38, -depth), f.at(u, 2.16, -depth), cloth, 0.115);
+                    self.orient_since(start, f.outward(), 1);
+                }
             }
             for y in [0.24, 1.93] {
                 self.line(
@@ -39,23 +63,29 @@ impl World {
                     0.069,
                 );
             }
-            self.line(
-                f.at(center - half, 2.16, -1.49),
-                f.at(center + half, 2.16, -1.49),
-                0xe2cfa7,
-                0.041,
-            );
+            if let Some(depth) = awning {
+                self.line(
+                    f.at(center - half, 2.16, -depth - 0.01),
+                    f.at(center + half, 2.16, -depth - 0.01),
+                    0xe2cfa7,
+                    0.041,
+                );
+            }
         }
     }
 
     // Sweep a variable roofline along the curb. Wheel wells, glass and
     // trim follow the same profile on a short hatchback or a longer sedan.
     pub(super) fn parked_car(&mut self, x: f32, z: f32, paint: u32, hatch: bool) {
-        let f = Frame::new(x, z, FRAC_PI_2);
+        self.car(Frame::new(x, z, FRAC_PI_2), paint, hatch, false);
+    }
+    pub(super) fn car(&mut self, f: Frame, paint: u32, hatch: bool, district: bool) {
+        let radius: f32 = if district { 0.126 } else { 0.085 };
+        let [nx, _, nz] = f.outward();
         let length = if hatch { 2.04 } else { 2.34 };
-        let radius = 0.085;
+
         // Sample steep rear glass densely enough for the projected splats to overlap.
-        let steps = if hatch { 104 } else { 68 };
+        let steps = ((if hatch { 104. } else { 68. }) * 0.085 / radius).ceil() as i32;
         for i in -steps..=steps {
             let t = i as f32 / steps as f32;
             let u = t * length;
@@ -89,7 +119,7 @@ impl World {
             let norm = length.hypot(slope);
             self.orient_since(
                 start,
-                [0., length / norm, slope / norm],
+                [-nz * slope / norm, length / norm, nx * slope / norm],
                 if windshield { 5 } else { 1 },
             );
             for side in [-1., 1.] {
@@ -105,7 +135,7 @@ impl World {
                     paint,
                     radius,
                 );
-                self.orient_since(start, [-side, 0., 0.], 1);
+                self.orient_since(start, [-side * nx, 0., -side * nz], 1);
                 if roof > 0.82 {
                     let start = self.points.len();
                     let pane = (t + 0.12).abs() > 0.036;
@@ -115,7 +145,11 @@ impl World {
                         if pane { 0x283f50 } else { IRON },
                         radius,
                     );
-                    self.orient_since(start, [-side, 0., 0.], if pane { 5 } else { 1 });
+                    self.orient_since(
+                        start,
+                        [-side * nx, 0., -side * nz],
+                        if pane { 5 } else { 1 },
+                    );
                 }
             }
         }
@@ -128,6 +162,43 @@ impl World {
                     f.at(u, h, 0.73),
                     if j < 2 { IRON } else { paint },
                     radius,
+                );
+            }
+            if district {
+                let normal = [-nz * end, 0., nx * end];
+                self.panel(
+                    f.at(u + end * 0.12, 0.15, -0.71),
+                    f.at(u + end * 0.12, 0.15, 0.71),
+                    f.at(u + end * 0.12, 0.24, -0.71),
+                    normal,
+                    IRON,
+                    0.067,
+                );
+                self.panel(
+                    f.at(u + end * 0.14, 0.31, -0.18),
+                    f.at(u + end * 0.14, 0.31, 0.18),
+                    f.at(u + end * 0.14, 0.45, -0.18),
+                    normal,
+                    0xe2ded6,
+                    0.052,
+                );
+                self.line(
+                    f.at(u + end * 0.1, 0.62, -0.38),
+                    f.at(u + end * 0.1, 0.62, 0.38),
+                    0x9c9994,
+                    0.039,
+                );
+                self.line(
+                    f.at(0.64, 0.92, end * 0.84),
+                    f.at(0.61, 0.95, end * 1.06),
+                    paint,
+                    0.09,
+                );
+                self.line(
+                    f.at(-1.25, 0.77, end * 0.94),
+                    f.at(1.1, 0.77, end * 0.94),
+                    IRON,
+                    0.039,
                 );
             }
             self.line(

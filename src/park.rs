@@ -32,6 +32,34 @@ impl Frame {
 }
 
 impl World {
+    // Three corners define a rectangular patch in the local street frame.
+    pub(crate) fn panel(
+        &mut self,
+        a: [f32; 3],
+        b: [f32; 3],
+        c: [f32; 3],
+        normal: [f32; 3],
+        color: u32,
+        size: f32,
+    ) {
+        let count = |p: [f32; 3]| {
+            (((p[0] - a[0]).hypot(p[2] - a[2]).max((p[1] - a[1]).abs()) / size).ceil() as usize)
+                .max(1)
+        };
+        let (n, m) = (count(b), count(c));
+        let start = self.points.len();
+        for i in 0..=n {
+            for j in 0..=m {
+                let u = i as f32 / n as f32;
+                let v = j as f32 / m as f32;
+                let [x, y, z] =
+                    std::array::from_fn(|k| a[k] + u * (b[k] - a[k]) + v * (c[k] - a[k]));
+                self.point(x, y, z, color, size * 1.13);
+            }
+        }
+        self.orient_since(start, normal, 1);
+    }
+
     pub(super) fn bench(&mut self, f: Frame) {
         // Seat, slightly raked back and two cast-iron supports.
         let seat = self.points.len();

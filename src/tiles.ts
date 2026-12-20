@@ -50,7 +50,7 @@ export function tileCache(
     g.bindVertexArray(null);
     cache.set(key, { vao, buffer, list: partition(bytes), loaded: now });
   }
-  return (camera: Camera, aspect: number, assembling: boolean, now = performance.now()) => {
+  const render = (camera: Camera, aspect: number, assembling: boolean, now = performance.now()) => {
     const candidates = [];
     for (let k = 0; k < count; k++) {
       const dx = Math.max(0, Math.abs((k % TILE_SIDE) * 32 - 1328 - camera.x) - 16);
@@ -113,4 +113,23 @@ export function tileCache(
     }
     draw(groups[count]);
   };
+
+  // Use the resident close buffers directly. Wait for complete coverage
+  // after a jump so empty tiles never punch holes in the shadow map.
+  function ready(x: number, z: number, draw = false) {
+    for (let k = 0; k < count; k++) {
+      const dx = Math.max(0, Math.abs((k % TILE_SIDE) * 32 - 1328 - x) - 16);
+      const dz = Math.max(0, Math.abs(Math.floor(k / TILE_SIDE) * 32 - 1328 - z) - 16);
+      if (dx * dx + dz * dz > 48 * 48 || empty.has(k)) continue;
+      const tile = cache.get(k);
+      if (!tile) return false;
+      if (draw) {
+        g.bindVertexArray(tile.vao);
+        g.drawArrays(g.POINTS, 0, tile.list.at(-1)?.end ?? 0);
+      }
+    }
+    if (draw) g.bindVertexArray(null);
+    return true;
+  }
+  return Object.assign(render, { ready });
 }

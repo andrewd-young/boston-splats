@@ -155,6 +155,20 @@ const redrawLocal = localShadow
       g.TEXTURE13,
     )
   : null;
+let shadowX = Infinity,
+  shadowZ = Infinity,
+  shadowTime = -1;
+const redrawClose = drawDistrict
+  ? createShadows(
+      g,
+      shadow,
+      () => {
+        drawDistrict.ready(shadowX, shadowZ, true);
+      },
+      g.TEXTURE14,
+      2048,
+    )
+  : null;
 const redrawProbes = createProbes(g, probe, drawCasters, district ? 4 : 3);
 for (const receiver of [terrain, cloud, probe, spray]) {
   g.useProgram(receiver);
@@ -162,6 +176,7 @@ for (const receiver of [terrain, cloud, probe, spray]) {
   g.uniform1i(g.getUniformLocation(receiver, "lampField"), 5);
   g.uniform1i(g.getUniformLocation(receiver, "probes"), 3);
   g.uniform1i(g.getUniformLocation(receiver, "shadowMap"), 1);
+  g.uniform1i(g.getUniformLocation(receiver, "closeDepth"), 14);
   g.uniform1i(g.getUniformLocation(receiver, "localShadowMap"), 13);
   g.uniform1i(g.getUniformLocation(receiver, "squareField"), 10);
   g.uniform1i(g.getUniformLocation(receiver, "squareEdges"), 11);
@@ -312,6 +327,22 @@ function frame(now: number) {
     [x, z] = moveOnMap(map, x, z, nextX, nextZ);
   }
   guide?.locate(x, z, yaw);
+  if (
+    redrawClose &&
+    drawDistrict &&
+    (minutes !== shadowTime || Math.hypot(x - shadowX, z - shadowZ) > 11) &&
+    drawDistrict.ready(x, z)
+  ) {
+    shadowX = x;
+    shadowZ = z;
+    shadowTime = minutes;
+    for (const receiver of [terrain, cloud, spray, shadow]) {
+      g.useProgram(receiver);
+      g.uniform3f(g.getUniformLocation(receiver, "closeRegion"), x, z, 96);
+    }
+    redrawClose();
+    g.uniform3f(g.getUniformLocation(shadow, "closeRegion"), 0, 0, 0);
+  }
   const basis = new Float32Array([c, 0, -s, -s * u, v, -c * u, s * v, u, c * v]);
   const eye = 1.8 + Math.max(-0.36, Math.min(0.36, -0.003 * z)) + (map?.deck(x, z) ?? 0);
   g.clear(g.DEPTH_BUFFER_BIT);

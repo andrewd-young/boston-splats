@@ -3,8 +3,9 @@ export function createShadows(
   program: WebGLProgram,
   draw: () => void,
   unit: number = gl.TEXTURE1,
+  sizeLimit = 3072,
 ) {
-  const resolution = Math.min(3072, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+  const resolution = Math.min(sizeLimit, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
   gl.activeTexture(unit);
   const depth = gl.createTexture();
   const target = gl.createFramebuffer();

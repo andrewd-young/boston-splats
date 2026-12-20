@@ -90,17 +90,32 @@ vec3 aerialPerspective(vec3 color, vec3 viewOffset) {
 
 // Orthographic light space centered on the square. Nearer to the sun is smaller depth.
 const float shadowSpan = district ? 2500.0 : 232.0;
-vec3 lightSpace(vec3 p, bool wide) {
-  float span = wide ? 2500.0 : 232.0;
+uniform vec3 closeRegion;
+uniform highp sampler2DShadow closeDepth;
+vec3 projectSun(vec3 offset, float span, float depth) {
   vec3 side = normalize(cross(vec3(0, 1, 0), sunDirection));
   vec3 up = cross(sunDirection, side);
-  vec3 offset = p - (wide ? vec3(-320, 18, -320) : vec3(0, 18, 24));
+
   return vec3(
     dot(offset, side) / span,
     dot(offset, up) / span,
-    -dot(offset, sunDirection) / (wide ? 3600.0 : 700.0)
+    -dot(offset, sunDirection) / depth
   ) +
   0.5;
+}
+vec3 lightSpace(vec3 p, bool wide) {
+  return projectSun(
+    p - (wide ? vec3(-320, 18, -320) : vec3(0, 18, 24)),
+    wide
+      ? 2500.0
+      : 232.0,
+    wide
+      ? 3600.0
+      : 700.0
+  );
+}
+vec3 closeSpace(vec3 p) {
+  return projectSun(p - vec3(closeRegion.x, 5.0, closeRegion.y), closeRegion.z, 500.0);
 }
 uniform highp sampler2DShadow shadowMap;
 uniform highp sampler2DShadow localShadowMap;
@@ -126,7 +141,18 @@ float directLight(vec3 point, float bias) {
     vec3 uv = lightSpace(p, false);
     if (all(lessThan(abs(uv.xy - 0.5), vec2(0.498)))) return filteredSun(localShadowMap, uv);
   }
-  return filteredSun(shadowMap, lightSpace(p, district));
+  vec3 wideUV = lightSpace(p, district);
+  if (district && closeRegion.z > 0.0) {
+    float weight = 1.0 - smoothstep(24.0, 39.0, distance(point.xz, closeRegion.xy));
+    if (weight > 0.0) {
+      // Hardware depth comparison already filters four texels. Retain
+      // the broad occlusion of towers outside the close tile cache.
+      float broad = textureLod(shadowMap, wideUV, 0.0);
+      float fine = textureLod(closeDepth, closeSpace(p), 0.0);
+      return mix(1.0, mix(broad, min(fine, broad + 0.42), weight), smoothstep(0.65, 1.0, assembly));
+    }
+  }
+  return filteredSun(shadowMap, wideUV);
 }
 // The same parcel travels 3 m/s over land and water. The broad gust
 // persists through the crown, while smaller eddies vary with height.

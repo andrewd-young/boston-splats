@@ -24,3 +24,28 @@ boat -784 -530 1.5
 # Far bank tree line. Search from high x toward low x for a lawn.
 # x0 x1 z0 z1 spacing setback crownRadius
 bank -1330 -1140 -1240 586 16 3 3.4
+# Parking gaps near walking starts, x z radius
+gap -396.6 -656 8.5
+gap -163.4 -96 7
+# street axis radians, parking pitch, occupancy, curb inset
+parking 1.5707963 6.32 0.53 1.23
+# crown spread, tree height multiplier
+canopy 1.44 1.21
+# fraction with awnings, projecting shop signs, cafe seating on deep setbacks
+retail 0.57 0.64 0.32
+# curb equipment probability and offset along street from lamps
+curb 0.83 2.4
+# path seating search bounds, spacing, and shoreline planting interval
+parkedge -790 -1210 -585 510 43 9
+# road fence search strip x0 x1 z0 z1
+fence -596 -576 -445 -76
+fence -596 -576 8 380
+# Named intersections of the local street grid. Centreline and half width in metres.
+avenue -161 5.4 NEWBURY
+avenue -394 5 MARLBOROUGH
+avenue -488 7.4 BEACON
+cross -41 6.8 DARTMOUTH
+cross -230 5.6 EXETER
+cross -430 5.6 FAIRFIELD
+cross -602 5.6 GLOUCESTER
+cross -734 5.6 HEREFORD

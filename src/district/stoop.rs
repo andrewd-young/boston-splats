@@ -33,7 +33,7 @@ impl District {
         let furnished = (tile(cz - 14.)..=tile(cz + 14.).min(TILES - 1)).any(|j| {
             (tile(cx - 14.)..=tile(cx + 14.).min(TILES - 1)).any(|i| {
                 self.tiles[j * TILES + i].iter().any(|s| {
-                    matches!(s.feature, Feature::Lamp(_) | Feature::Car)
+                    matches!(s.feature, Feature::Lamp(_) | Feature::Car(_))
                         && (s.x - cx).hypot(s.z - cz) < 14.
                 })
             })
@@ -43,7 +43,7 @@ impl District {
 }
 
 pub(super) struct Entry {
-    center: f32,
+    pub(super) center: f32,
     half: f32,
     steps: usize,
     yard: f32,
@@ -70,10 +70,13 @@ impl Entry {
         }
     }
 
+    pub(super) fn foot(&self) -> f32 {
+        LANDING + (self.steps - 1) as f32 * RUN
+    }
     pub(super) fn draw(&self, w: &mut World, f: Frame, len: f32, close: bool) {
         let c = self.center;
         let h = self.steps as f32 * RISE;
-        let foot = LANDING + (self.steps - 1) as f32 * RUN;
+        let foot = self.foot();
         let [nx, _, nz] = f.outward();
         let at = |u, y, d: f32| f.at(c + u, y, -d);
         let a = self.half;
@@ -374,33 +377,6 @@ impl Entry {
     }
 }
 impl World {
-    // Three corners define a rectangular patch in the local street frame.
-    fn panel(
-        &mut self,
-        a: [f32; 3],
-        b: [f32; 3],
-        c: [f32; 3],
-        normal: [f32; 3],
-        color: u32,
-        size: f32,
-    ) {
-        let count = |p: [f32; 3]| {
-            (((p[0] - a[0]).hypot(p[2] - a[2]).max((p[1] - a[1]).abs()) / size).ceil() as usize)
-                .max(1)
-        };
-        let (n, m) = (count(b), count(c));
-        let start = self.points.len();
-        for i in 0..=n {
-            for j in 0..=m {
-                let u = i as f32 / n as f32;
-                let v = j as f32 / m as f32;
-                let [x, y, z] =
-                    std::array::from_fn(|k| a[k] + u * (b[k] - a[k]) + v * (c[k] - a[k]));
-                self.point(x, y, z, color, size * 1.13);
-            }
-        }
-        self.orient_since(start, normal, 1);
-    }
     fn shrub(&mut self, center: [f32; 3], r: f32, palette: [u32; 3], count: usize) {
         let first = self.points.len();
         self.foliage(center, r, 0.92, palette, count);

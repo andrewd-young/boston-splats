@@ -159,3 +159,18 @@ test("movement stops at open water, the bridge edge and occupied lots", () => {
     assert.deepEqual(moveOnMap({ deck, plan }, x, z, u, v), [x, z]);
   }
 });
+
+test("Marlborough parks on both curbs while leaving the walking start clear", () => {
+  const [, x, z] = backBay[4];
+  const tile = detail(21 * TILE_SIDE + 29);
+  const data = new DataView(tile.buffer, tile.byteOffset, tile.byteLength);
+  const sides = new Set<number>();
+  for (let i = 0; i < tile.length; i += SPLAT_BYTES) {
+    if (tile[i + 23] !== 5) continue;
+    const u = data.getFloat32(i, true),
+      v = data.getFloat32(i + 8, true);
+    assert.ok(Math.hypot(u - x, v - z) > 5);
+    if (u >= -401 && u <= -388) sides.add(Math.sign(u + 395));
+  }
+  assert.deepEqual(sides, new Set([-1, 1]));
+});

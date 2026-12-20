@@ -8,7 +8,13 @@ void main() {
     gl_PointSize = 1.0;
     return;
   }
-  gl_Position = vec4(lightSpace(pos.xyz, district) * 2.0 - 1.0, 1.0);
+  gl_Position = vec4(
+    (closeRegion.z > 0.0 ? closeSpace(pos.xyz) : lightSpace(pos.xyz, district)) * 2.0 - 1.0,
+    1.0
+  );
   float diameter = surface.w == 2.0 ? 1.35 : 1.72;
-  gl_PointSize = max(1.0, pos.w * shadowResolution * diameter / shadowSpan);
+  gl_PointSize = max(
+    1.0,
+    pos.w * shadowResolution * diameter / (closeRegion.z > 0.0 ? closeRegion.z : shadowSpan)
+  );
 }

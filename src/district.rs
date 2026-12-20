@@ -1,4 +1,8 @@
 // Whole-district silhouettes and on-demand close geometry share the same records.
+mod curb;
+mod parks;
+mod retail;
+mod signs;
 mod stoop;
 use crate::{
     district_ground::{bake, index, SIDE},
@@ -28,7 +32,12 @@ enum Feature {
         end: [f32; 2],
     },
     Tree(f32),
-    Car,
+    Car(f32),
+    Equipment(f32, u32),
+    Junction(&'static str, &'static str),
+    Seat(f32),
+    Hedge,
+    Fence(f32, f32),
     Lamp(bool),
     Signal(f32),
     Boat(f32),
@@ -46,6 +55,9 @@ struct District {
     world: World,
     ground: &'static [Pixel],
     plan: Vec<u8>,
+    canopy_scale: [f32; 2],
+    retail: [f32; 3],
+    gaps: Vec<[f32; 3]>,
 }
 thread_local! {static CITY:RefCell<Option<District>>=const{RefCell::new(None)};}
 fn tile(v: f32) -> usize {
@@ -58,6 +70,7 @@ impl District {
         }
     }
     fn load(&mut self) {
+        let mut anchors = vec![];
         let mut entries = std::collections::BTreeMap::new();
         for row in rows(include_str!("../data/blocks.txt")) {
             let mut t = row.split_whitespace();
@@ -65,7 +78,8 @@ impl District {
             match kind {
                 "car" => {
                     let a = numbers(t);
-                    self.add(a[0], a[1], Feature::Car);
+                    anchors.push([a[0], a[1]]);
+                    self.add(a[0], a[1], Feature::Car(0.));
                 }
                 "lamp" | "rack" => {
                     let a = numbers(t);
@@ -134,13 +148,40 @@ impl District {
             points: vec![],
             seed: 5121,
         };
+        let mut avenues = vec![];
+        let mut crossings = vec![];
         for line in rows(include_str!("../data/fixtures.txt")) {
             let mut row = line.split_whitespace();
             let kind = row.next().unwrap();
+            if matches!(kind, "avenue" | "cross") {
+                let street: signs::Street = (
+                    row.next().unwrap().parse().unwrap(),
+                    row.next().unwrap().parse().unwrap(),
+                    row.next().unwrap(),
+                );
+                if kind == "avenue" {
+                    avenues.push(street);
+                } else {
+                    crossings.push(street);
+                }
+                continue;
+            }
             let a = numbers(row);
             let (x, z) = (a[0], a[1]);
             match kind {
                 "span" | "bank" => continue,
+                "retail" => self.retail = a.try_into().unwrap(),
+                "curb" => self.furniture(x, z),
+                "parkedge" => self.park_edge(a.try_into().unwrap()),
+                "fence" => self.road_fence(a.try_into().unwrap()),
+                "gap" => self.gaps.push([x, z, a[2]]),
+                "parking" => {
+                    for tile in &mut self.tiles {
+                        tile.retain(|s| !matches!(s.feature, Feature::Car(_)));
+                    }
+                    self.parking(&anchors, a.try_into().unwrap());
+                }
+                "canopy" => self.canopy_scale = [x, z],
                 "boat" => self.add(x, z, Feature::Boat(a[2])),
                 "bench" => self.add(x, z, Feature::Bench),
                 "signal" => self.add(x, z, Feature::Signal(a[2])),
@@ -181,6 +222,7 @@ impl District {
                 _ => unreachable!(),
             }
         }
+        self.junctions(&avenues, &crossings);
     }
     fn render(&mut self, k: usize, level: Level) {
         let near = level == Level::Close;
@@ -190,18 +232,55 @@ impl District {
             w.seed = x.to_bits().rotate_left(11) ^ z.to_bits().wrapping_mul(31337);
             let f = Frame::new(x, z, 0.);
             match s.feature {
-                Feature::Wall { .. } => s.wall(w, level),
-                Feature::Tree(r) => w.canopy(x, z, r, near),
+                Feature::Wall { .. } => s.wall(w, level, self.ground, self.retail),
+                Feature::Tree(r) => {
+                    w.canopy(x, z, r, near, self.canopy_scale);
+                    if near && self.ground[index(x, z)].iter().all(|v| *v < 110) {
+                        w.tree_pit(f, r);
+                    }
+                }
                 Feature::Bench => w.bench(Frame::new(x, z, TAU * 0.25)),
-                Feature::Car => {
+                Feature::Junction(name, cross) => {
+                    if near {
+                        w.signpost(x, z, name, cross)
+                    }
+                }
+                Feature::Equipment(angle, kind) => {
+                    if near {
+                        w.equipment(Frame::new(x, z, angle), kind)
+                    }
+                }
+                Feature::Seat(angle) => {
+                    if level != Level::Skyline {
+                        let start = w.points.len();
+                        w.bench(Frame::new(x, z, angle));
+                        for p in &mut w.points[start..] {
+                            p.position_size[1] += 0.12;
+                        }
+                    }
+                }
+                Feature::Hedge => {
+                    if near {
+                        w.foliage([x, 0.52, z], 0.9, 0.79, [0x314c27, 0x597a39, 0x95a551], 620);
+                    } else {
+                        w.mark([x, 0.58, z], 0x456533, 0.86, [0., 1., 0.], 2);
+                    }
+                }
+                Feature::Fence(angle, len) => {
+                    if near {
+                        w.fence(Frame::new(x, z, angle), len);
+                    }
+                }
+                Feature::Car(angle) => {
                     let paints = [0x9a4030, 0x41516b, 0xb9b8af, 0x25292c, 0x55615c, 0xe2e2dd];
                     let paint = paints[w.seed as usize % paints.len()];
                     let hatch = w.seed & 256 != 0;
                     if near {
-                        w.parked_car(x, z, paint, hatch);
+                        w.car(Frame::new(x, z, angle), paint, hatch, true);
                     } else {
-                        w.block([x, 0.12, z], [1.78, 0.68, 4.2], paint, 0.37, 0);
-                        w.block([x, 0.8, z], [1.45, 0.61, 2.4], 0x394758, 0.37, 0);
+                        let f = Frame::new(x, z, angle);
+                        let step = if level == Level::Skyline { 0.73 } else { 0.48 };
+                        w.distant_car(f, paint, hatch, step);
                     }
                 }
                 Feature::Signal(angle) => w.signal(Frame::new(x, z, angle)),
@@ -253,7 +332,7 @@ impl District {
     }
 }
 impl Site {
-    fn wall(&self, w: &mut World, level: Level) {
+    fn wall(&self, w: &mut World, level: Level, ground: &[Pixel], retail: [f32; 3]) {
         let near = level == Level::Close;
         let Feature::Wall {
             style,
@@ -356,7 +435,7 @@ impl Site {
         if let Some(entry) = entry {
             entry.draw(w, f, len, near);
         } else if near && street && base == 0. && len > 3.6 && top > 3.5 && style == "shop" {
-            w.storefront(f, len);
+            w.shop(f, len, ground, retail);
         }
     }
 }
@@ -365,8 +444,46 @@ impl World {
         self.point(x, y, z, color, size);
         self.orient_since(self.points.len() - 1, normal, kind);
     }
-    fn canopy(&mut self, x: f32, z: f32, r: f32, near: bool) {
-        let h = 2. + r * (1.1 + self.r() * 0.6);
+    fn distant_car(&mut self, f: Frame, paint: u32, hatch: bool, step: f32) {
+        for j in -3_i32..=3 {
+            let u = j as f32 * if hatch { 0.68 } else { 0.76 };
+            let h = if j.abs() < 2 {
+                if hatch {
+                    1.58
+                } else {
+                    1.41
+                }
+            } else {
+                0.73
+            };
+            let start = self.points.len();
+            self.line(f.at(u, h, -0.7), f.at(u, h, 0.7), paint, step);
+            self.orient_since(start, [0., 1., 0.], 1);
+            for sign in [-1., 1.] {
+                let start = self.points.len();
+                self.line(
+                    f.at(u, 0.15, sign * 0.85),
+                    f.at(u, 0.74, sign * 0.85),
+                    paint,
+                    step,
+                );
+                self.orient_since(start, f.outward().map(|v| -sign * v), 1);
+                if h > 1. {
+                    self.mark(
+                        f.at(u, 1.04, sign * 0.76),
+                        0x394758,
+                        0.47,
+                        f.outward().map(|v| -sign * v),
+                        5,
+                    );
+                }
+            }
+        }
+    }
+    fn canopy(&mut self, x: f32, z: f32, r: f32, near: bool, [spread, height]: [f32; 2]) {
+        let h = (2. + r * (1.1 + self.r() * 0.6)) * height;
+        let spread = spread * (0.91 + 0.27 * self.r());
+        let lean = (self.r() - 0.5) * 0.32 * r;
         let step = if near { 0.063 } else { 0.31 };
         let palette = match self.seed % 4 {
             0 => [0x283d2c, 0x40653d, 0x87a35d],
@@ -376,33 +493,66 @@ impl World {
         };
         self.taper(
             [x, 0., z],
-            [x, h * 0.83, z],
+            [x + lean, h * 0.83, z],
             [r * 0.069, 0.065],
             0x514337,
             step,
         );
+        if near {
+            for i in 0..5 {
+                let a = i as f32 * TAU / 5. + self.r() * 0.42;
+                self.taper(
+                    [x, 0.69, z],
+                    [x + r * 0.16 * a.sin(), 0.02, z + r * 0.16 * a.cos()],
+                    [r * 0.042, 0.057],
+                    0x504236,
+                    0.07,
+                );
+            }
+        }
         for b in 0..8 {
             self.seed = x.to_bits().rotate_left(5) ^ z.to_bits() ^ ((b + 123) * 156733);
             let a = b as f32 * 2.4 + self.r() * 1.4;
-            let reach = r * (0.33 + 0.42 * self.r());
+            let reach = spread * r * (0.36 + 0.45 * self.r());
             let p = [
-                x + reach * a.sin(),
+                x + lean + reach * a.sin(),
                 h + r * (self.r() - 0.4),
                 z + reach * a.cos(),
             ];
-            let fork = [x, h * (0.39 + b as f32 * 0.051), z];
+            let fork_y = 0.32 + b as f32 * 0.058 + 0.06 * self.r();
+            let fork = [x + lean * fork_y / 0.83, h * fork_y, z];
             if near {
-                self.taper(fork, p, [0.082, 0.023], 0x554336, 0.085)
+                let bend = [
+                    fork[0] + (p[0] - fork[0]) * 0.57,
+                    fork[1] + (p[1] - fork[1]) * 0.38,
+                    z + (p[2] - z) * 0.57,
+                ];
+                self.taper(fork, bend, [r * 0.035, 0.074], 0x554336, 0.088);
+                self.taper(bend, p, [0.074, 0.023], 0x554336, 0.09);
+                let tip = [
+                    p[0] + a.cos() * r * 0.4,
+                    p[1] - r * 0.23,
+                    p[2] - a.sin() * r * 0.4,
+                ];
+                self.taper(bend, tip, [0.048, 0.016], 0x504034, 0.09);
             } else {
                 self.line(fork, p, 0x554336, 0.28)
             }
-            for _ in 0..if near { 510 } else { 31 } {
+            self.seed = x.to_bits().rotate_left(7) ^ z.to_bits() ^ ((b + 1) * 851311);
+            let mut clump = [0.; 3];
+            for i in 0..if near { 540 } else { 22 } {
                 let t = self.r() * TAU;
                 let y = self.r() * 2. - 1.;
                 let l = (1. - y * y).sqrt();
                 let normal = [t.cos() * l, y, t.sin() * l];
-                let dist = self.r().cbrt() * r * 0.61;
-                let q = std::array::from_fn(|j| p[j] + normal[j] * dist);
+                let dist = self.r().cbrt() * r * 0.64;
+                if i % 5 == 0 || !near {
+                    clump = normal.map(|v| v * dist);
+                }
+                let q = std::array::from_fn(|j| {
+                    p[j] + (0.79 * clump[j] + 0.31 * normal[j] * dist)
+                        * if j == 1 { 1.25 } else { spread }
+                });
                 let tone = (q[1] - h) / r + self.r() * 0.59;
                 let color = if tone > 0.81 {
                     palette[2]
@@ -411,7 +561,7 @@ impl World {
                 } else {
                     palette[0]
                 };
-                self.mark(q, color, r * if near { 0.048 } else { 0.18 }, normal, 2);
+                self.mark(q, color, r * if near { 0.057 } else { 0.255 }, normal, 2);
             }
         }
     }
@@ -532,6 +682,9 @@ pub extern "C" fn district() -> u64 {
             seed: 1,
         },
         ground,
+        canopy_scale: [1., 1.],
+        retail: [0.; 3],
+        gaps: vec![],
         plan: crate::district_ground::plan(ground),
     };
     city.load();
@@ -588,7 +741,8 @@ pub extern "C" fn district() -> u64 {
                 .rev()
                 .find(|&x| ground[index(x as f32, z)][1] > 198)
             {
-                city.world.canopy(x as f32 - setback, z, radius, false);
+                city.world
+                    .canopy(x as f32 - setback, z, radius, false, [1., 1.]);
             }
         }
     }
@@ -596,6 +750,9 @@ pub extern "C" fn district() -> u64 {
     let mut incident = vec![0; points.len()];
     let lamps = crate::lamp_field::bake_at(points, &mut incident, 1., 320.);
     let mut shade = vec![255u8; SIDE * SIDE];
+    for site in city.tiles.iter().flatten() {
+        site.contact(&mut shade);
+    }
     for p in points.iter_mut() {
         let [x, y, z, _] = p.position_size;
         p.position_size[1] += crate::grade(z);

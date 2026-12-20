@@ -4,6 +4,7 @@ import { coverage, tileCache } from "../src/tiles.ts";
 import { SPLAT_BYTES } from "../src/world.ts";
 
 test("nearby tiles stay resident across the load boundary, retire together, and reload on return", () => {
+  let casters = 0;
   const buffers = new Set<object>(),
     arrays = new Set<object>();
   function allocate(pool: Set<object>) {
@@ -20,6 +21,9 @@ test("nearby tiles stay resident across the load boundary, retire together, and 
     bindBuffer() {},
     bufferData() {},
     drawArraysInstanced() {},
+    drawArrays(_mode: number, _start: number, n: number) {
+      casters += n;
+    },
   } as unknown as WebGL2RenderingContext;
   const tile = 42 * 64 + 42; // [0,32] on both axes
   const loads = new Uint16Array(4096);
@@ -43,7 +47,11 @@ test("nearby tiles stay resident across the load boundary, retire together, and 
     assert.equal(buffers.size, expected);
     assert.equal(arrays.size, expected);
   }
+  assert.equal(draw.ready(16, 16), false);
   visit(16, 1);
+  assert.equal(draw.ready(16, 16, true), true);
+  assert.equal(casters, 1);
+  assert.equal(draw.ready(640, 640), false);
   visit(-67, 1);
   visit(16, 1);
   assert.equal(loads[tile], 1);
