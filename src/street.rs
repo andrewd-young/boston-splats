@@ -228,8 +228,12 @@ impl World {
         }
         for x in [-75.3, -56.7] {
             for z in [-24., -3., 23., 50., 74.] {
-                self.street_light(Frame::new(x, z, FRAC_PI_2));
-                shade[index(x, z)] = 110;
+                let style = if x < -70. {
+                    crate::lamps::Fixture::Globe
+                } else {
+                    crate::lamps::Fixture::Twin
+                };
+                self.street_light(Frame::new(x, z, FRAC_PI_2), style);
             }
         }
         for (x, z, angle) in [

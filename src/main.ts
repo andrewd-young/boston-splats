@@ -1,4 +1,4 @@
-import { lampMap, setLighting } from "./lighting.ts";
+import { setLighting } from "./lighting.ts";
 import { windField } from "./wind.ts";
 import { createProbes } from "./probes.ts";
 import { frameMeter } from "./timing.ts";
@@ -20,18 +20,19 @@ function fail(message: string): never {
 const g =
   canvas.getContext("webgl2", { alpha: false, antialias: true }) ?? fail("WebGL 2 is required.");
 async function uploadWorld() {
-  const { points, surface, edges } = await generateWorld(
+  const { points, surface, edges, lamps } = await generateWorld(
     Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)),
   );
   for (const [unit, bytes, internal, format] of [
-    [g.TEXTURE5, lampMap(points), g.R8, g.RED],
+    [g.TEXTURE5, lamps, g.RGB8, g.RGB],
     [g.TEXTURE4, windField(512), g.RG8, g.RG],
     [g.TEXTURE0, surface, g.R8, g.RED],
     [g.TEXTURE2, edges, g.RGBA8, g.RGBA],
   ] as const) {
     g.activeTexture(unit);
     g.bindTexture(g.TEXTURE_2D, g.createTexture());
-    g.texImage2D(g.TEXTURE_2D, 0, internal, 512, 512, 0, format, g.UNSIGNED_BYTE, bytes);
+    const side = unit === g.TEXTURE5 ? 2048 : 512;
+    g.texImage2D(g.TEXTURE_2D, 0, internal, side, side, 0, format, g.UNSIGNED_BYTE, bytes);
     for (const key of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER])
       g.texParameteri(g.TEXTURE_2D, key, g.LINEAR);
     for (const key of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
@@ -42,8 +43,8 @@ async function uploadWorld() {
   g.bindBuffer(g.ARRAY_BUFFER, buf);
   g.bufferData(g.ARRAY_BUFFER, points, g.STATIC_DRAW);
   const groups = partition(points);
-  // Rust appends the low turf last. It cannot cast above the 30 cm
-  // shadow cutoff, and distant capture layers only need the canopy.
+  // Rust appends the low turf last. Skip it in the sun and
+  // probe passes to avoid distant subpixel shadows.
   const casterCount = groups.find((group) => group.lawn)?.i ?? points.length / SPLAT_BYTES;
   return { groups, casterCount };
 }

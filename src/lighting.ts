@@ -1,4 +1,3 @@
-import { SPLAT_BYTES } from "./world.ts";
 type RGB = [number, number, number];
 function mix(a: RGB, b: RGB, t: number): RGB {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -52,23 +51,4 @@ export function setLighting(gl: WebGL2RenderingContext, programs: WebGLProgram[]
     for (const [name, rgb] of Object.entries(values))
       gl.uniform3fv(gl.getUniformLocation(program, name), rgb);
   }
-}
-
-// Bake pools of light from the same lamp points that appear in the scene.
-export function lampMap(points: Uint8Array) {
-  const field = new Uint8Array(512 * 512);
-  const coords = new Float32Array(points.buffer, points.byteOffset, points.length / 4);
-  for (let offset = 0; offset < points.length; offset += SPLAT_BYTES) {
-    if (points[offset + 23] !== 6) continue;
-    const cx = 256 + coords[offset / 4] * 2,
-      cz = 256 + coords[offset / 4 + 2] * 2;
-    for (let z = Math.max(0, Math.floor(cz) - 20); z <= Math.min(511, cz + 20); z++) {
-      for (let x = Math.max(0, Math.floor(cx) - 20); x <= Math.min(511, cx + 20); x++) {
-        const d2 = (x + 0.5 - cx) ** 2 + (z + 0.5 - cz) ** 2;
-        const i = z * 512 + x;
-        field[i] = Math.min(255, field[i] + Math.round(128 * Math.exp(-d2 / 90)));
-      }
-    }
-  }
-  return field;
 }

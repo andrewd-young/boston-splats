@@ -193,7 +193,14 @@ mod edges;
 mod grass;
 static EDGES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 mod frontage;
+mod lamp_field;
+mod lamps;
 mod landscape;
+static LAMPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[no_mangle]
+pub extern "C" fn lamps() -> usize {
+    LAMPS.load(std::sync::atomic::Ordering::Relaxed)
+}
 mod park;
 mod street;
 #[no_mangle]
@@ -209,6 +216,10 @@ pub extern "C" fn generate() -> u64 {
     w.scene();
     let surface = w.ground_cover();
     let edges = edges::bake();
+    LAMPS.store(
+        lamp_field::bake(&w.points).leak().as_ptr() as usize,
+        std::sync::atomic::Ordering::Relaxed,
+    );
     w.lawn(&edges);
     EDGES.store(
         edges.leak().as_ptr() as usize,

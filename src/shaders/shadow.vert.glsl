@@ -3,7 +3,7 @@ layout(location = 2) in vec4 surface;
 uniform float shadowResolution;
 void main() {
   // Do not cast fine ground detail back onto the ground.
-  if (pos.y - grade(pos.z) < 0.3 || pos.z > 220.0) {
+  if (pos.y - grade(pos.z) < 0.045 || pos.z > 220.0) {
     gl_Position = vec4(2, 2, 2, 1);
     gl_PointSize = 1.0;
     return;

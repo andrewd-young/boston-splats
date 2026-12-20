@@ -56,27 +56,6 @@ impl World {
         }
     }
 
-    pub(super) fn street_light(&mut self, f: Frame) {
-        self.line(f.at(0., 0., 0.), f.at(0., 5.1, 0.), IRON, 0.086);
-        self.line(f.at(0., 0., 0.), f.at(0., 0.55, 0.), IRON, 0.165);
-        for s in [-1., 1.] {
-            self.line(f.at(0., 4.56, 0.), f.at(0.5 * s, 4.98, 0.), IRON, 0.045);
-            self.line(f.at(0., 4.98, 0.), f.at(0.67 * s, 4.98, 0.), IRON, 0.06);
-            for (h, r, c) in [
-                (5.05, 0.14, IRON),
-                (5.25, 0.24, 0xffefc9),
-                (5.43, 0.16, IRON),
-                (5.56, 0.069, IRON),
-            ] {
-                let [x, y, z] = f.at(s * 0.53, h, 0.);
-                self.point(x, y, z, c, r);
-                if c == 0xffefc9 {
-                    self.orient_since(self.points.len() - 1, [0., 1., 0.], 6);
-                }
-            }
-        }
-    }
-
     fn foliage(&mut self, center: [f32; 3], r: f32, scale: f32, palette: [u32; 3], count: usize) {
         for _ in 0..count {
             let angle = self.r() * TAU;
@@ -202,8 +181,12 @@ impl World {
             (-28., -15.),
             (19., -19.),
         ] {
-            self.street_light(Frame::new(x, z, 0.2));
-            grid[index(x, z)] = 105;
+            let style = if z > 40. {
+                crate::lamps::Fixture::Lantern
+            } else {
+                crate::lamps::Fixture::Twin
+            };
+            self.street_light(Frame::new(x, z, 0.2), style);
         }
         for (x, z, r) in [
             (-13., -9., 5.6),

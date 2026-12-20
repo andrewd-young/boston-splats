@@ -162,10 +162,14 @@ void main() {
   stone = mix(stone, granite, max(curb, rim));
   float marks = groundStipple(p, footprint);
   stone *= 1.0 + marks * (0.74 + 0.22 * ground.y) * (1.0 - ground.w);
-  float shade = ambientAt(p);
+  float contact = textureLod(lampField, p / 256.0 + 0.5, 0.0).b;
+  float shade = ambientAt(p) * (1.0 - 0.58 * contact * smoothstep(0.72, 1.0, assembly));
   float dust = (fleck - 0.5) * detail + (grain(gl_FragCoord.xy) - 0.5) * 0.47;
   float diffuse = max(0.0, dot(normal, sunDirection));
-  float visibilityToSun = directLight(world, 0.22);
+  float visibilityToSun = directLight(
+    world,
+    mix(0.19, 0.085, smoothstep(0.18, 0.65, sunDirection.y))
+  );
   float exposure = 0.14 + visibilityToSun * clamp(0.56 + diffuse, 0.0, 0.86);
   vec3 col =
     (daylight(stone, exposure) + stone * lamplight(world) * smoothstep(0.72, 1.0, assembly)) *

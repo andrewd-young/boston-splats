@@ -16,7 +16,7 @@ Open **Boston Unbuilt.html** in a WebGL 2 browser. It contains the game, shaders
 
 ## What comes from a map?
 
-The renderer generates roughly 2.6 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
+The renderer generates roughly 2.7 million surface samples at startup. The map files describe a much smaller set of outlines, lines and locations. The game does not read or classify a scanned atlas at runtime.
 
 | Input                                 | What the generator does                                                                         | What is inferred                                                  |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -76,6 +76,12 @@ This game uses a simpler approximation. The [shared Gaussian](src/shaders/common
 
 ### Rendering sources
 
+See [AGENTS.md](AGENTS.md) for the project’s drawing rules and visual checks.
+
+- [Boston Complete Streets, Sidewalks, Street Lights](https://www.boston.gov/sites/default/files/file/2020/09/02%20CHAPTER%202%20-%20SIDEWALKS.pdf#page=77) describes standard fixtures and special lighting districts, including Back Bay. The three [lamp profiles](src/lamps.rs) use the supplied photographs for the twin acorns, globe and framed lantern. Heights and locations are illustrative.
+- [Zwicker et al., Surface Splatting](https://cgl.ethz.ch/Downloads/Publications/Papers/2001/p_Zwi01a.pdf) informs the use of overlapping, filtered elliptical surface samples. Our implementation approximates the footprints.
+- [GPU Gems 3, Summed-Area Variance Shadow Maps](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps) discusses filtering depth comparisons. The sun uses percentage-closer filtering. The local lamps use a separate projected ground mask.
+
 - [Bridson, Hourihan and Nordenstam, Curl-Noise for Procedural Fluid Flow (SIGGRAPH 2007)](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf) inspired the shared swirling velocity field.
 - [GPU Gems 3, Vegetation Procedural Animation and Shading in Crysis](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) informed the split between broad canopy bending and finer leaf flutter.
 - [GPU Gems, Rendering Countless Blades of Waving Grass](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-7-rendering-countless-blades-waving-grass) covers grouping and wind motion. Here each group consists of point samples.
@@ -117,7 +123,9 @@ when the game opens. Rebuild and open it to check GPU compatibility.
 
 ## Lighting
 
-Press **T** to scrub a full day. The [lighting model](src/lighting.ts) approximates a summer sun at Boston’s latitude with solar noon at 12:45. The sky colours, haze, shadow direction and reflections share that sun. The clock is illustrative and stays at the selected time while wind and water continue to move. At dusk, the lamp splats light nearby paving through a baked falloff texture and selected rooms glow. These lights do not cast individual shadows.
+Press **T** to scrub a full day. The [lighting model](src/lighting.ts) approximates a summer sun at Boston’s latitude with solar noon at 12:45. The sky colours, haze, shadow direction and reflections share that sun. The clock is illustrative and stays at the selected time while wind and water continue to move. At dusk, streetlights and selected windows glow.
+
+At startup, [the lamp baker](src/lamp_field.rs) projects nearby static splats from each bulb onto a ground plane. Shadow edges broaden with caster height. Each bulb contributes separately, so another bulb can fill part of a shadow. A 2048 × 2048 RGB texture stores shadowed light, unblocked light and contact occlusion at 12.5 cm per texel. The bake uses the local ground plane before the common slope is applied. Raised surfaces are approximate. Vertical surfaces receive unoccluded light above 65 cm, and moving leaves do not update the mask. Windows are emissive only.
 
 Rust packs a signed three-component normal and a surface tag into the last
 four bytes of each splat. Walls and roofs use plane normals, leaves use

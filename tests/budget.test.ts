@@ -41,7 +41,7 @@ test("surface normals survive the Rust to WebGL vertex layout", () => {
     const squared = bytes[i] ** 2 + bytes[i + 1] ** 2 + bytes[i + 2] ** 2;
     maxError = Math.max(maxError, Math.abs(squared / 127 ** 2 - 1));
   }
-  assert.deepEqual(categories, new Set([0, 1, 2, 3, 4, 5, 6]));
+  assert.deepEqual(categories, new Set([0, 1, 2, 3, 4, 5, 6, 7]));
   assert.ok(maxError < 0.015);
 });
 

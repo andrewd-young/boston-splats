@@ -32,14 +32,13 @@ float dusk() {
   return 1.0 - smoothstep(-0.095, 0.09, sunDirection.y);
 }
 vec3 lamplight(vec3 p) {
-  float falloff = 1.0 - smoothstep(3.0, 8.0, p.y);
-  return vec3(0.96, 0.59, 0.25) *
-  dusk() *
-  falloff *
-  textureLod(lampField, p.xz / 256.0 + 0.5, 0.0).r;
+  float height = p.y - grade(p.z);
+  vec3 light = textureLod(lampField, p.xz / 256.0 + 0.5, 0.0).rgb;
+  float incident = mix(light.r, light.g, smoothstep(0.15, 0.65, height));
+  return vec3(0.96, 0.62, 0.31) * dusk() * (1.0 - smoothstep(3.0, 8.0, height)) * incident;
 }
 vec3 emission(vec3 p, float kind) {
-  if (kind == 6.0) return vec3(1.0, 0.79, 0.43) * dusk();
+  if (kind == 6.0 || kind == 7.0) return vec3(1.0, 0.79, 0.43) * dusk();
   if (kind != 3.0) return vec3(0.0);
   vec3 room = floor(p / vec3(5.0, 4.0, 5.0));
   float key = fract(sin(dot(room, vec3(12.5, 41.1, 9.7))) * 871.9);
