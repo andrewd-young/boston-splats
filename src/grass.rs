@@ -35,7 +35,7 @@ impl World {
                             let center = [coord(x) + u * 0.5, coord(z) + v * 0.5];
                             let height = (0.068 + 0.088 * self.r()) * (0.75 + 0.25 * edge.min(1.));
                             let angle = crate::TAU * self.r();
-                            let colors = match self.seed % 4 {
+                            let colors = match self.seed >> 30 {
                                 0 => [0x414b23, 0x738038, 0xa2ae53],
                                 1 => [0x273f26, 0x54722f, 0x89a241],
                                 _ => [0x354b23, 0x647831, 0x96a84c],
