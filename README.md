@@ -125,6 +125,23 @@ In [3D Gaussian Splatting for Real-Time Radiance Field Rendering](https://repo-s
 
 This game uses a simpler approximation. The [shared Gaussian](src/shaders/common.glsl) shapes vegetation, architecture, paving marks and droplets. The opaque splats use a soft contour that widens for subpixel marks and alpha-to-coverage when multisampling is available. This lets the next leaf fill uncovered samples. The fallback uses a screen-space coverage threshold and can appear grainier. Spray blends without writing depth. When depth resolve is available, [temporal filtering](src/temporal.ts) reprojects the last frame using camera motion, rejecting depth mismatches and limiting colour to the current neighbourhood. Wind and spray have no individual motion vectors. Time changes, replay, camera cuts and resize invalidate history. The [final pass](src/shaders/resolve.frag.glsl) alternates two raw colour and depth pairs. A single blit captures both buffers, avoiding a second full-frame copy and mipmap generation. A gentle contrast curve replaces the soft glow. Space fades the sky and ground to near-black while the city disperses. Normals control ellipse orientation and foreshortening. There is no learned covariance, full visibility sort or reconstruction pass.
 
+### Façade refinement trial
+
+Keep the current batches. [Mote](https://github.com/3merillon/mote) inspired a test of finer spatial selection for the eight extra samples that open around each nearby wall point. Boston already narrows their footprints and slides them along the wall between 32 and 10 m. They inherit the parent's material, so splitting alone cannot recover missing window or stone detail.
+
+In an offline copy of `276c4ef`, keep [visibility](src/visibility.ts) and point order intact. Within each potentially near batch of 2,048 points, bound consecutive groups of 256 using only façade positions. Request nine instances only where the eye is within 32 m of the 3D box. Otherwise request one. Merge adjacent equal counts. The normal shader already rejects the extra instances outside this radius.
+
+Chrome on Apple M2, 960 × 540, 4× MSAA, temporal filtering on, 08:45. Two runs per version in baseline/trial/trial/baseline order. Each view warmed for 100 frames before 120 real callback intervals. Animation advanced at 60 steps/s. The walk held W from preset 3 and turned right 0.75 radians over two simulated seconds. Counts are mean extra vertex invocations submitted per frame, excluding parents. Times are the two runs' p95 intervals in ms.
+
+| View       | Baseline children | Trial children | Baseline p95 |   Trial p95 |
+| ---------- | ----------------: | -------------: | -----------: | ----------: |
+| Copley     |            16,384 |              0 |  17.9 / 18.2 | 17.8 / 17.5 |
+| Newbury    |           114,688 |         36,864 |  17.2 / 17.8 | 17.9 / 17.6 |
+| Walk       |           140,629 |         49,801 |  17.2 / 17.5 | 18.0 / 17.8 |
+| Prudential |           131,072 |         69,632 |  17.7 / 17.5 | 17.7 / 17.7 |
+
+Medians were 16.7 ms except for one 16.6 ms Prudential trial. The refresh limit can hide GPU savings. The walk added three draws per frame on average. WebAssembly held at 125.94 MiB and GPU buffers were unchanged. After the last view the trial retained about 1 MiB more JS heap after collection. Preset captures matched. In a separate pass, all 386 framebuffer checksums matched through walking, time changes and replay. Existing shimmer and tile transitions were unchanged. Revisit if profiling shows vertex submission limits frame rate.
+
 ### Open-source inspirations
 
 - [3merillon/Solar-System](https://github.com/3merillon/Solar-System) inspired the offline Rust/WebAssembly approach and the use of geographic data at different scales. Boston Splats uses WebGL 2.
