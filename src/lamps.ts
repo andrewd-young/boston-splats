@@ -1,9 +1,15 @@
+import { transition } from "./lod.ts";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import kit from "../assets/back-bay-lamps.glb?url";
 import { xyz, type Site } from "./geography.ts";
 export async function lampKit() {
   const model = await new GLTFLoader().loadAsync(kit);
+  const materials = new Set<T.Material>();
+  model.scene.traverse((part) => {
+    if (part instanceof T.Mesh) for (const m of [part.material].flat()) materials.add(m);
+  });
+  for (const m of materials) transition(m);
   return (sites: Site[]) => {
     const group = new T.Group();
     for (const [kind, name] of [

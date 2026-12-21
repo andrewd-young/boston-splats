@@ -9,8 +9,17 @@ export type Wall = {
   a: Point;
   b: Point;
   entry?: boolean;
+  rear?: boolean;
 };
-export type Site = { kind: string; x: number; z: number; radius: number; lawn?: boolean };
+export type Site = {
+  kind: string;
+  x: number;
+  z: number;
+  radius: number;
+  lawn?: boolean;
+  angle?: number;
+  labels?: [number, number];
+};
 export type Lot = { id: string; top: number; ring: Point[] };
 export type Span = { width: number; start: number; end: number; a: Point; b: Point };
 export const grade = (z: number) => Math.max(-0.36, Math.min(0.36, -0.003 * z));

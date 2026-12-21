@@ -13,10 +13,9 @@ thicket -637.1 -937.8
 thicket -628.5 -931.4
 thicket -626.8 -925.2
 thicket -633.7 -922.7
-# rows x z0 z1 spacing radius (zero means bench)
+# rows x z0 z1 spacing radius
 row -286 -1100 520 20 4.83
 row -270 -1100 520 20 4.83
-row -282 -1080 520 60 0
 # moorings x z angle
 boat -770 -236 1.2
 boat -816 -278 1.32
@@ -33,16 +32,16 @@ bank -1330 -1140 -1240 586 16 3 3.4
 # Parking gaps near walking starts, x z radius
 gap -396.6 -656 8.5
 gap -163.4 -96 7
-# street axis radians, parking pitch, occupancy, curb inset
-parking 1.5707963 6.32 0.53 1.23
+# curb occupancy, curb inset and service bay occupancy
+parking 0.53 1.25 0.68
 # crown spread, tree height multiplier
 canopy 1.63 1.29
-# parking axis, minimum trunk spacing, curb setback, nominal crown radius
-infill 1.5707963 8.2 1.55 3.55
+# minimum trunk spacing, curb setback, nominal crown radius
+infill 10 1.34 3.15
 # fraction with awnings, projecting shop signs, cafe seating on deep setbacks
 retail 0.57 0.64 0.32
-# curb equipment probability and offset along street from lamps
-curb 0.30 2.4
+# curb equipment probability per clear sidewalk slot
+curb 0.21
 # path seating search bounds, spacing, and shoreline planting interval
 parkedge -790 -1210 -585 510 43 4.8
 # road fence search strip x0 x1 z0 z1

@@ -1,0 +1,144 @@
+import { atlasHeight } from "./signs.ts";
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { finish } from "./geometry.ts";
+
+export type Point3 = [number, number, number];
+export const steel = 0xbfc0ba,
+  rubber = 0x191a1b,
+  iron = 0x303532;
+// Model in metres, +Z facing out. Preserve smooth normals at curved surfaces
+// and hard boundaries at joints. Bake each design once into a single mesh.
+export class Model {
+  private parts: T.BufferGeometry[] = [];
+  add(
+    g: T.BufferGeometry,
+    tint: number,
+    kind: number,
+    at: Point3 = [0, 0, 0],
+    rotation: Point3 = [0, 0, 0],
+  ) {
+    g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...rotation))).translate(
+      ...at,
+    );
+    const color = new T.Color(tint),
+      n = g.attributes.position.count;
+    const colors = new T.BufferAttribute(new Float32Array(n * 3), 3),
+      course = new T.BufferAttribute(new Float32Array(n * 3), 3);
+    for (let i = 0; i < n; i++) {
+      colors.setXYZ(i, color.r, color.g, color.b);
+      course.setXYZ(i, g.attributes.uv?.getX(i) ?? 0, g.attributes.uv?.getY(i) ?? 0, kind);
+    }
+    g.deleteAttribute("uv");
+    g.setAttribute("color", colors);
+    g.setAttribute("course", course);
+    this.parts.push(g.index ? g : mergeVertices(g, 0.00001));
+  }
+  block(
+    at: Point3,
+    size: Point3,
+    round: number,
+    color: number,
+    kind = finish.metal,
+    rotation?: Point3,
+  ) {
+    this.add(
+      new RoundedBoxGeometry(...size, round > 0.018 ? 3 : 1, round),
+      color,
+      kind,
+      at,
+      rotation,
+    );
+  }
+  turn(
+    at: Point3,
+    profile: [number, number][],
+    color: number,
+    kind = finish.metal,
+    rotation?: Point3,
+    segments = 32,
+  ) {
+    this.add(
+      new T.LatheGeometry(
+        profile.map(([r, y]) => new T.Vector2(r, y)),
+        segments,
+      ),
+      color,
+      kind,
+      at,
+      rotation,
+    );
+  }
+  cylinder(
+    at: Point3,
+    r: number,
+    length: number,
+    color: number,
+    rotation?: Point3,
+    segments = 20,
+    kind = finish.metal,
+  ) {
+    this.add(new T.CylinderGeometry(r, r, length, segments), color, kind, at, rotation);
+  }
+  tube(points: Point3[], r: number, color: number, kind = finish.metal) {
+    const curve = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
+    this.add(
+      new T.TubeGeometry(curve, points.length === 2 ? 1 : points.length * 3, r, 10),
+      color,
+      kind,
+    );
+  }
+  // Parametric patches share vertices so reflections flow across the surface.
+  patch(
+    cols: number,
+    rows: number,
+    point: (u: number, v: number) => Point3,
+    color: number,
+    kind: number,
+  ) {
+    const g = new T.PlaneGeometry(1, 1, cols, rows);
+    for (let i = 0; i < g.attributes.uv.count; i++) {
+      g.attributes.position.setXYZ(i, ...point(g.attributes.uv.getX(i), g.attributes.uv.getY(i)));
+    }
+    g.computeVertexNormals();
+    this.add(g, color, kind);
+  }
+  label(at: Point3, width: number, height: number, row: number, rotation?: Point3) {
+    const g = new T.PlaneGeometry(width, height);
+    const uv = g.attributes.uv;
+    if (row !== 4)
+      for (let i = 0; i < 4; i++)
+        uv.setXY(i, uv.getX(i), 1 - ((row + 1 - uv.getY(i) * 0.996) * 256) / atlasHeight);
+    this.add(g, 0xffffff, row === 4 ? finish.plate : finish.print, at, rotation);
+  }
+  build() {
+    return mergeGeometries(this.parts);
+  }
+}
+
+type Design = () => T.BufferGeometry;
+const library = new Map<Design, T.BufferGeometry>();
+export class Instances {
+  private placements = new Map<Design, { matrix: T.Matrix4; color: number }[]>();
+  place(design: Design, at: Point3, yaw: number, color = 0xffffff, scale: Point3 = [1, 1, 1]) {
+    const matrix = new T.Matrix4()
+      .makeRotationY(yaw)
+      .scale(new T.Vector3(...scale))
+      .setPosition(...at);
+    if (!this.placements.has(design)) this.placements.set(design, []);
+    this.placements.get(design)!.push({ matrix, color });
+  }
+  attach(group: T.Object3D, material: T.Material) {
+    for (const [design, poses] of this.placements) {
+      if (!library.has(design)) library.set(design, design());
+      const mesh = new T.InstancedMesh(library.get(design)!, material, poses.length);
+      poses.forEach(({ matrix, color }, i) => {
+        mesh.setMatrixAt(i, matrix);
+        mesh.setColorAt(i, new T.Color(color));
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+}

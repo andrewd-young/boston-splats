@@ -1,3 +1,6 @@
+import { exposure } from "./exposure.ts";
+import { meadow } from "./grass.ts";
+import { river } from "./river.ts";
 import { backBay } from "./backBay.ts";
 import { GaussianSplatRenderer } from "gaussian-splat-lite";
 import { lampKit } from "./lamps.ts";
@@ -17,16 +20,28 @@ async function boot() {
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(64, 1, 0.08, 1300);
+    camera = new T.PerspectiveCamera(59, 1, 0.08, 1300);
   const map = district(backBay),
-    { material, capture } = streetscape(map);
-  scene.add(ground(map).mesh(material));
+    { material, capture, surroundings } = await streetscape(map);
+  const adapt = exposure(renderer, camera, surroundings);
+  const terrain = ground(map);
+  scene.add(terrain.batch.mesh(material));
 
-  const light = daylight(scene, 618);
-  const { prepare, update } = tiles(map, start, scene, material, light.dir, await lampKit());
+  const blades = meadow(map, scene);
+  const light = daylight(scene, 924);
+  const { prepare, update } = tiles(
+    terrain.details,
+    map,
+    start,
+    scene,
+    material,
+    light.dir,
+    await lampKit(),
+  );
   const move = walk(camera, renderer.domElement, map, start, prepare);
-  const foliage = new GaussianSplatRenderer({ renderer });
-  scene.add(foliage);
+  const foliage = new GaussianSplatRenderer({ renderer, preBlurAmount: 0.12 });
+  const water = river(map, light.dir, foliage);
+  scene.add(foliage, water);
 
   let previous = 0,
     width = 0,
@@ -42,15 +57,21 @@ async function boot() {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }
-    const p = move(Math.min(0.08, (time - previous) * 0.001));
+    const dt = Math.min(0.08, (time - previous) * 0.001);
+    const p = move(dt);
     previous = time;
-    const refresh = update(p.x, p.z, time * 0.001);
+    const refresh = update(camera.position, time * 0.001);
+    blades(p.x, p.z, time * 0.001);
     light.follow(p.x, p.z);
     if (refresh) {
       foliage.visible = false;
+      water.visible = false;
       capture(renderer, scene, camera);
       foliage.visible = true;
     }
+    water.visible = p.x < -385;
+    water.material.uniforms.time.value = time * 0.001;
+    adapt(time, dt);
     renderer.render(scene, camera);
     status.hidden = true;
   });

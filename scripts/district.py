@@ -8,7 +8,7 @@ from math import ceil
 from shapely import LineString, Point, Polygon, box, get_parts, union_all, line_merge, STRtree
 from shapely.geometry.polygon import orient
 
-source = Path(sys.argv[1])
+
 output = Path('data')
 rules = json.loads((output / 'back-bay.json').read_text())
 scale = rules['scale']
@@ -35,6 +35,209 @@ def polygon(file, kind, shape):
                 emit(file, 'cut'+kind, list(hole.coords)[:-1])
 
 
+def path_surface(line, tags, widths):
+    if tags.get('area') == 'yes' and line.is_ring:
+        return Polygon(line)
+    try:
+        width = float(tags['width'].strip().removesuffix('m'))
+        if not 0 < width <= 30:
+            raise ValueError
+        radius = scale * width / 2
+    except (KeyError, ValueError):
+        radius = widths.get(tags['highway'], 1.2)
+    return line.buffer(radius, quad_segs=3)
+
+
+def mapped_parks(files, boundary, widths, corridors):
+    """Read all public green space in the supplied extracts, regardless of name."""
+    nodes, ways, relations = {}, {}, {}
+    for path in files:
+        for obj in ET.parse(path).getroot():
+            key = obj.get('id')
+            if obj.tag == 'node':
+                nodes[key] = local(obj.get('lon'), obj.get('lat'))
+                continue
+            tags = {t.get('k'): t.get('v') for t in obj.findall('tag')}
+            if obj.tag == 'way':
+                ways[key] = ([n.get('ref') for n in obj.findall('nd')], tags)
+            elif obj.tag == 'relation' and tags.get('type') == 'multipolygon':
+                relations[key] = ([(m.get('ref'), m.get('role')) for m in obj.findall('member')
+                                   if m.get('type') == 'way'], tags)
+    lines = {k: LineString([nodes[n] for n in refs]) for k, (refs, _) in ways.items()
+             if len(refs) > 1 and all(n in nodes for n in refs)}
+    greens, paths, hard, water, public = [], [], [], [], []
+
+    def green(tags):
+        return (tags.get('leisure') in ('park', 'common', 'garden') or
+                tags.get('landuse') in ('grass', 'meadow', 'recreation_ground') or
+                tags.get('natural') == 'grassland' or tags.get('surface') == 'grass')
+
+    def area(shape, tags):
+        if tags.get('access') in ('private', 'no') or tags.get('building') or \
+                tags.get('leisure') in ('pitch', 'playground', 'sports_centre') or \
+                tags.get('amenity') in ('parking', 'fountain') or \
+                tags.get('surface') in ('asphalt', 'concrete', 'paving_stones', 'brick'):
+            hard.append(shape)
+        elif tags.get('natural') == 'water':
+            water.append(shape)
+        elif green(tags):
+            greens.append(shape)
+            if tags.get('leisure') in ('park', 'common') or tags.get('landuse') == 'recreation_ground':
+                public.append(shape)
+
+    members = set()
+    for parts, tags in relations.values():
+        if not green(tags) or not parts or any(k not in lines for k, _ in parts):
+            continue
+        def rings(inner):
+            joined = line_merge(union_all([lines[k] for k, role in parts if (role == 'inner') == inner]))
+            return union_all([Polygon(p) for p in get_parts(joined) if p.is_ring])
+        area(rings(False).difference(rings(True)), tags)
+        members.update(k for k, role in parts if role != 'inner')
+    for key, line in lines.items():
+        tags = ways[key][1]
+        highway = tags.get('highway')
+        if tags.get('tunnel') == 'yes' or tags.get('bridge') == 'yes':
+            continue
+        if highway in widths or highway == 'steps':
+            if tags.get('access') not in ('private', 'no'):
+                paths.append(path_surface(line, tags, widths))
+        elif line.is_ring and key not in members:
+            area(Polygon(line), tags)
+    parks = union_all(greens).intersection(boundary)
+    def within(parts):
+        return union_all([p for p in parts if p.intersects(parks)]).intersection(parks)
+    walks = union_all([p for p in paths if p.intersects(parks) or p.intersects(corridors)])
+    return (parks, walks.intersection(parks.union(corridors)), within(hard), within(water),
+            union_all(public).intersection(boundary))
+
+
+def park_layers(terrain):
+    # Explicit plans provide surveyed or designed subareas, including paving
+    # by omission. Elsewhere infer unclassified park interiors as grass.
+    plan = {}
+    lines = (output / rules['parkPlan']).read_text().splitlines() if rules.get('parkPlan') else []
+    for line in lines:
+        if line.startswith(('#', 'road')) or not line:
+            continue
+        kind, *coords = line.split()
+        values = [float(v) * scale for v in coords]
+        plan.setdefault(kind, []).append(Polygon(zip(values[::2], values[1::2])))
+    authored = union_all([p for group in plan.values() for p in group]).convex_hull
+    reserved = union_all([box(*coords) for kind, *coords in rules['rectangles'] if kind == 'grass'])
+    urban = box(*rules['streetBounds']).difference(Polygon(rules['waterfront']['lawn'])).difference(reserved.buffer(3))
+    parks, paths, hard, water, public = mapped_parks(sorted(source.glob('*.osm')), urban,
+                                            rules['waterfront']['pathHalfWidths'], reserved)
+    # Fill gaps in partial extracts only where the promenade has no mapped centerline.
+    for x, start, end, width in rules['promenades']:
+        axis = LineString([(x,start),(x,end)])
+        gaps = axis.difference(paths)
+        for segment in get_parts(gaps):
+            if segment.length > 0:
+                paths = paths.union(segment.buffer(width/2, cap_style='square'))
+    polygon(terrain, 'park', public.union(reserved).union(authored).simplify(.14))
+    polygon(terrain, 'plaza', authored)
+    # Keep the actual park perimeter and use plan lawns inside the piazza.
+    grass = parks.difference(authored).union(union_all(plan.get('grass', [])))
+    polygon(terrain, 'grass', grass.difference(hard).simplify(.14))
+    polygon(terrain, 'path', paths.difference(authored).union(union_all(plan.get('path', []))).simplify(.15))
+    polygon(terrain, 'basin', water.difference(authored).union(union_all(plan.get('basin', []))))
+    polygon(terrain, 'deck', union_all(plan.get('deck', [])))
+
+
+def streetscape(terrain, routes, streets, footprints, trunks, reserved):
+    """Fit oriented slots against the other roads and actual clear depth."""
+    from math import atan2, pi
+    obstacles = STRtree(footprints + trunks + [reserved])
+    buildings = STRtree(footprints)
+    network = STRtree(streets)
+    pads = {}
+    def near_pads(point):
+        x,z = int(point.x//16),int(point.y//16)
+        for i in range(x-1,x+2):
+            for j in range(z-1,z+2):
+                yield from pads.get((i,j),[])
+    for key, index, line, width, alley, flow in routes:
+        def free(shape, gap):
+            return (not len(obstacles.query(shape, predicate='dwithin', distance=gap))
+                    and all(j == index for j in network.query(shape, predicate='dwithin', distance=1.2)))
+        def station(d, side):
+            p, a, b = line.interpolate(d), line.interpolate(d-1), line.interpolate(d+1)
+            dx, dz = (b.x-a.x)/a.distance(b), (b.y-a.y)/a.distance(b)
+            def at(s, depth):
+                return (p.x + s*dx + depth*side*dz, p.y + s*dz - depth*side*dx)
+            return at, atan2(dx, -dz)
+        # Distances from the centerline are positive toward this curb.
+        for side in (-1, 1):
+            if alley:
+                # Reserve gaps for service access. Where a pair of bays fits,
+                # extend the actual asphalt so grade, curbs and cars agree.
+                for i, d in enumerate(range(15, int(line.length)-12, 10)):
+                    at, yaw = station(d, side)
+                    for depth, half, count in [(5.55, 2.96, 2), (2.58, 3.24, 1)]:
+                        edge = width + depth
+                        pad = Polygon([at(s,t) for s,t in [(-half,width-.38),(half,width-.38),
+                                                          (half,edge),(-half,edge)]])
+                        if not free(pad, .8) or not free(Point(at(0, width)), .55):
+                            continue
+                        if any(pad.intersects(other) for other in near_pads(pad.centroid)):
+                            continue
+                        pads.setdefault((int(pad.centroid.x//16),int(pad.centroid.y//16)),[]).append(pad)
+                        polygon(terrain,'road',pad)
+                        for j in range(count):
+                            x,z = at((j-.5)*2.84 if count==2 else 0, width+depth/2)
+                            angle = yaw - side*pi/2 if count==2 else yaw
+                            emit(terrain,'bay',[(x,z)],f'{key}:{side}:{i}:{j}',round(angle,5),count)
+                        break
+                continue
+            if width < 3.85 and side != (flow or 1):
+                continue
+            pitch = rules["parking"]["spacing"]
+            for i in range(int((line.length-18)/pitch)):
+                d = 9+(i+.5)*pitch
+                at, yaw = station(d, side)
+                slot = LineString([at(-3,width-1.25),at(3,width-1.25)])
+                if not free(slot,1.08) or not streets[index].covers(slot.buffer(1.05)):
+                    continue
+                if not free(LineString([at(-3,width),at(3,width)]),.24):
+                    continue
+                depth = next((s for s in (3.6, 2.8, 1.9, 1.2)
+                              if free(Polygon([at(-3,width),at(3,width),at(3,width+s),at(-3,width+s)]),.12)),0)
+                emit(terrain,'curb', [at(0,width)], f'{key}:{side}:{i}',round(yaw,5),side,flow,depth)
+        if alley:
+            previous = None
+            # Use unoccupied gaps between driveways for modest service furniture.
+            side = 1 if key % 2 else -1
+            for i,d in enumerate(range(20,int(line.length)-10,10)):
+                for sign in (-side,side):
+                    at, yaw = station(d,sign)
+                    point = Point(at(0,width+1.42))
+                    if not free(point,1.18) or any(point.distance(p)<1.14 for p in near_pads(point)):
+                        continue
+                    emit(terrain,'gapsite',point.coords,f'{key}:{sign}:{i}',int(sign!=side))
+
+            for d in range(11,int(line.length)-8,25):
+                for shift in (0,2,-2,4,-4,6,-6):
+                    at, yaw = station(d+shift,side)
+                    point = Point(at(0,width+.48))
+                    if not free(point,.58) or any(point.distance(p)<.35 for p in near_pads(point)):
+                        continue
+                    emit(terrain,'pole',point.coords,round(yaw,5))
+                    # Find the first facade across the lane for a service drop.
+                    ray = LineString([point, at(1.8,-width-12)])
+                    hits = [ray.intersection(footprints[j]) for j in buildings.query(ray,predicate='intersects')]
+                    if hits:
+                        distance = min(point.distance(hit) for hit in hits)
+                        if distance > 4:
+                            emit(terrain,'drop',[point.coords[0],ray.interpolate(distance).coords[0]])
+                    if previous and previous.distance(point)<39:
+                        span = LineString([previous,point])
+                        if not len(buildings.query(span,predicate='dwithin',distance=.5)):
+                            emit(terrain,'wire',span.coords)
+                    previous = point
+                    break
+
+
 def city():
     terrain = (output/'district.txt').open('w')
     lots = (output/'blocks.txt').open('w')
@@ -43,6 +246,8 @@ def city():
     parking = rules['parking']
     buildings = rules['buildings']
     streets = []
+    routes = []
+    alleys = []
     lighting = []
     trunks = []
     district = box(*rules['streetBounds'])
@@ -71,15 +276,16 @@ def city():
         for part in get_parts(line.intersection(district)):
             if part.geom_type != 'LineString':
                 continue
-            width = widths.get(name, 5.6 if name else 3.2)
+            attrs = item['properties']
+            alley = attrs['cfcc'] in parking['serviceClasses']
+            width = parking['serviceHalfWidth'] if alley else widths.get(name, 5.6 if name else 3.2)
             streets.append(part.buffer(width, quad_segs=3))
-            if name in parking['streets'] and part.length > parking['minLength']:
-                lo, hi = parking['zRange']
-                for i in range(parking['start'], int(part.length) - parking['endClearance'],
-                               parking['spacing']):
-                    a = part.interpolate(i)
-                    if lo < a.y < hi and not square_street.contains(a):
-                        emit(lots, 'car', [(a.x + width - parking['inset'], a.y)])
+            if alley:
+                alleys.append(part)
+            if (alley or (attrs['cfcc'] in parking['classes'] and name and
+                          width <= parking['maxHalfWidth'] and not attrs['f_zlev'] and not attrs['t_zlev'])):
+                flow = {'FT':1,'TF':-1}.get(attrs['oneway'],0)
+                routes.append((attrs['segment_id'],len(streets)-1,part,width,alley,flow))
             if (name in widths or name in lamps['crossStreets']) and name not in lamps['exclude']:
                 if part.length > lamps['minLength']:
                     lighting.append((name, part, width))
@@ -88,11 +294,7 @@ def city():
         polygon(terrain, 'road', road.simplify(.18))
     for kind, *bounds in rules['rectangles']:
         polygon(terrain, kind, box(*bounds))
-    for line in (output / rules['parkPlan']).read_text().splitlines():
-        if line.startswith(('#','road')) or not line:
-            continue
-        kind,*values = line.split()
-        print(kind, *(float(v)*scale for v in values), file=terrain)
+    park_layers(terrain)
     footprints = []
     records = []
     for path in sorted(source.glob('bb-roofs-*.json')):
@@ -107,6 +309,7 @@ def city():
                 records.append((tags['BLD_ID'],round(h if h>2 else 12,1)))
     plan=(output/'lots.txt').open('w')
     tree = STRtree(footprints)
+    service = STRtree(alleys)
     for shape,(key,h) in zip(footprints, records):
         emit(plan,key,list(shape.exterior.coords)[:-1],h)
         if key in buildings['custom']:
@@ -154,6 +357,12 @@ def city():
                         lo < mid.x < hi for lo, hi in buildings['shopBandsX']
                     ):
                         style='shop'
+                    if not base and style == 'brick' and h >= 8 and end.distance(start) > 4:
+                        ray = LineString([mid,(mid.x+v*16,mid.y-u*16)])
+                        if len(service.query(ray, predicate='intersects')):
+                            landing = LineString([mid,(mid.x+v*1.65,mid.y-u*1.65)]).buffer(1.9, cap_style='flat')
+                            if all(footprints[j] is shape for j in tree.query(landing,predicate='intersects')):
+                                emit(terrain,'rear',[start.coords[0]],key)
                     emit(lots,style,[start.coords[0],end.coords[0]],key,h,base,int(face))
     with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:
         for row in csv.DictReader(file):
@@ -167,6 +376,8 @@ def city():
             trunks.append(p)
             emit(lots,'tree',p.coords,round(min(5.0,2+.11*float(row['dbh'] or 0)),2))
 
+
+    streetscape(terrain,routes,streets,footprints,trunks,square_street)
 
     # Resolve sites against all roads, including crossing streets, before
     # writing them. Keep the sidewalk rhythm when a trunk blocks one post.
@@ -248,13 +459,13 @@ def waterfront():
         except ValueError:
             h=20
         emit(skyline,'mass',list(orient(p.simplify(1.1)).exterior.coords)[:-1],round(h,1))
-    polygon(out, 'grass', Polygon(water['lawn']))
+    polygon(out, 'shore', Polygon(water['lawn']))
     for k, (_, tags) in ways.items():
         width = water['pathHalfWidths'].get(tags.get('highway'))
-        if width and tags.get('bridge') != 'yes':
-            route = line(k).simplify(.36).intersection(paths)
-            if not route.is_empty:
-                polygon(out, 'path', route.buffer(width, quad_segs=2))
+        if width and tags.get('bridge') != 'yes' and tags.get('tunnel') != 'yes' and tags.get('access') not in ('no','private'):
+            route = line(k).simplify(.36)
+            if route.intersects(paths):
+                polygon(out, 'path', path_surface(route,tags,water['pathHalfWidths']).intersection(paths))
     polygon(out, 'basin', river.simplify(.42))
     polygon(out, 'basin', Polygon(line(water['lagoonWay'])).simplify(.32))
     low = water['lowDeck']
@@ -279,5 +490,7 @@ def waterfront():
                 emit(out,'span',[a,b],bridge['halfWidth'],round(rise(a),2),round(rise(b),2))
 
 
-city()
-waterfront()
+if __name__ == "__main__":
+    source = Path(sys.argv[1])
+    city()
+    waterfront()

@@ -10,6 +10,7 @@
     "format:check": "prettier --check .",
     "lint": "tsc --noEmit && eslint . --max-warnings=0",
     "test": "node --test tests/*.test.ts && python3 tests/maps.py",
+    "test:shaders": "node tests/shaders.ts",
     "check": "npm run format:check && npm run lint && npm test"
   },
   "devDependencies": {
@@ -17,6 +18,7 @@
     "@types/node": "24.19.5",
     "@types/three": "0.188.0",
     "eslint": "10.17.0",
+    "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "5.9.3",
     "typescript-eslint": "8.76.0",

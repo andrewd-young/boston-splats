@@ -1,17 +1,50 @@
 # Boston Unbuilt
 
-Build a photorealistic, explorable, procedurally generated Boston at walking height. Keep the viewer alone in the scene. Start with the user's current milestone and finish it before expanding scope.
+Build an explorable, photorealistic Boston that holds up at walking height. Keep the viewer alone. Finish the requested milestone before expanding the map. Judge the result from the sidewalk, across the street and in motion.
 
-## Project conventions
+## Start with the place
 
-- Use strict TypeScript and Three.js for the browser app. Keep HTML minimal, CSS limited to the viewport and essential states, and shaders in dedicated source files. Keep controls unobtrusive. No committed build outputs.
-- Generate visible content from code, seed and structured geographic inputs. Keep data provenance, licenses and attribution intact. Use real-world references for proportion. Distinguish observed geography from inference.
-- Keep geographic identity, procedural generation and rendering separate. Use local meters, stable entity IDs, deterministic feature seeds and a shared grade. Put local character in data. Prefer TypeScript for new asset generation. Keep other languages where they provide clear value.
-- Favor meshes for solid surfaces, procedural materials for surface detail and oriented Gaussians for organic detail when useful. Match light, exposure, contact, motion and scale across representations.
-- Maintain one active rendering path. Remove replaced code and obsolete tooling as you go. Preserve user edits and irreplaceable data. Avoid speculative abstractions and permanent debug UI.
+Read the relevant README section, data/SOURCES.md and the code that produces the affected view. For a visual change, find a real reference for the location or a close Boston equivalent. Identify what makes it recognizable. Look at proportions, ground contact, materials, light, wear and the spacing of ordinary objects. Pick a view that exposes the problem.
 
-## Working rhythm
+Trace the live path from map input through generation, tile ownership and GPU submission to the displayed frame. Follow the current checkout when older notes disagree. For a regression, inspect the last useful revision before replacing working ideas.
 
-Use quick targeted checks while developing. Inspect actual frames after meaningful visual changes. Investigate performance when behavior warrants it and take a short representative measurement at the end of a rendering milestone. Avoid fixed hardware budgets and repetitive benchmark rituals. Run the relevant project checks and production build before handoff. Report what ran and what remains unverified.
+## Assets and references
 
-Keep setup and run instructions current. Keep replies concise. Do not commit, push or publish unless the user asks.
+Generate the city layout, assembly, distribution and variation from geographic inputs, reusable parts and stable seeds. Choose the best source for each part. Use procedural geometry for forms that must fit a site. Source or adapt an existing asset when it gives a better result for the effort.
+
+- Any suitable provider is welcome. Poly Haven and ambientCG are examples. Textures, decals, atlases, HDRIs, lighting profiles, meshes, vegetation, scans and Gaussian splat assets are all eligible. Keep the city editable and walkable. A complete downloaded district or a background photograph cannot stand in for the simulation.
+- Prefer assets with clear reuse rights. Check the individual asset's terms for modification and distribution in this project, including exposure of files in a browser build. CC0 is convenient. Other compatible licenses are welcome. Respect the user's existing permissions. If rights are unclear, choose another source or generate the part.
+- Record source URL, creator, license, required credits and meaningful conversions in data/SOURCES.md. Preserve notices and provide visible attribution where required. Apply the same care to borrowed code and geographic data.
+- Keep runtime assets local. Include only useful maps, meshes and resolutions. Normalize units, axes, pivots, material channels and scale on import. Check baked lighting against the scene. Reuse shared resources. Avoid hotlinks, unused asset collections and repeated downloads.
+
+## How the city fits together
+
+- **Geography** uses local meters, stable feature IDs and a shared grade. Distinguish mapped facts from inferred details. Neighborhood data supplies defaults. Street direction, frontage, slope and clearances decide the fit. Keep neighborhood names and landmark exceptions out of shared rendering code.
+- **Generation** owns placement and relationships. Seed features independently so changing foliage leaves doors and rooflines untouched. Place drains in gutters, align benches with paths and views, and keep entrances clear. Preserve identity through tile reloads and changes of detail.
+- **Rendering** uses strict TypeScript and Three.js. Choose geometry for silhouette and parallax, filtered materials for fine relief, and oriented Gaussians where overlapping detail improves the view. Keep a common scale, light, depth and wind field. A feature's representation may change with distance. Its location and character should hold.
+- **Walking** follows the visible support surface. Distinguish bridges, paths underneath and water. Derive roots, foundations, contact shadows and collisions from the same local surface.
+
+## Problems worth catching
+
+| Symptom | Check first |
+| --- | --- |
+| A block or park feels empty | Follow a known fixture through import, placement rejection, tile bounds, draw counts and visibility. Restore the lost rule before increasing density. |
+| Dry ground shines like plastic | Inspect roughness channels, metalness, normal orientation, environment strength and color conversion. Decode color textures as sRGB and treat masks as data. Tone map and encode the final image once. |
+| A detailed surface still looks flat | View it at a grazing angle. Give curbs, sills, steps and edges real depth where they affect the outline or shadow. Check contact in shade. |
+| Foliage looks dotted or disappears | Isolate its contribution at the same camera. Inspect projected size, overlap, opacity, sorting, depth and exposure. Keep roots anchored and gaps between branches. |
+| Water looks pasted on | Walk sideways past a bank. Check shoreline elevation, reflected geometry, light direction, ripples and contact at pilings. |
+| Detail pops or crawls while walking | Check world-space anchoring, mip filtering, stable subsets, tile ownership and transitions before adding more samples. |
+
+## Keep the app small
+
+Maintain one active rendering path. Keep HTML and CSS minimal, controls unobtrusive and shader stages easy to find. Keep temporary inspection tools out of the public UI. Prefer direct changes near the owner of the behavior. Remove replaced code, stale dependencies and obsolete build steps. Preserve user work, source data and unrelated features.
+
+Keep generation, per-object allocation and unused passes out of the frame loop. Batch repeated forms when helpful. Release tile-owned GPU resources on eviction without disposing shared resources still in use.
+
+## Verify in proportion to the change
+
+Use hot reload and focused checks during development. After a meaningful visual pass, inspect an actual frame and walk through the affected area. For a tradeoff, hold camera, seed, lighting and resolution steady. Correct visible regressions before moving on. No screenshot quota or benchmark after each tweak.
+
+For a rendering milestone, run relevant project checks, smoke-test the production build and take a short representative frame-pacing sample when available. Profile further when evidence warrants it. For documentation-only changes, verify the instructions and links you changed.
+
+Keep setup instructions current. Report the result, evidence and most important remaining limitation briefly. Distinguish observed behavior from assumptions. Keep generated builds out of version control. Do not commit, push or publish unless asked.

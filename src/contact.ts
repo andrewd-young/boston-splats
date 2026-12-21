@@ -44,10 +44,23 @@ export function contact(map: District) {
       }
       for (const site of map.sites) {
         if (Math.abs(site.x - x) > 68 || Math.abs(site.z - z) > 68) continue;
-        const car = site.kind === "car",
-          bed = site.kind === "tree" && !site.lawn;
-        const w = car ? 0.87 : bed ? 0.77 : 0.22,
-          h = car ? 2.15 : w;
+        if (site.kind === "tree") {
+          const r = site.lawn ? site.radius * 0.78 : 1.55;
+          const falloff = ctx.createRadialGradient(site.x, site.z, 0, site.x, site.z, r);
+          falloff.addColorStop(0, "rgba(0,0,0,.84)");
+          falloff.addColorStop(0.19, "rgba(0,0,0,.48)");
+          falloff.addColorStop(0.48, "rgba(0,0,0,.19)");
+          falloff.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = falloff;
+          ctx.fillRect(site.x - r, site.z - r, 2 * r, 2 * r);
+          continue;
+        }
+        const car = site.kind === "car";
+        const w = site.kind === "bench" ? 0.34 : car ? 0.87 : site.kind === "planter" ? 0.64 : 0.22,
+          h = site.kind === "bench" ? 0.93 : car ? 2.15 : w;
+        ctx.save();
+        ctx.translate(site.x, site.z);
+        ctx.rotate(car ? (site.angle ?? 0) : -(site.angle ?? 0));
         for (const [r, opacity] of [
           [0.53, 0.075],
           [0.27, 0.13],
@@ -55,8 +68,9 @@ export function contact(map: District) {
           [0, 0.58],
         ]) {
           ctx.fillStyle = "rgba(0,0,0," + opacity + ")";
-          ctx.fillRect(site.x - w - r, site.z - h - r, 2 * (w + r), 2 * (h + r));
+          ctx.fillRect(-w - r, -h - r, 2 * (w + r), 2 * (h + r));
         }
+        ctx.restore();
       }
       texture.needsUpdate = true;
     },

@@ -1,0 +1,120 @@
+import type { MultiPolygon } from "polygon-clipping";
+import { contains, random, type Site } from "./geography.ts";
+
+export type Check = (x: number, z: number) => boolean;
+
+// The bench faces (cos(angle), -sin(angle)) in map space. Check its pad,
+// a usable approach across the seat width and an open view beyond it.
+export function fitsEdge(
+  x: number,
+  z: number,
+  angle: number,
+  lawn: MultiPolygon,
+  clear: Check,
+  access: Check,
+) {
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  for (const u of [-1.25, 0, 1.25]) {
+    for (const v of [-0.82, 0, 0.82]) {
+      const a = x + u * s + v * c,
+        b = z + u * c - v * s;
+      if (!contains(lawn, a, b) || !clear(a, b)) return false;
+    }
+    for (const v of [1.55, 2.25]) {
+      if (!access(x + u * 0.7 * s + v * c, z + u * 0.7 * c - v * s)) return false;
+    }
+    for (let v = 2.5; v <= 9; v += 0.75)
+      if (!clear(x + u * s + v * c, z + u * c - v * s)) return false;
+  }
+  return true;
+}
+
+// Walk the clipped perimeter by arc length, including holes. The right
+// normal points out of the turf for both windings from polygon-clipping.
+export function populateParks(
+  lawns: MultiPolygon,
+  sites: Site[],
+  clear: (x: number, z: number) => boolean,
+  access: Check,
+  publicParks: MultiPolygon,
+) {
+  const key = (x: number, z: number) => Math.floor(x / 16) + "," + Math.floor(z / 16);
+  const cells = new Map<string, Site[]>();
+  function index(site: Site) {
+    const k = key(site.x, site.z);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k)!.push(site);
+  }
+  sites.forEach(index);
+  function room(x: number, z: number, tree: boolean) {
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++) {
+        for (const s of cells.get(key(x + a * 16, z + b * 16)) ?? []) {
+          const gap =
+            s.kind === "tree"
+              ? tree
+                ? 7.8
+                : 2.7
+              : !tree && (s.kind === "bench" || s.kind === "planter")
+                ? 12
+                : 2.2;
+          if ((s.x - x) ** 2 + (s.z - z) ** 2 < gap * gap) return false;
+        }
+      }
+    return true;
+  }
+  function place(site: Site) {
+    sites.push(site);
+    index(site);
+  }
+  for (const polygon of lawns) {
+    const shape = [polygon],
+      ring = polygon[0];
+    const xs = ring.map((p) => p[0]),
+      zs = ring.map((p) => p[1]);
+    const step = 8.5,
+      right = Math.max(...xs),
+      top = Math.max(...zs);
+    // World-anchored candidates keep unrelated parks independent of input order.
+    for (let i = Math.floor(Math.min(...xs) / step); i * step < right; i++)
+      for (let j = Math.floor(Math.min(...zs) / step); j * step < top; j++) {
+        const rand = random("lawn tree:" + i + "," + j);
+        const x = (i + 0.13 + 0.74 * rand()) * step,
+          z = (j + 0.13 + 0.74 * rand()) * step;
+        if (!contains(shape, x, z) || !clear(x, z) || !room(x, z, true)) continue;
+        if (
+          ![-1.15, 1.15].every((u) =>
+            [-1.15, 1.15].every((v) => contains(shape, x + u, z + v) && clear(x + u, z + v)),
+          )
+        )
+          continue;
+        place({ kind: "tree", x, z, radius: 2.15 + rand() * 1.55 });
+      }
+    for (const boundary of polygon) {
+      let next = 5;
+      for (let i = 1; i < boundary.length; i++) {
+        const [a, b] = boundary[i - 1],
+          [c, d] = boundary[i],
+          length = Math.hypot(c - a, d - b);
+        const dx = (c - a) / length,
+          dz = (d - b) / length;
+        for (; next < length; next += 16) {
+          const x = a + dx * next - dz * 1.05,
+            z = b + dz * next + dx * 1.05;
+          const angle = Math.atan2(dx, dz);
+          if (
+            !contains(publicParks, x, z) ||
+            !room(x, z, false) ||
+            !fitsEdge(x, z, angle, shape, clear, access)
+          )
+            continue;
+          const kind =
+            random("seat:" + Math.round(x) + "," + Math.round(z))() < 0.32 ? "planter" : "bench";
+          place({ kind, x, z, angle, radius: 0 });
+        }
+        next -= length;
+      }
+    }
+  }
+}

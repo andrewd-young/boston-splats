@@ -16,18 +16,17 @@ export function daylight(scene: T.Scene, minutes: number) {
       depthWrite: false,
       uniforms: {
         sun: { value: dir },
-        zenith: { value: new T.Color(...light.skyTop).multiplyScalar(0.58) },
+        zenith: { value: new T.Color(...light.skyTop).multiply(new T.Color(0.32, 0.58, 0.86)) },
         horizon: { value: horizon },
       },
     }),
   );
   sky.frustumCulled = false;
-  scene.fog = new T.FogExp2(0xe1deda, 0.0048);
-  const sun = new T.DirectionalLight(new T.Color(...light.sunlight), 3.75);
-  // Layer 1 holds only the foliage silhouettes for the depth pass.
-  sun.shadow.camera.layers.enable(1);
+  scene.fog = new T.FogExp2(0xb6c8d9, 0.00186);
+  const sun = new T.DirectionalLight(new T.Color(...light.sunlight), 3.65);
+  sun.shadow.radius = 1.82;
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(3072, 3072);
   Object.assign(sun.shadow.camera, {
     left: -42,
     right: 42,
@@ -36,8 +35,8 @@ export function daylight(scene: T.Scene, minutes: number) {
     near: 0.5,
     far: 260,
   });
-  sun.shadow.normalBias = 0.035;
-  sun.shadow.bias = -0.00015;
+  sun.shadow.normalBias = 0.021;
+  sun.shadow.bias = -0.000165;
   const skyLight = new T.Color().fromArray(light.skyAverage);
   const vertical = new T.Color().fromArray(light.skyVertical);
   scene.add(

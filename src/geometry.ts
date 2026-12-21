@@ -9,8 +9,22 @@ export const finish = {
   road: 4,
   paving: 5,
   grass: 6,
-  water: 7,
+  path: 7,
   bark: 8,
+  concrete: 9,
+  timber: 10,
+  metal: 11,
+  soil: 15,
+  paint: 16,
+  window: 17,
+  rubber: 18,
+  chrome: 19,
+  granite: 20,
+  print: 21,
+  plate: 25,
+  enamel: 22,
+  wood: 23,
+  lens: 24,
 };
 export class Batch {
   positions: number[] = [];
@@ -85,7 +99,7 @@ export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point) {
       k = at(l, t, d);
     batch.quad(a, h, k, g, color);
     batch.quad(i, e, f, j, color);
-    batch.quad(k, j, f, g, color);
+    batch.quad(k, j, f, g, color, kind);
     batch.quad(a, e, i, h, color);
     batch.quad(e, a, g, f, color);
   }

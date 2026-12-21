@@ -11,6 +11,7 @@ export function walk(
 ) {
   let { x, z, yaw, pitch } = start,
     level = map.floor(x, z, 0) ?? 0;
+  let eyeLevel = level;
   const keys = new Set<string>();
   const atlas = streetMap(
     map,
@@ -18,7 +19,7 @@ export function walk(
     (u, v, y) => {
       x = u;
       z = v;
-      level = y;
+      level = eyeLevel = y;
       pitch = start.pitch;
       prepare(x, z);
     },
@@ -60,7 +61,8 @@ export function walk(
         step(x + (stride / steps) * (f * s + r * c), z);
         step(x, z + (stride / steps) * (f * c - r * s));
       }
-    camera.position.set(...xyz(x, level + 1.8, z));
+    eyeLevel += (level - eyeLevel) * (1 - Math.exp(-dt * 17));
+    camera.position.set(...xyz(x, eyeLevel + 1.8, z));
     camera.rotation.set(pitch, -yaw, 0, "YXZ");
     return { x, z };
   };

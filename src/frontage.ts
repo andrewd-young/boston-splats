@@ -1,9 +1,12 @@
+import { landing, flight } from "./service.ts";
+import type { Instances } from "./model.ts";
+import { stoop, entrance } from "./stoop.ts";
 import type { Batch } from "./geometry.ts";
 import { finish, frame } from "./geometry.ts";
 import { seed, type Wall } from "./geography.ts";
 const bricks = [0x904639, 0x9c503b, 0x794032, 0xb06348, 0x874737];
 const iron = 0x282724;
-export function frontage(batch: Batch, w: Wall, near: boolean) {
+export function frontage(batch: Batch, w: Wall, near?: Instances) {
   const { face, box, length, at } = frame(batch, w.a, w.b);
   if (length < 0.01) return;
   const { base, top, kind, id } = w,
@@ -13,8 +16,13 @@ export function frontage(batch: Batch, w: Wall, near: boolean) {
     glass = kind === "glass";
   const wall = stone ? 0xcbb092 : glass ? 0x667684 : bricks[n % 5],
     trim = stone ? 0xe0c6a2 : [0xb18a71, 0xc19f82, 0x835847][n % 3];
+  const tenant = seed(id + ":" + w.a.join(","));
   const material = stone ? finish.stone : glass ? 0 : finish.brick;
-  if (length < 1.65 || h < 2.4 || kind === "mass") {
+  if (kind === "mass") {
+    face(0, length, base, top, 0, 0x847f76, 12);
+    return;
+  }
+  if (length < 1.65 || h < 2.4) {
     face(0, length, base, top, 0, wall, material);
     return;
   }
@@ -22,6 +30,15 @@ export function frontage(batch: Batch, w: Wall, near: boolean) {
     floors = Math.max(1, Math.round(h / 4));
   const width = length / bays,
     height = h / floors;
+  if (near && w.rear && length > 4.1 && floors >= 2 && floors <= 7 && tenant % 5 < 2) {
+    const yaw = Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]);
+    const center = Math.max(2, Math.min(length - 2, (Math.floor(bays / 2) + 0.5) * width));
+    for (let k = 1; k < floors; k++) {
+      const p = at(center, (k + 0.235) * height - 0.135, 0);
+      near.place(landing, p, yaw);
+      if (k < floors - 1) near.place(flight, p, yaw, 0xffffff, [1, height / 4, 1]);
+    }
+  }
   if (!near) face(0, length, base, top, 0, wall, material);
   for (let j = 0; j < floors; j++) {
     const low = base + j * height,
@@ -47,14 +64,17 @@ export function frontage(batch: Batch, w: Wall, near: boolean) {
       if (b > low) face(l, r, low, b, 0, wall, material);
       face(l, r, t, high, 0, wall, material);
       const jamb = shop ? iron : trim;
-      box(l, l + 0.09, b, t, -0.23, 0.025, jamb);
-      box(r - 0.09, r, b, t, -0.23, 0.025, jamb);
-      box(l - 0.12, r + 0.12, t, t + 0.16, -0.22, 0.12, jamb);
-      box(l - 0.1, r + 0.1, b - 0.095, b + 0.025, -0.23, 0.16, jamb);
+      const jambFinish = shop ? finish.metal : finish.granite;
+      box(l, l + 0.09, b, t, -0.23, 0.025, jamb, jambFinish);
+      box(r - 0.09, r, b, t, -0.23, 0.025, jamb, jambFinish);
+      box(l - 0.12, r + 0.12, t, t + 0.16, -0.22, 0.12, jamb, jambFinish);
+      box(l - 0.1, r + 0.1, b - 0.095, b + 0.025, -0.23, 0.16, jamb, jambFinish);
       face(l + 0.09, r - 0.09, b, t, -0.195, door ? 0x372521 : pane, door ? 0 : finish.glass);
-      box(mid - 0.032, mid + 0.032, b, t, -0.19, -0.105, iron);
-      const bar = b + (t - b) * (shop ? 0.77 : 0.5);
-      box(l, r, bar - 0.04, bar + 0.04, -0.19, -0.11, iron);
+      if (!door || shop) {
+        box(mid - 0.032, mid + 0.032, b, t, -0.19, -0.105, iron);
+        const bar = b + (t - b) * (shop ? 0.77 : 0.5);
+        box(l, r, bar - 0.04, bar + 0.04, -0.19, -0.11, iron);
+      }
       if (shop) {
         box(l + 0.1, r - 0.1, b, b + 0.12, -0.16, -0.052, iron);
         if (door) {
@@ -71,13 +91,16 @@ export function frontage(batch: Batch, w: Wall, near: boolean) {
         }
       }
       if (door && !shop) {
-        for (let k = 0; k < 5; k++)
-          box(mid - 0.94, mid + 0.94, 0, 0.16 * (5 - k), k * 0.29, 0.93 + k * 0.29, trim);
-        for (const side of [-0.91, 0.91])
-          box(mid + side - 0.08, mid + side + 0.08, 0, 0.98, 0, 1.08, trim);
+        const yaw = Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]);
+        near.place(entrance, at(mid, b, -0.153), yaw, 0xffffff, [
+          (r - l - 0.16) / 1.4,
+          (t - b) / 2.3,
+          1,
+        ]);
+        near.place(stoop, at(mid, 0, 0), yaw, 0xffffff, [Math.min(1, width / 2.17), 1, 1]);
       }
-      if (shop && n % 4 !== 0) {
-        const fabric = [0x274439, 0x85372a, 0x25364f][n % 3];
+      if (shop && tenant % 4 !== 0) {
+        const fabric = [0x274439, 0x85372a, 0x25364f][tenant % 3];
         const a = left + 0.06,
           c = right - 0.06;
         const lip = t - 0.34;
@@ -88,12 +111,16 @@ export function frontage(batch: Batch, w: Wall, near: boolean) {
           at(a, t + 0.14, 0),
           fabric,
         );
-        box(a, c, lip - 0.15, lip, 1.13, 1.16, fabric);
+        box(a, c, lip - 0.22, lip, 1.13, 1.16, fabric);
         for (const edge of [a, c - 0.035]) {
           box(edge, edge + 0.035, lip - 0.035, lip, 0, 1.14, iron);
         }
       }
     }
+  }
+  if (near && w.street && !base && length > 3) {
+    box(0.14, 0.225, 0, top - 0.28, 0.025, 0.112, 0x4a4239, finish.metal);
+    for (let y = 0.42; y < top - 0.5; y += 2.7) box(0.118, 0.246, y, y + 0.052, 0, 0.14, iron);
   }
   if (near) {
     box(0, length, top - 0.46, top - 0.21, 0, 0.19, trim);
