@@ -26,14 +26,14 @@ Generate the city layout, assembly, distribution and variation from geographic i
 
 ## Problems worth catching
 
-| Symptom | Check first |
-| --- | --- |
-| A block or park feels empty | Follow a known fixture through import, placement rejection, tile bounds, draw counts and visibility. Restore the lost rule before increasing density. |
-| Dry ground shines like plastic | Inspect roughness channels, metalness, normal orientation, environment strength and color conversion. Decode color textures as sRGB and treat masks as data. Tone map and encode the final image once. |
-| A detailed surface still looks flat | View it at a grazing angle. Give curbs, sills, steps and edges real depth where they affect the outline or shadow. Check contact in shade. |
-| Foliage looks dotted or disappears | Isolate its contribution at the same camera. Inspect projected size, overlap, opacity, sorting, depth and exposure. Keep roots anchored and gaps between branches. |
-| Water looks pasted on | Walk sideways past a bank. Check shoreline elevation, reflected geometry, light direction, ripples and contact at pilings. |
-| Detail pops or crawls while walking | Check world-space anchoring, mip filtering, stable subsets, tile ownership and transitions before adding more samples. |
+| Symptom                             | Check first                                                                                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A block or park feels empty         | Follow a known fixture through import, placement rejection, tile bounds, draw counts and visibility. Restore the lost rule before increasing density.                                                  |
+| Dry ground shines like plastic      | Inspect roughness channels, metalness, normal orientation, environment strength and color conversion. Decode color textures as sRGB and treat masks as data. Tone map and encode the final image once. |
+| A detailed surface still looks flat | View it at a grazing angle. Give curbs, sills, steps and edges real depth where they affect the outline or shadow. Check contact in shade.                                                             |
+| Foliage looks dotted or disappears  | Isolate its contribution at the same camera. Inspect projected size, overlap, opacity, sorting, depth and exposure. Keep roots anchored and gaps between branches.                                     |
+| Water looks pasted on               | Walk sideways past a bank. Check shoreline elevation, reflected geometry, light direction, ripples and contact at pilings.                                                                             |
+| Detail pops or crawls while walking | Check world-space anchoring, mip filtering, stable subsets, tile ownership and transitions before adding more samples.                                                                                 |
 
 ## Keep the app small
 

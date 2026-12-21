@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lighting } from "../src/lighting.ts";
+import { lighting } from "../src/render/lighting.ts";
 test("one summer sun travels east to west and stops illuminating after dusk", () => {
   for (let minute = 0; minute < 1440; minute += 15) {
     const light = lighting(minute);

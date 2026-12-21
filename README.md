@@ -38,7 +38,7 @@ Open the local URL printed by the development server.
 | `npm run preview`      | Serve the production build locally after building                     |
 | `npm run test:shaders` | Run the separate streetscape shader check described below             |
 
-The production build includes the map, shaders, renderer, worker code, lamp kit and local materials. Once built, the site works without internet access when served over HTTP. Keep the local server running so the app can load assets as you move.
+The production build includes the map, shaders, renderer, lamp kit and local materials. Once built, the site works without internet access when served over HTTP. Keep the local server running so the app can load assets as you move.
 
 ## What the map represents
 
@@ -52,26 +52,36 @@ The walkable district includes Back Bay, Copley Square, the Commonwealth Avenue 
 
 ## How the scene works
 
+### Adding a neighborhood
+
+Start with the [neighborhood contract](src/generation/neighborhood.ts). Put a profile and a local input module in `src/neighborhoods/<slug>/`. The [Back Bay profile](src/neighborhoods/back-bay/profile.ts) defines walking bounds, the larger ground extent, map labels, façade proportions, paving and waterfront rules. Its [input module](src/neighborhoods/back-bay/index.ts) binds compiled text and the lamp kit. Keep the profile independent of Vite so Node tests can supply their own records.
+
+Select the neighborhood in [main.ts](src/main.ts). The viewer currently loads one district at a time. Keep new records in the shared meter frame and preserve feature IDs across boundaries. Supply `blocks`, `lots`, `streets` and `fixtures` as text. Omit unused optional layers. Only supply avenue and cross records for an orthogonal grid. The offline compiler still targets Back Bay.
+
+- `generation/` reads records, tests surfaces and places features. Keep local names, coordinates and exceptions in neighborhood modules.
+- `buildings/`, `streets/`, `terrain/` and `vegetation/` build reusable features. [Path sampling](src/terrain/path.ts) feeds walking and [path geometry](src/terrain/pathMesh.ts) from the same field.
+- `render/` owns tile streaming, GPU resources and lighting. `shaders/` holds GLSL and `viewer/` handles walking and map interaction.
+
 ### Geography and walking
 
-[Map inputs](src/backBay.ts) feed the [district reader](src/district.ts). The offline map compiler separates public parks from other grass. It keeps mapped pedestrian areas and buffers path centerlines by half their tagged width, with defaults by route type where widths are missing. See [data/SOURCES.md](data/SOURCES.md) for coverage, source snapshots and regeneration instructions.
+[Map inputs](src/neighborhoods/back-bay/index.ts) feed the [district reader](src/generation/district.ts). The offline map compiler separates public parks from other grass. It keeps mapped pedestrian areas and buffers path centerlines by half their tagged width, with defaults by route type where widths are missing. See [data/SOURCES.md](data/SOURCES.md) for coverage, source snapshots and regeneration instructions.
 
-[Ground geometry](src/ground.ts) follows polygon unions and holes. Walking uses the same road, water and deck records. In parks, the [relief field](src/relief.ts) combines deterministic noise at several scales within mapped lawn boundaries. Samples spaced half a meter apart drive the surface mesh, walking elevation, ground cover and wear around roots. A [path field](src/path.ts) measures distance to the merged path boundaries. Nearby tiles use 20 cm samples to shape raised asphalt with a shallow crown and worn shoulders. Walking follows the same field. [Park placement](src/parks.ts) checks the seating pad, walking approach and view toward a park path or plaza. Grass alone does not qualify a site for public furniture.
+[Ground geometry](src/terrain/ground.ts) follows polygon unions and holes. Walking uses the same road, water and deck records. In parks, the [relief field](src/terrain/relief.ts) combines deterministic noise at several scales within mapped lawn boundaries. Samples spaced half a meter apart drive the surface mesh, walking elevation, ground cover and wear around roots. A [path field](src/terrain/path.ts) measures distance to the merged path boundaries. Nearby tiles use 20 cm samples to shape raised asphalt with a shallow crown and worn shoulders. Walking follows the same field. [Park placement](src/generation/parks.ts) checks the seating pad, walking approach and view toward a park path or plaza. Grass alone does not qualify a site for public furniture.
 
 <details>
 <summary>Coordinate conventions for contributors</summary>
 
-[Coordinate conversion](src/geography.ts) maps Boylston-aligned coordinates in meters to Three.js as `(x, elevation + grade(z), -z)`. At zero yaw the camera faces positive map z. Eye height is 1.8 m above the current walking surface.
+[Coordinate conversion](src/generation/geography.ts) maps Boylston-aligned coordinates in meters to Three.js as `(x, elevation + grade(z), -z)`. At zero yaw the camera faces positive map z. Eye height is 1.8 m above the current walking surface.
 
 Counterclockwise map triangles face up after conversion. For a directed lot edge, the outward normal points to the right along map `(dz, -dx)`. Indexed geometry derives its normals from this winding.
 
 </details>
 
-[Side streets](src/streets.ts) use oriented curb slots and available setback depth from the offline compiler. Regular streets can receive parallel parking, sidewalk joints, trees and curb equipment. Service alleys can receive parking aprons, utility lines, bins and exterior stairs. Set road class and width defaults in [back-bay.json](data/back-bay.json) and occupancy in [fixtures.txt](data/fixtures.txt). Regenerate the geographic inputs after changing compiler rules.
+[Side streets](src/generation/streets.ts) use oriented curb slots and available setback depth from the offline compiler. Regular streets can receive parallel parking, sidewalk joints, trees and curb equipment. Service alleys can receive parking aprons, utility lines, bins and exterior stairs. Set road class and width defaults in [back-bay.json](data/back-bay.json) and occupancy in [fixtures.txt](data/fixtures.txt). Regenerate the geographic inputs after changing compiler rules.
 
 ### Buildings and level of detail
 
-[Frontages](src/frontage.ts) use exposed wall intervals, building IDs and inferred bay spacing. [Tiles](src/tiles.ts) group walls by midpoint and objects by site position in 32 m cells. Nearby groups add window openings, solid trim and street furniture. [Complementary dither masks](src/shaders/lod.glsl) blend overlapping detail levels based on horizontal distance from the viewer.
+[Frontages](src/buildings/frontage.ts) use exposed wall intervals, building IDs and inferred bay spacing. [Tiles](src/render/tiles.ts) group walls by midpoint and objects by site position in 32 m cells. Nearby groups add window openings, solid trim and street furniture. [Complementary dither masks](src/shaders/lod.glsl) blend overlapping detail levels based on horizontal distance from the viewer.
 
 Trees keep the same branch layout across detail levels. Leaf folds flatten before the index buffers change. At a distance, generated foliage cutouts replace leafy shoots.
 
@@ -79,11 +89,11 @@ Trees keep the same branch layout across detail levels. Leaf folds flatten befor
 
 Three.js manages the WebGL2 scene, camera, animation loop, shadow map, glass reflection cube and clipped river reflection. Lighting calculations use linear color. The display pass applies ACES tone mapping and sRGB encoding. The sun stays fixed while camera exposure adapts gradually to a small sample of the reflection cube.
 
-[Gaussian-Splat-Lite](https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/blob/main/docs/ProceduralSplats.md) renders prelit, oriented foliage splats using the opaque scene’s depth buffer. The [tree generator](src/trees.ts) transfers fresh arrays to the library and releases splats when tiles leave the cache. Instanced leafy twigs appear in reflections and cast moving shadows. The visible and shadow passes share the same wind.
+[Gaussian-Splat-Lite](https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/blob/main/docs/ProceduralSplats.md) renders prelit, oriented foliage splats using the opaque scene’s depth buffer. The [tree generator](src/vegetation/trees.ts) transfers fresh arrays to the library and releases splats when tiles leave the cache. Instanced leafy twigs appear in reflections and cast moving shadows. The visible and shadow passes share the same wind.
 
 ### Assets and materials
 
-[Shared models](src/model.ts) bake curved profiles, swept rails, beveled parts and surface patches once per design. Tiles instance them with local transforms and finishes. Use meshes or licensed models for silhouettes, openings and cast shadows. Use oriented splats for overlapping organic detail such as [canopy fill](src/trees.ts).
+[Shared models](src/render/model.ts) bake curved profiles, swept rails, beveled parts and surface patches once per design. Tiles instance them with local transforms and finishes. Use meshes or licensed models for silhouettes, openings and cast shadows. Use oriented splats for overlapping organic detail such as [canopy fill](src/vegetation/trees.ts).
 
 Before shipping a new asset family, inspect one example at arm’s length, from across the street and during a walk past it. Check the outline against a real reference, look for floating joints or missing contact shadows, and watch how highlights travel across materials. If a placeholder shape or abrupt detail change is still visible, revise the shared design before repeating it across the district.
 

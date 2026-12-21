@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pit } from "../src/planting.ts";
+import { pit } from "../src/vegetation/planting.ts";
 
 test("curbside beds leave the road and curb clear on both axes", () => {
   const roads: [number, number][][][] = [

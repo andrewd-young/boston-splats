@@ -1,0 +1,138 @@
+import { noise } from "../terrain/relief.ts";
+import * as T from "three";
+import type { District } from "../generation/district.ts";
+import { random, xyz } from "../generation/geography.ts";
+import bend from "../shaders/blades.glsl?raw";
+
+export function meadow(map: District, scene: T.Scene) {
+  const turf = new Path2D();
+  for (const polygon of map.grass)
+    for (const ring of polygon) {
+      ring.forEach(([x, z], i) => (i ? turf.lineTo(x, z) : turf.moveTo(x, z)));
+      turf.closePath();
+    }
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const mask = canvas.getContext("2d", { willReadFrequently: true })!;
+  const blade = new T.BufferGeometry();
+  const pos: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  // Narrow ribbons curl out from a shared crown, with a shaded sheath and sunlit tips.
+  for (let i = 0; i < 8; i++) {
+    const a = i * 2.4,
+      dx = Math.cos(a),
+      dz = Math.sin(a);
+    for (let j = 0; j <= 3; j++) {
+      const h = j / 3,
+        lean = (0.19 + 0.08 * i) * h * h + 0.065 * i;
+      const k = pos.length / 3,
+        w = (1 - 0.91 * h * h) * 0.037;
+      for (const side of [-w, w]) {
+        pos.push(lean * dx - side * dz, h * (1 - i * 0.053), lean * dz + side * dx);
+        colors.push(0.23 + 1.14 * h, 0.25 + 0.92 * h, 0.16 + 0.67 * h);
+      }
+      if (j) indices.push(k - 2, k - 1, k, k, k - 1, k + 1);
+    }
+  }
+  blade.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  blade.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  blade.setIndex(indices);
+  blade.computeVertexNormals();
+  const clock = { value: 0 };
+  const mat = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.clock = clock;
+    shader.vertexShader =
+      "uniform float clock;\n" + shader.vertexShader.replace("#include <begin_vertex>", bend);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      "#include <normal_fragment_begin>\nnormal=normalize(mat3(viewMatrix)*vec3(0.,1.,0.)+.24*normal);",
+    );
+  };
+  const live = new Map<string, T.InstancedMesh | null>();
+  let last = "";
+  function patch(x: number, z: number) {
+    mask.resetTransform();
+    mask.clearRect(0, 0, 128, 128);
+    mask.setTransform(16, 0, 0, 16, -x * 16, -z * 16);
+    mask.fill(turf, "evenodd");
+    mask.globalCompositeOperation = "destination-out";
+    for (const site of map.sites) {
+      if (Math.abs(site.x - x - 4) > 6 || Math.abs(site.z - z - 4) > 6) continue;
+      const r =
+        site.kind === "bench"
+          ? 1.2
+          : site.kind === "planter"
+            ? 0.71
+            : site.kind === "tree"
+              ? 0.39
+              : 0.25;
+      mask.fillRect(site.x - r, site.z - r, 2 * r, 2 * r);
+    }
+    for (const s of map.spans) {
+      mask.lineWidth = 2 * s.width;
+      mask.beginPath();
+      mask.moveTo(...s.a);
+      mask.lineTo(...s.b);
+      mask.stroke();
+    }
+    mask.globalCompositeOperation = "source-over";
+    const data = mask.getImageData(0, 0, 128, 128).data;
+    if (!data.some((v) => v > 0)) return null;
+    const n = 8800,
+      mesh = new T.InstancedMesh(blade, mat, n);
+    const rand = random("lawn" + x + "," + z),
+      matrix = new T.Matrix4(),
+      color = new T.Color();
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+      const u = rand() * 8,
+        v = rand() * 8;
+      if (data[(Math.floor(v * 16) * 128 + Math.floor(u * 16)) * 4 + 3] < 254) continue;
+      const density = map.terrain.density(x + u, z + v);
+      if (density + rand() * 0.33 < 0.73) continue;
+      const tuft = noise((x + u) * 2.6, (z + v) * 2.6);
+      const h = (0.055 + rand() * 0.067 + tuft * tuft * 0.13) * (0.44 + 0.63 * density);
+
+      matrix
+        .makeRotationY(rand() * 6.28)
+        .scale(new T.Vector3(h * 0.84, h, h * 0.84))
+        .setPosition(...xyz(x + u, map.terrain.elevation(x + u, z + v) - 0.006, z + v));
+      mesh.setMatrixAt(j, matrix);
+      mesh.setColorAt(
+        j++,
+        color.setRGB(
+          0.066 + (1 - density) * 0.21 + rand() * 0.055,
+          0.113 + tuft * 0.091,
+          0.021 + rand() * 0.025,
+        ),
+      );
+    }
+    mesh.count = j;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  }
+  return (x: number, z: number, time: number) => {
+    clock.value = time;
+    const a = Math.floor(x / 8),
+      b = Math.floor(z / 8),
+      key = a + "," + b;
+    if (key === last) return;
+    last = key;
+    const keep = new Set<string>();
+    for (let i = a - 2; i <= a + 2; i++)
+      for (let j = b - 2; j <= b + 2; j++) {
+        const k = i + "," + j;
+        keep.add(k);
+        if (!live.has(k)) live.set(k, patch(i * 8, j * 8));
+      }
+    for (const [k, m] of live)
+      if (!keep.has(k)) {
+        m?.removeFromParent();
+        m?.dispose();
+        live.delete(k);
+      }
+  };
+}

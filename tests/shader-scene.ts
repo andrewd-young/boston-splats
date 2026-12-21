@@ -1,12 +1,12 @@
-import { Instances } from "../src/model.ts";
-import { meter } from "../src/hardware.ts";
-import { transition } from "../src/lod.ts";
+import { Instances } from "../src/render/model.ts";
+import { meter } from "../src/streets/hardware.ts";
+import { transition } from "../src/render/lod.ts";
 import * as T from "three";
-import { backBay } from "../src/backBay.ts";
-import { daylight } from "../src/daylight.ts";
-import { district } from "../src/district.ts";
-import { Batch, finish } from "../src/geometry.ts";
-import { streetscape } from "../src/material.ts";
+import { backBay } from "../src/neighborhoods/back-bay/index.ts";
+import { daylight } from "../src/render/daylight.ts";
+import { district } from "../src/generation/district.ts";
+import { Batch, finish } from "../src/render/geometry.ts";
+import { streetscape } from "../src/render/material.ts";
 
 export async function renderShaders() {
   const renderer = new T.WebGLRenderer({ antialias: true });
@@ -19,7 +19,7 @@ export async function renderShaders() {
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(64, 1, 0.08, 1300);
-  const { material, capture } = await streetscape(district(backBay));
+  const { material, capture } = await streetscape(district(backBay.data, backBay.profile));
   const batch = new Batch();
   batch.quad([-2, -2, -4], [2, -2, -4], [2, 3, -4], [-2, 3, -4], 0xffffff, finish.brick);
   scene.add(batch.mesh(transition(material)));

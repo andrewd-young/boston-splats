@@ -1,0 +1,121 @@
+import type { Pair, MultiPolygon } from "polygon-clipping";
+export type Point = Pair;
+export type Wall = {
+  id: string;
+  kind: string;
+  top: number;
+  base: number;
+  street: boolean;
+  a: Point;
+  b: Point;
+  entry?: boolean;
+  rear?: boolean;
+};
+export type Site = {
+  kind: string;
+  x: number;
+  z: number;
+  radius: number;
+  lawn?: boolean;
+  angle?: number;
+  labels?: [number, number];
+};
+export type Lot = { id: string; top: number; ring: Point[] };
+export type Span = { width: number; start: number; end: number; a: Point; b: Point };
+export const grade = (z: number) => Math.max(-0.36, Math.min(0.36, -0.003 * z));
+// Map +z is forward at yaw zero. Reflect z once into Three's right-handed Y-up space.
+export const xyz = (x: number, y: number, z: number): [number, number, number] => [
+  x,
+  y + grade(z),
+  -z,
+];
+export const tileSize = 32;
+export const tileKey = (x: number, z: number) =>
+  Math.floor(x / tileSize) + "," + Math.floor(z / tileSize);
+export function seed(id: string) {
+  let h = 2166136261;
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+export function random(id: string) {
+  let n = seed(id);
+  return () => {
+    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
+    return n / 4294967296;
+  };
+}
+function crossesRay(x: number, z: number, [a, b]: Point, [c, d]: Point) {
+  return b > z !== d > z && x < a + ((z - b) * (c - a)) / (d - b);
+}
+export function inside(x: number, z: number, ring: Point[]) {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if (crossesRay(x, z, ring[i], ring[j])) hit = !hit;
+  }
+  return hit;
+}
+export function contains(polygons: MultiPolygon, x: number, z: number) {
+  return polygons.some(
+    ([outer, ...holes]) => inside(x, z, outer) && !holes.some((h) => inside(x, z, h)),
+  );
+}
+export function deck(spans: Span[], x: number, z: number, previous?: number) {
+  let nearest = Infinity,
+    level: number | undefined;
+  for (const {
+    width,
+    start,
+    end,
+    a: [ax, az],
+    b: [bx, bz],
+  } of spans) {
+    const dx = bx - ax,
+      dz = bz - az;
+    const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+    if (t < -0.00001 || t > 1.00001) continue;
+    const d = Math.hypot(x - ax - t * dx, z - az - t * dz),
+      y = start + t * (end - start);
+    if (d <= width && d < nearest && (previous === undefined || Math.abs(y - previous) < 0.55)) {
+      nearest = d;
+      level = y;
+    }
+  }
+  return level;
+}
+
+// Index immutable, clipped polygons by horizontal bands. A ray only tests
+// edges crossing its band. Keep polygons separate so overlaps still form a union.
+export function surfaceTest(polygons: MultiPolygon) {
+  type Edge = [Point, Point];
+  const bands = new Map<number, Edge[][]>();
+  const band = (z: number) => Math.floor(z / 8);
+  for (const polygon of polygons) {
+    const rows = new Map<number, Edge[]>();
+    for (const ring of polygon) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i],
+          b = ring[j];
+        if (a[1] === b[1]) continue;
+        const edge: Edge = [a, b];
+        for (let k = band(Math.min(a[1], b[1])); k <= band(Math.max(a[1], b[1])); k++) {
+          if (!rows.has(k)) rows.set(k, []);
+          rows.get(k)!.push(edge);
+        }
+      }
+    }
+    for (const [k, edges] of rows) {
+      if (!bands.has(k)) bands.set(k, []);
+      bands.get(k)!.push(edges);
+    }
+  }
+  return (x: number, z: number) => {
+    const row = bands.get(band(z));
+    if (!row) return false;
+    for (const edges of row) {
+      let hit = false;
+      for (const [a, b] of edges) if (crossesRay(x, z, a, b)) hit = !hit;
+      if (hit) return true;
+    }
+    return false;
+  };
+}

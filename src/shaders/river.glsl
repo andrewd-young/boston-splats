@@ -1,6 +1,7 @@
 uniform sampler2D mirrorSampler,shore;
 uniform vec3 sunDirection;
 uniform float time;
+uniform vec4 shoreGrid,exposureBand;
 varying vec4 mirrorCoord,worldPosition;
 #include <common>
 #include <fog_pars_fragment>
@@ -17,8 +18,8 @@ float swell(vec2 p){
 void main(){
  vec2 p=worldPosition.xz;
  vec3 view=normalize(cameraPosition-worldPosition.xyz);
- float edge=texture2D(shore,(vec2(p.x,-p.y)+vec2(1536.,1344.))/vec2(1024.,2048.)).r;
- float openWater=1.-smoothstep(-747.,-679.,p.x);
+ float edge=texture2D(shore,(vec2(p.x,-p.y)-shoreGrid.xy)/shoreGrid.zw).r;
+ float openWater=1.-smoothstep(exposureBand.z,exposureBand.w,dot(vec2(p.x,-p.y),exposureBand.xy));
  float gust=sin(p.x*.24+p.y*.16-time*1.5);
  float energy=(.055+.085*openWater)*(1.-.65*edge)*(1.+.16*gust);
  vec2 q=mat2(.93,-.37,.37,.93)*p;

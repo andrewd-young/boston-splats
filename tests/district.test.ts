@@ -1,20 +1,26 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { district, start } from "../src/district.ts";
-import { contains, grade, tileKey, xyz, seed } from "../src/geography.ts";
-import { frame, Batch } from "../src/geometry.ts";
+import { profile } from "../src/neighborhoods/back-bay/profile.ts";
+import { drawPath } from "../src/terrain/pathMesh.ts";
+import { district } from "../src/generation/district.ts";
+import { contains, grade, tileKey, xyz, seed } from "../src/generation/geography.ts";
+import { frame, Batch } from "../src/render/geometry.ts";
+const { start } = profile;
 const read = (name: string) => readFileSync("data/" + name + ".txt", "utf8");
-const map = district({
-  blocks: read("blocks"),
-  lots: read("lots"),
-  core: read("square-ids"),
-  trees: read("trees"),
-  streets: read("district"),
-  skyline: read("cambridge"),
-  fixtures: read("fixtures"),
-  river: read("waterfront"),
-});
+const map = district(
+  {
+    blocks: read("blocks"),
+    lots: read("lots"),
+    core: read("square-ids"),
+    trees: read("trees"),
+    streets: read("district"),
+    skyline: read("cambridge"),
+    fixtures: read("fixtures"),
+    river: read("waterfront"),
+  },
+  profile,
+);
 test("positive map z is forward, with right-facing returns and shared grade", () => {
   assert.deepEqual(xyz(-2, 1.8, 100), [-2, 1.5, -100]);
   assert.equal(grade(150), -0.36);
@@ -153,7 +159,7 @@ test("Esplanade pavement meets the soil and shares walking height across tile se
   const edge = -763;
   const seam = (z: number) => {
     const b = new Batch();
-    map.pavement.draw(b, -635, z);
+    drawPath(map.pavement, b, -635, z);
     const heights = new Map<number, number>();
     for (let i = 0; i < b.positions.length; i += 3) {
       const x = b.positions[i],

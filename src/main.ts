@@ -1,17 +1,17 @@
-import { exposure } from "./exposure.ts";
-import { meadow } from "./grass.ts";
-import { river } from "./river.ts";
-import { backBay } from "./backBay.ts";
+import { exposure } from "./render/exposure.ts";
+import { meadow } from "./vegetation/grass.ts";
+import { river } from "./terrain/river.ts";
+import { backBay as neighborhood } from "./neighborhoods/back-bay/index.ts";
 import { GaussianSplatRenderer } from "gaussian-splat-lite";
-import { lampKit } from "./lamps.ts";
+import { lampKit } from "./streets/lamps.ts";
 import * as T from "three";
 import "./style.css";
-import { district, start } from "./district.ts";
-import { ground } from "./ground.ts";
-import { tiles } from "./tiles.ts";
-import { walk } from "./walk.ts";
-import { daylight } from "./daylight.ts";
-import { streetscape } from "./material.ts";
+import { district } from "./generation/district.ts";
+import { ground } from "./terrain/ground.ts";
+import { tiles } from "./render/tiles.ts";
+import { walk } from "./viewer/walk.ts";
+import { daylight } from "./render/daylight.ts";
+import { streetscape } from "./render/material.ts";
 const status = document.querySelector("output")!;
 async function boot() {
   const renderer = new T.WebGLRenderer({ antialias: true });
@@ -21,7 +21,9 @@ async function boot() {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(59, 1, 0.08, 1300);
-  const map = district(backBay),
+  const { profile, data, lamps } = neighborhood;
+  const { start } = profile;
+  const map = district(data, profile),
     { material, capture, surroundings } = await streetscape(map);
   const adapt = exposure(renderer, camera, surroundings);
   const terrain = ground(map);
@@ -36,12 +38,13 @@ async function boot() {
     scene,
     material,
     light.dir,
-    await lampKit(),
+    await lampKit(lamps),
   );
   const move = walk(camera, renderer.domElement, map, start, prepare);
   const foliage = new GaussianSplatRenderer({ renderer, preBlurAmount: 0.12 });
   const water = river(map, light.dir, foliage);
-  scene.add(foliage, water);
+  scene.add(foliage);
+  if (water) scene.add(water);
 
   let previous = 0,
     width = 0,
@@ -65,12 +68,14 @@ async function boot() {
     light.follow(p.x, p.z);
     if (refresh) {
       foliage.visible = false;
-      water.visible = false;
+      if (water) water.visible = false;
       capture(renderer, scene, camera);
       foliage.visible = true;
     }
-    water.visible = p.x < -385;
-    water.material.uniforms.time.value = time * 0.001;
+    if (water && profile.waterfront) {
+      water.visible = profile.waterfront.visible(p.x, p.z);
+      water.material.uniforms.time.value = time * 0.001;
+    }
     adapt(time, dt);
     renderer.render(scene, camera);
     status.hidden = true;

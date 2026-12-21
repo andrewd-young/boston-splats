@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { MultiPolygon } from "polygon-clipping";
-import { contains, type Site } from "../src/geography.ts";
-import { populateParks } from "../src/parks.ts";
+import { contains, type Site } from "../src/generation/geography.ts";
+import { populateParks } from "../src/generation/parks.ts";
 
 test("unnamed lawns seed trees and edge seating while respecting holes and exclusions", () => {
   const lawn: MultiPolygon = [

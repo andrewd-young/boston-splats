@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { windField } from "../src/wind.ts";
+import { windField } from "../src/render/wind.ts";
 
 test("gusts repeat deterministically and remain continuous across tile boundaries", () => {
   const n = 512;
