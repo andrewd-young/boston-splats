@@ -1,0 +1,72 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #374455;
+  color: white;
+  font: 14px system-ui;
+}
+canvas {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+canvas:active {
+  cursor: grabbing;
+}
+output {
+  position: absolute;
+  inset: 45% 10%;
+  text-align: center;
+}
+a {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  color: white;
+  background: #0009;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+dialog {
+  width: min(92vw, 78dvh, 840px);
+  padding: 0;
+  border: 0;
+  color: #203339;
+  background: #f1f2eb;
+  box-shadow: 0 8px 40px #0005;
+}
+dialog::backdrop {
+  background: #101d25a6;
+}
+dialog canvas,
+dialog canvas:active {
+  width: 100%;
+  cursor: crosshair;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 10px 6px 16px;
+}
+header strong {
+  font:
+    22px Georgia,
+    serif;
+}
+header span {
+  font-size: 13px;
+}
+button {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: 24px system-ui;
+  width: 36px;
+}
+button:focus-visible {
+  outline: 1px solid #48625f;
+  outline-offset: -4px;
+}

@@ -36,11 +36,6 @@ export function lighting(minutes: number) {
   );
   const sunlight = mix([0, 0, 0], mix([1, 0.44, 0.16], [1, 0.89, 0.7], high), sunlightAmount);
   const ambientLight = mix([0.19, 0.24, 0.39], [0.51, 0.56, 0.64], day);
-  const directColor = mix(
-    ambientLight,
-    mix([1.26, 0.71, 0.39], [1.1, 1.02, 0.94], high),
-    sunlightAmount,
-  );
   // Cosine-convolved constant and first-order terms of the sky palette.
   // The upper hemisphere is horizon + (skyTop - horizon) * up^0.55.
   const ground = mix([0.025, 0.028, 0.035], [0.17, 0.145, 0.12], day);
@@ -51,26 +46,13 @@ export function lighting(minutes: number) {
   const skyVertical = horizon.map(
     (value, i) => 0.42 * (0.5 * (value - ground[i]) + (skyTop[i] - value) / 2.55),
   );
-  const skySolar = sunlight.map((value) => value * 0.055);
+
   return {
     sunDirection,
     skyTop,
     horizon,
     sunlight,
-    ambientLight,
-    directColor,
     skyAverage,
     skyVertical,
-    skySolar,
   };
-}
-
-export function setLighting(gl: WebGL2RenderingContext, programs: WebGLProgram[], minutes: number) {
-  const values = lighting(minutes);
-  for (const program of programs) {
-    gl.useProgram(program);
-    for (const [name, rgb] of Object.entries(values))
-      gl.uniform3fv(gl.getUniformLocation(program, name), rgb);
-  }
-  return values;
 }

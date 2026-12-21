@@ -13,12 +13,11 @@ test("one summer sun travels east to west and stops illuminating after dusk", ()
   assert.ok(lighting(765).skyTop[2] > lighting(0).skyTop[2]);
 });
 
-test("directional sky remains positive and the solar component follows the daylight", () => {
+test("directional sky remains positive", () => {
   for (let minute = 0; minute < 1440; minute += 15) {
-    const { skyAverage, skyVertical, skySolar, sunlight } = lighting(minute);
+    const { skyAverage, skyVertical } = lighting(minute);
     for (let channel = 0; channel < 3; channel++) {
-      assert.ok(skyAverage[channel] > Math.abs(skyVertical[channel]) + skySolar[channel]);
-      assert.equal(skySolar[channel], sunlight[channel] * 0.055);
+      assert.ok(skyAverage[channel] > Math.abs(skyVertical[channel]));
     }
   }
   const noon = lighting(765);
