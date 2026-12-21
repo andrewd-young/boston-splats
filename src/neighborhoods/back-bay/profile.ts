@@ -17,6 +17,7 @@ export const profile: Neighborhood = {
     ["Prudential", 216, -460],
   ],
   frontage: {
+    orielChance: 0.74,
     bricks: [0x904639, 0x9c503b, 0x794032, 0xb06348, 0x874737],
     bayWidth: 3.15,
     stoneBayWidth: 4.4,

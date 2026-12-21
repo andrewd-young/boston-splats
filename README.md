@@ -83,6 +83,8 @@ Counterclockwise map triangles face up after conversion. For a directed lot edge
 
 [Frontages](src/buildings/frontage.ts) use exposed wall intervals, building IDs and inferred bay spacing. [Tiles](src/render/tiles.ts) group walls by midpoint and objects by site position in 32 m cells. Nearby groups add window openings, solid trim and street furniture. [Complementary dither masks](src/shaders/lod.glsl) blend overlapping detail levels based on horizontal distance from the viewer.
 
+[Architecture placement](src/generation/architecture.ts) checks exposed edges and samples the outward setback before adding upper bays, canopies or hanging signs. Set the probability of projecting bays in the neighborhood profile. The first two values of the optional `retail` fixture control awning and sign probability on qualifying shops. Café seating remains unused. Shop displays, transoms and doors are inferred. [Window displays](src/buildings/display.ts) use a stable seed per storefront and bay. They have physical depth and share the street reflection. Interiors are closed to walking.
+
 Trees keep the same branch layout across detail levels. Leaf folds flatten before the index buffers change. At a distance, generated foliage cutouts replace leafy shoots.
 
 ### Light, reflections and foliage

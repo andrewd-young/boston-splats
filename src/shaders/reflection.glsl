@@ -1,5 +1,5 @@
 float finishId=floor(vCourse.z+.5);
-if(finishId==3.){
+if(finishId==3.||finishId==27.){
   vec3 ray=normalize(vWorld-cameraPosition);
   vec3 n=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
   vec3 r=reflect(ray,n);
@@ -16,6 +16,10 @@ if(finishId==3.){
   float slatLight=1.-smoothstep(.018,.062,fwidth(vCourse.y));
   float shade=step(.48,grain(floor(vWorld.xz*.06)+floor(height*.25)));
   outgoingLight+=vec3(.064,.047,.032)*blinds*shade*slatLight;
+  if(finishId==27.){
+    float fold=.78+.22*abs(n.z)+.09*noiseAt(vWorld.xy*38.);
+    outgoingLight=outgoingLight*.62+vColor.rgb*.32*fold;
+  }
   outgoingLight=mix(outgoingLight,reflected*vec3(.69,.82,.89),.16+.63*fresnel);
 }
 if(finishId==11.||finishId==16.||finishId==17.||finishId==19.||finishId==22.||finishId==24.){

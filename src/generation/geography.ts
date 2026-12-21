@@ -1,4 +1,5 @@
 import type { Pair, MultiPolygon } from "polygon-clipping";
+import type { Shop } from "./architecture.ts";
 export type Point = Pair;
 export type Wall = {
   id: string;
@@ -8,6 +9,8 @@ export type Wall = {
   street: boolean;
   a: Point;
   b: Point;
+  shop?: Shop;
+  oriel?: boolean;
   entry?: boolean;
   rear?: boolean;
 };

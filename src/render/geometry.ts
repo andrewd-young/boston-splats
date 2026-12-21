@@ -25,6 +25,8 @@ export const finish = {
   enamel: 22,
   wood: 23,
   lens: 24,
+  canvas: 26,
+  display: 27,
 };
 export class Batch {
   positions: number[] = [];

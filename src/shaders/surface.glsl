@@ -68,6 +68,13 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  float patchiness=noiseAt(p*1.4)-.5;
  float age=noiseAt(p*.19)-.5;
  if(kind==14.)return pow(texture2D(letters,course.xy).rgb,vec3(2.2));
+ if(kind==26.){
+   vec2 weave=course.xy*235.;
+   float filterWeight=1.-smoothstep(.12,.55,length(fwidth(weave)));
+   float cloth=sin(weave.x*6.28)*sin(weave.y*6.28);
+   return base*(.91+.13*cloth*filterWeight+.17*noiseAt(course.xy*7.));
+ }
+ if(kind==27.)return base;
  if(kind==11.||kind>=16.){
    vec2 q=vec2(world.x+.72*world.z,world.y-.63*world.z);
    float nearby=1.-smoothstep(.0007,.009,length(fwidth(q)));

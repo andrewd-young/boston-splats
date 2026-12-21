@@ -15,6 +15,7 @@ export type DistrictData = {
 type Bounds = [minX: number, minZ: number, maxX: number, maxZ: number];
 type LocationTest = (x: number, z: number) => boolean;
 export type FrontageStyle = {
+  orielChance?: number;
   bricks: [number, ...number[]];
   bayWidth: number;
   stoneBayWidth: number;

@@ -1,3 +1,4 @@
+import { planFrontages } from "./architecture.ts";
 import { streetGrid } from "./grid.ts";
 import { pathField } from "../terrain/path.ts";
 import { populateStreets } from "./streets.ts";
@@ -200,6 +201,12 @@ export function district(
     !blocked(x, z) &&
     !onRoad(x, z) &&
     deck(spans, x, z) === undefined;
+  planFrontages(
+    walls,
+    profile.frontage,
+    fixtureRows,
+    (x, z) => clearGround(x, z) && !inWater(x, z),
+  );
   const access = (x: number, z: number) =>
     clearGround(x, z) &&
     (onPath(x, z) || (onPlaza(x, z) && !onGrass(x, z) && !inWater(x, z) && !onDeck(x, z)));
