@@ -82,6 +82,24 @@ vec3 deposit(vec3 base,vec2 p,float amount){
   finishRough=mix(finishRough,data.b,amount);
   return mix(base,texture(earth,uv).rgb,amount);
 }
+// Reconstruct the gradient of a height in metres in the pavement's X/north frame.
+// Fade subpixel relief before it turns into moving highlights at grazing angles.
+void pavementBump(vec2 p,float height){
+  vec2 dx=dFdx(p),dy=dFdy(p);
+  float det=dx.x*dy.y-dy.x*dx.y;
+  vec2 gradient=vec2(dy.y,-dy.x)*dFdx(height)+vec2(-dx.y,dx.x)*dFdy(height);
+  float fade=1.-smoothstep(.025,.19,max(length(dx),length(dy)));
+  slope-=fade*clamp(gradient*sign(det)/max(abs(det),1.e-10),vec2(-.28),vec2(.28));
+}
+// Rotate the second aggregate sample and return its normals to the first frame.
+vec3 resurface(vec3 base,vec2 p,float amount,vec3 tint){
+  vec3 uv=vec3(vec2(p.y,-p.x)/1.37,tar);
+  vec3 data=texture(earthNR,uv).rgb;
+  vec2 relief=data.rg*2.-1.;
+  slope=mix(slope,vec2(-relief.y,relief.x)*.93,amount);
+  finishRough=mix(finishRough,mix(.94,data.b,.43),amount);
+  return mix(base,texture(earth,uv).rgb*tint,amount);
+}
 #include <ground_skin>
 vec3 surface(vec3 base,vec3 course,vec3 world){
  float kind=floor(course.z+.5);
@@ -89,6 +107,18 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  float detail=1.-smoothstep(.018,.32,length(fwidth(p)));
  float patchiness=noiseAt(p*1.4)-.5;
  float age=noiseAt(p*.19)-.5;
+ if(kind==38.){
+   float footprint=length(fwidth(p));
+   vec3 stones=base*(.88+.24*age+.55*patchiness);
+   metric=p;
+   mapped=true;
+   slope=vec2(0.);
+   finishRough=.93;
+   gravel(stones,p,.103,1.,footprint);
+   gravel(stones,p*.8+17.,.052,.85,footprint);
+   return stones;
+ }
+ if(kind==40.)kind=16.;
  if(kind==36.)kind=20.;
  if(kind==30.||kind==31.)return base;
  if(kind==14.)return pow(texture2D(letters,course.xy*vec2(1.,.75)).rgb,vec3(2.2));
@@ -150,7 +180,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return wall*mix(.48,1.,splash)*skyAccess*(.93+.28*runoff+.18*age);
  }
  float contact=1.;
- if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==29.){
+ if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==29.||kind==39.){
    vec2 uv=(p-shadeOrigin)/128.;
    float weight=1.-smoothstep(.34,.49,max(abs(uv.x),abs(uv.y)));
    vec2 field=textureLod(groundShade,uv+.5,0.).rg;
@@ -188,9 +218,10 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float debris=smoothstep(.28,.73,wear+.25*age);
    return deposit(tarColor,p,clamp(.88*soil+.62*shoulder*debris+.055*debris,0.,1.))*contact;
  }
- if(kind==4.){
+ if(kind==4.||kind==39.){
    vec3 aggregate=soilFinish(tar,p/2.08,1.25,.98);
-   float repair=smoothstep(.63,.66,noiseAt(p*vec2(.75,.08)));
+   float join=noiseAt(p*vec2(.75,.08)+.036*patchiness)-.64;
+   float repair=smoothstep(-.02,.02,join);
    // Long patch edges fracture into finer, irregular fissures.
    float weather=noiseAt(p*.58+.14*patchiness);
    float fault=noiseAt(p*vec2(.95,.34)+.15*patchiness+.04*noiseAt(p*12.))-.51;
@@ -200,7 +231,13 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float wear=1.+.39*age+.26*patchiness-.21*repair+.43*detail*grit;
    wear-=.83*split*smoothstep(.32,.61,weather);
    float gritPatch=smoothstep(.59,.92,weather+.5*patchiness+.15*grit);
-   return deposit(aggregate*vec3(.43,.57,.77)*wear,p,.17*gritPatch)*contact;
+   float blend=clamp(.46+.72*age+.27*repair+.27*patchiness,.04,.96);
+   vec3 asphalt=resurface(aggregate,p,blend,vec3(.92,.96,.98))*vec3(.43,.57,.77);
+   float lip=1.-smoothstep(.0,.023,abs(join));
+   float rut=smoothstep(.51,.89,weather+.31*patchiness);
+   pavementBump(p,.012*patchiness+.006*repair-.004*lip-.019*rut-.003*split);
+   if(kind==39.)asphalt=mix(asphalt,base,.78+.24*patchiness);
+   return deposit(asphalt*wear,p,.17*gritPatch)*contact;
  }
  if(kind==5.){
    vec2 q=p/vec2(.104,.208);
@@ -215,6 +252,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float fired=grain(floor(q))-.5;
    vec3 clayTint=base*vec3(.95+fired*.17,.98,1.02-fired*.17);
    vec3 brick=clayTint*(.41+grit*2.71+.48*age+.21*patchiness+detail*(.29*fired+.21*wear.x-.39*max(joint.x,joint.y)));
+   pavementBump(p,.003*fired*detail+.007*patchiness);
    float sandInJoint=.29*detail*max(joint.x,joint.y);
    return contact*deposit(brick,p,sandInJoint+.16*smoothstep(.09,.54,patchiness-age));
  }
@@ -224,10 +262,20 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return groundColour(p,kind==15.,habitat,up)*contact;
  }
  if(kind==9.){
+   // Upright slabs need a vertical texture axis and no projected pavement dirt.
+   vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+   if(abs(normal.y)<.5){
+     vec2 uv=vec2(abs(normal.x)>abs(normal.z)?world.z:world.x,world.y);
+     vec3 castSlab=sampleFinish(slab,slabNR,uv/3.4,.56,.94);
+     return base*(.61+castSlab*1.28+.08*noiseAt(uv*1.2));
+   }
    vec3 cement=sampleFinish(slab,slabNR,p/3.4,1.,.95);
    float pores=noiseAt(p*83.)-.5;
    float stains=smoothstep(.21,.59,age-.54*patchiness+.21*pores);
    vec3 slabColor=cement*base*vec3(1.91,2.26,2.84)*(1.+.32*age+.14*patchiness+.17*detail*pores);
+   float spall=smoothstep(.27,.52,patchiness+.22*age+.09*pores);
+   slabColor=resurface(slabColor,p,.34*spall,base*vec3(1.33,1.52,1.78));
+   pavementBump(p,.006*patchiness-.004*spall+.0007*pores*detail);
    return contact*deposit(slabColor,p,.46*stains);
  }
  if(kind==10.){

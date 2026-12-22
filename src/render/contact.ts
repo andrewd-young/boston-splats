@@ -1,3 +1,4 @@
+import { carDimensions } from "../streets/parking.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
 
@@ -76,9 +77,16 @@ export function contact(map: District) {
           ctx.fillRect(site.x - r, site.z - r, 2 * r, 2 * r);
           continue;
         }
-        const car = site.kind === "car";
-        const w = site.kind === "bench" ? 0.34 : car ? 0.87 : site.kind === "planter" ? 0.64 : 0.22,
-          h = site.kind === "bench" ? 0.93 : car ? 2.15 : w;
+        const car = site.kind === "car" ? carDimensions(site.x, site.z) : undefined;
+        const w =
+            site.kind === "bench"
+              ? 0.34
+              : car
+                ? car.width * 0.46
+                : site.kind === "planter"
+                  ? 0.64
+                  : 0.22,
+          h = site.kind === "bench" ? 0.93 : car ? car.length * 0.46 : w;
         ctx.save();
         ctx.translate(site.x, site.z);
         ctx.rotate(car ? (site.angle ?? 0) : -(site.angle ?? 0));
@@ -90,6 +98,17 @@ export function contact(map: District) {
         ]) {
           ctx.fillStyle = "rgba(0,0,0," + opacity + ")";
           ctx.fillRect(-w - r, -h - r, 2 * (w + r), 2 * (h + r));
+        }
+        if (car) {
+          ctx.fillStyle = "rgba(0,0,0,.84)";
+          for (const side of [-1, 1])
+            for (const axle of [-1, 1])
+              ctx.fillRect(
+                side * (car.width / 2 - 0.128) - 0.14,
+                (axle * car.wheelbase) / 2 - 0.045 - 0.17,
+                0.28,
+                0.34,
+              );
         }
         ctx.restore();
       }

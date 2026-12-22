@@ -37,6 +37,9 @@ export const finish = {
   readingRoom: 35,
   litTrim: 36,
   illuminated: 37,
+  ballast: 38,
+  coloredAsphalt: 39,
+  autoPaint: 40,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;

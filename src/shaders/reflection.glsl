@@ -30,16 +30,17 @@ if(finishId==27.){
   float fold=.78+.22*abs(inverseTransformDirection(normal,viewMatrix).z)+.09*noiseAt(vWorld.xy*38.);
   outgoingLight=outgoingLight*.62+vColor.rgb*vec3(.89,.69,.48)*fold;
 }
-if(finishId==11.||finishId==16.||finishId==17.||finishId==19.||finishId==22.||finishId==24.){
+if(finishId==40.||finishId==11.||finishId==16.||finishId==17.||finishId==19.||finishId==22.||finishId==24.){
   vec3 ray=normalize(vWorld-cameraPosition);
   vec3 n=inverseTransformDirection(normal,viewMatrix);
   float grazing=pow(1.-abs(dot(ray,n)),4.);
   vec3 r=reflect(ray,n);
   bool glazing=finishId==17.||finishId==24.;
-  float gloss=glazing?1.65:finishId==16.?1.55:finishId==19.?2.5:3.9;
+  bool coat=finishId==40.;
+  float gloss=coat?.82:glazing?1.05:finishId==16.?1.55:finishId==19.?2.5:3.9;
   vec3 light=textureLod(streetView,r,gloss+patina*.3).rgb;
-  float strength=glazing?.19:finishId==19.?.38:finishId==16.?.078:.055;
-  outgoingLight=mix(outgoingLight,light,strength+grazing*.46);
+  float strength=coat?.055:glazing?.23:finishId==19.?.38:finishId==16.?.078:.055;
+  outgoingLight=mix(outgoingLight,light,strength+grazing*(coat?.77:.46));
 }
 if(finishId==30.){
   vec3 r=reflect(normalize(vWorld-cameraPosition),normalize(cross(dFdx(vWorld),dFdy(vWorld))));

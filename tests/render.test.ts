@@ -52,3 +52,27 @@ test("parked cars keep their pose and shadow through distance changes", () => {
   updateModel(car, 15);
   assert.equal(car.geometry, close);
 });
+
+test("all five car bodies have finite bounds, grounded wheels and inexpensive shadow meshes", () => {
+  const models = new Instances(),
+    group = new T.Group();
+  for (let x = 0; x < 100; x++) parkedCar(models, { kind: "car", x, z: 1, radius: 0 }, 0);
+  models.attach(group, new T.MeshStandardMaterial());
+  assert.equal(group.children.length, 5);
+  for (const child of group.children) {
+    const mesh = child as T.InstancedMesh;
+    const close = mesh.geometry;
+    for (const distance of [10, 50]) {
+      updateModel(mesh, distance);
+      const g = mesh.geometry;
+      assert.ok(g.attributes.position.array.every(Number.isFinite));
+      assert.ok(g.attributes.normal.array.every(Number.isFinite));
+      assert.ok(g.index!.count / 3 < (g === close ? 18000 : 3600));
+      g.computeBoundingBox();
+      const bounds = g.boundingBox!;
+      assert.ok(Math.abs(bounds.min.y) < 0.001);
+      assert.ok(bounds.max.y > 1.4 && bounds.max.y < 1.8);
+      assert.ok(bounds.max.z - bounds.min.z < 5.1);
+    }
+  }
+});

@@ -153,7 +153,7 @@ export async function streetscape(map: District, light: Daylight) {
           }
         #endif
         #ifdef USE_INSTANCING_COLOR
-          if(course.z!=16.&&course.z!=0.)vColor.rgb=color;
+          if(course.z!=16.&&course.z!=40.&&course.z!=0.)vColor.rgb=color;
         #endif`,
       );
     shader.fragmentShader =
@@ -182,6 +182,7 @@ export async function streetscape(map: District, light: Daylight) {
         float f=floor(vCourse.z+.5);
         if(f==11.||f==22.) {roughnessFactor=.49+.13*patina;metalnessFactor=.33;}
         if(f==16.||f==19.){roughnessFactor=(f==16.?.24:.31)+.12*patina;metalnessFactor=f==16.?.29:.68;}
+        if(f==40.){roughnessFactor=.21+.07*patina;metalnessFactor=.18;}
         if(f==17.||f==24.)roughnessFactor=.16;
         if(f==18.)roughnessFactor=.86;`,
         )
