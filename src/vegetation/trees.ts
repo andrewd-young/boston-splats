@@ -6,13 +6,13 @@ import splat from "../shaders/splat.glsl?raw";
 import type { Daylight } from "../render/daylight.ts";
 import * as T from "three";
 import { ProceduralSplats, SplatMesh, SplatModifier } from "gaussian-splat-lite";
-import { random, xyz, type Site } from "../generation/geography.ts";
+import { limbs, skeleton } from "./skeleton.ts";
+import { random, type Site } from "../generation/geography.ts";
 import { Batch, finish, frame } from "../render/geometry.ts";
 import { windField } from "../render/wind.ts";
 import breeze from "../shaders/breeze.glsl?raw";
 const field = windField(128);
-const limbs = 12,
-  forks = 4,
+const forks = 4,
   sprays = 4;
 const sway = new SplatModifier({
   glsl: splat.replace("#include <breeze>", breeze),
@@ -47,43 +47,6 @@ function limb(batch: Batch, a: T.Vector3, b: T.Vector3, r: number, s: number) {
       finish.bark,
     );
 }
-// Both levels start from exactly the same trunk and branch tips. Keep
-// structural randomness independent of how many leaves a shoot carries.
-function skeleton({ x, z, radius, lawn, garden, crownSpace }: Site, level: number) {
-  const rand = random(x + "," + z);
-  const form = random("habit:" + x + "," + z);
-  const broad = form() < 0.63;
-  const spread =
-    radius * (garden ? 1.16 : lawn ? 1.47 + rand() * 0.62 : (broad ? 1.59 : 1.31) + rand() * 0.45);
-  const height = spread * (broad ? 0.84 : 1.14);
-  const root = new T.Vector3(...xyz(x, level, z));
-  const fork = root
-    .clone()
-    .add(
-      new T.Vector3(
-        (rand() - 0.5) * 0.67,
-        (garden ? 1.15 : 2.15) + rand() * 0.7,
-        (rand() - 0.5) * 0.67,
-      ),
-    );
-  const tips = Array.from({ length: limbs }, (_, i) => {
-    const angle = i * 2.4 + rand() * 0.99;
-    const desired = spread * (Math.sqrt(1 - (i / limbs) ** 2) * 0.79 + 0.18 * rand());
-    const space = crownSpace?.[Math.round((angle * 8) / Math.PI) % 16] ?? Infinity;
-    const reach = Math.min(desired, Math.max(0.35, space - spread * 0.44));
-    return fork
-      .clone()
-      .add(
-        new T.Vector3(
-          Math.cos(angle) * reach,
-          height * ((lawn ? 0.29 : 0.46) + i * 0.084 + rand() * 0.31),
-          Math.sin(angle) * reach,
-        ),
-      );
-  });
-  return { root, fork, spread, tips, rand };
-}
-
 export function planting(
   sites: Site[],
   material: T.Material,
@@ -110,11 +73,12 @@ export function planting(
   for (const site of sites) {
     const { x, z, radius, lawn } = site;
     const level = map.terrain.elevation(x, z);
-    const { root, fork, spread, tips, rand } = skeleton(site, level);
+    const { root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
     const trunk = radius * (lawn ? 0.081 : site.garden ? 0.049 : 0.069);
     const leaf = random("leaf:" + x + "," + z);
     const branching = random("branches:" + x + "," + z);
-    const shade = leaf();
+    const warmth = habit === "column" ? 0.52 : habit === "vase" ? 0.78 : 1;
+    const shade = leaf() * warmth;
     const density = 0.79 + 0.25 * leaf();
     function cluster(center: T.Vector3, size: number, lit: number) {
       const twist = leaf() * 6.28;
@@ -205,14 +169,23 @@ export function planting(
     knee.x += 0.1 * rand() - 0.05;
     limb(wood, root, knee.clone().lerp(fork, 0.032), trunk * 1.33, trunk * 0.92);
     limb(wood, knee.clone().lerp(root, 0.053), fork, trunk * 0.94, trunk * 0.72);
-    const crown = fork.clone().add(new T.Vector3(rand() - 0.5, spread * 0.86, rand() - 0.5));
+    const crown = fork
+      .clone()
+      .add(
+        new T.Vector3(
+          rand() - 0.5,
+          spread * (habit === "column" ? 1.49 : habit === "vase" ? 0.63 : 0.86),
+          rand() - 0.5,
+        ),
+      );
     limb(wood, fork, crown, trunk * 0.72, 0.042);
-    const hue = rand();
+    const hue = rand() * warmth;
     for (const [i, tip] of tips.entries()) {
       const exposure = (tip.y - fork.y) / spread - 0.45;
       const base = fork.clone().lerp(crown, i * 0.056 + rand() * 0.21);
       const joint = base.clone().lerp(tip, 0.31 + rand() * 0.37);
       joint.y += rand() * 1.18 - 0.44;
+      if (habit === "vase") joint.y += spread * 0.17;
       joint.x += rand() * 0.84 - 0.42;
       joint.z += rand() * 0.84 - 0.42;
       // An ascending crotch turns out toward the light. Subordinate
@@ -223,13 +196,15 @@ export function planting(
       elbow.z += (branching() - 0.5) * 0.41;
       limb(wood, base, elbow.clone().lerp(joint, 0.045), trunk * 0.54, trunk * 0.38);
       limb(wood, elbow.clone().lerp(base, 0.06), joint, trunk * 0.4, trunk * 0.26);
-      cluster(joint.clone().lerp(tip, 0.35), spread * 0.26, 0.34 + 0.32 * exposure);
+      cluster(joint.clone().lerp(tip, 0.35), width * spread * 0.26, 0.34 + 0.32 * exposure);
       limb(wood, joint.clone().lerp(elbow, 0.035), tip, trunk * 0.27, 0.018);
       for (let j = 0; j < forks; j++) {
         const end = tip
           .clone()
           .add(
-            new T.Vector3(rand() - 0.5, rand() - 0.42, rand() - 0.5).multiplyScalar(spread * 0.53),
+            new T.Vector3(rand() - 0.5, rand() - 0.42, rand() - 0.5).multiplyScalar(
+              width * spread * 0.53,
+            ),
           );
         end.y = Math.max(end.y, level + (site.garden ? 1.12 : lawn ? 1.8 : 2.48) + 0.25 * spread);
         limb(
@@ -239,7 +214,7 @@ export function planting(
           0.024,
           0.006,
         );
-        cluster(end, spread * (0.172 + 0.07 * leaf()), 0.58 + 0.46 * exposure);
+        cluster(end, width * spread * (0.172 + 0.07 * leaf()), 0.58 + 0.46 * exposure);
         for (let k = 0; k < shoots; k++) {
           const a = k * 2.4 + rand(),
             v = rand() * 1.65 - 0.7,
@@ -267,7 +242,7 @@ export function planting(
             b = rand() * 2 - 1,
             c = Math.sqrt(1 - b * b);
           const delta = new T.Vector3(c * Math.cos(a), b, c * Math.sin(a)).multiplyScalar(
-            spread * 0.27 * Math.cbrt(rand()),
+            width * spread * 0.27 * Math.cbrt(rand()),
           );
           const p = delta.clone().add(end),
             size = Math.min(5.4, spread) * (0.009 + 0.012 * rand());
@@ -352,12 +327,12 @@ export function distantTree(
   cards: ReturnType<typeof distantFoliage>,
   level: number,
 ) {
-  const { root, fork, spread, tips, rand } = skeleton(site, level);
+  const { root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
   root.y -= level + 0.03;
   limb(batch, root, fork, site.radius * 0.064, site.radius * 0.044);
   for (const [i, tip] of tips.entries()) {
     limb(batch, fork, tip, site.radius * 0.029, 0.018);
-    const w = 0.33 + spread * (0.48 + rand() * 0.11);
+    const w = 0.33 + width * spread * (0.48 + rand() * 0.11);
     const a = rand() * Math.PI;
     for (let j = 0; j < 2; j++)
       cards.cluster(
@@ -366,7 +341,17 @@ export function distantTree(
         tip.z,
         w,
         a + j * 1.57,
-        i < 4 ? 0x476522 : i < 8 ? 0x759733 : 0x98b648,
+        habit === "column"
+          ? i < 4
+            ? 0x385726
+            : i < 8
+              ? 0x537b38
+              : 0x82a446
+          : i < 4
+            ? 0x476522
+            : i < 8
+              ? 0x759733
+              : 0x98b648,
       );
   }
 }
