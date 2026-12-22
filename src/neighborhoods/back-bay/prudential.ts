@@ -18,7 +18,24 @@ const letters = [
   "0,10 5,10 5,8.9 3.7,8.9 3.7,1.1 5,1.1 5,0 0,0 0,1.1 1.3,1.1 1.3,8.9 0,8.9",
   "0,0 0,1.1 1,1.1 4.4,10 6.2,10 9.6,1.1 10.6,1.1 10.6,0 5.9,0 5.9,1.1 7.1,1.1 6.4,3 3.1,3 2.4,1.1 3.6,1.1 3.6,0/3.5,4.1 4.8,7.6 6,4.1",
   "0,10 5,10 5,8.9 3.6,8.9 3.6,1.1 6.8,1.1 7.3,3.5 8.5,3.5 8.5,0 0,0 0,1.1 1.3,1.1 1.3,8.9 0,8.9",
-].map((letter) => {
+].map(outline);
+
+// Narrow aluminum letters at the two street entrances.
+const mallGlyphs: Record<string, string> = {
+  P: "0,0 0,10 4,10 5.5,9.4 6,8 6,6 5.5,4.6 4,4 1,4 1,0/1,5 4,5 5,6 5,8 4,9 1,9",
+  R: "0,0 0,10 4,10 6,9 6,5.5 4,4.5 6.4,0 5.15,0 2.9,4.5 1,4.5 1,0/1,5.5 4,5.5 5,6.3 5,8.4 4,9 1,9",
+  U: "0,10 1,10 1,2 2,1 4,1 5,2 5,10 6,10 6,2 4.5,0 1.5,0 0,2",
+  D: "0,0 0,10 4,10 6,8 6,2 4,0/1,1 4,1 5,2.5 5,7.5 4,9 1,9",
+  E: "0,0 0,10 5.6,10 5.6,9 1,9 1,5.6 5,5.6 5,4.6 1,4.6 1,1 5.6,1 5.6,0",
+  N: "0,0 0,10 1,10 5,2.5 5,10 6,10 6,0 5,0 1,7.5 1,0",
+  T: "0,10 6,10 6,9 3.5,9 3.5,0 2.5,0 2.5,9 0,9",
+  I: "0,0 0,10 1,10 1,0",
+  A: "0,0 3,10 4,10 7,0 5.9,0 5,3 2,3 1.1,0/2.3,4 4.7,4 3.5,8.3",
+  L: "0,10 1,10 1,1 5.4,1 5.4,0 0,0",
+  C: "6,7 5,7 5,8 4,9 2,9 1,8 1,2 2,1 4,1 5,2 5,3 6,3 6,1.7 4.4,0 1.6,0 0,1.7 0,8.3 1.6,10 4.4,10 6,8.3",
+};
+const mallLetters = [..."PRUDENTIALCENTER"].map((c) => outline(mallGlyphs[c]));
+function outline(letter: string) {
   const rings = letter.split("/").map((path) =>
     path.split(" ").map((pair) => {
       const [x, y] = pair.split(",").map(Number);
@@ -30,33 +47,52 @@ const letters = [
     width: Math.max(...rings[0].map((p) => p.x)),
     triangles: ShapeUtils.triangulateShape(rings[0], rings.slice(1)),
   };
-});
+}
 
-function sign(b: Batch, { at, box, length }: ReturnType<typeof frame>) {
-  const gap = 1.25,
-    width = length * 0.68,
-    scale = width / letters.reduce((sum, l) => sum + l.width + gap, -gap);
-  const white = new Color(0xfffcf7);
-  let x = (length - width) / 2;
+export function centerLetters(
+  b: Batch,
+  f: ReturnType<typeof frame>,
+  y: number,
+  d: number,
+  color: number,
+) {
+  channelLetters(b, f, mallLetters, y, d, color);
+}
+function sign(b: Batch, f: ReturnType<typeof frame>) {
+  const x = f.length * 0.16;
   for (const y of [216.9, 220.1])
-    box(x - 0.2, x + width + 0.2, y, y + 0.12, 0.2, 0.46, 0x50565a, finish.metal);
-  for (const letter of letters) {
-    const point = (p: Vector2, d: number) => at(x + p.x * scale, 217 + p.y * 0.32, d);
+    f.box(x - 0.2, f.length - x + 0.2, y, y + 0.12, 0.2, 0.46, 0x50565a, finish.metal);
+  channelLetters(b, f, letters, 217, 0.46, 0xfffcf7);
+}
+function channelLetters(
+  b: Batch,
+  { at, length }: ReturnType<typeof frame>,
+  text: typeof letters,
+  y: number,
+  d: number,
+  tint: number,
+) {
+  const tower = text === letters;
+  const gap = tower ? 1.25 : 3.4,
+    width = length * (tower ? 0.68 : 0.87),
+    space = tower ? 0 : 6;
+  const scale = width / text.reduce((sum, l) => sum + l.width + gap, space - gap);
+  const vertical = tower ? 0.32 : Math.min(0.069, scale * 1.12);
+  const depth = tower ? 0.33 : 0.085;
+  const white = new Color(tint);
+  let x = (length - width) / 2;
+  for (const [index, letter] of text.entries()) {
+    if (index === 10) x += space * scale;
+    const point = (p: Vector2, offset: number) =>
+      at(x + p.x * scale, y + p.y * vertical, d + offset);
     const base = b.positions.length / 3;
     for (const ring of letter.rings)
-      for (const p of ring) b.vertex(point(p, 0.79), white, p.x, p.y, finish.illuminated);
+      for (const p of ring) b.vertex(point(p, depth), white, p.x, p.y, finish.illuminated);
     for (const [a, c, d] of letter.triangles) b.indices.push(base + a, base + c, base + d);
     for (const ring of letter.rings)
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length];
-        b.quad(
-          point(p, 0.46),
-          point(q, 0.46),
-          point(q, 0.79),
-          point(p, 0.79),
-          0x37383b,
-          finish.metal,
-        );
+        b.quad(point(p, 0), point(q, 0), point(q, depth), point(p, depth), 0x37383b, finish.metal);
       });
     x += (letter.width + gap) * scale;
   }

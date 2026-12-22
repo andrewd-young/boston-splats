@@ -154,7 +154,10 @@ test("sill shelter survives static batching without changing finish IDs or expos
     packed.slice(0, 4).map((v) => v >> 6),
     [0, 0, 3, 3],
   );
-  assert.deepEqual(packed.slice(4, 8), Array(4).fill(finish.granite));
+  assert.deepEqual(
+    packed.slice(4).map((v) => v % 64),
+    Array(24).fill(finish.granite),
+  );
   assert.deepEqual(
     packed.slice(20, 24).map((v) => v >> 6),
     [3, 3, 1, 1],

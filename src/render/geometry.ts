@@ -53,6 +53,11 @@ export const finish = {
   ballast: 38,
   coloredAsphalt: 39,
   autoPaint: 40,
+  redBrick: 41,
+  wornBrick: 42,
+  room: 43,
+  rail: 44,
+  railHead: 45,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;
@@ -173,6 +178,24 @@ export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point, facade = fal
       sheltered ? belowLedge : undefined,
     );
   }
+  // Each opening has its own local coordinates. Encode the room variant in
+  // the integer part of the horizontal coordinate without adding an attribute.
+  function room(
+    l: number,
+    r: number,
+    b: number,
+    t: number,
+    d: number,
+    tint: number,
+    variant: number,
+  ) {
+    const start = batch.courses.length;
+    face(l, r, b, t, d, tint, finish.room);
+    for (let i = 0; i < 4; i++) {
+      batch.courses[start + i * 3] = (variant & 255) * 2 + (i === 1 || i === 2 ? 1 : 0);
+      batch.courses[start + i * 3 + 1] = i < 2 ? 0 : 1;
+    }
+  }
   function box(
     l: number,
     r: number,
@@ -193,11 +216,25 @@ export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point, facade = fal
       j = at(r, t, d),
       k = at(l, t, d);
     const inset = facade && d - back > 0.06 && back <= 0.025;
-    batch.quad(a, h, k, g, color, 0, 0, 1, inset ? leftReturn : undefined);
-    batch.quad(i, e, f, j, color, 0, 0, 1, inset ? rightReturn : undefined);
-    batch.quad(k, j, f, g, color, kind, 0, 1, inset ? topReturn : undefined);
-    batch.quad(a, e, i, h, color, 0, 0, 1, inset ? underside : undefined);
-    batch.quad(e, a, g, f, color);
+    // Wrap masonry around reveals, retaining the metre scale at each corner.
+    const brick = kind === finish.brick || kind === finish.redBrick || kind === finish.wornBrick;
+    const stone = kind === finish.stone || kind === finish.litStone;
+    const side =
+      brick ||
+      stone ||
+      kind === finish.granite ||
+      kind === finish.wood ||
+      kind === finish.metal ||
+      kind === finish.litTrim ||
+      kind === finish.concrete
+        ? kind
+        : finish.plain;
+    const cap = brick || stone ? finish.granite : kind;
+    batch.quad(a, h, k, g, color, side, l - (d - back), d - back, inset ? leftReturn : undefined);
+    batch.quad(i, e, f, j, color, side, r, d - back, inset ? rightReturn : undefined);
+    batch.quad(k, j, f, g, color, cap, 0, 1, inset ? topReturn : undefined);
+    batch.quad(a, e, i, h, color, side ? cap : 0, 0, 1, inset ? underside : undefined);
+    batch.quad(e, a, g, f, color, side, -r, r - l);
   }
-  return { at, face, box, length };
+  return { at, face, box, room, length };
 }

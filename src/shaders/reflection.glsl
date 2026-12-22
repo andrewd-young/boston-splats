@@ -4,7 +4,7 @@ if(finishId==28.){
   float lettering=texture2D(letters,vCourse.xy).a;
   if(abs(vCourse.x-.5)<.49) outgoingLight=mix(outgoingLight,vec3(.86,.68,.45),lettering);
 }
-if(finishId==3.){
+if(finishId==3.||finishId==43.){
   vec3 ray=normalize(vWorld-cameraPosition);
   vec3 n=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
   vec3 r=reflect(ray,n);
@@ -16,30 +16,36 @@ if(finishId==3.){
   r=normalize(r+offset*.016);
   r.y+=.008*wobble;
   vec3 reflected=textureLod(streetView,r,.65).rgb;
-  float height=vWorld.y-clamp(.003*vWorld.z,-.36,.36);
-  float blinds=smoothstep(.65,.98,fract(vCourse.y*10.))*step(4.,height);
-  float slatLight=1.-smoothstep(.009,.042,fwidth(vCourse.y));
-  float shade=step(.48,grain(floor(vWorld.xz*.06)+floor(height*.25)));
-  float occupied=step(.59,grain(floor(vWorld.xz*.10)+floor(height*.25)));
-  float warm=mix(.32,.93,grain(floor(vWorld.xz*.33)+floor(height*.25)));
-  outgoingLight+=night*occupied*vec3(.68,.37,.15)*warm*(.77+.23*blinds);
-  outgoingLight+=vec3(.064,.047,.032)*blinds*shade*slatLight;
+  if(finishId==43.){
+    vec3 inside=roomLight(vCourse.xy,ray,n);
+    outgoingLight=mix(inside,.52*outgoingLight,smoothstep(32.,72.,length(offset)));
+  }else{
+    float height=vWorld.y-clamp(.003*vWorld.z,-.36,.36);
+    float blinds=smoothstep(.65,.98,fract(vCourse.y*10.))*step(4.,height);
+    float slatLight=1.-smoothstep(.009,.042,fwidth(vCourse.y));
+    float shade=step(.48,grain(floor(vWorld.xz*.06)+floor(height*.25)));
+    float occupied=step(.59,grain(floor(vWorld.xz*.10)+floor(height*.25)));
+    float warm=mix(.32,.93,grain(floor(vWorld.xz*.33)+floor(height*.25)));
+    outgoingLight+=night*occupied*vec3(.68,.37,.15)*warm*(.77+.23*blinds);
+    outgoingLight+=vec3(.064,.047,.032)*blinds*shade*slatLight;
+  }
   outgoingLight=mix(outgoingLight,reflected*vec3(.69,.82,.89),.24+.56*fresnel);
 }
 if(finishId==27.){
   float fold=.78+.22*abs(inverseTransformDirection(normal,viewMatrix).z)+.09*noiseAt(vWorld.xy*38.);
   outgoingLight=outgoingLight*.62+vColor.rgb*vec3(.89,.69,.48)*fold;
 }
-if(finishId==40.||finishId==11.||finishId==16.||finishId==17.||finishId==19.||finishId==22.||finishId==24.){
+bool polished=finishId==19.||finishId==45.;
+if(finishId==40.||finishId==11.||finishId==16.||finishId==17.||polished||finishId==22.||finishId==24.){
   vec3 ray=normalize(vWorld-cameraPosition);
   vec3 n=inverseTransformDirection(normal,viewMatrix);
   float grazing=pow(1.-abs(dot(ray,n)),4.);
   vec3 r=reflect(ray,n);
   bool glazing=finishId==17.||finishId==24.;
   bool coat=finishId==40.;
-  float gloss=coat?.82:glazing?1.05:finishId==16.?1.55:finishId==19.?2.5:3.9;
+  float gloss=coat?.82:glazing?1.05:finishId==16.?1.55:polished?2.5:3.9;
   vec3 light=textureLod(streetView,r,gloss+patina*.3).rgb;
-  float strength=coat?.055:glazing?.23:finishId==19.?.38:finishId==16.?.078:.055;
+  float strength=coat?.055:glazing?.23:polished?.38:finishId==16.?.078:.055;
   outgoingLight=mix(outgoingLight,light,strength+grazing*(coat?.77:.46));
 }
 if(finishId==30.){

@@ -129,3 +129,53 @@ test("residential stairs match the high sill only where the front walk fits", ()
   forecourts([tight], [], style, (x) => x < 8);
   assert.ok(!tight.courts?.some((c) => c.kind === "stoop"));
 });
+
+test("brick courses keep the building finish and physical width on projected bays at both distances", () => {
+  const variants = new Set<number>();
+  for (let i = 0; i < 24; i++) {
+    const w = { ...store(), id: "lot-" + i, kind: "brick", oriel: true };
+    const materials = new Set<number>();
+    for (const near of [false, true]) {
+      const batch = new Batch();
+      frontage(batch, w, { ...style, apartment: true }, near ? new Instances() : undefined);
+      let projected = false;
+      for (let j = 0; j < batch.courses.length; j += 12) {
+        const kind = batch.courses[j + 2] % 64;
+        if (kind !== finish.redBrick && kind !== finish.wornBrick && kind !== finish.brick)
+          continue;
+        materials.add(kind);
+        const dx = batch.positions[j + 3] - batch.positions[j],
+          dz = batch.positions[j + 5] - batch.positions[j + 2];
+        if (Math.abs(dx) > 0.1) projected = true;
+        assert.ok(Math.abs(batch.courses[j + 3] - batch.courses[j] - Math.hypot(dx, dz)) < 1e-6);
+      }
+      assert.ok(projected);
+    }
+    assert.equal(materials.size, 1);
+    for (const kind of materials) variants.add(kind);
+  }
+  assert.deepEqual(variants, new Set([finish.redBrick, finish.wornBrick]));
+});
+
+test("recessed glazing retains the same room and full pane coordinates at both distances", () => {
+  const w = { ...store(), kind: "brick" };
+  const rooms = (near: boolean) => {
+    const b = new Batch();
+    frontage(b, w, style, near ? new Instances() : undefined);
+    const openings = [];
+    for (let i = 0; i < b.courses.length; i += 12) {
+      if (b.courses[i + 2] !== finish.room) continue;
+      if (near) assert.ok(b.positions[i] < w.a[0] - 0.28);
+      const u = b.courses[i];
+      assert.deepEqual(
+        b.courses.slice(i, i + 12).filter((_, j) => j % 3 !== 2),
+        [u, 0, u + 1, 0, u + 1, 1, u, 1],
+      );
+      openings.push(u);
+    }
+    return openings;
+  };
+  const close = rooms(true);
+  assert.ok(new Set(close).size > 4);
+  assert.deepEqual(close, rooms(false));
+});

@@ -29,6 +29,23 @@ export async function renderShaders() {
   light.follow(0, 0);
   const map = district(backBay.data, backBay.profile);
   const { material, capture, glazing, surroundings } = await streetscape(map, light);
+  const compile = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    // The two halves of every scan must be opaque and independent of the
+    // previous canvas draw, including when a rectangular scan loads last.
+    for (const name of ["earth", "earthNR"]) {
+      const { data, width, height, depth } = shader.uniforms[name].value.image;
+      const stride = width * height * 4;
+      const rows = new Set<string>();
+      for (let layer = 0; layer < depth; layer++) {
+        const start = layer * stride;
+        if (data[start + 3] !== 255) throw Error("Incomplete " + name + " layer " + layer);
+        rows.add(data.slice(start, start + 64).join(","));
+      }
+      if (rows.size !== depth) throw Error("Repeated first row in " + name);
+    }
+  };
   const illuminate = streetLights(scene, map.sites, light);
   illuminate(0, 0);
   scene.add(stones(new Float32Array([0, 0, -2, 3, 0.15, 0.08, 0.11, 1, 0, 0.6, 0.2]), -4, 0));

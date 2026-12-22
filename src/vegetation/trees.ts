@@ -11,6 +11,9 @@ import { windField } from "../render/wind.ts";
 const field = windField(128);
 const forks = 4,
   sprays = 4;
+function taperAt(i: number) {
+  return 1 - 0.54 * (i / (limbs - 1)) ** 5;
+}
 function limb(batch: Batch, a: T.Vector3, b: T.Vector3, r: number, s: number) {
   const axis = b.clone().sub(a).normalize();
   const u = new T.Vector3(0, 0, 1).cross(axis).normalize(),
@@ -60,21 +63,30 @@ export function planting(
   for (const site of sites) {
     const { x, z, radius, lawn } = site;
     const level = map.terrain.elevation(x, z);
-    const { root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
-    const trunk = radius * (lawn ? 0.081 : site.garden ? 0.049 : 0.069);
+    const { height, root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
+    const upright = habit === "fastigiate";
+    const trunk = (upright ? 0.73 : 1) * radius * (lawn ? 0.081 : site.garden ? 0.049 : 0.069);
     const leaf = random("leaf:" + x + "," + z);
     const branching = random("branches:" + x + "," + z);
-    const warmth = habit === "column" ? 0.52 : habit === "vase" ? 0.78 : 1;
+    const warmth = upright ? 0.39 : habit === "column" ? 0.52 : habit === "vase" ? 0.78 : 1;
     const shade = leaf() * warmth;
     const density = 0.79 + 0.25 * leaf();
     function cluster(center: T.Vector3, size: number, lit: number) {
+      // Fill the gaps between ascending branches with overlapping sprays.
+      // Keep their bases close to the leader as the crown tapers.
+      if (upright) size *= 2.48;
       const twist = leaf() * 6.28;
       for (let j = 0; j < sprays; j++) {
         const a = twist + j * 2.4;
         const origin = center
           .clone()
-          .addScaledVector(new T.Vector3(Math.cos(a), leaf() - 0.5, Math.sin(a)), size * 0.62);
-        q.setFromEuler(e.set(-0.12 - leaf() * 1.48, a, leaf() * 3, "YXZ"));
+          .addScaledVector(
+            new T.Vector3(Math.cos(a), leaf() - 0.5, Math.sin(a)),
+            size * (upright ? 0.27 : 0.62),
+          );
+        q.setFromEuler(
+          e.set(upright ? -0.34 + leaf() * 0.68 : -0.12 - leaf() * 1.48, a, leaf() * 3, "YXZ"),
+        );
         fill.mesh.setMatrixAt(
           fan,
           matrix.compose(origin, q, scale.setScalar(size * density * (0.86 + 0.3 * leaf()))),
@@ -161,15 +173,18 @@ export function planting(
       .add(
         new T.Vector3(
           rand() - 0.5,
-          spread * (habit === "column" ? 1.49 : habit === "vase" ? 0.63 : 0.86),
+          upright
+            ? height * 0.98
+            : spread * (habit === "column" ? 1.49 : habit === "vase" ? 0.63 : 0.86),
           rand() - 0.5,
         ),
       );
     limb(wood, fork, crown, trunk * 0.72, 0.042);
     const hue = rand() * warmth;
     for (const [i, tip] of tips.entries()) {
-      const exposure = (tip.y - fork.y) / spread - 0.45;
-      const base = fork.clone().lerp(crown, i * 0.056 + rand() * 0.21);
+      const exposure = upright ? i / limbs : (tip.y - fork.y) / spread - 0.45;
+      const taper = upright ? taperAt(i) : 1;
+      const base = fork.clone().lerp(crown, upright ? i * 0.073 : i * 0.056 + rand() * 0.21);
       const joint = base.clone().lerp(tip, 0.31 + rand() * 0.37);
       joint.y += rand() * 1.18 - 0.44;
       if (habit === "vase") joint.y += spread * 0.17;
@@ -183,14 +198,14 @@ export function planting(
       elbow.z += (branching() - 0.5) * 0.41;
       limb(wood, base, elbow.clone().lerp(joint, 0.045), trunk * 0.54, trunk * 0.38);
       limb(wood, elbow.clone().lerp(base, 0.06), joint, trunk * 0.4, trunk * 0.26);
-      cluster(joint.clone().lerp(tip, 0.35), width * spread * 0.26, 0.34 + 0.32 * exposure);
+      cluster(joint.clone().lerp(tip, 0.35), width * spread * 0.26 * taper, 0.34 + 0.32 * exposure);
       limb(wood, joint.clone().lerp(elbow, 0.035), tip, trunk * 0.27, 0.018);
       for (let j = 0; j < forks; j++) {
         const end = tip
           .clone()
           .add(
             new T.Vector3(rand() - 0.5, rand() - 0.42, rand() - 0.5).multiplyScalar(
-              width * spread * 0.53,
+              width * spread * 0.53 * taper,
             ),
           );
         end.y = Math.max(end.y, level + (site.garden ? 1.12 : lawn ? 1.8 : 2.48) + 0.25 * spread);
@@ -201,14 +216,17 @@ export function planting(
           0.024,
           0.006,
         );
-        cluster(end, width * spread * (0.172 + 0.07 * leaf()), 0.58 + 0.46 * exposure);
+        cluster(end, width * spread * taper * (0.172 + 0.07 * leaf()), 0.58 + 0.46 * exposure);
         for (let k = 0; k < shoots; k++) {
           const a = k * 2.4 + rand(),
-            v = rand() * 1.65 - 0.7,
+            v = upright ? 0.24 + 0.74 * rand() : rand() * 1.65 - 0.7,
             h = Math.sqrt(1 - v * v);
           const axis = new T.Vector3(h * Math.cos(a), v, h * Math.sin(a));
           q.setFromUnitVectors(new T.Vector3(1, 0, 0), axis);
-          const w = (lawn ? 1 : 1.17) * Math.min(1.08, 0.21 * spread) * (0.86 + 0.34 * rand());
+          const w =
+            (upright ? 0.95 * taper : lawn ? 1 : 1.17) *
+            Math.min(1.08, 0.21 * spread) *
+            (0.86 + 0.34 * rand());
           const lit = T.MathUtils.clamp(
             0.32 + 0.34 * axis.y + 0.3 * exposure + rand() * 0.23,
             0,
@@ -272,7 +290,9 @@ export function distantTree(
   limb(batch, root, fork, site.radius * 0.064, site.radius * 0.044);
   for (const [i, tip] of tips.entries()) {
     limb(batch, fork, tip, site.radius * 0.029, 0.018);
-    const w = 0.33 + width * spread * (0.48 + rand() * 0.11);
+    const w =
+      (0.33 + width * spread * (0.48 + rand() * 0.11)) *
+      (habit === "fastigiate" ? 1.22 * taperAt(i) : 1);
     const a = rand() * Math.PI;
     for (let j = 0; j < 2; j++)
       cards.cluster(
@@ -281,7 +301,7 @@ export function distantTree(
         tip.z,
         w,
         a + j * 1.57,
-        habit === "column"
+        habit === "column" || habit === "fastigiate"
           ? i < 4
             ? 0x385726
             : i < 8

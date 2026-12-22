@@ -1,3 +1,4 @@
+import { arcade, portal, portalBarrier, type Portal } from "./arcade.ts";
 import { prudential } from "./prudential.ts";
 import { hatch, concertLawn } from "./hatch.ts";
 import { harvard } from "./harvard.ts";
@@ -17,6 +18,31 @@ function corridor(l: number, r: number): MultiPolygon {
 }
 import type { Neighborhood } from "../../generation/neighborhood.ts";
 
+const mallFinish = { stone: 0xc6b9a8, aluminum: 0xb9c3c5, bronze: 0x383937, glass: 0x425966 };
+// Boylston arcade and Huntington / Belvidere respectively.
+const entrances: Portal[] = [
+  {
+    form: "pavilion",
+    a: [-50.45, -500.5],
+    b: [-50.45, -514.4],
+    head: 15.94,
+    returnDepth: 10.6,
+    canopy: 4.55,
+    drums: 2,
+    letters: 0xc1cccb,
+  },
+  {
+    form: "rotunda",
+    a: [268.54, -555.38],
+    b: [268.54, -546.85],
+    head: 16.75,
+    returnDepth: 7.6,
+    canopy: 3.1,
+    drums: 2,
+    letters: 0xb2b4a6,
+  },
+];
+const entranceBarriers = entrances.map(portalBarrier);
 export const profile: Neighborhood = {
   name: "Back Bay",
   start: { x: -167.2, z: -103, yaw: 0.018, pitch: 0.09 },
@@ -31,7 +57,7 @@ export const profile: Neighborhood = {
     ["Newbury St", -161, -650],
     ["Boylston St", -66, -329],
     ["Copley Square", -9, 8],
-    ["Prudential", 92, -553],
+    ["Prudential Center", 92, -553],
     ["Hatch Shell", -690, 490],
     ["Harvard Bridge", -923, -952],
   ],
@@ -47,6 +73,8 @@ export const profile: Neighborhood = {
       dropChance: 0.42,
     },
     orielChance: 0.74,
+    windowInset: 0.31,
+    sashColors: [0x35332d, 0x493731, 0xb7ac96, 0x233732],
     bricks: [0x904639, 0x9c503b, 0x794032, 0xb06348, 0x874737],
     bayWidth: 3.15,
     stoneBayWidth: 4.4,
@@ -54,6 +82,21 @@ export const profile: Neighborhood = {
   },
   sections: [
     concertLawn,
+    // Preserve the clear pedestrian approach to the glass pavilion.
+    {
+      id: "boylston-arcade",
+      area: [
+        [
+          [
+            [-59, -513],
+            [-50, -513],
+            [-50, -504],
+            [-59, -504],
+          ],
+        ],
+      ],
+      parkTrees: false,
+    },
     { id: "marlborough", area: corridor(-416, -372), paving: "brick" },
     { id: "beacon", area: corridor(-510, -466), paving: "brick" },
     {
@@ -78,14 +121,42 @@ export const profile: Neighborhood = {
       parkTrees: false,
     },
   ],
-  landmarks: [...copley, prudential, hatch, harvard],
+  landmarks: [
+    ...copley,
+    prudential,
+    {
+      id: "prudential-center",
+      name: "Shops at Prudential Center",
+      anchor: [110, -523],
+      viewDistance: 540,
+      sites: [
+        [-52.2, -501.2],
+        [-52.2, -513.5],
+        [270.45, -556.45],
+        [270.45, -545.8],
+        [268.98, -557.2],
+        [268.98, -545.05],
+      ].map(([x, z]) => ({ kind: "planter", x, z, radius: 0 })),
+      podium: {
+        buildings: { B014343: 30, B014350: 50, B014349: 42, B014346: 32, B014352: 41 },
+        draw: arcade(mallFinish, entranceBarriers),
+      },
+      support(x, z) {
+        if (entranceBarriers.some((blocked) => blocked(x, z))) return null;
+      },
+      asset(batch, { panes }) {
+        for (const entry of entrances) portal(batch, entry, mallFinish, panes);
+      },
+    },
+    hatch,
+    harvard,
+  ],
   groveSeed: "Esplanade grove",
   distantScenery: (x) => x < -960,
   waterfront: {
     // Keep the Copley fountain separate from the Charles and lagoon.
     reflective: ([outer]) => outer.every(([x]) => x <= -500),
     visible: (x) => x < -385,
-    preloadTimber: (x) => x < -480,
     level: -0.54,
     shoreBounds: [-1536, -1344, -512, 704],
     exposureAxis: [1, 0],

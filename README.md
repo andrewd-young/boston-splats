@@ -41,6 +41,8 @@ Open the local URL printed by the development server.
 
 **Walk Huntington.** From the Northeastern platforms, cross toward the brick walks of Krentzman Quad. Follow the shared red bus and bike lanes toward the tunnel mouth. Farther along, the middle lanes drop below Mass Ave at Symphony. Enter on a ramp to stay below the intersection. Selecting the intersection from the map lands you on the upper street.
 
+**Visit Prudential Center.** Follow Boylston Street west from Copley Square to the glass pavilion with the white canopy. The other entrance faces Huntington Avenue at Belvidere, near Christian Science Plaza. Both are exterior landmarks. The mall interior is closed to walking.
+
 **Find the waterfront.** Open the map and look just left of the Esplanade label. Three straight docks extend upward from the long island. Click the path at the base of the middle dock, then drag left to face the Charles. The small bridge just below the dock on the map crosses the lagoon.
 
 ## Build and check
@@ -58,7 +60,7 @@ The production build includes the map, shaders, renderer, lamp kit and local mat
 
 The walkable district includes East Fenway through Forsyth Street, Back Bay, Copley Square, the Commonwealth Avenue Mall, and Esplanade paths and crossings. Across the river, simplified building shapes represent Cambridge.
 
-- **Buildings.** City roof outlines approximate street-level footprints. East Fenway uses inferred footprints and heights fitted to mapped streets. The Northeastern frontage suggests campus materials and scale. Individual campus buildings are approximate. Storefronts, shop names and window spacing are inferred. Copley landmarks and the Prudential Tower use custom geometry registered in the [Back Bay profile](src/neighborhoods/back-bay/profile.ts).
+- **Buildings.** City roof outlines approximate street-level footprints. East Fenway uses inferred footprints and heights fitted to mapped streets. The [Fenway profile](src/neighborhoods/fenway/profile.ts) assigns masonry halls to whole footprints around Krentzman Quad and the residence halls. Individual building identities and the campus boundary are approximate. Storefronts, shop names and window spacing are inferred. Copley landmarks, the Prudential Tower and the two Prudential Center entrances use custom geometry registered in the [Back Bay profile](src/neighborhoods/back-bay/profile.ts).
 - **Land and water.** The street grade, small variations in park elevation and water depth near the banks are estimates. The river surface is level.
 - **Street and park details.** Cars, benches, boats, signs, street equipment, dock profiles and planting beyond the tree inventory are illustrative. Café seating and fountain effects are omitted.
 - **Movement.** Collision checks account for buildings, water and changes in deck height. You can pass through small props and railings.
@@ -131,6 +133,8 @@ The [sun camera](src/render/sun.ts) moves in whole shadow texels. The [street sh
 
 Try 19:50 from the Harvard Bridge looking west along the Charles, then 22:00 under the trees on Commonwealth Avenue. The clock stays at the selected time until adjusted or reloaded. It approximates a summer day without a calendar or weather feed.
 
+The [tree planner](src/generation/trees.ts) chooses a crown form once per site for both detail levels and skylight. Neighborhood sections can supply a `treeMix` for streets and lawns. Successive street runs cycle through the listed forms. Optional `courtSpacing` in metres enables smaller trees on clear paved walks beside walls, away from entry segments and plazas. Narrow strips favor upright trees. The open center of Krentzman Quad stays clear.
+
 The [tree generator](src/vegetation/trees.ts) combines folded leaves and curved twig fans. The [twig texture](src/vegetation/twig.ts) stores leaf brightness, two slopes and coverage in one mipmapped sample. Each folded blade filters sunlight more strongly along its central rib. Gaps expose the background and multisample coverage softens the edges. Both forms use [shadowed sunlight](src/shaders/transmission.glsl) for backlighting. The [canopy pass](src/render/crown.ts) accumulates continuous coverage from those same fans above four heights in one filtered texture. This lets the wind move shadows smoothly across the pavement. Buildings, trunks and other solid objects keep their own depth map, which refreshes when the sun moves, tiles stream, the reflection probe relocates or the walker moves a metre from the last shadow position.
 
 ### Assets and materials
@@ -139,7 +143,13 @@ The [tree generator](src/vegetation/trees.ts) combines folded leaves and curved 
 
 Before shipping a new asset family, inspect one example at arm’s length, from across the street and during a walk past it. Check the outline against a real reference, look for floating joints or missing contact shadows, and watch how highlights travel across materials. If a placeholder shape or abrupt detail change is still visible, revise the shared design before repeating it across the district.
 
-The project generates the city layout, placement and variation from code and geographic data. It combines generated forms with reusable assets. Current examples include the lamp kit and locally bundled CC0 surface maps from Poly Haven and ambientCG. Timber textures load as you approach the waterfront. See [local surface maps](data/SOURCES.md#local-surface-maps) for sources and physical scale.
+The project generates the city layout, placement and variation from code and geographic data. It combines generated forms with reusable assets. Current examples include the lamp kit and locally bundled CC0 surface maps from Poly Haven and ambientCG. Rail ties and dock boards share the timber maps loaded at startup. See [local surface maps](data/SOURCES.md#local-surface-maps) for sources and physical scale.
+
+[Frontages](src/buildings/frontage.ts) choose brick by building ID at both detail levels. Projected bays use the length of each facet to continue the courses. The [surface shader](src/shaders/surface.glsl) reads color and packed OpenGL normals and roughness from matching layers in the [material loader](src/render/material.ts). Keep the layer order in sync. Mineral grain follows the dominant face of sills, risers and jambs. The shelter gradient under sills and cornices also controls runoff.
+
+The [Back Bay profile](src/neighborhoods/back-bay/profile.ts) defines the Prudential Center podium parcels, height cutoffs, palette, portals and planting. The portal dimensions also set their walking boundaries. Repeated storefronts stream with the original façade tiles. The entrances share one landmark batch and a reflective glass layer. In [Fenway](src/neighborhoods/fenway/profile.ts), `wholeBuildings` selects all walls by the building ID of each roof whose mean vertex position falls in the section. The default section rule still uses wall midpoints.
+
+Close brickwork uses a filtered displacement map for parallax. Ordinary recessed windows use a box viewed through the sash with curtains, shades and furnishings at different depths. These interiors are visual approximations. Projected bays and retail display windows have their own glazing.
 
 Contributors can use assets from any provider whose terms allow the intended use and distribution in the browser build. Keep runtime files local, record provenance and required credits in [data/SOURCES.md](data/SOURCES.md), and follow the [project conventions](AGENTS.md).
 
@@ -170,7 +180,7 @@ The task runs independently of GLSL Lint settings. GLSL Lint 1.9.2 has no per-fi
 
 ### Reusing divided streets
 
-The [corridor builder](src/streets/corridor.ts) measures distances from a start point along each straight section of a mapped street. The neighborhood supplies the endpoints, crossing intervals, verge offsets and optional shared lane width and nominal curb distance in metres. Lane edges sample the road polygons on each side. Use successive sections for bends or changes in layout. The [Fenway profile](src/neighborhoods/fenway/profile.ts) combines a boulevard, a two-level underpass and a [light rail reservation](src/streets/lightRail.ts). These share the ground mesh, planting inventory and walking surface. Subway paths are schematic map data. The rendered tracks supply their own surface path and stop.
+The [corridor builder](src/streets/corridor.ts) measures distances from a start point along each straight section of a mapped street. The neighborhood supplies the endpoints, crossing intervals, verge offsets and optional shared lane width and nominal curb distance in metres. Lane edges and sidewalk fixtures sample the road polygons independently on each side. Even without parking records, each uninterrupted run proposes lamps, planted pits and curb furniture. The street generator checks these against the existing inventory, walk clearance and crossings. The optional banner selects a single-letter panel from the neighborhood atlas. Use successive sections for bends or changes in layout. The [Fenway profile](src/neighborhoods/fenway/profile.ts) combines a boulevard, a two-level underpass and a [light rail reservation](src/streets/lightRail.ts). These share the ground mesh, planting inventory and walking surface. Subway paths are schematic map data. The rendered tracks supply their own surface path and stop.
 
 ## Data and credits
 

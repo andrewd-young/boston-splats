@@ -4,7 +4,7 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 
 // The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
-const panelHeight = 19;
+const panelHeight = 18;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -26,7 +26,7 @@ export function lettering(map: District) {
     // short names so the letters do not collapse into a narrow central strip.
     ctx.save();
     ctx.translate(256, 769 + (i + 0.5) * panelHeight);
-    ctx.scale(446 / Math.max(1, ctx.measureText(name).width), 1);
+    ctx.scale((name.length === 1 ? 16 : 446) / Math.max(1, ctx.measureText(name).width), 1);
     ctx.fillText(name, 0, 0);
     ctx.restore();
   });
@@ -140,11 +140,12 @@ export function shopName(batch: Batch, start: number, tenant: number, length: nu
 }
 
 // Map the most recent quad onto a full-colour panel in the shared sign atlas.
-export function panelUV(batch: Batch, row: number, vertical = false) {
+export function panelUV(batch: Batch, row: number, vertical = false, monogram = false) {
   const start = batch.courses.length - 12;
   for (let j = 0; j < 4; j++) {
     const k = vertical ? (j + 3) % 4 : j;
-    batch.courses[start + 3 * j] = k === 0 || k === 3 ? 0 : 1;
+    batch.courses[start + 3 * j] =
+      0.5 + (k === 0 || k === 3 ? -1 : 1) * (monogram ? 12 / 512 : 0.5);
     batch.courses[start + 3 * j + 1] =
       (4096 - 768 - row * panelHeight - (k < 2 ? panelHeight - 1 : 1)) / atlasHeight;
   }

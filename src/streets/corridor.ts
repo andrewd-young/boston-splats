@@ -10,9 +10,10 @@ export type Corridor = {
   end: Point;
   crossings: Range[];
   verge?: Range;
+  banner?: number;
   busBike?: { width: number; edge: number };
 };
-export function corridor({ start, end, crossings, verge, busBike }: Corridor) {
+export function corridor({ start, end, crossings, verge, busBike, banner }: Corridor) {
   const [x, z] = start,
     length = Math.hypot(end[0] - x, end[1] - z);
   const dx = (end[0] - x) / length,
@@ -41,8 +42,67 @@ export function corridor({ start, end, crossings, verge, busBike }: Corridor) {
           x,
           z,
           kind: lamp ? "globe" : "tree",
+          stripWidth: inner === 0 ? 2 * outer : outer - inner,
           radius: lamp ? 0 : Math.min(2.4, outer - inner),
         });
+      }
+    }
+  }
+  // Resolve both sides independently. A cross street has no outer edge
+  // within this search window and must never attract a fixture or stripe.
+  function curb(onRoad: (x: number, z: number) => boolean, u: number, s: number) {
+    let lo = (verge?.[1] ?? 0) + 1,
+      hi = (busBike?.edge ?? lo + 9) + 3;
+    if (!onRoad(...point(u, s * lo)) || onRoad(...point(u, s * hi))) return NaN;
+    for (let j = 0; j < 10; j++) {
+      const mid = (lo + hi) / 2;
+      if (onRoad(...point(u, s * mid))) lo = mid;
+      else hi = mid;
+    }
+    return hi;
+  }
+  function furnish(onRoad: (x: number, z: number) => boolean, place: (site: Site) => boolean) {
+    const limits = breaks();
+    for (const s of [-1, 1]) {
+      // The local horizontal axis of mounted objects points into traffic.
+      const angle = Math.atan2(-s * dz, s * dx);
+      for (let i = 1; i < limits.length; i++) {
+        const a = limits[i - 1],
+          b = limits[i];
+        if (crossing((a + b) / 2)) continue;
+        function fit(u: number, kind: string, radius = 0) {
+          for (const shift of [0, 1.6, -1.6, 3.2, -3.2]) {
+            const t = u + shift;
+            if (t < a + 1 || t > b - 1) continue;
+            const edge = curb(onRoad, t, s);
+            if (!Number.isFinite(edge)) continue;
+            const [x, z] = point(t, s * (edge + (radius ? 1.08 : 0.76)));
+            if (
+              place({
+                x,
+                z,
+                kind,
+                radius,
+                angle,
+                treeRun: radius ? Math.floor(t / 65) + s : undefined,
+                banner: kind === "globe" ? banner : undefined,
+              })
+            )
+              return;
+          }
+        }
+        if (s < 0 && b < length) fit(b - 2, "signal");
+        if (s > 0 && a > 0) fit(a + 2, "signal");
+        const count = Math.max(1, Math.round((b - a) / 27)),
+          step = (b - a) / count;
+        for (let j = 0; j < count; j++) {
+          const u = a + (j + 0.5) * step;
+          fit(u, "globe");
+          if (step < 18) continue;
+          fit(u - step * 0.31, "tree", 3.25 + 0.35 * Math.sin(u));
+          fit(u + step * 0.31, "tree", 2.9 + 0.36 * Math.cos(u));
+          fit(u + s * 4.1, ["rack", "hydrant", "post", "bin"][j % 4]);
+        }
       }
     }
   }
@@ -53,36 +113,24 @@ export function corridor({ start, end, crossings, verge, busBike }: Corridor) {
   ) {
     if (!busBike) return;
     const { at } = frame(batch, start, end);
-    const nominal = busBike.edge;
+
     const limits = breaks();
     for (let i = 1; i < limits.length; i++) {
       const a = limits[i - 1],
         b = limits[i];
       if (crossing((a + b) / 2)) continue;
       for (const s of [-1, 1]) {
-        // Fit both carriageways independently. Bound the curb search so
-        // that a side street cannot pull a lane across the intersection.
-        function curb(u: number) {
-          let lo = nominal - 3,
-            hi = nominal + 2;
-          if (!onRoad(...point(u, s * lo))) return NaN;
-          for (let j = 0; j < 8; j++) {
-            const mid = (lo + hi) / 2;
-            if (onRoad(...point(u, s * mid))) lo = mid;
-            else hi = mid;
-          }
-          return lo - 0.12;
-        }
+        const laneEdge = (u: number) => curb(onRoad, u, s) - 0.12;
         function paint(u: number, d: number, y: number) {
           const p = at(u, y, s * d);
           p[1] += roadLevel(p[0]);
           return p;
         }
         const width = busBike.width;
-        let edge = curb(a);
+        let edge = laneEdge(a);
         for (let l = a; l < b; l += 4) {
           const r = Math.min(b, l + 4),
-            next = curb(r);
+            next = laneEdge(r);
           if (!Number.isFinite(edge + next)) {
             edge = next;
             continue;
@@ -110,7 +158,7 @@ export function corridor({ start, end, crossings, verge, busBike }: Corridor) {
           edge = next;
         }
         for (let u = a + 21; u < b - 6; u += 45) {
-          const center = curb(u) - width / 2;
+          const center = laneEdge(u) - width / 2;
           if (!Number.isFinite(center)) continue;
           const p = (v: number, d: number) => paint(u + s * v, center + d, 0.014);
           function stroke(l: number, d: number, r: number, e: number) {
@@ -154,7 +202,7 @@ export function corridor({ start, end, crossings, verge, busBike }: Corridor) {
     crossing,
     breaks,
     plant,
-    road: { lawns, sites, cuts, lanes },
+    road: { lawns, sites, cuts, lanes, furnish },
   };
 }
 

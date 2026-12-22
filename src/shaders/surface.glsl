@@ -61,7 +61,79 @@ float jointAt(float p, float footprint, float width) {
     clamp(edge + footprint * 0.5 - width, 0.0, footprint)) /
   footprint;
 }
+uniform sampler2D letters,slab,slabNR;
+uniform sampler2DArray earth,earthNR;
+const float tar=0., grass=1., sand=2., loam=3.;
+const float paleClay=4., redClay=5., wornClay=6., brickWalk=7., castStone=8.;
+const float aggregate=9., oxidizedSteel=10., boards=11.;
+vec2 metric,slope;
+float patina=0.;
+bool mapped=false;
+float finishRough;
+// Reconstruct OpenGL normal Z before scaling. Limit the steepest texels.
+vec2 normalSlope(vec2 encoded){
+  vec2 xy=encoded*2.-1.;
+  return xy*inversesqrt(max(.25,1.-dot(xy,xy)));
+}
+vec3 sampleFinish(sampler2D albedo,sampler2D nr,vec2 uv,float relief,float dry){
+  metric=uv;
+  mapped=true;
+  vec3 data=texture2D(nr,uv).rgb;
+  slope=normalSlope(data.rg)*relief;
+  finishRough=mix(dry,data.b,.43);
+  return texture2D(albedo,uv).rgb;
+}
+vec3 layerFinish(float layer,vec2 uv,float relief,float dry){
+  metric=uv;
+  mapped=true;
+  vec3 data=texture(earthNR,vec3(uv,layer)).rgb;
+  slope=normalSlope(data.rg)*relief;
+  finishRough=mix(dry,data.b,.43);
+  return texture(earth,vec3(uv,layer)).rgb;
+}
+// Intersect a shallow height field in metres. Keep derivatives on the
+// original face so the lip of a joint never pulls in a blurry mip.
+uniform sampler2D reliefMap;
+vec3 reliefFinish(float layer,vec2 metres,vec2 repeatSize,vec3 world,vec3 channel){
+  vec2 uv=metres/repeatSize;
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+  vec3 eye=normalize(cameraPosition-world);
+  vec3 view=eye*getTangentFrame(world,n,metres);
+  bool ballast=layer==aggregate;
+  float nearWeight=1.-smoothstep(.003,ballast?.036:.022,length(fwidth(metres)));
+  float depth=0.;
+  if(nearWeight>.001){
+    vec2 stepUV=-view.xy/max(.23,view.z)*((ballast?.052:.012)*nearWeight)/repeatSize;
+    float previous=0.;
+    // Use the coarser footprint for height probes. Reserve anisotropic
+    // filtering for the final gravel normal and colour.
+    float lod=log2(max(length(dx),length(dy))*float(textureSize(earthNR,0).x));
+    for(int i=0;i<=5;i++){
+      float z=float(i)*.2;
+      vec2 q=uv+stepUV*z;
+      float height=ballast?textureLod(earthNR,vec3(q,layer),lod).b:
+                           dot(textureGrad(reliefMap,q,dx,dy).rgb,channel);
+      float gap=1.-height-z;
+      if(gap<=0.){
+        depth=z-.2*(-gap)/max(.0001,previous-gap);
+        break;
+      }
+      previous=gap;
+    }
+    uv+=depth*stepUV;
+  }
+  metric=metres;
+  mapped=true;
+  vec3 data=textureGrad(earthNR,vec3(uv,layer),dx,dy).rgb;
+  slope=normalSlope(data.rg)*(ballast?1.05:1.32);
+  // Gravel stores height in B. Keep the dry stone matte at every mip.
+  finishRough=ballast?.95:mix(.92,data.b,.43);
+  return textureGrad(earth,vec3(uv,layer),dx,dy).rgb*(1.-.32*depth*nearWeight);
+}
 vec3 masonry(vec2 uv,vec3 baseColor) {
+  vec3 mineral=layerFinish(castStone,uv/1.6,1.24,.89);
+  baseColor*=.6+.4*mineral.g*4.35;
   vec2 unit = vec2(0.62, 0.285);
   vec2 p = uv / unit;
   vec2 pixel = max(fwidth(p), vec2(0.0001));
@@ -72,6 +144,10 @@ vec3 masonry(vec2 uv,vec3 baseColor) {
   );
   float fine = 1.0 - smoothstep(0.42, 1.3, max(pixel.x, pixel.y));
   float mortar = max(joint.x, joint.y) * fine;
+  // Bevel the two sides of each bed and head joint in the wall frame.
+  vec2 edge=(fract(p+.5)-.5)*unit;
+  vec2 bevel=1.-smoothstep(vec2(.002),vec2(.011),abs(edge));
+  slope-=.42*sign(edge)*bevel*(1.-smoothstep(.006,.03,pixel*unit));
   float kiln = (grain(floor(p)) - 0.5) * 0.23 * fine;
   float mottling = (noiseAt(uv * 3.2) - 0.5) * 0.15;
   float grit =
@@ -84,34 +160,11 @@ vec3 masonry(vec2 uv,vec3 baseColor) {
   clay*=vec3(1.,.94+.16*weather,.86+.24*weather)*(1.+.23*lip);
   return mix(clay,fill,mortar*.68)*(.88+.22*weather);
 }
-uniform sampler2D letters,clay,clayNR,slab,slabNR,board,boardNR;
-uniform sampler2DArray earth,earthNR;
-const float tar=0., grass=1., sand=2., loam=3.;
-vec2 metric,slope;
-float patina=0.;
-bool mapped=false;
-float finishRough;
-vec3 sampleFinish(sampler2D albedo,sampler2D nr,vec2 uv,float relief,float dry){
-  metric=uv;
-  mapped=true;
-  vec3 data=texture2D(nr,uv).rgb;
-  slope=(data.rg*2.-1.)*relief;
-  finishRough=mix(dry,data.b,.43);
-  return texture2D(albedo,uv).rgb;
-}
-vec3 soilFinish(float layer,vec2 uv,float relief,float dry){
-  metric=uv;
-  mapped=true;
-  vec3 data=texture(earthNR,vec3(uv,layer)).rgb;
-  slope=(data.rg*2.-1.)*relief;
-  finishRough=mix(dry,data.b,.43);
-  return texture(earth,vec3(uv,layer)).rgb;
-}
 // Keep tangent slopes and roughness in step with windblown grit.
 vec3 deposit(vec3 base,vec2 p,float amount){
   vec3 uv=vec3(p/1.46,sand);
   vec3 data=texture(earthNR,uv).rgb;
-  slope=mix(slope,(data.rg*2.-1.)*1.25,amount);
+  slope=mix(slope,normalSlope(data.rg)*1.25,amount);
   finishRough=mix(finishRough,data.b,amount);
   return mix(base,texture(earth,uv).rgb,amount);
 }
@@ -128,7 +181,7 @@ void pavementBump(vec2 p,float height){
 vec3 resurface(vec3 base,vec2 p,float amount,vec3 tint){
   vec3 uv=vec3(vec2(p.y,-p.x)/1.37,tar);
   vec3 data=texture(earthNR,uv).rgb;
-  vec2 relief=data.rg*2.-1.;
+  vec2 relief=normalSlope(data.rg);
   slope=mix(slope,vec2(-relief.y,relief.x)*.93,amount);
   finishRough=mix(finishRough,mix(.94,data.b,.43),amount);
   return mix(base,texture(earth,uv).rgb*tint,amount);
@@ -141,15 +194,27 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  float patchiness=noiseAt(p*1.4)-.5;
  float age=noiseAt(p*.19)-.5;
  if(kind==38.){
-   float footprint=length(fwidth(p));
-   vec3 stones=base*(.88+.24*age+.55*patchiness);
-   metric=p;
-   mapped=true;
-   slope=vec2(0.);
-   finishRough=.93;
-   gravel(stones,p,.103,1.,footprint);
-   gravel(stones,p*.8+17.,.052,.85,footprint);
-   return stones;
+   vec3 stones=reliefFinish(aggregate,p,vec2(3.15),world,vec3(0.));
+   // Contact at timber edges and iron dust under the two running lines.
+   float track=abs(abs(course.y)-1.96);
+   float end=abs(mod(course.x+.23,.67)-.335);
+   float shadow=(1.-smoothstep(.105,.19,end))*(1.-smoothstep(1.33,1.42,track));
+   float dust=1.-smoothstep(.07,.48,abs(track-.7175));
+   stones*=mix(vec3(1.),vec3(.81,.68,.6),dust)*(.99-.38*shadow);
+   // Keep stone-to-stone variation while cooling the yellow beach gravel.
+   float grey=dot(stones,vec3(.28,.58,.14));
+   return mix(vec3(grey),stones,.32)*base*(.74+.27*age+.17*patchiness);
+ }
+ if(kind==44.||kind==45.){
+   vec3 steel=layerFinish(oxidizedSteel,course.xy/1.25,.76,.78);
+   if(kind==44.)return base*steel*(4.6+1.5*patchiness);
+   // Wheel wear buffs the crown lengthwise, leaving oxide on the shoulders.
+   float edge=abs(course.y);
+   float brush=noiseAt(course.xy*vec2(2.,370.))-.5;
+   float wear=smoothstep(.018,.032,edge+.004*brush);
+   slope*=.12+.55*wear;
+   finishRough=.26+.09*brush+.31*wear;
+   return mix(base*(.86+.22*steel.r+.15*brush),steel*vec3(.68,.41,.24),wear);
  }
  if(kind==40.)kind=16.;
  if(kind==36.)kind=20.;
@@ -170,6 +235,26 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float fine=1.-smoothstep(.46,1.5,max(pixel.x,pixel.y));
    return base*(.79+.14*age+.18*patchiness+fine*(.43*(grain(floor(q))-.5)-.52*lap-.31*jointAt(q.x,pixel.x,.026)));
  }
+ if(kind==20.){
+   // Project by face so nosings, risers and narrow jambs keep the same grain.
+   vec3 n=abs(cross(dFdx(world),dFdy(world)));
+   vec2 uv=n.y>max(n.x,n.z)?p:vec2(n.x>n.z?world.z:world.x,world.y);
+   vec3 mineral=layerFinish(castStone,uv/1.15,1.45,.9);
+   float foot=smoothstep(0.,.35,world.y-clamp(world.z*.003,-.36,.36));
+   return base*(.38+2.56*mineral.g+.13*noiseAt(uv*3.))*(.76+.24*foot);
+ }
+ if(kind==23.){
+   vec3 n=abs(cross(dFdx(world),dFdy(world)));
+   vec2 uv=n.y>max(n.x,n.z)?p:vec2(n.x>n.z?world.z:world.x,world.y);
+   float keep=1.-smoothstep(.002,.018,length(fwidth(uv)));
+   float brush=noiseAt(uv*vec2(175.,6.)+noiseAt(uv*4.)*2.)-.5;
+   float worn=smoothstep(.82,.965,noiseAt(uv*vec2(119.,58.))+.21*brush)*keep;
+   metric=uv;
+   mapped=true;
+   slope=vec2(.18*brush,.035*(noiseAt(uv*95.)-.5))*keep;
+   finishRough=.48+.35*worn+.075*brush;
+   return mix(base*(.94+.13*noiseAt(uv*3.)+.32*brush*keep),vec3(.26,.156,.076),.28*worn);
+ }
  if(kind==11.||(kind>=16.&&kind<=28.)){
    vec2 q=vec2(world.x+.72*world.z,world.y-.63*world.z);
    float nearby=1.-smoothstep(.0007,.009,length(fwidth(q)));
@@ -186,12 +271,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
      float rim=1.-smoothstep(.003,.009+aa,abs(d+.024));
      return ink*(1.+.19*patina-.29*rim*(1.-smoothstep(.025,.14,aa)));
    }
-   if(kind==20.){
-     float grit=noiseAt(q*240.);
-     float wear=.86+.17*noiseAt(q*3.)+.32*stain+.21*film+.39*(grit-.5)+.45*speck*nearby;
-     return base*wear*(.76+.24*smoothstep(.0,.35,world.y-clamp(world.z*.003,-.36,.36)));
-   }
-   if(kind==23.||kind==28.){
+   if(kind==28.){
      vec2 grainUV=vec2(q.x*6.,world.y*310.+q.y*55.);
      return base*(.66+.57*noiseAt(grainUV+noiseAt(q*12.)*3.)+.2*patina);
    }
@@ -199,15 +279,30 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float chip=smoothstep(.27,.46,speck+.33*stain)*nearby;
    return base*(1.+.44*patina)+vec3(.083,.075,.063)*chip;
  }
- if(kind==1.||kind==2.||kind==33.){
+ if(kind==1.||kind==2.||kind==33.||kind==41.||kind==42.){
    float splash=smoothstep(.0,.94,world.y-clamp(world.z*.003,-.36,.36)+.24*patchiness);
    vec3 wall;
-   if(kind==1.){
-     vec3 brick=sampleFinish(clay,clayNR,course.xy/1.56,.72,.93);
+   if(kind==2.||kind==33.) wall=masonry(course.xy,base);
+   else if(kind==1.){
+     vec3 brick=reliefFinish(paleClay,course.xy,vec2(1.34),world,vec3(0,0,1));
      wall=base*(.42+brick*vec3(1.65,2.2,2.8))+vec3(.15,.14,.12)*smoothstep(.37,.68,brick.g);
-   }else wall=masonry(course.xy,base);
+   }else{
+     // Fit 46 and 16 courses to a common 67 mm rise.
+     bool worn=kind==42.;
+     vec3 brick=reliefFinish(worn?wornClay:redClay,course.xy,
+         worn?vec2(2.144,1.072):vec2(3.082),world,worn?vec3(0,1,0):vec3(1,0,0));
+     float mortar=1.-smoothstep(.018,.105,brick.r-brick.g);
+     vec3 body=base*(.21+brick*(worn?vec3(3.8,5.,7.):vec3(4.,5.5,6.)));
+     wall=mix(body,brick.g*vec3(1.06,.92,.79),.74*mortar);
+   }
    float runoff=noiseAt(course.xy*vec2(1.6,.21))-.5;
-   wall=mix(wall,vec3(dot(wall,vec3(.299,.587,.114))),.18);
+   #ifdef USE_COLOR_ALPHA
+   // The same shelter gradient that shades window heads marks masonry
+   // immediately below projecting sills and cornices.
+   float streak=noiseAt(course.xy*vec2(13.,.84));
+   wall*=1.-.31*vColor.a*smoothstep(.34,.77,streak+.3*runoff);
+   #endif
+   wall=mix(wall,vec3(dot(wall,vec3(.299,.587,.114))),.2);
    return wall*mix(.48,1.,splash)*(.93+.28*runoff+.18*age);
  }
  float contact=1.;
@@ -231,7 +326,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  // The flat footprint under the raised path exposes soil at worn margins.
  if(kind==7. && course.x<0. && distance(cameraPosition,world)<54.)kind=15.;
  if(kind==7.){
-   vec3 gravel=soilFinish(tar,p/1.52,1.65,.98);
+   vec3 gravel=layerFinish(tar,p/1.52,1.65,.98);
    float grit=noiseAt(p*97.)-.5;
    float erosion=noiseAt(p*13.)-.5;
    float wear=noiseAt(p*4.7)+.6*erosion;
@@ -251,7 +346,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return deposit(tarColor,p,clamp(.88*soil+.62*shoulder*debris+.055*debris,0.,1.))*contact;
  }
  if(kind==4.||kind==39.){
-   vec3 aggregate=soilFinish(tar,p/2.08,1.25,.98);
+   vec3 aggregate=layerFinish(tar,p/2.08,1.25,.98);
    float join=noiseAt(p*vec2(.75,.08)+.036*patchiness)-.64;
    float repair=smoothstep(-.02,.02,join);
    // Long patch edges fracture into finer, irregular fissures.
@@ -272,21 +367,12 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return deposit(asphalt*wear,p,.17*gritPatch)*contact;
  }
  if(kind==5.){
-   vec2 q=p/vec2(.104,.208);
-   vec2 wear=vec2(noiseAt(p*18.),noiseAt(p.yx*29.))-.5;
-   q+=.048*wear+.065*patchiness;
-   vec2 aa=max(fwidth(q),vec2(.001));
-   q.y+=mod(floor(q.x),2.)*.5;
-   float chip=.7+.68*noiseAt(52.*p);
-   vec2 joint=vec2(jointAt(q.x,aa.x,.033*chip),jointAt(q.y,aa.y,.018*chip));
-   vec3 grit=soilFinish(tar,p/1.26,.68,.98);
-   slope+=joint*sign(fract(q)-.5)*detail*.35;
-   float fired=grain(floor(q))-.5;
-   vec3 clayTint=base*vec3(.95+fired*.17,.98,1.02-fired*.17);
-   vec3 brick=clayTint*(.41+grit*2.71+.48*age+.21*patchiness+detail*(.29*fired+.21*wear.x-.39*max(joint.x,joint.y)));
-   pavementBump(p,.003*fired*detail+.007*patchiness);
-   float sandInJoint=.29*detail*max(joint.x,joint.y);
-   return contact*deposit(brick,p,sandInJoint+.16*smoothstep(.09,.54,patchiness-age));
+   vec3 clay=layerFinish(brickWalk,p/vec2(6.64,3.32),1.32,.94);
+   metric=p;
+   vec3 brick=clay*base*vec3(3.95,6.85,9.2)*(1.+.31*age+.19*patchiness);
+   brick=mix(brick,vec3(dot(brick,vec3(.3,.59,.11))),.16);
+   pavementBump(p,.007*patchiness);
+   return contact*deposit(brick,p,.16*smoothstep(.09,.54,patchiness-age));
  }
  if(kind==6.||kind==15.){
    vec2 habitat=texture2D(growth,(p-lawnGrid.xy)/lawnGrid.zw).rg;
@@ -298,7 +384,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
    if(abs(normal.y)<.5){
      vec2 uv=vec2(abs(normal.x)>abs(normal.z)?world.z:world.x,world.y);
-     vec3 castSlab=sampleFinish(slab,slabNR,uv/3.4,.56,.94);
+     vec3 castSlab=layerFinish(castStone,uv/1.65,1.32,.94);
      return base*(.61+castSlab*1.28+.08*noiseAt(uv*1.2));
    }
    vec3 cement=sampleFinish(slab,slabNR,p/3.4,1.,.95);
@@ -311,12 +397,12 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return contact*deposit(slabColor,p,.46*stains);
  }
  if(kind==10.){
-   vec3 timber=sampleFinish(board,boardNR,course.xy/2.,.96,.92)*base*vec3(4.,4.65,5.6);
+   vec3 timber=layerFinish(boards,course.xy/2.,1.18,.92)*base*vec3(4.,4.65,5.6);
    float bleach=noiseAt(course.xy*vec2(27.,1.6));
    return mix(timber,timber*.74+vec3(.072,.065,.058),bleach)*(.94+.32*age+.19*patchiness);
  }
  if(kind==13.){
-   vec3 grit=soilFinish(tar,p/1.3,.9,.99);
+   vec3 grit=layerFinish(tar,p/1.3,.9,.99);
    float depositMask=smoothstep(.04,.54,patchiness+.36*age);
    return deposit(base*(.59+.34*patchiness+grit*4.3),p,.57*depositMask)*contact;
  }
@@ -329,4 +415,42 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return base*(.44+.48*smoothstep(.25,.62,crack)+.34*grain+.39*(flecks-.5)+.24*patchiness);
  }
  return base;
+}
+// Trace a box behind a sash in the pane's local frame. Furnishings, shade
+// and curtains occupy different depths and move independently in projection.
+vec3 roomLight(vec2 packedUV,vec3 ray,vec3 n){
+  float id=floor((packedUV.x+.5)*.5);
+  vec2 uv=packedUV-vec2(id*2.,0.);
+  vec2 key=vec2(id,17.);
+  vec2 origin=(uv-.5)*vec2(1.45,2.);
+  vec2 dir=vec2(dot(ray,cross(vec3(0.,1.,0.),n)),ray.y)/max(.12,-dot(ray,n));
+  vec2 hit=(vec2(2.05,1.55)-sign(dir)*origin)/max(abs(dir),vec2(.001));
+  float depth=min(4.1,min(hit.x,hit.y));
+  vec2 q=origin+dir*depth;
+  float lit=night*step(.53,grain(key));
+  vec3 paint=mix(vec3(.84,.69,.5),vec3(.49,.62,.67),grain(key+4.));
+  vec3 light=vec3(.126,.142,.16)*(1.-night)+mix(vec3(.014,.018,.025),vec3(.94,.62,.31),lit)*night;
+  vec3 room=paint*(.38+.38*smoothstep(-1.5,1.5,q.y));
+  if(hit.y<min(4.1,hit.x))room=q.y<0.?vec3(.13,.075,.05):vec3(.7,.67,.59);
+  else if(depth>=4.1){
+    vec2 art=abs(q-vec2(grain(key+5.)-.5,.19));
+    if(art.x<.65&&art.y<.46)room=art.x<.58&&art.y<.39?vec3(.23,.32,.33):vec3(.08,.062,.05);
+  }
+  vec2 table=origin+dir*2.7;
+  if(depth>2.7&&abs(table.x+.45)<1.04&&table.y<-.64)room=vec3(.14,.085,.05);
+  vec2 lamp=table-vec2(-.86,-.32);
+  if(depth>2.7&&grain(key+9.)>.47){
+    if(abs(lamp.y)<.155&&abs(lamp.x)<.24-.24*lamp.y)room=vec3(.91,.73,.46)*(1.+lit);
+    if(abs(lamp.x)<.018&&lamp.y<0.)room=vec3(.21,.16,.09);
+  }
+  vec2 cloth=origin+dir*.22;
+  float edge=.38+.44*grain(key+3.)+.034*cos(cloth.y*3.);
+  float pleat=.68+.25*sin(cloth.x*38.)+.07*sin(cloth.x*75.);
+  if(abs(cloth.x)>edge)room=mix(paint,vec3(.92,.87,.78),.62)*pleat;
+  float blind=grain(key+7.);
+  if(blind>.51&&origin.y+dir.y*.09>2.8-3.8*blind){
+    float slat=(origin.y+dir.y*.09)*17.;
+    room=vec3(.72,.69,.61)*(.69+.21*cos(6.283*slat)*(1.-smoothstep(.18,.55,fwidth(slat))));
+  }
+  return room*light;
 }

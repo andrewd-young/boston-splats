@@ -35,11 +35,26 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
     const shape = Array.isArray(area) ? area : plazas.filter((p) => contains([p], ...area.plazaAt));
     if (!shape.length || (!Array.isArray(area) && shape.length !== 1))
       throw new Error("Unresolved section " + section.id);
-    return { ...section, shape };
+    const buildings = section.wholeBuildings
+      ? new Set(
+          roofs
+            .filter(({ ring }) => {
+              let x = 0,
+                z = 0;
+              for (const [u, v] of ring) {
+                x += u;
+                z += v;
+              }
+              return contains(shape, x / ring.length, z / ring.length);
+            })
+            .map((lot) => lot.id),
+        )
+      : undefined;
+    return { ...section, shape, buildings };
   });
   // Later sections win independently for each property.
   const paving: { brick: MultiPolygon; pavers: MultiPolygon } = { brick: [], pavers: [] };
-  for (const { shape, paving: kind, defaults, frontage } of sections) {
+  for (const { shape, buildings, paving: kind, defaults, frontage } of sections) {
     if (kind) {
       for (const key of ["brick", "pavers"] as const)
         paving[key] =
@@ -47,10 +62,24 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
     }
     if (defaults || frontage)
       for (const w of walls)
-        if (contains(shape, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2))
+        if (
+          buildings
+            ? buildings.has(w.id)
+            : contains(shape, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2)
+        )
           w.style = { ...(defaults ?? w.style ?? profile.frontage), ...frontage };
   }
+  for (const { podium } of landmarks) {
+    if (!podium) continue;
+    for (const w of walls)
+      if (w.top < podium.buildings[w.id])
+        w.style = { ...profile.frontage, draw: podium.draw, courts: undefined };
+  }
   for (const w of walls) {
+    if (w.style?.draw) {
+      w.kind = w.style.facade === "stone" ? "stone" : "custom";
+      continue;
+    }
     if (w.kind !== "brick" && w.kind !== "shop") continue;
     if (w.style?.facade === "stone") w.kind = "stone";
     else if (
@@ -64,9 +93,11 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
       w.kind = "commercial";
   }
   const treeRules = sections.reverse().filter((section) => section.parkTrees !== undefined);
+  const planting = sections.filter((s) => s.treeMix);
+  const mixAt = (x: number, z: number) => planting.find((s) => contains(s.shape, x, z))?.treeMix;
   const allowParkTree = (x: number, z: number) =>
     treeRules.find((s) => contains(s.shape, x, z))?.parkTrees ?? true;
   const facades = walls.filter((w) => !replaced(w));
   assignSigns(facades, profile.shopSigns);
-  return { allowParkTree, landmarks, replaced, paving, facades };
+  return { mixAt, allowParkTree, landmarks, replaced, paving, facades };
 }

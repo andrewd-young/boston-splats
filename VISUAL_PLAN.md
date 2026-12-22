@@ -42,6 +42,28 @@ We could use Poly Haven, ambientCG and procedural material masks, with stochasti
 
 Every building should have its own material history.
 
+### Priorities from the Huntington Avenue sidewalk
+
+1. Restore missing street edges first. The divided street generator now fits lighting, tree pits and furniture independently of parking. Check the station from both crossings and after dusk.
+2. Give adjoining buildings distinct maintenance histories. Tie runoff to sill ends, coping joints and drains. Reserve chalky salts for damp mortar close to grade. Existing splashback, shelter shading and streaks cover only part of this.
+3. Add a Boston brownstone scan with a fine sandstone grain and matching height and roughness. Current stone uses procedural joints over concrete grain. The three brick scans already carry color variation, roughness and close-range parallax. Repaired patches need to match the actual courses of each scan.
+4. For the next street pass, prioritize pale granite curbs, segmented concrete, utility covers, worn paint and patched asphalt. Keep the platform warning strip separate from road paint. The tracks already use scanned ballast, timber and metal.
+
+### Material coverage after the first masonry pass
+
+Across the combined district’s 22,649 frontage segments, the share of triangle area using the plain finish fell from 36.4% to 4.6% at close range and from 16.4% to 11.4% at distance. The baseline is `4a82067`. To repeat the count, build each `map.facades` wall with `frontage` at each detail level. Sum triangle areas in the opaque batch where the first vertex’s packed finish modulo 64 is zero and divide by total triangle area. This includes concealed faces and excludes separate glass batches, instanced props, roofs and landmarks. A named finish may still be procedural.
+
+| Surface              | Current treatment and remaining work                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Walls and trim       | Three brick scans, mineral grain, recessed stone joints and sill runoff. The plain backing on glass buildings and generic flat roof caps remain candidates for inspection.                                         |
+| Windows and towers   | Reflections, procedural pane patterns and separate shop glazing. Check Facade018A/B against upper-floor spacing before using either. Keep modeled street-level openings.                                           |
+| Sidewalks and plazas | PavingStones122 on brick walks. Panel concrete and large plaza pavers still share the slab scan. Check PavingStones126A against new construction. Locate matching streets before assigning PavingStones131 or 149. |
+| Roads                | The asphalt scan, repairs and cracks already perturb normals. Compare Road015A/C by pavement age. Keep mapped marking geometry and test RoadLines019A/C and 020C for wear.                                         |
+| Parks                | Grass, sand and leaf litter have normal maps. Compare Ground085 on exposed paths and Ground082S at tree bases. Bark still uses procedural color.                                                                   |
+| Other finishes       | Painted wood, fabric, shingles, metal and rubber use procedural detail or reflections. Check painted storefront wood at arm’s length first. Signs and plates use an atlas.                                         |
+
+See [local materials and reference photos](data/SOURCES.md#local-surface-maps) for imported assets and scales.
+
 ## 3. Realistic windows, interiors and reflections
 
 Visual impact: 10/10 · Engineering effort: High

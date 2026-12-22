@@ -18,6 +18,7 @@ export function frontage(
   near?: Instances,
   panes?: Batch,
 ) {
+  if (style.draw) return style.draw(batch, w, !!near);
   const f = frame(batch, w.a, w.b, true);
   const { face, box, length, at } = f;
   if (length < 0.01) return;
@@ -29,9 +30,12 @@ export function frontage(
   const wall = stone ? 0xcbb092 : glass ? 0x667684 : style.bricks[n % style.bricks.length],
     pale = style.apartment && !stone && wall >> 16 >= 205,
     trim = pale ? 0xede0c6 : stone ? 0xe0c6a2 : [0xb18a71, 0xc19f82, 0x835847][n % 3];
-  const sash = pale ? 0x283532 : [0x35332d, 0x493731, 0xb7ac96, 0x233732][seed("sash" + id) % 4];
+  const paints = style.sashColors;
+  const sash = pale || !paints ? 0x283532 : paints[seed("sash" + id) % paints.length];
   const tenant = seed(id + ":" + w.a.join(","));
-  const material = stone ? finish.stone : glass ? 0 : finish.brick;
+  const brick = seed("brick:" + id) % 10;
+  const bond = pale ? finish.brick : brick < 2 ? finish.wornBrick : finish.redBrick;
+  const material = stone ? finish.stone : glass ? finish.plain : bond;
   if (kind === "mass") {
     face(0, length, base, top, 0, 0x847f76, 12);
     return;
@@ -73,9 +77,10 @@ export function frontage(
   }
   if (!near) {
     face(0, length, base, top, 0, wall, material);
-    face(0, length, top - 0.46, top - 0.21, 0.19, trim);
-    face(0, length, top - 0.21, top + 0.06, 0.34, 0x564538);
-    if (floors > 1) face(0, length, base + height - 0.08, base + height + 0.092, 0.11, trim);
+    face(0, length, top - 0.46, top - 0.21, 0.19, trim, finish.granite);
+    face(0, length, top - 0.21, top + 0.06, 0.34, 0x564538, finish.granite);
+    if (floors > 1)
+      face(0, length, base + height - 0.08, base + height + 0.092, 0.11, trim, finish.granite);
   }
   // A continuous upper curtain wall avoids rebuilding hundreds of individual
   // window recesses. Keep the ground-floor entry and shop at both distances.
@@ -225,15 +230,18 @@ export function frontage(
           sash,
           !!near,
           style.apartment ? wall : undefined,
+          material,
         );
         continue;
       }
+      const roomId = tenant + i * 37 + j * 71;
       if (!near) {
-        face(l, r, b, t, 0.055, pane, finish.glass);
+        if (door || glass) face(l, r, b, t, 0.055, pane, finish.glass);
+        else f.room(l, r, b, t, 0.055, pane, roomId);
         if (!glass) {
-          face(l - 0.12, r + 0.12, t, t + 0.16, 0.12, trim);
-          face(l - 0.1, r + 0.1, b - 0.095, b + 0.025, 0.16, trim);
-          face(mid - 0.035, mid + 0.035, b, t, 0.09, sash);
+          face(l - 0.12, r + 0.12, t, t + 0.16, 0.12, trim, finish.granite);
+          face(l - 0.1, r + 0.1, b - 0.095, b + 0.025, 0.16, trim, finish.granite);
+          face(mid - 0.035, mid + 0.035, b, t, 0.09, sash, finish.wood);
         }
         continue;
       }
@@ -243,11 +251,15 @@ export function frontage(
       pier(l, r, t, high);
       const jamb = glass ? iron : trim;
       const jambFinish = glass ? finish.metal : finish.granite;
-      box(l, l + 0.09, b, t, -0.23, 0.025, jamb, jambFinish);
-      box(r - 0.09, r, b, t, -0.23, 0.025, jamb, jambFinish);
-      box(l - 0.12, r + 0.12, t, t + 0.16, -0.22, 0.12, jamb, jambFinish);
-      box(l - 0.1, r + 0.1, b - 0.095, b + 0.025, -0.23, 0.16, jamb, jambFinish);
-      face(l + 0.09, r - 0.09, b, t, -0.195, door ? 0x372521 : pane, door ? 0 : finish.glass);
+      const inset = door || glass ? 0.195 : (style.windowInset ?? 0.295) + 0.025 * (n % 3);
+      const back = -inset - 0.025;
+      box(l, l + 0.09, b, t, back, 0.025, jamb, jambFinish);
+      box(r - 0.09, r, b, t, back, 0.025, jamb, jambFinish);
+      box(l - 0.12, r + 0.12, t, t + 0.16, back, 0.12, jamb, jambFinish);
+      box(l - 0.1, r + 0.1, b - 0.095, b + 0.025, back, 0.16, jamb, jambFinish);
+      if (door || glass)
+        face(l + 0.09, r - 0.09, b, t, -inset, door ? 0x372521 : pane, door ? 0 : finish.glass);
+      else f.room(l + 0.09, r - 0.09, b, t, -inset, pane, roomId);
       if (!door) {
         if (raised && !j) {
           box(left, right, 1.13, 1.27, 0, 0.155, trim, finish.granite);
@@ -267,14 +279,17 @@ export function frontage(
             face(l + 0.18, Math.min(l + 0.79, r - 0.14), y, y + 0.021, 0.45, iron);
         }
         const bar = b + (t - b) * 0.5;
-        box(mid - 0.029, mid + 0.029, b, t, -0.19, -0.105, sash, finish.wood);
-        box(l, r, bar - 0.036, bar + 0.036, -0.19, -0.09, sash, finish.wood);
+        box(mid - 0.029, mid + 0.029, b, t, -inset, 0.068 - inset, sash, finish.wood);
+        box(l, r, bar - 0.036, bar + 0.036, -inset, 0.092 - inset, sash, finish.wood);
         if (w.street && !glass) {
           for (const x of [l + 0.087, r - 0.134])
-            box(x, x + 0.047, b, t, -0.196, -0.104, sash, finish.wood);
+            box(x, x + 0.047, b, t, -inset, 0.096 - inset, sash, finish.wood);
+          // Stepped upper stop and bottom rail sit inside the stone reveal.
+          for (const y of [b + 0.025, t - 0.064])
+            box(l + 0.09, r - 0.09, y, y + 0.064, -inset, 0.083 - inset, sash, finish.wood);
           if (n % 3 === 1)
             for (const y of [b + (t - b) * 0.25, b + (t - b) * 0.75])
-              face(l + 0.09, r - 0.09, y - 0.014, y + 0.014, -0.14, sash);
+              face(l + 0.09, r - 0.09, y - 0.014, y + 0.014, 0.045 - inset, sash, finish.wood);
           if (n % 2 === 0)
             box(l - 0.16, r + 0.16, t + 0.14, t + 0.205, 0, 0.18, trim, finish.granite);
         }
@@ -325,8 +340,9 @@ export function frontage(
         for (let x = 0.22; x < length - 0.17; x += 0.49)
           box(x - 0.075, x + 0.075, top - 0.42, top - 0.21, 0.18, 0.29, trim, finish.granite);
     }
-    box(0, length, top - 0.46, top - 0.21, 0, 0.19, trim);
-    box(0, length, top - 0.21, top + 0.06, -0.14, 0.34, 0x564538);
-    if (floors > 1) box(0, length, base + height - 0.08, base + height + 0.092, 0, 0.11, trim);
+    box(0, length, top - 0.46, top - 0.21, 0, 0.19, trim, finish.granite);
+    box(0, length, top - 0.21, top + 0.06, -0.14, 0.34, 0x564538, finish.granite);
+    if (floors > 1)
+      box(0, length, base + height - 0.08, base + height + 0.092, 0, 0.11, trim, finish.granite);
   }
 }

@@ -9,10 +9,23 @@ import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import surface from "../shaders/surface.glsl?raw";
 import reflection from "../shaders/reflection.glsl?raw";
-// Group repeatable soils in WebGL2 arrays to stay below the 16-sampler limit.
+// Group repeatable surfaces in WebGL2 arrays to stay below the 16-sampler limit.
 // Flip the rows here because WebGL cannot flip a 3D texture on upload.
-async function groundMaps(data: boolean) {
-  const layers = ["asphalt_01", "Grass001", "gravelly_sand", "brown_mud_leaves_01"];
+async function surfaceMaps(data: boolean) {
+  const layers = [
+    "asphalt_01",
+    "Grass001",
+    "gravelly_sand",
+    "brown_mud_leaves_01",
+    "brick_wall_02",
+    "Bricks074",
+    "Bricks097",
+    "PavingStones122",
+    "Concrete047A",
+    "Gravel041",
+    "Metal024",
+    "weathered_planks",
+  ];
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -25,7 +38,9 @@ async function groundMaps(data: boolean) {
       const image = await loader.loadAsync(
         import.meta.env.BASE_URL + "materials/" + id + (data ? "-nr" : "") + ".webp",
       );
-      ctx.drawImage(image, 0, 0);
+      // Some scans have a 2:1 aspect ratio. Fill the entire slice and restore
+      // the measured aspect ratio in the material’s metre coordinates.
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
       pixels.set(ctx.getImageData(0, 0, 1024, 1024).data, i * stride);
     }),
   );
@@ -78,17 +93,16 @@ export async function streetscape(map: District, light: Daylight) {
       }),
     );
   }
-  const [earth, earthNR] = await Promise.all([
-    groundMaps(false),
-    groundMaps(true),
-    pair("clay", "brick_wall_02"),
+  const [earth, earthNR, relief] = await Promise.all([
+    surfaceMaps(false),
+    surfaceMaps(true),
+    loader.loadAsync(import.meta.env.BASE_URL + "materials/relief.webp"),
     pair("slab", "concrete_pavement"),
   ]);
+  relief.wrapS = relief.wrapT = T.RepeatWrapping;
+  maps.reliefMap = { value: relief };
   maps.earth = { value: earth };
   maps.earthNR = { value: earthNR };
-  maps.board = { value: maps.slab.value };
-  maps.boardNR = { value: maps.slabNR.value };
-  let loadingWood = false;
   const shade = contact(map);
   maps.skyField = { value: shade.sky };
   maps.skyBounds = { value: shade.bounds };
@@ -191,12 +205,14 @@ export async function streetscape(map: District, light: Daylight) {
           normal=normalize(getTangentFrame(-vViewPosition,normal,metric)*vec3(slope,1.));
           roughnessFactor=finishRough;
         }
-        if(vCourse.z==3.) roughnessFactor=.23;
+        if(vCourse.z==3.||vCourse.z==43.) roughnessFactor=.23;
         float f=floor(vCourse.z+.5);
         if(f==11.||f==22.) {roughnessFactor=.49+.13*patina;metalnessFactor=.33;}
         if(f==16.||f==19.){roughnessFactor=(f==16.?.24:.31)+.12*patina;metalnessFactor=f==16.?.29:.68;}
         if(f==40.){roughnessFactor=.21+.07*patina;metalnessFactor=.18;}
         if(f==17.||f==24.)roughnessFactor=.16;
+        if(f==44.)metalnessFactor=.27;
+        if(f==45.)metalnessFactor=.84;
         if(f==18.)roughnessFactor=.86;`,
         )
         .replace(
@@ -228,13 +244,6 @@ export async function streetscape(map: District, light: Daylight) {
     surroundings: target.texture,
     capture(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, moved = true) {
       // Avoid sampling the target while writing it.
-      if (
-        !loadingWood &&
-        map.profile.waterfront?.preloadTimber(camera.position.x, -camera.position.z)
-      ) {
-        loadingWood = true;
-        void pair("board", "weathered_planks");
-      }
       if (moved) shade.bake(camera.position.x, -camera.position.z);
       environment.value = null;
       probe.position.copy(camera.position);

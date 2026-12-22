@@ -79,6 +79,23 @@ test("the median reserves both tracks, opens the crossings and ramps to each pla
   for (const u of [158, 317])
     for (let d = -10; d < 10; d += 0.25) assert.equal(map.floor(...at(u, d)), -0.14);
   for (const side of [-1, 1]) {
+    const walk = map.sites.filter(({ x, z }) => {
+      const u = (x - a[0]) * dx + (z - a[1]) * dz;
+      const d = side * ((x - a[0]) * dz - (z - a[1]) * dx);
+      return u >= 166 && u <= 309 && d > 17 && d < 22;
+    });
+    const lamps = walk.filter((s) => s.kind === "globe");
+    assert.ok(
+      lamps.length >= 4 && lamps.every((s) => s.banner !== undefined && profile.panels?.[s.banner]),
+    );
+    assert.ok(walk.filter((s) => s.kind === "tree").length >= 7);
+    assert.ok(walk.some((s) => s.kind === "signal"));
+    assert.ok(walk.some((s) => s.kind === "hydrant"));
+    for (const { x, z } of walk) {
+      assert.equal(map.floor(x, z), 0);
+      assert.ok(!contains(map.paths, x, z));
+      assert.ok(contains(map.paving.brick, x, z));
+    }
     let previous = -0.14;
     for (let u = 166; u <= 309; u += 0.25) {
       const h = map.floor(...at(u, 5 * side));
@@ -91,7 +108,7 @@ test("the median reserves both tracks, opens the crossings and ramps to each pla
   rail.asset(batch, { anchor: rail.anchor, lots: [], water: [] });
   assert.ok(batch.positions.every(Number.isFinite));
   assert.ok(batch.positions.some((y, i) => i % 3 === 1 && y < -5));
-  assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.chrome));
+  assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.railHead));
 });
 test("Mass Ave never requests boutique assets or sign blades", () => {
   const front = map.facades.filter((w) => w.style?.facade === "commercial" && w.street);
@@ -142,8 +159,20 @@ test("planted reservations use the shared lawn and fixture data, with openings a
   assert.ok(profile.routes!.some((r) => r.underground && r.points.at(-1) === rail.transit!.a));
   const b = new Batch();
   rail.asset(b, { anchor: rail.anchor, lots: [], water: [] });
-  for (const kind of [finish.ballast, finish.rubber])
+  for (const kind of [finish.ballast, finish.timber, finish.rail, finish.railHead, finish.rubber])
     assert.ok(b.courses.some((v, i) => i % 3 === 2 && v === kind));
+  // The normal map needs a two-dimensional UV basis even on level ties.
+  const uv = b.courses;
+  for (let i = 0; i < b.indices.length; i += 3) {
+    const a = b.indices[i] * 3,
+      c = b.indices[i + 1] * 3,
+      d = b.indices[i + 2] * 3;
+    const kind = uv[a + 2];
+    if (kind !== finish.timber && kind !== finish.rail && kind !== finish.railHead) continue;
+    const area =
+      (uv[c] - uv[a]) * (uv[d + 1] - uv[a + 1]) - (uv[d] - uv[a]) * (uv[c + 1] - uv[a + 1]);
+    assert.ok(Math.abs(area) > 1e-6, "collapsed track texture");
+  }
   const quad = map.landmarks.find((l) => l.id === "krentzman")!;
   assert.equal(quad.lots.length, 3);
   assert.notEqual(map.floor(...quad.anchor), undefined);
@@ -262,5 +291,28 @@ test("the market faces Dickson Park across Edgerly and the apartment block faces
     for (const i of sign) {
       assert.ok(Math.hypot(b.positions[i] - 307, b.positions[i + 2] - 1037) < 5);
     }
+  }
+});
+
+test("campus piers wrap complete residence halls while the opposite quad block retains apartments", () => {
+  for (const id of ["Fa556415860", "Fdb654f5710", "Fa2dd757232", "F0e722f1217", "F3ddbcb7643"]) {
+    const walls = map.facades.filter((w) => w.id === id);
+    const draw = walls[0]?.style?.draw;
+    assert.ok(draw, id);
+    assert.ok(walls.every((w) => w.style?.draw === draw && !w.shop && !w.oriel));
+    for (const near of [false, true]) {
+      const b = new Batch();
+      for (const wall of walls) draw(b, wall, near);
+      const materials = new Set(b.courses.filter((_, i) => i % 3 === 2).map((v) => v % 64));
+      assert.ok(materials.has(finish.room) && !materials.has(finish.curtain), id);
+      assert.ok(b.positions.every(Number.isFinite));
+    }
+  }
+  for (const id of ["F346a78ca9c", "F8012bbb33e", "F5323b67af0", "Fc74f2ba9cb"]) {
+    const row = map.facades.filter((w) => w.id === id);
+    assert.ok(
+      row.length && row.every((w) => !w.style?.draw && (w.kind === "stone" || w.style?.apartment)),
+      id,
+    );
   }
 });

@@ -1,3 +1,4 @@
+import type { Habit } from "./trees.ts";
 import type { FrontageStyle } from "./neighborhood.ts";
 import type { Run } from "./crossings.ts";
 import type { Court } from "./forecourt.ts";
@@ -27,8 +28,12 @@ export type Site = {
   radius: number;
   lawn?: boolean;
   garden?: boolean;
+  habit?: Habit;
+  treeRun?: number;
+  stripWidth?: number;
   crownSpace?: number[];
   angle?: number;
+  banner?: number;
   labels?: [number, number];
 };
 export type Lot = { id: string; top: number; ring: Point[] };

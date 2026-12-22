@@ -188,6 +188,7 @@ test("path boundaries retain mapped full widths through compilation", () => {
   }
 });
 test("street props stay off park paths and seating faces a walk or plaza with a clear view", () => {
+  const planters = map.landmarks.flatMap((l) => l.sites ?? []).filter((s) => s.kind === "planter");
   for (const { kind, x, z, angle = 0 } of map.sites) {
     if (
       [
@@ -210,6 +211,14 @@ test("street props stay off park paths and seating faces a walk or plaza with a 
         kind + " at " + [x, z],
       );
     }
+    // Entrance planters stand on the pavement. Check the entire raised
+    // container clears the building and the curb. Park fixtures face a walk.
+    if (kind === "planter" && planters.some((s) => s.x === x && s.z === z)) {
+      for (const dx of [-0.69, 0, 0.69])
+        for (const dz of [-0.69, 0, 0.69])
+          assert.equal(map.floor(x + dx, z + dz), 0, "planter at " + [x, z]);
+      continue;
+    }
     if (kind !== "bench" && kind !== "planter") continue;
     assert.ok(contains(map.grass, x, z));
     const u = x + 2 * Math.cos(angle),
@@ -225,7 +234,7 @@ test("street props stay off park paths and seating faces a walk or plaza with a 
 });
 
 test("Landmarks own their selected footprints and retain walkable approaches", () => {
-  assert.equal(map.landmarks.length, 7);
+  assert.equal(map.landmarks.length, 8);
   assert.ok(map.walls.some((w) => map.replaced(w)));
   assert.ok(!map.facades.some((w) => map.replaced(w)));
   for (const place of map.landmarks) {
@@ -347,4 +356,30 @@ test("the concert lawn leads up twelve steps to the open stage", () => {
   }
   assert.equal(floor(0), 1.92);
   assert.equal(floor(-16), undefined);
+});
+
+test("Prudential podium storefronts stop below the towers and keep both entrances accessible", () => {
+  const mall = map.landmarks.find((l) => l.id === "prudential-center")!;
+  assert.equal(map.floor(-48.4, -507), undefined);
+  assert.equal(map.floor(269, -553.5), undefined);
+  const batch = new Batch(),
+    panes = new Batch();
+  mall.asset(batch, { anchor: mall.anchor, lots: mall.lots, water: map.water, panes });
+  assert.ok(panes.positions.length > 0 && panes.positions.every(Number.isFinite));
+  for (const x of [-50.45, 268.54]) {
+    assert.ok(panes.positions.some((value, i) => i % 3 === 0 && Math.abs(x - value) < 0.001));
+  }
+  assert.ok(
+    !map.sites.some((s) => s.kind === "tree" && s.x > -59 && s.x < -50 && s.z > -513 && s.z < -504),
+  );
+  const podium = mall.podium!;
+  const walls = map.facades.filter((w) => w.id === "B014343");
+  assert.ok(walls.some((w) => w.top < 30) && walls.some((w) => w.top > 100));
+  for (const w of walls) assert.equal(w.style?.draw === podium.draw, w.top < 30);
+  for (const [x, z] of [
+    [-52, -507],
+    [272, -551],
+  ]) {
+    assert.equal(map.floor(x, z), 0);
+  }
 });

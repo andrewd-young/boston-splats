@@ -13,6 +13,7 @@ export function oriel(
   sash: number,
   near: boolean,
   masonry?: number,
+  material: number = finish.brick,
 ) {
   const half = Math.min(width * (masonry ? 0.39 : 0.45), 1.82),
     flat = half * 0.55;
@@ -26,18 +27,30 @@ export function oriel(
     [half, 0],
   ];
   const at = (i: number, h: number) => f.at(mid + corners[i][0], h, corners[i][1]);
+  let offset = mid - half;
   for (let i = 0; i < 3; i++) {
     const [a, d] = corners[i],
       [b, e] = corners[i + 1];
     const p = (u: number, h: number) => f.at(mid + a + u * (b - a), h, d + u * (e - d));
+    const span = Math.hypot(b - a, e - d);
     const panel = (l: number, r: number, b: number, t: number, color: number, kind: number) =>
-      batch.quad(p(l, b), p(r, b), p(r, t), p(l, t), color, kind);
-    panel(0, 1, low, y, masonry ?? trim, masonry ? finish.brick : finish.granite);
-    panel(0, 1, t, high, masonry ?? sash, masonry ? finish.brick : finish.wood);
-    const post = near ? 0.07 / Math.hypot(b - a, e - d) : 0;
+      batch.quad(
+        p(l, b),
+        p(r, b),
+        p(r, t),
+        p(l, t),
+        color,
+        kind,
+        offset + l * span,
+        (r - l) * span,
+      );
+    panel(0, 1, low, y, masonry ?? trim, masonry ? material : finish.granite);
+    panel(0, 1, t, high, masonry ?? sash, masonry ? material : finish.wood);
+    const post = near ? 0.07 / span : 0;
     panel(post, 1 - post, y, t, pane, finish.glass);
+    if (near) for (const u of [0, 1 - post]) panel(u, u + post, y, t, sash, finish.wood);
+    offset += span;
     if (!near) continue;
-    for (const u of [0, 1 - post]) panel(u, u + post, y, t, sash, finish.wood);
     // Project the mouldings beyond the glazing to catch real light.
     for (const [h, size] of [
       [low, 0.15],
@@ -46,12 +59,14 @@ export function oriel(
       [t, 0.12],
       [high - 0.14, 0.14],
     ]) {
-      const color = h === low || h === t ? trim : sash;
+      const stone = h === low || h === t;
+      const color = stone ? trim : sash,
+        kind = stone ? finish.granite : finish.wood;
       const q = (u: number, v: number) =>
         f.at(mid + (a + u * (b - a)) * 1.045, v, d + u * (e - d) + 0.053);
-      batch.quad(q(0, h), q(1, h), q(1, h + size), q(0, h + size), color);
-      batch.quad(p(0, h), p(1, h), q(1, h), q(0, h), color);
-      batch.quad(q(0, h + size), q(1, h + size), p(1, h + size), p(0, h + size), color);
+      batch.quad(q(0, h), q(1, h), q(1, h + size), q(0, h + size), color, kind);
+      batch.quad(p(0, h), p(1, h), q(1, h), q(0, h), color, kind);
+      batch.quad(q(0, h + size), q(1, h + size), p(1, h + size), p(0, h + size), color, kind);
     }
   }
   for (const h of [low, high]) batch.quad(at(0, h), at(1, h), at(2, h), at(3, h), sash);

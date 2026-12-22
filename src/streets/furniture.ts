@@ -1,10 +1,10 @@
-import { blade } from "../render/signs.ts";
+import { blade, panelUV } from "../render/signs.ts";
 import { frame, finish, type Batch } from "../render/geometry.ts";
 import { grade, random, type Site } from "../generation/geography.ts";
 const iron = 0x27332f;
 export function furniture(
   batch: Batch,
-  { kind, x, z, angle = 0, labels, radius }: Site,
+  { kind, x, z, angle = 0, labels, radius, banner }: Site,
   waterLevel?: number,
 ) {
   const { box, at } = frame(batch, [x, z], [x + Math.sin(angle), z + Math.cos(angle)]);
@@ -17,7 +17,46 @@ export function furniture(
       batch.quad(p(i, t, top), p(i + 1, t, top), at(u, t, d), at(u, t, d), color);
     }
   }
-  if (labels) {
+  if (banner !== undefined) {
+    for (const y of [2.42, 3.89]) box(-0.46, 0.46, y, y + 0.035, -0.025, 0.025, iron, finish.metal);
+    for (const s of [-1, 1]) {
+      const point = (u: number, y: number) => at(u * s, y, s * 0.088);
+      batch.quad(
+        point(-0.41, 2.44),
+        point(0.41, 2.44),
+        point(0.41, 3.89),
+        point(-0.41, 3.89),
+        0xffffff,
+        14,
+      );
+      panelUV(batch, banner, false, true);
+    }
+  }
+  if (kind === "signal") {
+    post(0, 0, 0, 6.48, 0.135, iron, 0.084);
+    post(0, 0, 0, 0.48, 0.22, iron, 0.16);
+    box(0, 8.4, 5.97, 6.12, -0.075, 0.075, iron, finish.metal);
+    for (const u of [3.05, 7.86]) {
+      box(u - 0.036, u + 0.036, 5.05, 6.12, -0.22, 0, iron, finish.metal);
+      box(u - 0.22, u + 0.22, 4.77, 5.93, -0.33, -0.12, 0x1c2323, finish.metal);
+      for (let i = 0; i < 3; i++) {
+        const h = 4.98 + i * 0.36;
+        box(u - 0.17, u + 0.17, h + 0.125, h + 0.151, -0.55, -0.32, iron, finish.metal);
+        const lens = (a: number) => at(u + 0.134 * Math.cos(a), h + 0.134 * Math.sin(a), -0.335);
+        for (let j = 0; j < 10; j++)
+          batch.quad(
+            lens((j * Math.PI) / 5),
+            lens(((j + 1) * Math.PI) / 5),
+            at(u, h, -0.335),
+            at(u, h, -0.335),
+            i === 0 ? 0x24c784 : 0x2b2221,
+            i === 0 ? finish.illuminated : finish.lens,
+          );
+      }
+    }
+    box(-0.18, 0.18, 2.3, 2.72, -0.22, 0.16, iron, finish.metal);
+    box(-0.095, 0.095, 2.41, 2.61, -0.235, -0.221, 0xe36223, finish.illuminated);
+  } else if (labels) {
     post(0, 0, 0, 3.01, 0.067, iron, 0.047);
     post(0, 0, 3.285, 3.334, 0.034);
     post(0, 0, 0, 0.27, 0.112);

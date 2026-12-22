@@ -34,6 +34,7 @@ type Tile = {
   sites: Site[];
   loaded?: boolean;
   base?: T.Mesh;
+  landmarkGlass?: T.Mesh;
   far?: T.Mesh;
   near?: T.Mesh;
   panes?: T.Mesh;
@@ -230,6 +231,8 @@ export function tiles(
         }
         t.sprays = undefined;
         remove(t.base);
+        remove(t.landmarkGlass);
+        t.landmarkGlass = undefined;
         remove(t.far);
         remove(t.foliage);
         t.base = t.far = t.foliage = undefined;
@@ -240,8 +243,9 @@ export function tiles(
         const fixed = new Batch(),
           b = new Batch(),
           cards = distantFoliage();
+        const panes = t.landmarks.length ? new Batch() : undefined;
         for (const place of t.landmarks) {
-          place.asset(fixed, { anchor: place.anchor, lots: place.lots, water: map.water });
+          place.asset(fixed, { panes, anchor: place.anchor, lots: place.lots, water: map.water });
           if (place.cascade) {
             const points = spray(place.cascade, seconds, light.uniforms.night);
             (t.sprays ??= []).push(points);
@@ -256,6 +260,10 @@ export function tiles(
           else if (site.kind === "boat") furniture(fixed, site, map.profile.waterfront?.level);
         }
         t.base = attach(fixed, material);
+        if (panes?.indices.length) {
+          t.landmarkGlass = attach(panes, glazing);
+          if (t.landmarkGlass) t.landmarkGlass.castShadow = false;
+        }
         t.far = attach(b, far);
         if (t.far) {
           t.far.castShadow = false;

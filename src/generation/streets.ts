@@ -149,7 +149,38 @@ export function populateStreets(
         add({ kind: "stockade", x, z, angle, radius: 1 });
     } else if (rand() < 0.24 && clear(x, z, 12, "bin")) add({ kind: "bin", x, z, radius: 0 });
   }
+  // Large divided streets do not produce parking slots. Fill the two
+  // outer walks only after indexing inventory and ordinary curb fixtures.
+  function place(site: Site, spacing = 6) {
+    const { x, z, angle = 0, kind } = site;
+    const tree = kind === "tree",
+      lamp = kind === "globe";
+    if (
+      x < bounds[0] ||
+      x > bounds[2] ||
+      z < bounds[1] ||
+      z > bounds[3] ||
+      crossing?.(x, z) ||
+      !clear(x, z, tree ? 2.6 : 1.65) ||
+      (tree && (!clear(x, z, spacing, "tree") || !clear(x, z, 5.5, "signal"))) ||
+      (lamp && (!clear(x, z, 16, "globe") || !clear(x, z, 16, "lamp")))
+    )
+      return false;
+    // Check the pit corners and preserve a walk behind the fixture.
+    const dx = Math.sin(angle),
+      dz = Math.cos(angle),
+      r = tree ? 0.75 : 0.32;
+    for (const u of [0, r, -r, -r - 1.45])
+      for (const d of [-r, 0, r]) {
+        const a = x + dx * u + dz * d,
+          b = z + dz * u - dx * d;
+        if (onSurface(a, b) || blocked(a, b) || contains(grass, a, b)) return false;
+      }
+    add(site);
+    return true;
+  }
   return {
+    place,
     sidewalks,
     cables: cables.filter(({ a, b, drop }) => poles.has(a.join()) && (drop || poles.has(b.join()))),
   };

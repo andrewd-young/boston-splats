@@ -33,14 +33,14 @@ vec3 groundColour(vec2 p,bool bare,vec2 habitat,vec3 terrainNormal){
   float grassMix=smoothstep(.36,.69,density+.28*fine-.16*relief);
   float wet=clamp(bank+.28*broad+.16*fine,0.,1.);
   float rock=clamp(.15+.86*bank+.36*relief+.55*broad+.29*fine,0.,1.)*(1.-grassMix);
-  vec3 turf=soilFinish(grass,p/2.,.68,.96);
+  vec3 turf=layerFinish(grass,p/2.,.68,.96);
   vec3 tint=mix(vec3(.92,1.,.82),vec3(1.76,1.17,.76),smoothstep(.16,.62,1.-density));
   vec3 packedSoil=texture(earthNR,vec3(p/2.36,loam)).rgb;
   vec3 soil=texture(earth,vec3(p/2.36,loam)).rgb;
   vec3 moss=mix(vec3(.057,.081,.023),vec3(.114,.131,.04),noiseAt(p*1.62));
   soil=mix(soil,vec3(.121,.073,.04),.28);
   soil=mix(soil,moss,.53*wet*(1.-rock));
-  slope=mix((packedSoil.rg*2.-1.)*1.24,slope,grassMix);
+  slope=mix(normalSlope(packedSoil.rg)*1.24,slope,grassMix);
   finishRough=mix(packedSoil.b,finishRough,grassMix);
   vec3 colour=mix(soil,turf*tint,grassMix);
   colour=deposit(colour,p,.54*rock);

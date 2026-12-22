@@ -1,6 +1,7 @@
+import type { TreeMix } from "./trees.ts";
 import type { MultiPolygon, Polygon } from "polygon-clipping";
 import type { Batch } from "../render/geometry.ts";
-import type { Lot, Point, Site, Span } from "./geography.ts";
+import type { Lot, Point, Site, Span, Wall } from "./geography.ts";
 
 export type DistrictData = {
   blocks: string;
@@ -15,7 +16,9 @@ export type DistrictData = {
 
 type Bounds = [minX: number, minZ: number, maxX: number, maxZ: number];
 type LocationTest = (x: number, z: number) => boolean;
+export type FrontageBuilder = (batch: Batch, wall: Wall, near: boolean) => void;
 export type FrontageStyle = {
+  draw?: FrontageBuilder;
   courts?: {
     walk: number;
     depth: number;
@@ -28,6 +31,8 @@ export type FrontageStyle = {
   };
   facade?: "commercial" | "stone";
   apartment?: boolean;
+  sashColors?: [number, ...number[]];
+  windowInset?: number;
   banner?: number;
   curtainAbove?: number;
   orielChance?: number;
@@ -37,13 +42,20 @@ export type FrontageStyle = {
   floorHeight: number;
 };
 
-export type LandmarkSite = { anchor: Point; lots: readonly Lot[]; water: MultiPolygon };
+export type LandmarkSite = {
+  panes?: Batch;
+  anchor: Point;
+  lots: readonly Lot[];
+  water: MultiPolygon;
+};
 export type Landmark = {
   id: string;
   name: string;
   anchor: Point;
   replace?: string[];
   replaceAbove?: number;
+  // A tiled podium may share its parcel with several independent towers.
+  podium?: { buildings: Record<string, number>; draw: FrontageBuilder };
   viewDistance?: number;
   replacesPiers?: (span: Span) => boolean;
   omitPart?: (lot: Lot) => boolean;
@@ -62,6 +74,7 @@ export type Landmark = {
     lawns: Polygon[];
     sites: Site[];
     cuts: Polygon[];
+    furnish: (onRoad: LocationTest, place: (site: Site) => boolean) => void;
     lanes: (batch: Batch, onRoad: LocationTest, roadLevel: (x: number) => number) => void;
   };
   transit?: { color: string; a: Point; b: Point; stop: Point; cut: Polygon; median: Polygon };
@@ -71,8 +84,10 @@ export type Landmark = {
 export type Section = {
   id: string;
   area: MultiPolygon | { plazaAt: Point };
+  wholeBuildings?: boolean;
   paving?: "brick" | "concrete" | "pavers";
   parkTrees?: boolean;
+  treeMix?: TreeMix;
   defaults?: FrontageStyle;
   frontage?: Partial<FrontageStyle>;
 };
@@ -101,7 +116,6 @@ export type Neighborhood = {
   waterfront?: {
     reflective: (polygon: Polygon) => boolean;
     visible: LocationTest;
-    preloadTimber: LocationTest;
     level: number;
     shoreBounds: Bounds;
     // Project map positions onto the wind exposure axis before interpolating.

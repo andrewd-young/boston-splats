@@ -99,7 +99,17 @@ export function skylight(walls: Wall[], sites: Site[], x: number, z: number, fie
   }
   for (const s of sites)
     if (s.kind === "tree" && Math.abs(s.x - x) < crownLimit && Math.abs(s.z - z) < crownLimit)
-      scatter(s.x, s.z, Math.min(crownRadius, s.radius * 1.8), 0, 0, 0, 0, false, s.crownSpace);
+      scatter(
+        s.x,
+        s.z,
+        Math.min(crownRadius, s.radius * (s.habit === "fastigiate" ? 0.62 : 1.8)),
+        0,
+        0,
+        0,
+        0,
+        false,
+        s.crownSpace,
+      );
   for (let k = 0; k < planeSize; k += 4) {
     const walls = Math.max(0.001, field[k]),
       crowns = Math.max(0.001, field[k + 2]);

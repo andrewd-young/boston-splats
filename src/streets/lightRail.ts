@@ -18,6 +18,24 @@ const iron = 0x303735,
 const gauge = 1.435,
   spacing = 1.96;
 
+// Trace the foot, web and rounded head from one side to the other.
+const section = [
+  [0.075, -0.065],
+  [0.075, -0.055],
+  [0.009, -0.044],
+  [0.009, -0.004],
+  [0.036, 0.004],
+  [0.036, 0.029],
+  [0.029, 0.038],
+  [-0.029, 0.038],
+  [-0.036, 0.029],
+  [-0.036, 0.004],
+  [-0.009, -0.004],
+  [-0.009, -0.044],
+  [-0.075, -0.055],
+  [-0.075, -0.065],
+] as const;
+
 export function lightRail(spec: Alignment): Landmark {
   const {
     id,
@@ -84,6 +102,58 @@ export function lightRail(spec: Alignment): Landmark {
         box(l, r, y, h, c - w / 2, c + w / 2, color, kind);
       }
 
+      function tie(u: number, side: number) {
+        const first = b.courses.length;
+        const index = Math.round(u / 0.67) * 5 + side + 1;
+        const tint = [0x665244, 0x584a41, 0x706053, 0x51433a][index % 4];
+        bar(u, u + 0.21, -0.113, -0.065, side * spacing, 2.66, tint, finish.timber);
+        // Pick one of nine boards, avoiding the scan's seams. Grain runs
+        // across the line, with a different longitudinal offset per tie.
+        for (let k = first; k < b.courses.length; k += 3) {
+          if (b.courses[k + 2] !== finish.timber) continue;
+          const x = b.positions[k],
+            z = -b.positions[k + 2];
+          b.courses[k] = (2 * ((index % 9) + 0.08 + (0.84 * (along(x, z) - u)) / 0.21)) / 9;
+          b.courses[k + 1] = across(x, z) + b.positions[k + 1] + ((index * 0.373) % 2);
+        }
+        // Thin exposed plates beneath the rail feet share the tie batch.
+        for (const offset of [-gauge / 2, gauge / 2]) {
+          const d = side * spacing + offset;
+          b.quad(
+            at(u + 0.014, -0.059, d + 0.155),
+            at(u + 0.196, -0.059, d + 0.155),
+            at(u + 0.196, -0.059, d - 0.155),
+            at(u + 0.014, -0.059, d - 0.155),
+            0x493830,
+            finish.metal,
+          );
+        }
+      }
+
+      function rail(a: number, c: number, center: number, flush: boolean) {
+        // Keep the crown flush with the crossing panels. UVs follow the
+        // profile before the whole track is tilted down the portal incline.
+        const drop = flush ? 0.157 : 0;
+        for (let i = 1; i < section.length; i++) {
+          const [d, y] = section[i - 1],
+            [e, h] = section[i];
+          const top = y === h;
+          const k = b.courses.length;
+          b.quad(
+            at(a, y - drop, center + d),
+            at(c, y - drop, center + d),
+            at(c, h - drop, center + e),
+            at(a, h - drop, center + e),
+            top ? 0xbab9b4 : 0x714633,
+            top ? finish.railHead : finish.rail,
+            a,
+            c - a,
+          );
+          b.courses[k + 1] = b.courses[k + 4] = top ? d : center + y + Math.abs(d) * 0.35;
+          b.courses[k + 7] = b.courses[k + 10] = top ? e : center + h + Math.abs(e) * 0.35;
+        }
+      }
+
       const limits = breaks(lo, hi, incline);
       for (let j = 1; j < limits.length; j++) {
         const a = limits[j - 1],
@@ -91,10 +161,17 @@ export function lightRail(spec: Alignment): Landmark {
           mid = (a + c) / 2;
         const start = b.positions.length;
         if (!crossing(mid)) {
-          box(a, c, -0.33, -0.112, -4.25, 4.25, 0x88847c, finish.ballast);
-          for (let u = Math.ceil(a / 0.67) * 0.67; u < c - 0.22; u += 0.67)
-            for (const side of [-1, 1])
-              bar(u, u + 0.21, -0.113, -0.065, side * spacing, 2.66, 0x675244, finish.timber);
+          box(a, c, -0.33, -0.112, -4.25, 4.25, 0xd0ceca, finish.ballast);
+          // Align bed weathering to the ties before the portal grade is applied.
+          for (let k = start; k < b.positions.length; k += 3) {
+            const x = b.positions[k],
+              z = -b.positions[k + 2];
+            b.courses[k] = along(x, z);
+            b.courses[k + 1] = across(x, z);
+          }
+          const end = crossing(c + 0.001) || c === length ? c - 0.21 : c;
+          for (let u = Math.ceil(a / 0.67) * 0.67; u < end; u += 0.67)
+            for (const side of [-1, 1]) tie(u, side);
         } else {
           for (const side of [-1, 1])
             for (const offset of [-1.13, 0, 1.13])
@@ -110,29 +187,8 @@ export function lightRail(spec: Alignment): Landmark {
               );
         }
         for (const side of [-1, 1])
-          for (const offset of [-gauge / 2, gauge / 2]) {
-            const center = side * spacing + offset;
-            bar(
-              a,
-              c,
-              crossing(mid) ? -0.143 : -0.07,
-              crossing(mid) ? -0.128 : 0.007,
-              center,
-              0.15,
-              0x46352c,
-              finish.metal,
-            );
-            bar(
-              a,
-              c,
-              crossing(mid) ? -0.13 : 0.007,
-              crossing(mid) ? -0.119 : 0.038,
-              center,
-              0.072,
-              0xbbb7ae,
-              finish.chrome,
-            );
-          }
+          for (const offset of [-gauge / 2, gauge / 2])
+            rail(a, c, side * spacing + offset, crossing(mid));
         if (mid < incline) {
           for (let k = start; k < b.positions.length; k += 3)
             b.positions[k + 1] += rise(along(b.positions[k], -b.positions[k + 2]));

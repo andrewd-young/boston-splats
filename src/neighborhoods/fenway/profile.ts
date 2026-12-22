@@ -1,3 +1,4 @@
+import { institutional } from "../../buildings/institutional.ts";
 import { westland } from "./westland.ts";
 import { green, portal } from "../transit.ts";
 import { boulevard, underpass } from "../../streets/corridor.ts";
@@ -34,6 +35,8 @@ export const profile = {
     apartment: true,
     orielChance: 0.7,
     curtainAbove: 45,
+    windowInset: 0.295,
+    sashColors: [0x263332, 0x413833, 0xd1c4a5, 0x29342f],
     bricks: [
       0x894733, 0x804635, 0x9b523e, 0xa16449, 0xba6950, 0x73372e, 0x9c4937, 0xd7b387, 0xefd8b2,
       0xe5ddcb,
@@ -58,6 +61,7 @@ export const profile = {
     ["NORTHEASTERN      UNIVERSITY", "#814634", "#e8c895"],
     ["N O R T H E A S T E R N       U N I V E R S I T Y", "#eeeae2", "#363d42"],
     ["WHOLE FOODS", "#254739", "#fffceb"],
+    ["N", "#9e2038", "#fff2df"],
   ],
   labels: [
     ["Mass Ave", 88, -952],
@@ -121,6 +125,7 @@ export const profile = {
     lightRail({
       verge: [4.53, 7.15],
       busBike: { width: 3.35, edge: 18.5 },
+      banner: 13,
       id: "huntington-e",
       name: "Northeastern University",
       start: portal,
@@ -136,6 +141,22 @@ export const profile = {
     }),
   ],
   sections: [
+    // Brick walks alongside the reservation. Road, lawn and path masks
+    // trim this band to the actual curb and landscaped quad approaches.
+    {
+      id: "campus-sidewalks",
+      area: [
+        [
+          [
+            [576, -1155],
+            [624, -1146],
+            [685, -1549],
+            [638, -1556],
+          ],
+        ],
+      ],
+      paving: "brick",
+    },
     // Keep a view from Edgerly to the market doors. Leave the mature canopy
     // on the Westland side of the island and along Burbank.
     {
@@ -212,8 +233,10 @@ export const profile = {
       ],
       frontage: { banner: 6, bricks: [0xd5c9ae, 0xd0c2ad] },
     },
+    // Retain the original Huntington stone fronts, including the apartment
+    // row opposite Krentzman. Only whole campus lots below get a hall builder.
     {
-      id: "huntington-campus",
+      id: "huntington-stone",
       area: [
         [
           [
@@ -234,7 +257,47 @@ export const profile = {
       },
     },
     {
+      id: "huntington-campus",
+      // Keep the open quad lawn. Mix the broader crowns documented along
+      // Forsyth with slender runs at tight curbs and smaller court trees.
+      treeMix: {
+        street: ["fastigiate", "oval", "vase"],
+        lawn: ["round", "oval", "vase", "column", "fastigiate"],
+        courtSpacing: 9,
+      },
+      wholeBuildings: true,
+      area: [
+        [
+          [
+            [656, -1560],
+            [790, -1560],
+            [790, -1080],
+            [605, -1080],
+            [616, -1150],
+          ],
+        ],
+      ],
+      frontage: {
+        courts: undefined,
+        apartment: false,
+        facade: "stone",
+        orielChance: 0,
+        curtainAbove: undefined,
+        draw: institutional({
+          // Narrow stacked lights at the campus crossing by Forsyth.
+          verticalBays: ["Fa4480b3933", "F3ddbcb7643"],
+          brick: 0xe5decb,
+          trim: 0xd1cbbf,
+          sash: 0x425052,
+          pitch: 4.65,
+          storey: 4.1,
+        }),
+      },
+    },
+    {
       id: "residence-halls",
+      treeMix: { street: ["fastigiate", "oval", "round"], lawn: ["round", "oval", "vase"] },
+      wholeBuildings: true,
       area: [
         [
           [
@@ -245,24 +308,20 @@ export const profile = {
             [464, -1142],
           ],
         ],
-      ],
-      frontage: {
-        apartment: false,
-        orielChance: 0,
-        bricks: [0x874436, 0xa05740, 0x97533c],
-        floorHeight: 3.35,
-        bayWidth: 3.15,
-      },
-    },
-    {
-      id: "recreation-center",
-      area: [
         [
           [
-            [567, -1457],
-            [630, -1457],
-            [609, -1316],
-            [564, -1316],
+            [535, -1464],
+            [642, -1464],
+            [617, -1310],
+            [538, -1310],
+          ],
+        ],
+        [
+          [
+            [574, -1560],
+            [644, -1560],
+            [634, -1464],
+            [593, -1464],
           ],
         ],
       ],
@@ -270,10 +329,18 @@ export const profile = {
         apartment: false,
         courts: undefined,
         orielChance: 0,
-        curtainAbove: 9,
-        facade: "stone",
-        stoneBayWidth: 3.4,
-        floorHeight: 4.25,
+        curtainAbove: undefined,
+        facade: undefined,
+        draw: institutional({
+          brick: 0xd6bda0,
+          trim: 0xd7cebc,
+          sash: 0x3a4042,
+          pitch: 3.58,
+          storey: 3.5,
+          arches: ["Fa556415860", "F0e722f1217"],
+          red: ["Fdb654f5710", "Fa2dd757232", "F898d7bba78"],
+          redBrick: 0x995641,
+        }),
       },
     },
     {

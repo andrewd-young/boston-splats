@@ -1,3 +1,4 @@
+import { courtyardTrees, planTrees } from "./trees.ts";
 import { planCrosswalks } from "./crosswalks.ts";
 import { crossings, type Run } from "./crossings.ts";
 import { places } from "./places.ts";
@@ -280,7 +281,7 @@ export function district(
       local.allowParkTree,
     );
   const crosswalks = planCrosswalks(profile, fixtureRows, { avenues, crosses }, onRoad);
-  const { sidewalks, cables } = populateStreets(
+  const { place, sidewalks, cables } = populateStreets(
     streetRows,
     sites,
     fixtureRows,
@@ -290,6 +291,14 @@ export function district(
     onSurface,
     blocked,
     crosswalks.blocksParking,
+  );
+  for (const road of corridors) road.furnish(onRoad, place);
+  courtyardTrees(
+    walls,
+    local.mixAt,
+    (x, z) =>
+      clearGround(x, z) && !onPlaza(x, z) && !onGrass(x, z) && !onPath(x, z) && !inWater(x, z),
+    place,
   );
   // Clear inferred and mapped fixtures from the stage and reserved sightlines
   // after generation to preserve the seed sequence elsewhere.
@@ -314,33 +323,7 @@ export function district(
       !onPath(x, z) &&
       !ramp(x, z),
   );
-  // Both render distances share the same clearance around walls and
-  // elevated paths. Avoid tracing rays for distant lawn trees.
-  const raised = spans.filter((s) => Math.max(s.start, s.end) > 1);
-  for (const s of sites)
-    if (s.kind === "tree") {
-      const reach = s.radius * 2.7;
-      const nearby = raised.filter(
-        (r) =>
-          s.x + reach >= r.minX &&
-          s.x - reach <= r.maxX &&
-          s.z + reach >= r.minZ &&
-          s.z - reach <= r.maxZ,
-      );
-      if (s.lawn && !nearby.length) continue;
-      s.crownSpace = Array.from({ length: 16 }, (_, i) => {
-        const a = (i * Math.PI) / 8;
-        const dx = Math.cos(a),
-          dz = -Math.sin(a);
-        for (let d = 0.6; d <= s.radius * 2.7; d += 0.6) {
-          const x = s.x + dx * d,
-            z = s.z + dz * d;
-          if (!s.lawn && blocked(x, z)) return d;
-          if (nearby.length && deck(nearby, x, z) !== undefined) return Math.max(0, d - 0.85);
-        }
-        return Infinity;
-      });
-    }
+  planTrees(sites, spans, blocked, local.mixAt);
   const partitions = sites.filter((s) => s.kind === "stockade");
   const terrain = relief(grass, sites, spans, paths, water);
   const pavement = pathField(trails);
