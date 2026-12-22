@@ -18,7 +18,7 @@ export function skeleton(site: Site, level: number) {
   const height =
     spread *
     (fastigiate ? 2.26 : habit === "column" ? 1.32 : habit === "vase" ? 0.96 : broad ? 0.84 : 1.14);
-  const root = new T.Vector3(...xyz(x, level, z));
+  const root = new T.Vector3(...xyz(x, site.level ?? level, z));
   const fork = root
     .clone()
     .add(

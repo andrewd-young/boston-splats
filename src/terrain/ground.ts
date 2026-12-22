@@ -13,6 +13,7 @@ export function ground({
   courts,
   roads,
   excavations,
+  passages,
   crosswalks,
   sidewalks,
   cables,
@@ -21,6 +22,7 @@ export function ground({
   terrain,
   pavement,
   trails: paths,
+  walkways,
   paving,
   profile,
   reflectiveWater,
@@ -49,10 +51,16 @@ export function ground({
   }
   for (const rings of water)
     if (!reflectiveWater.includes(rings)) batch.cap(rings, -0.01, 0x455c59);
-  const walk = clip.difference(strip(z, Z), roads, water, grass, paths);
-  const { brick, pavers } = paving;
+  for (const { height, ring } of passages) batch.cap([ring], height, 0x484741, finish.metal);
+  const walk = clip.difference(strip(z, Z), roads, water, grass, paths, ...excavations);
+  // Use contrasting paving inside brick courts. Split the slab once so
+  // intersections and junctions never stack coplanar path meshes.
+  const paved = clip.difference(walkways, paving.pavers);
+  const brick = clip.xor(paving.brick, paved);
+  const pavers = clip.union(paving.pavers, clip.intersection(paved, paving.brick));
   // Split the paved mesh at the crown and landing breaks so interpolation
   // cannot carry a depressed corner across a full block.
+  const inlays = profile.landmarks?.flatMap((l) => l.inlays ?? []) ?? [];
   const pads = corners.map(([a, b]): Polygon => [
     [
       [a - 2.45, b - 2.45],
@@ -61,32 +69,44 @@ export function ground({
       [a - 2.45, b + 2.45],
     ],
   ]);
-  const flat = clip.difference(walk, ...pads, ...courts.holes);
-  surface(clip.intersection(flat, brick), 0, 0xb06c51, finish.paving);
-  surface(clip.intersection(flat, pavers), 0, 0xc4beb6, finish.pavers);
-  surface(clip.difference(flat, brick, pavers), 0, 0xcabfb2, finish.concrete);
+  function finishes(
+    area: MultiPolygon,
+    draw: (shape: MultiPolygon, color: number, kind: number) => void,
+  ) {
+    draw(clip.intersection(area, brick), 0xb06c51, finish.paving);
+    draw(clip.intersection(area, pavers), 0xc4beb6, finish.pavers);
+    draw(clip.difference(area, brick, pavers), 0xcabfb2, finish.concrete);
+  }
+  if (inlays.length) surface(clip.intersection(walk, inlays), 0, 0xebdbc1, finish.concrete);
+  finishes(clip.difference(walk, inlays, ...pads, ...courts.holes), (shape, color, kind) =>
+    surface(shape, 0, color, kind),
+  );
   for (const [i, pad] of pads.entries()) {
     const [a, b] = corners[i],
       landing = clip.intersection(walk, pad);
     if (!landing.length) continue;
     const start = batch.positions.length;
     const steps = [-2.45, -1.2, 0, 1.2, 2.45];
-    for (let j = 1; j < steps.length; j++)
-      for (let k = 1; k < steps.length; k++) {
-        const l = a + steps[j - 1],
-          r = a + steps[j],
-          s = b + steps[k - 1],
-          t = b + steps[k];
-        for (const rings of clip.intersection(landing, [
-          [
-            [l, s],
-            [r, s],
-            [r, t],
-            [l, t],
-          ],
-        ]))
-          batch.cap(rings, 0, 0xcab9a6, finish.concrete);
-      }
+    // Clip by material before subdividing the slope. A ramp changes grade only.
+    finishes(landing, (shape, color, kind) => {
+      if (!shape.length) return;
+      for (let j = 1; j < steps.length; j++)
+        for (let k = 1; k < steps.length; k++) {
+          const l = a + steps[j - 1],
+            r = a + steps[j],
+            s = b + steps[k - 1],
+            t = b + steps[k];
+          for (const rings of clip.intersection(shape, [
+            [
+              [l, s],
+              [r, s],
+              [r, t],
+              [l, t],
+            ],
+          ]))
+            batch.cap(rings, 0, color, kind);
+        }
+    });
     for (let j = start; j < batch.positions.length; j += 3)
       batch.positions[j + 1] += ramp(batch.positions[j], -batch.positions[j + 2]);
   }

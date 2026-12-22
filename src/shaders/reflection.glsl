@@ -6,7 +6,7 @@ if(finishId==28.){
 }
 if(finishId==3.||finishId==43.){
   vec3 ray=normalize(vWorld-cameraPosition);
-  vec3 n=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
+  vec3 n=inverseTransformDirection(nonPerturbedNormal,viewMatrix);
   vec3 r=reflect(ray,n);
   float fresnel=pow(1.-abs(dot(ray,n)),3.);
 
@@ -49,7 +49,7 @@ if(finishId==40.||finishId==11.||finishId==16.||finishId==17.||polished||finishI
   outgoingLight=mix(outgoingLight,light,strength+grazing*(coat?.77:.46));
 }
 if(finishId==30.){
-  vec3 r=reflect(normalize(vWorld-cameraPosition),normalize(cross(dFdx(vWorld),dFdy(vWorld))));
+  vec3 r=reflect(normalize(vWorld-cameraPosition),inverseTransformDirection(nonPerturbedNormal,viewMatrix));
   vec2 panel=vCourse.xy/vec2(1.52,3.96);
   vec2 pixel=max(fwidth(panel),vec2(.0001));
   float seam=max(jointAt(panel.x,pixel.x,.017),jointAt(panel.y,pixel.y,.009));
@@ -88,7 +88,7 @@ if(finishId==31.){
   outgoingLight=mix(water,mix(vec3(.74,.82,.81),vec3(.23,.165,.095),night),foam);
 }
 if(finishId==34.||finishId==35.){
-  vec3 n=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
+  vec3 n=inverseTransformDirection(nonPerturbedNormal,viewMatrix);
   vec3 ray=normalize(vWorld-cameraPosition);
   vec3 reflected=textureLod(streetView,reflect(ray,n),1.35).rgb;
   float grazing=pow(1.-abs(dot(ray,n)),3.);

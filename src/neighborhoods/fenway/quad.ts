@@ -47,33 +47,36 @@ export const quad: Landmark = {
     const cap = 0xd4c9b1;
     edge.box(0, 11.4, -0.1, 1.28, -0.42, 0.42, 0x883d30, finish.brick);
     edge.box(-0.05, 11.45, 1.28, 1.42, -0.53, 0.53, cap, finish.stone);
-    edge.face(0.1, 11.3, 0.68, 1.19, 0.44, 0xffffff, 14);
-    panelUV(b, 10);
-    // Bronze medallion and stone edging around the lawn.
-    const point = (i: number, r: number) =>
-      edge.at(
-        5.7 + r * Math.cos((i * Math.PI) / 24),
-        0.66 + r * Math.sin((i * Math.PI) / 24),
-        0.46,
-      );
+    for (const [left, panel] of [
+      [0.1, 10],
+      [6.12, 14],
+    ]) {
+      edge.face(left, left + 5.18, 0.68, 1.19, 0.44, 0xffffff, 14);
+      panelUV(b, panel);
+    }
+    // Revolve a single stepped profile so each band owns its face.
+    const bronze = 0x70502e,
+      brass = 0xd5ad65;
+    const profile = [
+      [0, 0.46, bronze],
+      [0.28, 0.46, bronze],
+      [0.29, 0.478, brass],
+      [0.325, 0.478, brass],
+      [0.335, 0.46, bronze],
+      [0.39, 0.46, bronze],
+      [0.4, 0.485, brass],
+      [0.425, 0.485, brass],
+      [0.44, 0.46, bronze],
+      [0.44, 0.42, bronze],
+    ];
+    const point = (i: number, [r, d]: number[]) =>
+      edge.at(5.7 + r * Math.cos((i * Math.PI) / 24), 0.66 + r * Math.sin((i * Math.PI) / 24), d);
     for (let i = 0; i < 48; i++) {
-      b.quad(
-        point(i, 0),
-        point(i, 0.44),
-        point(i + 1, 0.44),
-        point(i + 1, 0),
-        0x70502e,
-        finish.metal,
-      );
-      for (const r of [0.29, 0.39])
-        b.quad(
-          point(i, r),
-          point(i, r + 0.035),
-          point(i + 1, r + 0.035),
-          point(i + 1, r),
-          0xd5ad65,
-          finish.metal,
-        );
+      for (let j = 1; j < profile.length; j++) {
+        const a = profile[j - 1],
+          c = profile[j];
+        b.quad(point(i, a), point(i, c), point(i + 1, c), point(i + 1, a), c[2], finish.metal);
+      }
     }
     const p = (i: number) =>
       at(160 + 13 * Math.cos((i * Math.PI) / 48), 56 + 13 * Math.sin((i * Math.PI) / 48));

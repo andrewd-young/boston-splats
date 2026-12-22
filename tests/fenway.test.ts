@@ -316,3 +316,133 @@ test("campus piers wrap complete residence halls while the opposite quad block r
     );
   }
 });
+
+test("West Village and the labs continue past the former Fenway clip", () => {
+  for (const [x, z] of [
+    [790, -1463],
+    [835, -1712],
+    [729, -1597],
+    [1035, -1264],
+    [1150, -1465],
+  ])
+    assert.notEqual(map.floor(x, z), undefined, [x, z].join());
+  for (const [id, skin] of [
+    ["NW29621703", finish.bandedBrick],
+    ["NW87905237", finish.stone],
+  ] as const) {
+    const walls = map.facades.filter((w) => w.id === id);
+    assert.ok(walls.length > 0);
+    for (const near of [true, false]) {
+      const batch = new Batch();
+      for (const w of walls) w.style!.draw!(batch, w, near);
+      assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === skin));
+      assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.room));
+    }
+  }
+  for (const id of ["isec", "exp"]) {
+    const place = map.landmarks.find((l) => l.id === id)!;
+    assert.equal(place.lots.length, 1);
+    assert.ok(!map.facades.some((w) => w.id === place.lots[0].id));
+    const batch = new Batch();
+    place.asset(batch, { lots: place.lots, anchor: place.anchor, water: map.water });
+    assert.ok(batch.positions.every(Number.isFinite));
+    assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.curtain));
+  }
+});
+
+test("the ISEC bridge supports a continuous walk above the closed rail cut", () => {
+  const crossing = map.spans.filter((s) => s.screened);
+  assert.equal(crossing.filter((s) => s.treads).length, 4);
+  let y = 0,
+    high = 0;
+  for (const { a, b, length } of crossing) {
+    const steps = Math.ceil(length * 3);
+    for (let i = 0; i <= steps; i++) {
+      const x = a[0] + ((b[0] - a[0]) * i) / steps,
+        z = a[1] + ((b[1] - a[1]) * i) / steps;
+      const level = map.floor(x, z, y);
+      assert.ok(level !== undefined && Math.abs(level - y) < 0.17, [x, z, level, y].join());
+      y = level;
+      high = Math.max(high, y);
+    }
+  }
+  assert.ok(high > 3 && y < 0.02);
+  assert.equal(map.floor(893, -1262), undefined);
+});
+
+test("both West Village A walks pass beneath the building and keep solid sides", () => {
+  assert.equal(map.passages.length, 2);
+  for (const [a, b] of [
+    [
+      [796.12, -1702.45],
+      [757.92, -1700.01],
+    ],
+    [
+      [825.4, -1733.95],
+      [805.79, -1754.93],
+    ],
+  ]) {
+    for (let i = 0; i <= 100; i++) {
+      const x = a[0] + ((b[0] - a[0]) * i) / 100,
+        z = a[1] + ((b[1] - a[1]) * i) / 100;
+      assert.notEqual(map.floor(x, z), undefined, [x, z].join());
+    }
+  }
+  assert.equal(map.floor(779, -1709), undefined);
+});
+
+test("Centennial lawn and the residential streets across Columbus survive import", () => {
+  assert.ok(contains(map.grass, 917, -1553));
+  for (const id of [
+    "NW29714352",
+    "NW406424205",
+    "NW405512687",
+    "NW29650867",
+    "NW29739508",
+    "NW405512918",
+    "NW405513085",
+    "NW665636671",
+  ]) {
+    const walls = map.facades.filter((w) => w.id === id);
+    assert.ok(walls.length, id);
+    assert.ok(
+      walls.every((w) => Boolean(w.style?.draw) === (id === "NW665636671")),
+      id,
+    );
+  }
+});
+
+test("public walks remain paved and clear between the halls", () => {
+  for (const [x, z] of [
+    [814.19, -1380.17],
+    [835.94, -1712.79],
+    [916.54, -1529.05],
+    [803.91, -1336.43],
+  ]) {
+    assert.ok(contains(map.walkways, x, z), [x, z].join());
+    assert.ok(!contains(map.grass, x, z));
+    assert.notEqual(map.floor(x, z), undefined);
+  }
+  for (const kind of ["tree", "bench", "border"]) {
+    const near = map.sites.filter(
+      (s) => s.kind === kind && s.x > 785 && s.x < 840 && s.z > -1460 && s.z < -1290,
+    );
+    assert.ok(near.length, kind);
+    assert.ok(
+      near.every((s) => !contains(map.walkways, s.x, s.z)),
+      kind,
+    );
+  }
+});
+
+test("the science bridge garden keeps raised roots on soil and seats around trees", () => {
+  const place = map.landmarks.find((l) => l.id === "science-garden")!;
+  const trees = map.sites.filter((s) => s.kind === "tree" && s.level !== undefined);
+  assert.ok(trees.some((s) => s.level! > 3));
+  assert.equal(trees.filter((s) => s.level === 0).length, 2);
+  for (const t of trees) assert.equal(place.support!(t.x, t.z), null);
+  const batch = new Batch();
+  place.asset(batch, { lots: [], anchor: place.anchor, water: map.water });
+  assert.ok(batch.positions.every(Number.isFinite));
+  assert.ok(batch.courses.some((f, i) => i % 3 === 2 && f === finish.soil));
+});

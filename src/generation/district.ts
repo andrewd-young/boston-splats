@@ -79,6 +79,13 @@ export function district(
     }
   }
   for (const w of entries.values()) w.entry = true;
+  const passages = streetRows
+    .filter(([kind]) => kind === "passage")
+    .map(([, id, height, ...coords]) => ({
+      id,
+      height: Number(height),
+      ring: points(coords.map(Number)),
+    }));
   const special = new Set(core.trim().split("\n"));
   for (const [id, height, ...coords] of rows(lots + "\n" + skyline)) {
     const top = Number(height),
@@ -101,13 +108,17 @@ export function district(
         }),
       );
     }
+    const openings = passages.filter((p) => p.id === id);
+    const solid = openings.length
+      ? clip.difference([ring], ...openings.map((p) => [p.ring])).map(([outer]) => outer)
+      : [ring];
     const xs = ring.map((p) => p[0]),
       zs = ring.map((p) => p[1]);
     for (let x = Math.min(...xs); x <= Math.max(...xs) + tileSize; x += tileSize)
       for (let z = Math.min(...zs); z <= Math.max(...zs) + tileSize; z += tileSize) {
         const key = tileKey(x, z);
         if (!obstacles.has(key)) obstacles.set(key, []);
-        obstacles.get(key)!.push(ring);
+        obstacles.get(key)!.push(...solid);
       }
   }
   const blocked = (x: number, z: number) =>
@@ -119,8 +130,13 @@ export function district(
   // grove and shoreline rules. Urban lawn polygons receive park infill.
   for (const [kind, ...args] of [...streetRows, ...rows(river), ...fixtureRows]) {
     if (["rear", "wire", "drop", "gapsite", "bay", "pole", "curb"].includes(kind)) continue;
+    if (kind === "walksite") {
+      const [type, radius, angle, x, z] = args;
+      sites.push({ kind: type, x: +x, z: +z, radius: +radius, angle: +angle });
+      continue;
+    }
     const v = args.map(Number);
-    if (kind === "span" || kind === "ramp" || kind === "dock") {
+    if (kind === "screened" || kind === "span" || kind === "ramp" || kind === "dock") {
       const [width, start, end, ...coords] = v,
         path = points(coords);
       const lengths = path.slice(1).map(([x, z], i) => Math.hypot(x - path[i][0], z - path[i][1]));
@@ -132,6 +148,7 @@ export function district(
         const next = i === lengths.length - 1 ? end : start + ((end - start) * distance) / total;
         runs.push({
           dock: kind === "dock",
+          screened: kind === "screened",
           width,
           start: y,
           end: next,
@@ -160,6 +177,9 @@ export function district(
         "deck",
         "cutroad",
         "cutpath",
+        "walkway",
+        "cutwalkway",
+        "cutlawn",
         "cutbasin",
         "cutgrass",
       ].includes(kind)
@@ -186,22 +206,32 @@ export function district(
   const roads = merge("road"),
     water = merge("basin"),
     paths = clip.difference(merge("path"), water, roads),
+    walkways = clip.difference(merge("walkway"), roads, water),
     decks = merge("deck"),
     publicParks = merge("park"),
     plazas = merge("plaza"),
-    parks = clip.difference(merge("grass"), paths, roads, water, decks),
+    parks = clip.difference(merge("grass"), paths, walkways, roads, water, decks),
     // Formal lawns have deliberate tree rows and clear sightlines.
     grass = [
       ...parks,
-      ...clip.difference([...merge("shore"), ...merge("lawn")], paths, roads, water, decks, parks),
+      ...clip.difference(
+        [...merge("shore"), ...merge("lawn")],
+        paths,
+        walkways,
+        roads,
+        water,
+        decks,
+        parks,
+      ),
     ];
   const local = places(profile, roofs, walls, plazas);
+  const cuts = local.landmarks.flatMap((l) => (l.excavation ? [l.excavation] : []));
   const trails = local.paving.pavers.length ? clip.difference(paths, local.paving.pavers) : paths;
   const onRoad = surfaceTest(roads);
   for (const place of local.landmarks)
     for (const site of place.sites ?? []) sites.push({ ...site });
   const onGrass = surfaceTest(grass);
-  const onPath = surfaceTest(paths);
+  const onPath = surfaceTest([...paths, ...walkways]);
   const inWater = surfaceTest(water);
   const onPlaza = surfaceTest(plazas);
   const onDeck = surfaceTest(decks);
@@ -210,7 +240,7 @@ export function district(
   // also clear intersecting streets and cross paths.
   for (let i = sites.length - 1; i >= 0; i--) {
     const { x, z } = sites[i];
-    if (onSurface(x, z)) sites.splice(i, 1);
+    if (onSurface(x, z) && sites[i].level === undefined) sites.splice(i, 1);
   }
   for (const row of treeRows) {
     const [a, b, c, d, e, f] = row;
@@ -306,7 +336,7 @@ export function district(
     const { kind, x, z } = sites[i];
     if (
       (kind === "tree" && !local.allowParkTree(x, z)) ||
-      local.landmarks.some((l) => l.support?.(x, z) !== undefined)
+      (sites[i].level === undefined && local.landmarks.some((l) => l.support?.(x, z) !== undefined))
     )
       sites.splice(i, 1);
   }
@@ -354,7 +384,8 @@ export function district(
   return {
     ...local,
     crosswalks: crosswalks.lines,
-    excavations: corridors.flatMap((c) => c.cuts),
+    passages,
+    excavations: [...cuts, ...corridors.flatMap((c) => c.cuts)],
     trails,
     walls,
     courts,
@@ -368,6 +399,7 @@ export function district(
     publicParks,
     plazas,
     paths,
+    walkways,
     avenues,
     crosses,
     corners,

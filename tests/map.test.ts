@@ -17,7 +17,7 @@ test("zoom anchors a Fenway point, pan keeps the inverse transform and reset fit
   assert.ok(Math.hypot(moved.x - p.x, moved.z - p.z) < 1e-8);
   view.reset();
   assert.equal(view.zoom, 1);
-  assert.deepEqual(view.point(0, 1), { x: 752, z: -1510 });
+  assert.deepEqual(view.point(0, 1), { x: 1240, z: -1835 });
 });
 test("dragging moves the viewport without jumping, a subsequent tap selects the translated point", (t) => {
   const captions: string[] = [],

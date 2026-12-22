@@ -1,3 +1,8 @@
+import { scienceGarden } from "./scienceGarden.ts";
+import { railCut } from "./railCut.ts";
+import { westVillage, links } from "./westVillage.ts";
+import { labs } from "./labs.ts";
+import type { Point } from "../../generation/geography.ts";
 import { institutional } from "../../buildings/institutional.ts";
 import { westland } from "./westland.ts";
 import { green, portal } from "../transit.ts";
@@ -8,6 +13,55 @@ import type { LocalProfile } from "../../generation/neighborhood.ts";
 
 import { sciencePlaza } from "./plaza.ts";
 
+export const campusWalk: Point[] = [
+  [540, -1500],
+  [615, -1835],
+  [858, -1835],
+  [1065, -1650],
+  [1240, -1590],
+  [1182, -1320],
+  [1050, -866],
+  [928, -778],
+  [700, -778],
+  [668, -855],
+  [599, -1030],
+];
+// Southern edge follows Columbus Avenue from Ruggles to Carter Fields.
+// LightView is the one residential tower across the street with campus styling.
+const columbus: Point[] = [
+  [1122, -1480],
+  [1067, -1365],
+  [935, -1005],
+  [889, -912],
+];
+const lightView: Point[] = [
+  [1002, -1162],
+  [1014, -1174],
+  [1045, -1168],
+  [1054, -1188],
+  [1091, -1185],
+  [1084, -1132],
+];
+const village = new Set([
+  "NR11777451",
+  "NR11777452",
+  "NW29842451",
+  "NW29621703",
+  "NW29611936",
+  "NW240326472",
+  "NW87905237",
+  "NW87905235",
+]);
+
+const academic = institutional({
+  // Narrow stacked lights at the campus crossing by Forsyth.
+  verticalBays: ["Fa4480b3933", "F3ddbcb7643"],
+  brick: 0xe5decb,
+  trim: 0xd1cbbf,
+  sash: 0x425052,
+  pitch: 4.65,
+  storey: 4.1,
+});
 export const profile = {
   name: "East Fenway",
   area: [
@@ -15,8 +69,15 @@ export const profile = {
       [
         [-60, -950],
         [-60, -1560],
-        [790, -1560],
-        [690, -850],
+        [550, -1560],
+        [595, -1880],
+        [875, -1880],
+        [1080, -1690],
+        [1280, -1620],
+        [1220, -1310],
+        [1100, -810],
+        [935, -708],
+        [675, -710],
         [488, -902],
         [397, -948],
       ],
@@ -58,10 +119,11 @@ export const profile = {
     ["NORTHEASTERN UNIVERSITY", "#006b48", "#ffffff"],
     ["PIZZA", "#762b23", "#f8e5c4"],
     ["BAKERY", "#243844", "#f9eee3"],
-    ["NORTHEASTERN      UNIVERSITY", "#814634", "#e8c895"],
+    ["NORTHEASTERN", "#814634", "#e8c895"],
     ["N O R T H E A S T E R N       U N I V E R S I T Y", "#eeeae2", "#363d42"],
     ["WHOLE FOODS", "#254739", "#fffceb"],
     ["N", "#9e2038", "#fff2df"],
+    ["UNIVERSITY", "#814634", "#e8c895"],
   ],
   labels: [
     ["Mass Ave", 88, -952],
@@ -69,6 +131,15 @@ export const profile = {
     ["Westland Ave", 338, -1058],
     ["Hemenway St", 354, -1331],
     ["Northeastern", 681, -1300],
+    ["West Village", 820, -1693],
+    ["Snell Library", 850, -1300],
+    ["Centennial Common", 917, -1553],
+    ["LightView", 1053, -1162],
+    ["Carter Fields", 859, -1024],
+    ["Ruggles", 1006, -1501],
+    ["ISEC", 958, -1250],
+    ["EXP", 1009, -1333],
+    ["International Village", 1161, -1518],
     ["Science Plaza", 349, -750],
     ["Huntington Ave", 548, -1010],
     ["Symphony", 465, -867],
@@ -104,6 +175,10 @@ export const profile = {
     ...westland,
     quad,
     campusWings,
+    links,
+    ...labs,
+    scienceGarden,
+    railCut,
     underpass({
       id: "symphony-underpass",
       name: "Symphony underpass",
@@ -130,11 +205,12 @@ export const profile = {
       name: "Northeastern University",
       start: portal,
       color: green,
-      end: [662, -1555],
+      end: [704, -1830],
       incline: 141,
       crossings: [
         [150, 166],
         [309, 326],
+        [467, 497],
       ],
       platform: [168, 305],
       panel: 7,
@@ -241,7 +317,11 @@ export const profile = {
         [
           [
             [610, -1560],
-            [790, -1560],
+            [550, -1560],
+            [595, -1880],
+            [875, -1880],
+            [1080, -1690],
+            ...columbus,
             [790, -1110],
             [580, -1080],
           ],
@@ -257,6 +337,52 @@ export const profile = {
       },
     },
     {
+      id: "science-walks",
+      area: [
+        [
+          [
+            [917, -1304],
+            [977, -1360],
+            [1042, -1296],
+            [1010, -1220],
+            [942, -1210],
+          ],
+        ],
+      ],
+      paving: "pavers",
+    },
+    {
+      id: "centennial-walks",
+      area: [
+        [
+          [
+            [875, -1586],
+            [937, -1610],
+            [997, -1540],
+            [956, -1480],
+            [891, -1505],
+          ],
+        ],
+      ],
+      paving: "brick",
+    },
+    {
+      id: "village-walks",
+      area: [
+        [
+          [
+            [685, -1555],
+            [707, -1738],
+            [840, -1782],
+            [986, -1646],
+            [928, -1518],
+            [800, -1490],
+          ],
+        ],
+      ],
+      paving: "brick",
+    },
+    {
       id: "huntington-campus",
       // Keep the open quad lawn. Mix the broader crowns documented along
       // Forsyth with slender runs at tight curbs and smaller court trees.
@@ -270,12 +396,17 @@ export const profile = {
         [
           [
             [656, -1560],
-            [790, -1560],
+            [550, -1560],
+            [595, -1880],
+            [875, -1880],
+            [1080, -1690],
+            ...columbus,
             [790, -1080],
             [605, -1080],
             [616, -1150],
           ],
         ],
+        [lightView],
       ],
       frontage: {
         courts: undefined,
@@ -283,15 +414,8 @@ export const profile = {
         facade: "stone",
         orielChance: 0,
         curtainAbove: undefined,
-        draw: institutional({
-          // Narrow stacked lights at the campus crossing by Forsyth.
-          verticalBays: ["Fa4480b3933", "F3ddbcb7643"],
-          brick: 0xe5decb,
-          trim: 0xd1cbbf,
-          sash: 0x425052,
-          pitch: 4.65,
-          storey: 4.1,
-        }),
+        draw: (batch, wall, near) =>
+          (village.has(wall.id) ? westVillage : academic)(batch, wall, near),
       },
     },
     {

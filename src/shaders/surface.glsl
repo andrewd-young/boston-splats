@@ -94,12 +94,12 @@ vec3 layerFinish(float layer,vec2 uv,float relief,float dry){
 // Intersect a shallow height field in metres. Keep derivatives on the
 // original face so the lip of a joint never pulls in a blurry mip.
 uniform sampler2D reliefMap;
-vec3 reliefFinish(float layer,vec2 metres,vec2 repeatSize,vec3 world,vec3 channel){
+vec3 reliefFinish(float layer,vec2 metres,vec2 repeatSize,vec3 channel){
   vec2 uv=metres/repeatSize;
   vec2 dx=dFdx(uv),dy=dFdy(uv);
-  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
-  vec3 eye=normalize(cameraPosition-world);
-  vec3 view=eye*getTangentFrame(world,n,metres);
+  // Keep subpixel changes in position precise even far from the map origin.
+  vec3 n=normalize(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)));
+  vec3 view=normalize(vViewPosition)*getTangentFrame(-vViewPosition,n,metres);
   bool ballast=layer==aggregate;
   float nearWeight=1.-smoothstep(.003,ballast?.036:.022,length(fwidth(metres)));
   float depth=0.;
@@ -194,7 +194,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  float patchiness=noiseAt(p*1.4)-.5;
  float age=noiseAt(p*.19)-.5;
  if(kind==38.){
-   vec3 stones=reliefFinish(aggregate,p,vec2(3.15),world,vec3(0.));
+   vec3 stones=reliefFinish(aggregate,p,vec2(3.15),vec3(0.));
    // Contact at timber edges and iron dust under the two running lines.
    float track=abs(abs(course.y)-1.96);
    float end=abs(mod(course.x+.23,.67)-.335);
@@ -258,7 +258,8 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  if(kind==11.||(kind>=16.&&kind<=28.)){
    vec2 q=vec2(world.x+.72*world.z,world.y-.63*world.z);
    float nearby=1.-smoothstep(.0007,.009,length(fwidth(q)));
-   float speck=noiseAt(q*690.)-.5;
+   // Fade submillimetre chips before their footprint aliases in motion.
+   float speck=(noiseAt(q*690.)-.5)*(1.-smoothstep(.00045,.0015,length(fwidth(q))));
    float stain=noiseAt(q*18.)-.5;
    float film=noiseAt(q*vec2(166.,54.))-.5;
    patina=stain*.64+nearby*(speck+film*.6);
@@ -276,24 +277,36 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
      return base*(.66+.57*noiseAt(grainUV+noiseAt(q*12.)*3.)+.2*patina);
    }
    if(kind==16.||kind==17.||kind==24.)return base*(1.+.07*patina);
-   float chip=smoothstep(.27,.46,speck+.33*stain)*nearby;
+   float chip=smoothstep(.37,.55,speck+.28*stain)*nearby;
    return base*(1.+.44*patina)+vec3(.083,.075,.063)*chip;
  }
- if(kind==1.||kind==2.||kind==33.||kind==41.||kind==42.){
+ if(kind==1.||kind==2.||kind==33.||kind==41.||kind==42.||kind==46.){
    float splash=smoothstep(.0,.94,world.y-clamp(world.z*.003,-.36,.36)+.24*patchiness);
    vec3 wall;
    if(kind==2.||kind==33.) wall=masonry(course.xy,base);
-   else if(kind==1.){
-     vec3 brick=reliefFinish(paleClay,course.xy,vec2(1.34),world,vec3(0,0,1));
+   else if(kind==1.||kind==46.){
+     vec3 brick=reliefFinish(paleClay,course.xy,vec2(1.34),vec3(0,0,1));
      wall=base*(.42+brick*vec3(1.65,2.2,2.8))+vec3(.15,.14,.12)*smoothstep(.37,.68,brick.g);
    }else{
      // Fit 46 and 16 courses to a common 67 mm rise.
      bool worn=kind==42.;
      vec3 brick=reliefFinish(worn?wornClay:redClay,course.xy,
-         worn?vec2(2.144,1.072):vec2(3.082),world,worn?vec3(0,1,0):vec3(1,0,0));
+         worn?vec2(2.144,1.072):vec2(3.082),worn?vec3(0,1,0):vec3(1,0,0));
      float mortar=1.-smoothstep(.018,.105,brick.r-brick.g);
      vec3 body=base*(.21+brick*(worn?vec3(3.8,5.,7.):vec3(4.,5.5,6.)));
      wall=mix(body,brick.g*vec3(1.06,.92,.79),.74*mortar);
+     // Salts collect along damp joints, especially on older clay near grade.
+     float damp=1.-smoothstep(.15,1.85,world.y-clamp(world.z*.003,-.36,.36));
+     float salt=damp*smoothstep(.12,.48,patchiness-.54*age+.19*mortar);
+     wall=mix(wall,vec3(.55,.49,.41),salt*(worn?.26:.12));
+     finishRough=mix(finishRough,.97,salt);
+   }
+   if(kind==46.){
+     // Alternate two and three courses. Keep the same datum around every return.
+     float cycle=(world.y-clamp(world.z*.003,-.36,.36))/.335;
+     float aa=min(.19,fwidth(cycle)*.5);
+     float band=1.-smoothstep(.2-aa,.201+aa,abs(fract(cycle)-.5));
+     wall*=mix(vec3(1.14,1.16,1.09),vec3(.72,.59,.66),mix(band,.4,smoothstep(.2,.8,fwidth(cycle))));
    }
    float runoff=noiseAt(course.xy*vec2(1.6,.21))-.5;
    #ifdef USE_COLOR_ALPHA

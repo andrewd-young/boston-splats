@@ -8,7 +8,8 @@ from hashlib import blake2s
 from shapely import LineString, Point, Polygon, box, get_parts, union_all, STRtree
 from shapely.affinity import rotate
 from shapely.geometry.polygon import orient
-from district import emit, local, output, rules, write_buildings, streetscape
+from campus import extend_campus
+from district import osm_geometry, emit, local, output, rules, write_buildings, streetscape
 
 
 def outlines(name, skip, kinds=None):
@@ -133,7 +134,7 @@ def courts(terrain,boundary,roads,occupied):
                 emit(terrain,'cutgrass',list(hole.coords)[:-1])
 
 
-def extend_streets(source, boundary, terrain):
+def extend_streets(source, boundary, terrain, omit=()):
     # Stitch to the old clip line using the very same segment keys and widths.
     streets, routes, alleys = [], [], []
     extra = boundary.difference(box(*rules['streetBounds']))
@@ -146,6 +147,8 @@ def extend_streets(source, boundary, terrain):
         if not extra.intersects(line):
             continue
         attrs = item['properties']
+        if int(attrs['segment_id']) in omit:
+            continue
         name = attrs['st_name']
         alley = attrs['cfcc'] in parking['serviceClasses']
         width = parking['serviceHalfWidth'] if alley else rules['streetHalfWidths'].get(name,5.6 if name else 3.2)
@@ -197,6 +200,7 @@ def quadrangle(terrain, footprints, records, roads):
 
 
 def fenway(source):
+    survey = osm_geometry([source / "nu-boston.osm"])
     target = output / 'fenway'
     area = Polygon([(-56,-952),(-56,-1080),(-118,-1260),(157,-1260),(182,-1308),
                     (249,-1375),(365,-1443),(425,-1513),(460,-1555),
@@ -279,6 +283,7 @@ def fenway(source):
 
 
     streetscape(terrain,routes,streets,footprints,trunks,box(*rules['streetBounds']))
+    extend_campus(source, survey, target, area, terrain, roads, footprints, extend_streets)
     terrain.close()
 
 

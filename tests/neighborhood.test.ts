@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MultiPolygon } from "polygon-clipping";
 import { district } from "../src/generation/district.ts";
-import { contains, surfaceTest } from "../src/generation/geography.ts";
+import { contains, grade, surfaceTest } from "../src/generation/geography.ts";
+import { finish } from "../src/render/geometry.ts";
 import { ground } from "../src/terrain/ground.ts";
 
 test("an inland district needs no waterfront, grid, lawn or local fixture defaults", () => {
@@ -95,6 +96,16 @@ test("sections resolve frontage and paving independently and reject stale landma
   assert.equal(map.facades[0].style?.floorHeight, 3);
   assert.equal(profile.frontage.bayWidth, 3);
   assert.ok(!contains(map.paving.brick, 3, 4) && contains(map.paving.pavers, 3, 4));
+  const { batch } = ground({ ...map, corners: [[0, 4]], ramp: () => -0.08 });
+  const materials = new Set<number>();
+  for (let i = 0; i < batch.positions.length; i += 3) {
+    if (Math.abs(batch.positions[i + 1] - grade(-batch.positions[i + 2]) + 0.08) > 0.001) continue;
+    const kind = batch.courses[i + 2];
+    materials.add(kind);
+    if (batch.positions[i] !== 0)
+      assert.equal(kind, batch.positions[i] > 0 ? finish.pavers : finish.concrete);
+  }
+  assert.deepEqual(materials, new Set([finish.pavers, finish.concrete]));
   const spec: Landmark = {
     id: "hall",
     name: "Hall",

@@ -58,6 +58,7 @@ export const finish = {
   room: 43,
   rail: 44,
   railHead: 45,
+  bandedBrick: 46,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;
@@ -217,7 +218,11 @@ export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point, facade = fal
       k = at(l, t, d);
     const inset = facade && d - back > 0.06 && back <= 0.025;
     // Wrap masonry around reveals, retaining the metre scale at each corner.
-    const brick = kind === finish.brick || kind === finish.redBrick || kind === finish.wornBrick;
+    const brick =
+      kind === finish.brick ||
+      kind === finish.redBrick ||
+      kind === finish.wornBrick ||
+      kind === finish.bandedBrick;
     const stone = kind === finish.stone || kind === finish.litStone;
     const side =
       brick ||

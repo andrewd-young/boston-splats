@@ -4,7 +4,9 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 
 // The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
-const panelHeight = 18;
+const panelHeight = 32,
+  shopHeight = 32;
+const panelStart = 16 * shopHeight;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -13,19 +15,20 @@ export function lettering(map: District) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.save();
-  ctx.scale(1, 0.75);
+  ctx.scale(1, shopHeight / 64);
   shopLetters(ctx);
   ctx.restore();
-  if ((map.profile.panels?.length ?? 0) * panelHeight > 256) throw Error("Too many sign panels");
+  if ((map.profile.panels?.length ?? 0) * panelHeight > 1024 - panelStart)
+    throw Error("Too many sign panels");
   map.profile.panels?.forEach(([name, bg, ink], i) => {
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 768 + i * panelHeight, 512, panelHeight);
+    ctx.fillRect(0, panelStart + i * panelHeight, 512, panelHeight);
     ctx.fillStyle = ink;
-    ctx.font = "bold 16px Arial";
+    ctx.font = "bold 28px Arial";
     // A complete row maps to the physical fascia. Use its width even for
     // short names so the letters do not collapse into a narrow central strip.
     ctx.save();
-    ctx.translate(256, 769 + (i + 0.5) * panelHeight);
+    ctx.translate(256, panelStart + 1 + (i + 0.5) * panelHeight);
     ctx.scale((name.length === 1 ? 16 : 446) / Math.max(1, ctx.measureText(name).width), 1);
     ctx.fillText(name, 0, 0);
     ctx.restore();
@@ -134,7 +137,7 @@ export function shopName(batch: Batch, start: number, tenant: number, length: nu
   for (let j = 0; j < 4; j++) {
     batch.courses[start + j * 3] = 0.5 + (j === 0 || j === 3 ? -0.5 : 0.5) * span;
     batch.courses[start + j * 3 + 1] =
-      1 - (((tenant % names.length) + (j < 2 ? 0.98 : 0.02)) * 48) / 4096;
+      1 - (((tenant % names.length) + (j < 2 ? 0.98 : 0.02)) * shopHeight) / 4096;
     batch.courses[start + j * 3 + 2] = finish.lettering;
   }
 }
@@ -147,6 +150,6 @@ export function panelUV(batch: Batch, row: number, vertical = false, monogram = 
     batch.courses[start + 3 * j] =
       0.5 + (k === 0 || k === 3 ? -1 : 1) * (monogram ? 12 / 512 : 0.5);
     batch.courses[start + 3 * j + 1] =
-      (4096 - 768 - row * panelHeight - (k < 2 ? panelHeight - 1 : 1)) / atlasHeight;
+      (4096 - panelStart - row * panelHeight - (k < 2 ? panelHeight - 1 : 1)) / atlasHeight;
   }
 }

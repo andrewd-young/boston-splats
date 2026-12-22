@@ -26,6 +26,7 @@ export type Site = {
   x: number;
   z: number;
   radius: number;
+  level?: number;
   lawn?: boolean;
   garden?: boolean;
   habit?: Habit;
@@ -38,6 +39,7 @@ export type Site = {
 };
 export type Lot = { id: string; top: number; ring: Point[] };
 export type Span = Run & {
+  treads?: number;
   customPiers?: boolean;
   opening?: number;
   minX: number;
@@ -109,6 +111,7 @@ export function deck(spans: Span[], x: number, z: number, previous?: number) {
       t = (u * az - v * ax) / (bx * az - bz * ax);
     } else t = (u * nb[1] - v * nb[0]) / (dx * nb[1] - dz * nb[0]);
     if (t < -1e-7 || t > 1.0000001) continue;
+    if (s.treads) t = Math.round(t * s.treads) / s.treads;
     const y = start + t * (end - start);
     if (previous === undefined || Math.abs(y - previous) < 0.55) return y;
   }

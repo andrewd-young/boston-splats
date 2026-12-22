@@ -36,6 +36,37 @@ const section = [
   [-0.075, -0.065],
 ] as const;
 
+export function rail(
+  b: Batch,
+  at: ReturnType<typeof frame>["at"],
+  a: number,
+  c: number,
+  center: number,
+  drop: number,
+) {
+  // Keep the crown flush with the crossing panels. UVs follow the
+  // profile before the whole track is tilted down the portal incline.
+
+  for (let i = 1; i < section.length; i++) {
+    const [d, y] = section[i - 1],
+      [e, h] = section[i];
+    const top = y === h;
+    const k = b.courses.length;
+    b.quad(
+      at(a, y - drop, center + d),
+      at(c, y - drop, center + d),
+      at(c, h - drop, center + e),
+      at(a, h - drop, center + e),
+      top ? 0xbab9b4 : 0x714633,
+      top ? finish.railHead : finish.rail,
+      a,
+      c - a,
+    );
+    b.courses[k + 1] = b.courses[k + 4] = top ? d : center + y + Math.abs(d) * 0.35;
+    b.courses[k + 7] = b.courses[k + 10] = top ? e : center + h + Math.abs(e) * 0.35;
+  }
+}
+
 export function lightRail(spec: Alignment): Landmark {
   const {
     id,
@@ -130,30 +161,6 @@ export function lightRail(spec: Alignment): Landmark {
         }
       }
 
-      function rail(a: number, c: number, center: number, flush: boolean) {
-        // Keep the crown flush with the crossing panels. UVs follow the
-        // profile before the whole track is tilted down the portal incline.
-        const drop = flush ? 0.157 : 0;
-        for (let i = 1; i < section.length; i++) {
-          const [d, y] = section[i - 1],
-            [e, h] = section[i];
-          const top = y === h;
-          const k = b.courses.length;
-          b.quad(
-            at(a, y - drop, center + d),
-            at(c, y - drop, center + d),
-            at(c, h - drop, center + e),
-            at(a, h - drop, center + e),
-            top ? 0xbab9b4 : 0x714633,
-            top ? finish.railHead : finish.rail,
-            a,
-            c - a,
-          );
-          b.courses[k + 1] = b.courses[k + 4] = top ? d : center + y + Math.abs(d) * 0.35;
-          b.courses[k + 7] = b.courses[k + 10] = top ? e : center + h + Math.abs(e) * 0.35;
-        }
-      }
-
       const limits = breaks(lo, hi, incline);
       for (let j = 1; j < limits.length; j++) {
         const a = limits[j - 1],
@@ -188,7 +195,7 @@ export function lightRail(spec: Alignment): Landmark {
         }
         for (const side of [-1, 1])
           for (const offset of [-gauge / 2, gauge / 2])
-            rail(a, c, side * spacing + offset, crossing(mid));
+            rail(b, at, a, c, side * spacing + offset, crossing(mid) ? 0.157 : 0);
         if (mid < incline) {
           for (let k = start; k < b.positions.length; k += 3)
             b.positions[k + 1] += rise(along(b.positions[k], -b.positions[k + 2]));

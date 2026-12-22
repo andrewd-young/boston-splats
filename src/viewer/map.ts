@@ -82,8 +82,11 @@ export function streetMap(
       ctx.fill("evenodd");
     }
     for (const p of map.roads) polygon(p, "#ffffff");
+    for (const p of map.walkways ?? []) polygon(p, "#fff8eb");
     for (const p of map.grass) polygon(p, "#adc7a2");
     for (const p of map.water) polygon(p, "#a4cddb");
+    for (const place of map.profile.landmarks ?? [])
+      if (place.excavation) polygon(place.excavation, "#918d85");
     for (const lot of map.roofs) polygon([lot.ring], map.replaced(lot) ? "#a57c61" : "#adb2ae");
     for (const { a, b, width } of map.spans) {
       ctx.beginPath();

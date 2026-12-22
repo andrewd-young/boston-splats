@@ -110,6 +110,11 @@ const hosta = () => plant("hosta"),
 const shrub = () => evergreen("round"),
   hedge = () => evergreen("square"),
   yew = () => evergreen("spire");
+export const bankPlants = new Map([
+  ["tuft", grass],
+  ["yew", yew],
+  ["shrub", shrub],
+]);
 function evergreen(shape: "round" | "square" | "spire") {
   const rand = random(shape),
     positions: number[] = [],

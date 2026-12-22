@@ -6,33 +6,36 @@ const rise = 0.15,
   tread = 0.36,
   count = 7,
   landing = 1.28,
+  cheek = 0.42,
   half = 7;
 export const stairRun = landing + count * tread;
 export function hallLevel(offset: number, depth: number) {
   if (depth < 0 || depth > stairRun || Math.abs(offset) > half) return;
-  if (Math.abs(offset) > half - 0.42) return null;
+  if (Math.abs(offset) > half - cheek) return null;
   return rise * Math.min(count, Math.ceil((stairRun - depth) / tread));
 }
 
 function steps(b: Batch, f: ReturnType<typeof frame>) {
-  const c = f.length / 2;
+  const c = f.length / 2,
+    left = c - half + cheek,
+    right = c + half - cheek;
+  // The cheek walls close the sides and the plinth meets the landing.
   for (let i = 0; i < count; i++) {
-    const d = stairRun - i * tread;
-    f.box(
-      c - half,
-      c + half,
-      -0.04,
-      (i + 1) * rise,
-      i === count - 1 ? 0 : d - tread,
-      d,
+    const d = stairRun - i * tread,
+      back = i === count - 1 ? 0.45 : d - tread;
+    const y = (i + 1) * rise;
+    f.face(left, right, i * rise, y, d, 0xc7c5bb, finish.granite);
+    b.quad(
+      f.at(left, y, d),
+      f.at(right, y, d),
+      f.at(right, y, back),
+      f.at(left, y, back),
       0xc7c5bb,
       finish.granite,
     );
   }
-  for (const s of [-1, 1]) {
-    const x = c + s * (half - 0.21);
-    f.box(x - 0.21, x + 0.21, 0, 1.46, 0, stairRun, 0xbeb9ac, finish.stone);
-  }
+  for (const x of [c - half, right])
+    f.box(x, x + cheek, 0, 1.46, 0, stairRun, 0xbeb9ac, finish.stone);
   for (const x of [c - 5.9, c - 2, c + 2, c + 5.9]) {
     for (const i of [0, 3, 6]) {
       const d = stairRun - (i + 0.5) * tread;

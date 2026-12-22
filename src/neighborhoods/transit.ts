@@ -9,6 +9,7 @@ const copley: Point = [-58, -53],
   arlington: Point = [-74, 527],
   prudential: Point = [282, -550],
   symphony: Point = [489, -919],
+  ruggles: Point = [1006, -1501],
   massAve: Point = [657, -837],
   backBay: Point = [265, -20];
 
@@ -44,10 +45,20 @@ export const routes: TransitRoute[] = [
   {
     color: orange,
     underground: true,
-    points: [[177, 594], [205, 247], backBay, [384, -295], massAve],
+    points: [
+      [177, 594],
+      [205, 247],
+      backBay,
+      [384, -295],
+      massAve,
+      [873, -1250],
+      ruggles,
+      [1090, -1655],
+    ],
     stops: [
       ["Back Bay", backBay],
       ["Mass Ave", massAve],
+      ["Ruggles", ruggles],
     ],
   },
 ];

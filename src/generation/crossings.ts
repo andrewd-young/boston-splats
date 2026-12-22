@@ -1,6 +1,14 @@
 import type { Point, Span } from "./geography.ts";
 
-export type Run = { a: Point; b: Point; start: number; end: number; width: number; dock?: boolean };
+export type Run = {
+  a: Point;
+  b: Point;
+  start: number;
+  end: number;
+  width: number;
+  screened?: boolean;
+  dock?: boolean;
+};
 type Section = { point: Point; y: number; normal: Point; opening?: number };
 const length = ({ a, b }: Run) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 function tangent(s: Run): Point {
@@ -65,6 +73,7 @@ export function crossings(input: Run[]) {
         q = rows[last + 1];
       if (
         p.dock !== q.dock ||
+        p.screened !== q.screened ||
         p.width !== q.width ||
         p.end !== q.start ||
         p.b[0] !== q.a[0] ||
@@ -100,7 +109,7 @@ export function crossings(input: Run[]) {
       }
       const half = Math.tan(Math.abs(angle) / 2);
       const trim = Math.min(
-        3.3 * half,
+        (p.screened ? 13 : 3.3) * half,
         length(p) * (j === first ? 0.87 : 0.49),
         length(q) * (j + 1 === last ? 0.87 : 0.49),
       );
@@ -128,9 +137,11 @@ export function crossings(input: Run[]) {
               ? (q.start + q.end) / 2
               : p.end;
         const y =
-          Math.abs(angle) > 1
-            ? landing
-            : entry * (1 - t) ** 2 + 2 * t * (1 - t) * p.end + exit * t * t;
+          entry === exit && entry === p.end
+            ? entry
+            : Math.abs(angle) > 1
+              ? landing
+              : entry * (1 - t) ** 2 + 2 * t * (1 - t) * p.end + exit * t * t;
         sections.push({
           point: [cx + sign * radius * nx, cz + sign * radius * nz],
           normal: [nx, nz],
@@ -171,6 +182,9 @@ export function crossings(input: Run[]) {
         nb,
         distance,
         dock: head.dock,
+        screened: head.screened,
+        treads:
+          head.screened && start !== end ? Math.ceil(Math.abs(end - start) / 0.16) : undefined,
         opening: sections[i - 1].opening,
         length: d,
         last: i === sections.length - 1,

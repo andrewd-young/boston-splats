@@ -1,16 +1,21 @@
+import { inside } from "../generation/geography.ts";
 import type { Neighborhood } from "../generation/neighborhood.ts";
 import { routes } from "./transit.ts";
 import { profile as bay } from "./back-bay/profile.ts";
-import { profile as fenway } from "./fenway/profile.ts";
+import { campusWalk, profile as fenway } from "./fenway/profile.ts";
 
 // City limits, cross-neighborhood routes and shared resources belong here.
 export const profile: Neighborhood = {
   name: bay.name + " & " + fenway.name,
   start: bay.start,
-  bounds: [-1308, -1510, 752, 594],
-  extent: [-1600, -1650, 825, 740],
+  bounds: [-1308, -1835, 1240, 594],
+  extent: [-1600, -1940, 1330, 740],
   walkable: (x, z) =>
-    (z >= -1240 || (x > 140 && z >= -1190 - 0.72 * x)) && (x <= 654 || z < -980 - (x - 654)),
+    inside(x, z, campusWalk) ||
+    (z >= -1510 &&
+      x <= 752 &&
+      (z >= -1240 || (x > 140 && z >= -1190 - 0.72 * x)) &&
+      (x <= 654 || z < -980 - (x - 654))),
   groveSeed: bay.groveSeed,
   distantScenery: bay.distantScenery,
   waterfront: bay.waterfront,

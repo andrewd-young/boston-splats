@@ -48,8 +48,7 @@ def path_surface(line, tags, widths):
     return line.buffer(radius, quad_segs=3)
 
 
-def mapped_parks(files, boundary, widths, corridors):
-    """Read all public green space in the supplied extracts, regardless of name."""
+def osm_geometry(files):
     nodes, ways, relations = {}, {}, {}
     for path in files:
         for obj in ET.parse(path).getroot():
@@ -65,6 +64,19 @@ def mapped_parks(files, boundary, widths, corridors):
                                    if m.get('type') == 'way'], tags)
     lines = {k: LineString([nodes[n] for n in refs]) for k, (refs, _) in ways.items()
              if len(refs) > 1 and all(n in nodes for n in refs)}
+    return ways, lines, relations
+
+
+def multipolygon(lines, parts):
+    def rings(inner):
+        joined = line_merge(union_all([lines[k] for k, role in parts if (role == 'inner') == inner]))
+        return union_all([Polygon(p) for p in get_parts(joined) if p.is_ring])
+    return rings(False).difference(rings(True))
+
+
+def mapped_parks(files, boundary, widths, corridors):
+    """Read all public green space in the supplied extracts, regardless of name."""
+    ways, lines, relations = osm_geometry(files)
     greens, paths, hard, water, public = [], [], [], [], []
 
     def green(tags):
@@ -89,10 +101,7 @@ def mapped_parks(files, boundary, widths, corridors):
     for parts, tags in relations.values():
         if not green(tags) or not parts or any(k not in lines for k, _ in parts):
             continue
-        def rings(inner):
-            joined = line_merge(union_all([lines[k] for k, role in parts if (role == 'inner') == inner]))
-            return union_all([Polygon(p) for p in get_parts(joined) if p.is_ring])
-        area(rings(False).difference(rings(True)), tags)
+        area(multipolygon(lines, parts), tags)
         members.update(k for k, role in parts if role != 'inner')
     for key, line in lines.items():
         tags = ways[key][1]
@@ -245,6 +254,13 @@ def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, squ
         emit(plan,key,list(shape.exterior.coords)[:-1],h)
         if key in buildings['custom']:
             continue
+        passage = buildings.get('passages', {}).get(key)
+        if passage:
+            opening, clearance = passage
+            soffit = shape.intersection(opening)
+            emit(terrain,'passage',list(soffit.exterior.coords)[:-1],key,clearance)
+            for side in get_parts(opening.boundary.intersection(shape)):
+                emit(lots,'stone',[side.coords[0],side.coords[-1]],key,clearance,0,0)
         coords = list(shape.exterior.coords)
         for a,b in zip(coords,coords[1:]):
             edge = LineString([a,b])
@@ -258,6 +274,12 @@ def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, squ
             probe = LineString([(x+v*.025, z-u*.025) for x,z in (a,b)])
             cuts = {0., edge.length}
             neighbours = []
+            if passage:
+                for section in get_parts(edge.intersection(opening)):
+                    if section.length > .01:
+                        l,r = sorted(edge.project(Point(c)) for c in (section.coords[0],section.coords[-1]))
+                        cuts.update((l,r))
+                        neighbours.append((l,r,clearance))
             for j in tree.query(probe, predicate='intersects'):
                 if footprints[j] is shape:
                     continue

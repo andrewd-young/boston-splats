@@ -5,6 +5,7 @@ import json
 import sys
 from shapely import LineString, Point, box, prepare, union_all
 from infill import outlines
+from campus import coverage
 from district import emit, local, output, rules
 
 
@@ -60,7 +61,7 @@ if __name__=='__main__':
     # Keep the two survey extents independent for the standalone Back Bay map.
     bounds = box(*rules['streetBounds'])
     roads = list(outlines('district.txt',1,{'road'}))
-    for path,boundary in [('back-bay',bounds), ('fenway',box(-118,-1555,782,-850).difference(bounds))]:
+    for path,boundary in [('back-bay',bounds), ('fenway',box(-118,-1555,782,-850).union(coverage).difference(bounds))]:
         if path=='fenway':
             roads.extend(outlines('fenway/streets.txt',1,{'road'}))
         with (output/path/'crosswalks.txt').open('w') as out:

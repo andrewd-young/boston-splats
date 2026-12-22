@@ -76,6 +76,19 @@ export function drawCrossings(
       if (!distance) cap(0, d - r, d + r, y, h, color);
       if (last) cap(1, d - r, d + r, y, h, color);
     }
+    if (s.treads) {
+      // Tread centres and half-step transitions match the walking surface.
+      const { box } = frame(batch, a, b);
+      const step = length / s.treads;
+      for (let k = 0; k <= s.treads; k++) {
+        const y = start + ((end - start) * k) / s.treads;
+        const left = Math.max(0, (k - 0.5) * step),
+          right = Math.min(length, (k + 0.5) * step);
+        box(left, right, -0.1, y, -w, w, 0xa79f94, finish.concrete);
+        const nose = end > start ? left : right - 0.035;
+        box(nose, nose + 0.035, y, y + 0.006, -w, w, 0xdedbd0, finish.granite);
+      }
+    }
     const road = w > 5;
     const thick = road ? 0.69 : 0.32;
     if (!distance) cap(0, -w, w, -thick, 0, 0x8f887d);
@@ -100,20 +113,66 @@ export function drawCrossings(
             finish.paint,
           );
         }
-      } else if (sign > 0)
-        batch.quad(p(0, 0, 0), p(0, w, 0), p(1, w, 0), p(1, 0, 0), 0xa0998e, finish.concrete);
-      else strip(0, 0, -w, 0, 0xa0998e, finish.concrete);
+      } else if (!s.treads) {
+        if (sign > 0)
+          batch.quad(p(0, 0, 0), p(0, w, 0), p(1, w, 0), p(1, 0, 0), 0xa0998e, finish.concrete);
+        else strip(0, 0, -w, 0, 0xa0998e, finish.concrete);
+      }
       const edge = sign * w,
         inner = sign * (w - 0.18);
       const fascia =
         sign > 0
           ? ([inner, -thick, edge, -0.15] as const)
           : ([edge, -0.15, inner, -thick] as const);
-      strip(edge, sign > 0 ? -0.15 : 0, edge, sign > 0 ? 0 : -0.15, 0xb7b0a4, finish.stone);
-      strip(fascia[0], fascia[1], fascia[2], fascia[3], 0x90887a, finish.granite);
-      strip(Math.min(inner, 0), -thick, Math.max(inner, 0), -thick, 0x817970, finish.concrete);
+      if (!s.treads) {
+        strip(edge, sign > 0 ? -0.15 : 0, edge, sign > 0 ? 0 : -0.15, 0xb7b0a4, finish.stone);
+        strip(fascia[0], fascia[1], fascia[2], fascia[3], 0x90887a, finish.granite);
+        strip(Math.min(inner, 0), -thick, Math.max(inner, 0), -thick, 0x817970, finish.concrete);
+      }
       if (s.opening === sign) {
         travelled[side] = 0;
+        continue;
+      }
+      if (s.screened) {
+        if (Math.min(start, end) < 3.8) {
+          const steel = 0xaaa9a1;
+          beam(d, 0.025, 0.94, 0.99, steel, finish.metal);
+          beam(d, 0.02, 0.62, 0.66, steel, finish.metal);
+          const { box } = frame(batch, a, b);
+          const posts = Math.ceil(length / 1.6);
+          for (let i = 0; i < posts + Number(last); i++) {
+            const u = (length * i) / posts,
+              y = start + ((end - start) * i) / posts;
+            box(u - 0.024, u + 0.024, y - 0.1, y + 0.96, d - 0.024, d + 0.024, steel, finish.metal);
+          }
+          continue;
+        }
+        // A folded outer screen faces a solid ribbon across the deck.
+        beam(d, 0.105, -0.49, 0.36, 0x633623, finish.metal);
+        beam(d - sign * 0.11, 0.021, 0.22, 0.26, 0xffb36b, finish.illuminated);
+        const n = Math.ceil(length / (side ? 1.55 : 0.42));
+        const height = (t: number) =>
+          1.95 + sign * 0.52 * Math.cos((distance + t * length) * 0.084);
+        const tip = d + sign * 0.28;
+        for (let k = 0; k < n; k++) {
+          const u = k / n,
+            v = (k + 1) / n;
+          const color = k % 3 ? 0xa95936 : 0x994c30;
+          const fold = side ? 0 : -0.085;
+          const lo = p(v, d + fold, 0.35),
+            hi = p(v, tip + fold, height(v));
+          batch.quad(p(u, d, 0.35), lo, hi, p(u, tip, height(u)), color, finish.metal);
+          if (!side)
+            batch.quad(lo, p(v, d, 0.35), p(v, tip, height(v)), hi, 0x572d20, finish.metal);
+          batch.quad(
+            p(u, tip, height(u)),
+            hi,
+            p(v, tip + fold + sign * 0.043, height(v)),
+            p(u, tip + sign * 0.043, height(u)),
+            0x713821,
+            finish.metal,
+          );
+        }
         continue;
       }
       beam(d, 0.123, -0.01, 0.094, 0xbeb5a6, finish.granite);
@@ -138,7 +197,7 @@ export function drawCrossings(
       if (last) post(rail.length, true);
       travelled[side] += rail.length;
     }
-    if (s.customPiers) continue;
+    if (s.customPiers || s.treads) continue;
     const spacing = road ? 34 : 11.5;
     const { box, at } = frame(batch, a, b);
     for (

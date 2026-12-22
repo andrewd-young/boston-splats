@@ -12,8 +12,8 @@ import type { lampKit } from "../streets/lamps.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
-import { garden } from "../vegetation/garden.ts";
-import { Batch, frame } from "./geometry.ts";
+import { garden, bankPlants } from "../vegetation/garden.ts";
+import { Batch, finish, frame } from "./geometry.ts";
 import { xyz, tileKey, tileSize, type Wall, type Lot, type Site } from "../generation/geography.ts";
 import { frontage } from "../buildings/frontage.ts";
 const hardware = new Map([
@@ -159,6 +159,18 @@ export function tiles(
         const models = new Instances();
         for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage, models, panes);
         for (const site of t.sites) {
+          const plant = bankPlants.get(site.kind);
+          if (plant) {
+            const r = site.radius;
+            models.place(
+              plant,
+              xyz(site.x, site.level ?? 0, site.z),
+              site.x,
+              site.kind === "tuft" ? 0xffe7ad : 0xe1f3d1,
+              [r, r, r],
+            );
+            continue;
+          }
           const design = hardware.get(site.kind);
           if (design)
             models.place(
@@ -171,7 +183,10 @@ export function tiles(
           else if (site.kind === "border") {
             const { x, z, angle = 0, radius } = site;
             const f = frame(b, [x, z], [x + Math.cos(angle), z + Math.sin(angle)]);
-            garden(models, f.at, "border:" + x + "," + z, -radius, radius, -1, 1, 0.02, 0, true);
+            f.box(-radius, radius, -0.06, 0.05, -1, 1, 0x563520, finish.soil);
+            for (const d of [-1, 1])
+              f.box(-radius, radius, 0, 0.085, d - 0.04, d + 0.04, 0x91867a, finish.granite);
+            garden(models, f.at, "border:" + x + "," + z, -radius, radius, -1, 1, 0.05, 0, true);
           } else if (site.kind === "car") parkedCar(models, site, map.roadLevel(site.x));
           else if (site.kind === "planter") plantBed(b, site, map, models);
           else if (site.kind !== "boat") furniture(b, site);
