@@ -1,13 +1,16 @@
+import { BoxGeometry } from "three";
+import { highSteps, rise, tread, landing, stoopRun } from "../generation/forecourt.ts";
 import { Model, iron, type Point3 } from "../render/model.ts";
 import { finish as f } from "../render/geometry.ts";
 
-// Five 160 mm rises meet the residential sill. Stone nosings project
-// beyond the darker risers. Balusters follow the pitch of the rail.
-export function stoop() {
+export const stoop = () => flight(false),
+  highStoop = () => flight(true);
+function flight(high: boolean) {
+  const count = high ? highSteps : 5;
   const m = new Model();
-  for (let i = 0; i < 5; i++) {
-    const y = 0.8 - 0.16 * i,
-      z = 0.91 + i * 0.29,
+  for (let i = 0; i < count; i++) {
+    const y = (count - i) * rise,
+      z = (high ? landing - 0.026 : 0.91) + i * tread,
       back = i ? z - 0.3 : -0.2;
     m.block(
       [0, (y - 0.053) / 2, (back + z) / 2],
@@ -27,6 +30,60 @@ export function stoop() {
   }
   for (const s of [-1, 1]) {
     const x = s * 0.86;
+    if (high) {
+      const top = count * rise;
+      const u = s * 0.99;
+      // Continuous sloping stone cheek directly beneath the coping.
+      const shoulder = top + 0.38;
+      m.block(
+        [u, shoulder / 2, landing / 2],
+        [0.24, shoulder, landing],
+        0.005,
+        0x927662,
+        f.granite,
+      );
+      const run = stoopRun - landing;
+      const cheek = new BoxGeometry(0.24, 1, run);
+      const positions = cheek.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        const d = positions.getZ(i) + run / 2;
+        positions.setY(i, positions.getY(i) > 0 ? shoulder - (d * rise) / tread : -0.01);
+      }
+      cheek.computeVertexNormals();
+      m.add(cheek, 0x927662, f.granite, [u, 0, landing + run / 2]);
+      const pitch = Math.atan2(rise, tread);
+      m.block(
+        [u, top + 0.42, landing / 2],
+        [0.29, 0.13, landing + 0.04],
+        0.012,
+        0xc6ac90,
+        f.granite,
+      );
+      m.block(
+        [u, top + 0.42 - ((count - 1) * rise) / 2, (landing + stoopRun) / 2],
+        [0.29, 0.15, (count - 1) * Math.hypot(tread, rise) + 0.13],
+        0.012,
+        0xc6ac90,
+        f.granite,
+        [pitch, 0, 0],
+      );
+      m.tube(
+        [
+          [x, top + 0.88, 0],
+          [x, top + 0.88, 0.7],
+          [x, top + 0.86, 0.91],
+          [x, top + 0.77, 1.1],
+          [x, 1.1, stoopRun - 0.12],
+          [x, 1.02, stoopRun],
+          [x, 0.98, stoopRun + 0.04],
+        ],
+        0.026,
+        iron,
+      );
+      for (let j = 0; j <= 4; j++)
+        m.cylinder([x, top + 0.64 - j * 0.32, 0.87 + j * tread * 2], 0.021, 0.54, iron);
+      continue;
+    }
     m.block([s * 0.945, 0.433, 0.438], [0.19, 0.886, 0.93], 0.012, 0x917661, f.granite);
     m.block([s * 0.945, 0.918, 0.438], [0.238, 0.073, 0.992], 0.012, 0xb7a48e, f.granite);
     m.cylinder([x, 1.68, 0.009], 0.051, 0.02, iron, [Math.PI / 2, 0, 0]);

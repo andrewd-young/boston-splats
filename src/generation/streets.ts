@@ -27,7 +27,9 @@ export function populateStreets(
     rules.filter(([k]) => k === key).map(([, ...args]) => args.map(Number));
   const [fill, inset, alleyFill] = records("parking")[0] ?? [0, 0, 0],
     gaps = records("gap");
-  const [gap, setback, radius] = records("infill")[0] ?? [Infinity, 0, 0];
+  const infill = records("infill")[0] ?? [Infinity, 0, 0];
+  const avenueInfill = records("avenueInfill")[0] ?? infill;
+  const avenues = records("avenue");
   const [chance = 0] = records("curb")[0] ?? [];
   const sidewalks: Sidewalk[] = [],
     cables: Cable[] = [];
@@ -94,6 +96,12 @@ export function populateStreets(
       park(id, x - nx * inset, z - nz * inset, yaw + ((flow || side) < 0 ? Math.PI : 0), false);
       if (depth < 1.2) continue;
       const angle = Math.atan2(nx, -nz);
+      // Match the slot's tangent as well as its distance to a configured
+      // curb, so crossings keep the side street's planting interval.
+      const along =
+        Math.abs(nx) > 0.94 &&
+        avenues.some(([axis, width]) => Math.abs(x - axis - width * nx) < 1.2);
+      const [gap, setback, radius, treeChance = 0.44] = along ? avenueInfill : infill;
       const u = x + nx * setback,
         v = z + nz * setback;
       if (contains(grass, u, v) || onSurface(u, v)) continue;
@@ -102,7 +110,7 @@ export function populateStreets(
       if (
         radius > 0 &&
         depth >= 3.6 &&
-        rand() < 0.44 &&
+        rand() < treeChance &&
         clear(u, v, 1.85) &&
         clear(u, v, gap, "tree")
       )

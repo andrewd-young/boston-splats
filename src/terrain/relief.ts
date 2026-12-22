@@ -23,6 +23,7 @@ export function relief(
   sites: Site[],
   spans: Span[],
   paths: MultiPolygon = [],
+  water: MultiPolygon = [],
 ) {
   const cell = 0.5;
   const rings = grass.flat(),
@@ -98,8 +99,10 @@ export function relief(
     const broad = noise(x * 0.087, z * 0.087),
       clump = noise(x * 0.38, z * 0.38),
       fine = noise(x * 1.25, z * 1.25);
-    const lift = 0.026 + 0.34 * broad * broad + 0.064 * clump + 0.025 * fine;
-    rise[k] = Math.round(500 * lift * smooth(Math.min(1, Math.max(0, (d - 2) / 8))));
+    const lift = 0.026 + 0.34 * broad * broad + 0.064 * clump;
+    // Shorter wavelengths continue into the shoulders, keeping the boundary fixed.
+    const hummock = (0.012 + 0.043 * fine * fine) * smooth(Math.min(1, (d - 1) / 2));
+    rise[k] = Math.round(500 * (hummock + lift * smooth(Math.min(1, Math.max(0, (d - 2) / 8)))));
     cover[k] =
       255 * Math.min(1, (0.19 + 0.78 * clump + 0.31 * fine) * Math.min(1, d * 0.58 + 0.19 * fine));
   }
@@ -114,6 +117,35 @@ export function relief(
           cover[j * width + i] *= smooth(Math.min(1, Math.max(0, t - 0.42)));
         }
     }
+  // Reuse the clearance grid for a narrow, metre-scale band of bank material.
+  // Measure against whole segments so long straight shorelines have no gaps.
+  distance.fill(0);
+  const radius = 3 / cell;
+  for (const ring of water.flat()) {
+    for (let n = 1; n < ring.length; n++) {
+      const x = (ring[n - 1][0] - left) / cell,
+        z = (ring[n - 1][1] - lo) / cell;
+      const dx = (ring[n][0] - ring[n - 1][0]) / cell,
+        dz = (ring[n][1] - ring[n - 1][1]) / cell;
+      const length2 = dx * dx + dz * dz;
+      if (!length2) continue;
+      const start = Math.max(0, Math.ceil(x + Math.min(0, dx) - radius));
+      const end = Math.min(width - 1, x + Math.max(0, dx) + radius);
+      for (
+        let j = Math.max(0, Math.ceil(z + Math.min(0, dz) - radius));
+        j <= Math.min(height - 1, z + Math.max(0, dz) + radius);
+        j++
+      )
+        for (let i = start; i <= end; i++) {
+          const t = Math.min(1, Math.max(0, ((i - x) * dx + (j - z) * dz) / length2));
+          const f = 1 - ((i - x - t * dx) ** 2 + (j - z - t * dz) ** 2) / (radius * radius);
+          if (f <= 0) continue;
+          const k = j * width + i;
+          distance[k] = Math.max(distance[k], 255 * f * f);
+        }
+    }
+  }
+  for (let k = 0; k < cover.length; k++) cover[k] *= 1 - (0.78 * distance[k]) / 255;
   function sample(field: Uint8Array, x: number, z: number) {
     const u = (x - left) / cell,
       v = (z - lo) / cell,
@@ -133,8 +165,10 @@ export function relief(
     width,
     height,
     cover,
+    bank: distance,
     cell,
     elevation: (x: number, z: number) => sample(rise, x, z) / 500,
+    shoreline: (x: number, z: number) => sample(distance, x, z) / 255,
     density: (x: number, z: number) => sample(cover, x, z) / 255,
   };
 }

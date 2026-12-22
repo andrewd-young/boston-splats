@@ -39,7 +39,7 @@ export function streetMap(
     for (const p of map.roads) polygon(p, "#ffffff");
     for (const p of map.grass) polygon(p, "#adc7a2");
     for (const p of map.water) polygon(p, "#a4cddb");
-    for (const { ring } of map.roofs) polygon([ring], "#adb2ae");
+    for (const lot of map.roofs) polygon([lot.ring], map.replaced(lot) ? "#a57c61" : "#adb2ae");
     for (const { a, b, width } of map.spans) {
       ctx.beginPath();
       ctx.moveTo(a[1], a[0]);

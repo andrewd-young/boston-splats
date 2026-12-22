@@ -27,6 +27,16 @@ export const finish = {
   lens: 24,
   canvas: 26,
   display: 27,
+  lettering: 28,
+  pavers: 29,
+  curtain: 30,
+  pool: 31,
+  shingle: 32,
+  litStone: 33,
+  leaded: 34,
+  readingRoom: 35,
+  litTrim: 36,
+  illuminated: 37,
 };
 export class Batch {
   positions: number[] = [];

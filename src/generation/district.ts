@@ -1,3 +1,6 @@
+import { crossings, type Run } from "./crossings.ts";
+import { places } from "./places.ts";
+import { forecourts } from "./forecourt.ts";
 import { planFrontages } from "./architecture.ts";
 import { streetGrid } from "./grid.ts";
 import { pathField } from "../terrain/path.ts";
@@ -17,7 +20,6 @@ import {
   type Lot,
   type Point,
   type Site,
-  type Span,
   type Wall,
 } from "./geography.ts";
 const rows = (data: string) =>
@@ -48,7 +50,7 @@ export function district(
   const walls: Wall[] = [],
     sites: Site[] = [],
     roofs: Lot[] = [],
-    spans: Span[] = [];
+    runs: Run[] = [];
   const obstacles = new Map<string, Point[][]>();
   const streetRows = rows(streets);
   const rears = new Set(
@@ -80,7 +82,10 @@ export function district(
     const top = Number(height),
       values = coords.map(Number),
       ring = points(values);
-    roofs.push({ id, top, ring });
+    const lot = { id, top, ring };
+    if (profile.landmarks?.some((l) => l.omitPart && l.replace?.includes(id) && l.omitPart(lot)))
+      continue;
+    roofs.push(lot);
     if (id === "mass" || special.has(id)) {
       ring.forEach((a, i) =>
         walls.push({
@@ -113,11 +118,28 @@ export function district(
   for (const [kind, ...args] of [...streetRows, ...rows(river), ...fixtureRows]) {
     if (["rear", "wire", "drop", "gapsite", "bay", "pole", "curb"].includes(kind)) continue;
     const v = args.map(Number);
-    if (kind === "span" || kind === "ramp") {
+    if (kind === "span" || kind === "ramp" || kind === "dock") {
       const [width, start, end, ...coords] = v,
         path = points(coords);
-      for (let i = 1; i < path.length; i++)
-        spans.push({ width, start, end, a: path[i - 1], b: path[i] });
+      const lengths = path.slice(1).map(([x, z], i) => Math.hypot(x - path[i][0], z - path[i][1]));
+      const total = lengths.reduce((a, b) => a + b, 0);
+      let distance = 0,
+        y = start;
+      for (const [i, d] of lengths.entries()) {
+        distance += d;
+        const next = i === lengths.length - 1 ? end : start + ((end - start) * distance) / total;
+        runs.push({
+          dock: kind === "dock",
+          width,
+          start: y,
+          end: next,
+          a: path[i],
+          b: path[i + 1],
+        });
+        y = next;
+      }
+    } else if (kind === "globe") {
+      sites.push({ kind, x: v[0], z: v[1], radius: 0 });
     } else if (kind === "grove") {
       groves.push(v);
     } else if (kind === "row") {
@@ -142,6 +164,9 @@ export function district(
       (layers[kind] ??= []).push([points(v)]);
     }
   }
+  const spans = crossings(runs);
+  for (const s of spans)
+    if (profile.landmarks?.some((l) => l.replacesPiers?.(s))) s.customPiers = true;
   const merge = (kind: string): MultiPolygon => {
     const [first, ...rest] = layers[kind] ?? [];
     if (!first) return [];
@@ -155,6 +180,8 @@ export function district(
     plazas = merge("plaza"),
     parks = clip.difference(merge("grass"), paths, roads, water, decks),
     grass = [...parks, ...clip.difference(merge("shore"), paths, roads, water, decks)];
+  const local = places(profile, roofs, walls, plazas);
+  const trails = local.paving.pavers.length ? clip.difference(paths, local.paving.pavers) : paths;
   const onRoad = surfaceTest(roads);
   const onGrass = surfaceTest(grass);
   const onPath = surfaceTest(paths);
@@ -202,7 +229,7 @@ export function district(
     !onRoad(x, z) &&
     deck(spans, x, z) === undefined;
   planFrontages(
-    walls,
+    local.facades,
     profile.frontage,
     fixtureRows,
     (x, z) => clearGround(x, z) && !inWater(x, z),
@@ -220,7 +247,14 @@ export function district(
     blocked,
   );
   if (parks.length)
-    populateParks(parks, sites, (x, z) => clearGround(x, z) && !ramp(x, z), access, publicParks);
+    populateParks(
+      parks,
+      sites,
+      (x, z) => clearGround(x, z) && !ramp(x, z),
+      access,
+      publicParks,
+      local.allowParkTree,
+    );
   const { sidewalks, cables } = populateStreets(
     streetRows,
     sites,
@@ -231,20 +265,78 @@ export function district(
     onSurface,
     blocked,
   );
+  // Clear inferred and mapped fixtures from the stage and reserved sightlines
+  // after generation to preserve the seed sequence elsewhere.
+  for (let i = sites.length - 1; i >= 0; i--) {
+    const { kind, x, z } = sites[i];
+    if (
+      (kind === "tree" && !local.allowParkTree(x, z)) ||
+      local.landmarks.some((l) => l.support?.(x, z) !== undefined)
+    )
+      sites.splice(i, 1);
+  }
   for (const site of sites) if (site.kind === "tree") site.lawn = onGrass(site.x, site.z);
-  const terrain = relief(grass, sites, spans, paths);
-  const pavement = pathField(paths);
+  const courts = forecourts(
+    local.facades,
+    sites,
+    profile.frontage,
+    (x, z) =>
+      clearGround(x, z) &&
+      !inWater(x, z) &&
+      !onDeck(x, z) &&
+      !onGrass(x, z) &&
+      !onPath(x, z) &&
+      !ramp(x, z),
+  );
+  // Both render distances share the same clearance around walls and
+  // elevated paths. Avoid tracing rays for distant lawn trees.
+  const raised = spans.filter((s) => Math.max(s.start, s.end) > 1);
+  for (const s of sites)
+    if (s.kind === "tree") {
+      const reach = s.radius * 2.7;
+      const nearby = raised.filter(
+        (r) =>
+          s.x + reach >= r.minX &&
+          s.x - reach <= r.maxX &&
+          s.z + reach >= r.minZ &&
+          s.z - reach <= r.maxZ,
+      );
+      if (s.lawn && !nearby.length) continue;
+      s.crownSpace = Array.from({ length: 16 }, (_, i) => {
+        const a = (i * Math.PI) / 8;
+        const dx = Math.cos(a),
+          dz = -Math.sin(a);
+        for (let d = 0.6; d <= s.radius * 2.7; d += 0.6) {
+          const x = s.x + dx * d,
+            z = s.z + dz * d;
+          if (!s.lawn && blocked(x, z)) return d;
+          if (nearby.length && deck(nearby, x, z) !== undefined) return Math.max(0, d - 0.85);
+        }
+        return Infinity;
+      });
+    }
+  const terrain = relief(grass, sites, spans, paths, water);
+  const pavement = pathField(trails);
   function floor(x: number, z: number, previous?: number) {
     if (x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3] || blocked(x, z)) return;
     const y = deck(spans, x, z, previous);
     if (y !== undefined) return y;
     if (inWater(x, z)) return;
+    for (const landmark of local.landmarks) {
+      const y = landmark.support?.(x, z);
+      if (y !== undefined) return y ?? undefined;
+    }
+    const court = courts.level(x, z);
+    if (court !== 0) return court;
     return onRoad(x, z)
       ? roadLevel(x)
       : ramp(x, z) + Math.max(terrain.elevation(x, z), pavement.elevation(x, z));
   }
   return {
+    ...local,
+    trails,
     walls,
+    courts,
     sidewalks,
     cables,
     sites,

@@ -1,14 +1,22 @@
+import { court } from "./court.ts";
+import { baysFor, highSteps, rise, steps } from "../generation/forecourt.ts";
 import { oriel } from "./oriel.ts";
 import { shopfront } from "./storefront.ts";
 import { landing, flight } from "../streets/service.ts";
 import type { Instances } from "../render/model.ts";
-import { stoop, entrance } from "./stoop.ts";
+import { stoop, highStoop, entrance } from "./stoop.ts";
 import type { Batch } from "../render/geometry.ts";
 import { finish, frame } from "../render/geometry.ts";
 import { seed, type Wall } from "../generation/geography.ts";
 import type { FrontageStyle } from "../generation/neighborhood.ts";
 const iron = 0x282724;
-export function frontage(batch: Batch, w: Wall, style: FrontageStyle, near?: Instances) {
+export function frontage(
+  batch: Batch,
+  w: Wall,
+  style: FrontageStyle,
+  near?: Instances,
+  panes?: Batch,
+) {
   const f = frame(batch, w.a, w.b);
   const { face, box, length, at } = f;
   if (length < 0.01) return;
@@ -30,10 +38,7 @@ export function frontage(batch: Batch, w: Wall, style: FrontageStyle, near?: Ins
     face(0, length, base, top, 0, wall, material);
     return;
   }
-  const bays = Math.max(
-      1,
-      Math.round(length / (stone ? style.stoneBayWidth : style.bayWidth + (n % 5) * 0.16)),
-    ),
+  const { bays, entry } = baysFor(w, style, length),
     floors = Math.max(1, Math.round(h / style.floorHeight));
   const width = length / bays,
     height = h / floors;
@@ -46,11 +51,33 @@ export function frontage(batch: Batch, w: Wall, style: FrontageStyle, near?: Ins
       if (k < floors - 1) near.place(flight, p, yaw, 0xffffff, [1, height / 4, 1]);
     }
   }
-  if (!near) face(0, length, base, top, 0, wall, material);
-  const entry = w.entry ? (n % 2 ? 0 : bays - 1) : -1;
+  if (!near) {
+    face(0, length, base, top, 0, wall, material);
+    face(0, length, top - 0.46, top - 0.21, 0.19, trim);
+    face(0, length, top - 0.21, top + 0.06, 0.34, 0x564538);
+    if (floors > 1) face(0, length, base + height - 0.08, base + height + 0.092, 0.11, trim);
+  }
+  const raised = w.courts?.some((c) => c.kind === "stoop");
+  for (const c of w.courts ?? []) {
+    if (c.kind === "stoop") continue;
+    if (near) court(f, w, c, near);
+    else if (c.kind === "stairs")
+      box(c.l, c.r, -0.97, -0.025, c.back, c.front, 0x6f5b4e, finish.granite);
+    else box(c.l, c.r, 0, 0.62, c.back, c.front, 0x475027);
+  }
   if (w.shop) {
     if (near) face(0, length, Math.min(3.25, height - 0.55), height, 0, wall, material);
-    shopfront(batch, f, w.shop, height, bays, entry, !!near);
+    shopfront(
+      batch,
+      f,
+      w.shop,
+      height,
+      bays,
+      entry,
+      !!near,
+      panes,
+      w.courts?.some((c) => c.kind === "stairs") ? -steps * rise : 0,
+    );
   }
   for (let j = w.shop ? 1 : 0; j < floors; j++) {
     const low = base + j * height,
@@ -63,8 +90,16 @@ export function frontage(batch: Batch, w: Wall, style: FrontageStyle, near?: Ins
       const radius = width * (glass ? 0.425 : door ? 0.23 : 0.21 + 0.018 * (n % 4)),
         l = mid - radius,
         r = mid + radius;
-      const b = low + (door ? 0.8 : height * (j ? 0.235 : 0.18)),
-        t = low + height * (stone ? 0.81 : 0.75 + 0.015 * (n % 4));
+      const b =
+          low +
+          (raised && !j
+            ? door
+              ? highSteps * rise
+              : 1.53
+            : door
+              ? 0.8
+              : height * (j ? 0.235 : 0.18)),
+        t = low + height * (raised && !j ? 0.905 : stone ? 0.81 : 0.75 + 0.015 * (n % 4));
       const pane = [0x233039, 0x38444b, 0x243137, 0x47423b][(n + i * 7 + j * 13) % 4];
       if (w.oriel && j > 0 && i % 3 === n % Math.min(3, bays)) {
         if (near) face(left, right, low, high, 0, wall, material);
@@ -72,7 +107,12 @@ export function frontage(batch: Batch, w: Wall, style: FrontageStyle, near?: Ins
         continue;
       }
       if (!near) {
-        face(l, r, b, t, 0.035, pane, finish.glass);
+        face(l, r, b, t, 0.055, pane, finish.glass);
+        if (!glass) {
+          face(l - 0.12, r + 0.12, t, t + 0.16, 0.12, trim);
+          face(l - 0.1, r + 0.1, b - 0.095, b + 0.025, 0.16, trim);
+          face(mid - 0.035, mid + 0.035, b, t, 0.09, sash);
+        }
         continue;
       }
       face(left, l, low, high, 0, wall, material);
@@ -87,6 +127,13 @@ export function frontage(batch: Batch, w: Wall, style: FrontageStyle, near?: Ins
       box(l - 0.1, r + 0.1, b - 0.095, b + 0.025, -0.23, 0.16, jamb, jambFinish);
       face(l + 0.09, r - 0.09, b, t, -0.195, door ? 0x372521 : pane, door ? 0 : finish.glass);
       if (!door) {
+        if (raised && !j) {
+          box(left, right, 1.13, 1.27, 0, 0.155, trim, finish.granite);
+          face(l, r, 0.18, 0.96, 0.025, 0x202527, finish.glass);
+          for (const u of [l, mid, r])
+            box(u - 0.04, u + 0.04, 0.18, 0.96, 0.03, 0.08, iron, finish.metal);
+          box(l - 0.08, r + 0.08, 0.955, 1.05, 0, 0.11, trim, finish.granite);
+        }
         const bar = b + (t - b) * 0.5;
         box(mid - 0.029, mid + 0.029, b, t, -0.19, -0.105, sash, finish.wood);
         box(l, r, bar - 0.036, bar + 0.036, -0.19, -0.09, sash, finish.wood);
@@ -106,7 +153,30 @@ export function frontage(batch: Batch, w: Wall, style: FrontageStyle, near?: Ins
           (t - b) / 2.3,
           1,
         ]);
-        near.place(stoop, at(mid, 0, 0), yaw, 0xffffff, [Math.min(1, width / 2.17), 1, 1]);
+        if (raised) {
+          for (const u of [l - 0.116, r + 0.116]) {
+            box(u - 0.125, u + 0.125, b, t, 0, 0.18, trim, finish.granite);
+            for (const dx of [-0.065, 0, 0.065])
+              box(
+                u + dx - 0.013,
+                u + dx + 0.013,
+                b + 0.18,
+                t - 0.18,
+                0.18,
+                0.209,
+                trim,
+                finish.granite,
+              );
+            for (const y of [b, t - 0.14])
+              box(u - 0.16, u + 0.16, y, y + 0.14, 0, 0.237, trim, finish.granite);
+          }
+          box(l - 0.31, r + 0.31, t + 0.145, t + 0.22, 0, 0.32, trim, finish.granite);
+        }
+        near.place(raised ? highStoop : stoop, at(mid, 0, 0), yaw, 0xffffff, [
+          Math.min(1, width / 2.17),
+          1,
+          1,
+        ]);
       }
     }
   }

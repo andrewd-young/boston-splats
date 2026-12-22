@@ -1,0 +1,202 @@
+import { frame, finish, type Batch } from "../render/geometry.ts";
+import { xyz, random, type Span } from "../generation/geography.ts";
+
+function pier(batch: Batch, { a, b, width, start, length }: Span) {
+  const { box, at } = frame(batch, a, b);
+  const rand = random("pier:" + a);
+  box(0, length, -0.05, 0.11, -width, width, 0x392c20);
+  const n = Math.round(length / 0.164);
+  for (let i = 0; i < n; i++) {
+    const u = (length * i) / n,
+      v = (length * (i + 1)) / n - 0.006;
+    const col = [0xb49e85, 0xbda68e, 0xb5a692, 0x9e8d7c][Math.floor(rand() * 4)];
+    box(u, v, 0.107, 0.155, -width, width, col);
+    const first = batch.positions.length / 3;
+    batch.quad(
+      at(u, start, width),
+      at(v, start, width),
+      at(v, start, -width),
+      at(u, start, -width),
+      col,
+      finish.timber,
+    );
+    for (let j = 0; j < 4; j++) {
+      batch.courses[3 * (first + j)] = j === 1 || j === 2 ? v : u;
+      batch.courses[3 * (first + j) + 1] = j < 2 ? 0 : width * 2;
+    }
+    for (const d of [width - 0.16, -width + 0.16])
+      box(u + 0.068, u + 0.086, start, start + 0.004, d - 0.009, d + 0.009, 0x423931);
+  }
+  for (const sign of [-1, 1]) {
+    const d = sign * (width - 0.075);
+    box(0, length, -0.23, 0.159, d - 0.085, d + 0.085, 0x74563c);
+    for (let u = 2; u < length; u += 5) {
+      box(u - 0.14, u + 0.14, -1.3, 0.38, d - 0.14, d + 0.14, 0x524332);
+      box(u - 0.15, u + 0.15, 0.36, 0.408, d - 0.15, d + 0.15, 0x383937);
+      box(u - 0.21, u + 0.21, 0.22, 0.26, d - 0.05, d + 0.05, 0xa69d8e);
+    }
+  }
+}
+
+// Sweep every section of slab, fascia and ironwork through the same two
+// stations. The centre seam is also the diagonal reference for deck().
+export function drawCrossings(
+  batch: Batch,
+  spans: Span[],
+  clear: (x: number, z: number) => boolean,
+) {
+  const iron = 0x293933;
+  const travelled = [0, 0];
+  for (const s of spans) {
+    const { a, b, start, end, na, nb, width: w, distance, length, last } = s;
+    if (s.dock) {
+      pier(batch, s);
+      continue;
+    }
+    const p = (t: number, d: number, h: number) => {
+      const x = a[0] + na[0] * d,
+        z = a[1] + na[1] * d;
+      return xyz(
+        x + t * (b[0] + nb[0] * d - x),
+        start + (end - start) * t + h,
+        z + t * (b[1] + nb[1] * d - z),
+      );
+    };
+    function strip(l: number, y: number, r: number, h: number, color: number, kind: number) {
+      batch.quad(p(0, l, y), p(1, l, y), p(1, r, h), p(0, r, h), color, kind, distance, length);
+    }
+    function cap(t: number, l: number, r: number, y: number, h: number, color: number) {
+      batch.quad(p(t, l, y), p(t, r, y), p(t, r, h), p(t, l, h), color);
+    }
+    function beam(d: number, r: number, y: number, h: number, color: number, kind: number) {
+      strip(d - r, h, d - r, y, color, kind);
+      strip(d + r, y, d + r, h, color, kind);
+      strip(d + r, h, d - r, h, color, kind);
+      strip(d - r, y, d + r, y, color, kind);
+      if (!distance) cap(0, d - r, d + r, y, h, color);
+      if (last) cap(1, d - r, d + r, y, h, color);
+    }
+    const road = w > 5;
+    const thick = road ? 0.69 : 0.32;
+    if (!distance) cap(0, -w, w, -thick, 0, 0x8f887d);
+    if (last) cap(1, -w, w, -thick, 0, 0x8f887d);
+    for (const side of [0, 1]) {
+      const sign = side ? 1 : -1,
+        d = sign * (w - 0.14);
+      // Reverse winding on the positive half while preserving the centre
+      // to outer diagonal used for height queries on the sloping turns.
+      if (road) {
+        const curb = sign * (w - 2.8);
+        strip(0, 0, curb, 0, 0x555451, finish.road);
+        strip(curb, 0, sign * w, 0, 0xa0998e, finish.concrete);
+        beam(curb, 0.12, -0.01, 0.115, 0xb6b3a9, finish.granite);
+        for (const offset of [0.14, Math.abs(curb) - 0.34]) {
+          strip(
+            sign * (offset - 0.06),
+            0.012,
+            sign * (offset + 0.06),
+            0.012,
+            offset < 1 ? 0xe5b94a : 0xd8d4c4,
+            finish.paint,
+          );
+        }
+      } else if (sign > 0)
+        batch.quad(p(0, 0, 0), p(0, w, 0), p(1, w, 0), p(1, 0, 0), 0xa0998e, finish.concrete);
+      else strip(0, 0, -w, 0, 0xa0998e, finish.concrete);
+      const edge = sign * w,
+        inner = sign * (w - 0.18);
+      const fascia =
+        sign > 0
+          ? ([inner, -thick, edge, -0.15] as const)
+          : ([edge, -0.15, inner, -thick] as const);
+      strip(edge, sign > 0 ? -0.15 : 0, edge, sign > 0 ? 0 : -0.15, 0xb7b0a4, finish.stone);
+      strip(fascia[0], fascia[1], fascia[2], fascia[3], 0x90887a, finish.granite);
+      strip(Math.min(inner, 0), -thick, Math.max(inner, 0), -thick, 0x817970, finish.concrete);
+      if (s.opening === sign) {
+        travelled[side] = 0;
+        continue;
+      }
+      beam(d, 0.123, -0.01, 0.094, 0xbeb5a6, finish.granite);
+      beam(d, 0.044, 1.043, 1.111, iron, finish.metal);
+      beam(d, 0.027, 0.21, 0.253, iron, finish.metal);
+      const left = p(0, d, 0),
+        right = p(1, d, 0);
+      const rail = frame(batch, [left[0], -left[2]], [right[0], -right[2]]);
+      if (!distance) travelled[side] = 0;
+      const offset = travelled[side];
+      const step = road ? 1.55 : 0.151;
+      function post(u: number, major: boolean) {
+        const y = start + ((end - start) * u) / rail.length;
+        const r = major ? 0.036 : 0.011;
+        rail.box(u - r, u + r, y + (major ? 0.085 : 0.229), y + 1.063, -r, r, iron, finish.metal);
+        if (major)
+          rail.box(u - 0.066, u + 0.066, y + 0.078, y + 0.142, -0.063, 0.063, iron, finish.metal);
+      }
+      // Measure each rail independently so the outside of a bend has more pickets.
+      for (let k = Math.ceil(offset / step); k * step < offset + rail.length; k++)
+        post(k * step - offset, road || k % 12 === 0);
+      if (last) post(rail.length, true);
+      travelled[side] += rail.length;
+    }
+    if (s.customPiers) continue;
+    const spacing = road ? 34 : 11.5;
+    const { box, at } = frame(batch, a, b);
+    for (
+      let u = spacing * 0.5 + Math.ceil((distance - spacing * 0.5) / spacing) * spacing - distance;
+      u < length;
+      u += spacing
+    ) {
+      const y = start + ((end - start) * u) / length - thick;
+      if (y < 0.18) continue;
+      const radius = road ? 0.65 : 0.32;
+      for (const d of road ? [-w * 0.68, w * 0.68] : [0]) {
+        const [px, , pz] = at(u, 0, d);
+        if (!clear(px, -pz)) continue;
+        box(
+          u - radius,
+          u + radius,
+          -1.34,
+          y - 0.26,
+          d - radius,
+          d + radius,
+          0x90897e,
+          finish.concrete,
+        );
+        // Flared pier heads tuck into the underside even on a slope.
+        const reach = road ? 2.2 : w * 0.72;
+
+        for (const side of [-1, 1]) {
+          const x = u + side * radius;
+          batch.quad(
+            at(x, y - 0.65, d - radius),
+            at(x, y - 0.65, d + radius),
+            at(x, y - 0.15, d + reach),
+            at(x, y - 0.15, d - reach),
+            0x918b80,
+            finish.concrete,
+          );
+          const lo = d + side * radius,
+            hi = d + side * reach;
+          batch.quad(
+            at(u - radius, y - 0.65, lo),
+            at(u + radius, y - 0.65, lo),
+            at(u + radius, y - 0.15, hi),
+            at(u - radius, y - 0.15, hi),
+            0x90897e,
+            finish.concrete,
+          );
+        }
+        box(
+          u - radius - 0.035,
+          u + radius + 0.035,
+          y - 0.16,
+          y + 0.13,
+          d - reach,
+          d + reach,
+          0xaca599,
+          finish.granite,
+        );
+      }
+    }
+  }
+}

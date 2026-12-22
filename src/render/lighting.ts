@@ -24,18 +24,20 @@ export function lighting(minutes: number) {
     up,
     east * Math.cos(turn) + north * Math.sin(turn),
   ];
-  const day = ramp(-0.16, 0.19, up),
-    high = ramp(0.02, 0.54, up),
-    sunlightAmount = ramp(-0.045, 0.13, up);
-  const twilight = ramp(-0.23, -0.035, up) * (1 - ramp(-0.035, 0.33, up));
-  const skyTop = mix([0.032, 0.055, 0.131], [0.14, 0.42, 0.76], day);
+  // Optical path through the air grows rapidly near the horizon.
+  const airMass = 1 / Math.sqrt(Math.max(0, up) ** 2 + 0.003);
+  const day = ramp(-0.16, 0.22, up);
+  const twilight = ramp(-0.16, -0.01, up) * (1 - ramp(0.025, 0.39, up));
+  const disk = ramp(-0.008, 0.009, up);
+  const beam = (k: number) => disk * Math.exp(-k * airMass);
+  const sunlight: RGB = [beam(0.055), beam(0.122), beam(0.255)];
+  const skyTop = mix([0.004, 0.009, 0.026], [0.082, 0.205, 0.425], day);
   const horizon = mix(
-    mix([0.13, 0.15, 0.25], [0.94, 0.88, 0.76], day),
-    [0.95, 0.46, 0.26],
-    twilight * 0.76,
+    mix([0.034, 0.043, 0.086], [0.75, 0.83, 0.94], day),
+    [0.78, 0.32, 0.17],
+    twilight * 0.7,
   );
-  const sunlight = mix([0, 0, 0], mix([1, 0.44, 0.16], [1, 0.89, 0.7], high), sunlightAmount);
-  const ambientLight = mix([0.19, 0.24, 0.39], [0.51, 0.56, 0.64], day);
+  const ambientLight = mix([0.102, 0.129, 0.204], [0.51, 0.56, 0.64], day);
   // Cosine-convolved constant and first-order terms of the sky palette.
   // The upper hemisphere is horizon + (skyTop - horizon) * up^0.55.
   const ground = mix([0.025, 0.028, 0.035], [0.17, 0.145, 0.12], day);
@@ -49,6 +51,9 @@ export function lighting(minutes: number) {
 
   return {
     sunDirection,
+    day,
+    twilight,
+    night: 1 - ramp(-0.065, 0.093, up),
     skyTop,
     horizon,
     sunlight,

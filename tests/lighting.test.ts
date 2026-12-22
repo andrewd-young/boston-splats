@@ -24,3 +24,19 @@ test("directional sky remains positive", () => {
   assert.ok(noon.skyVertical[2] > noon.skyVertical[0]);
   assert.ok(noon.skyAverage[2] > lighting(0).skyAverage[2]);
 });
+
+test("summer twilight warms the beam and fades streetlights across midnight", () => {
+  const noon = lighting(765),
+    dusk = lighting(1190),
+    night = lighting(1320);
+  assert.equal(noon.night, 0);
+  assert.ok(dusk.night > 0 && dusk.night < 1);
+  assert.ok(dusk.twilight > 0.9);
+  assert.ok(dusk.sunlight[0] > 4 * dusk.sunlight[2]);
+  assert.equal(night.night, 1);
+  assert.equal(night.day, 0);
+  assert.equal(lighting(0).night, lighting(1440).night);
+  for (let t = 1; t < 1440; t++) {
+    assert.ok(Math.abs(lighting(t).night - lighting(t - 1).night) < 0.04);
+  }
+});

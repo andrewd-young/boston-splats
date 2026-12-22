@@ -38,7 +38,7 @@ export function furnish(
   function add(kind: string, x: number, z: number, angle = 0, radius = 0) {
     sites.push({ kind, x, z, angle, radius });
   }
-  for (const [left, lo, right, hi, spacing] of edgesToFurnish)
+  for (const [left, lo, right, hi, spacing, , binGap = spacing * 2] of edgesToFurnish)
     for (let z = lo + spacing * 0.37; z < hi; z += spacing * 0.5) {
       const row = Math.round(((z - lo) * 2) / spacing);
       for (const [i, cut] of edges(paths, z).entries()) {
@@ -54,6 +54,11 @@ export function furnish(
           continue;
         const angle = cut.angle + (d < 0 ? 0 : Math.PI);
         const kind = (i + row) % 3 === 0 ? "globe" : (i + row) % 5 === 0 ? "bin" : "bench";
+        if (
+          kind === "bin" &&
+          sites.some((s) => s.kind === "bin" && Math.hypot(s.x - x, s.z - z) < binGap)
+        )
+          continue;
         if (
           kind === "bench" &&
           sites.some((s) => s.kind === "bench" && Math.hypot(s.x - x, s.z - z) < spacing * 0.64)

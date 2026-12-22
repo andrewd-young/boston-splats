@@ -1,16 +1,18 @@
 import { CanvasTexture } from "three";
 import type { District } from "../generation/district.ts";
-import type { Batch, frame } from "./geometry.ts";
+import { finish, type Batch, type frame } from "./geometry.ts";
 
-// Eight 256px equipment panels, followed by 128px street blades.
+// The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = atlasHeight;
+  canvas.height = atlasHeight + 1024;
   const ctx = canvas.getContext("2d")!;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  shopLetters(ctx);
+  ctx.translate(0, 1024);
   function panel(row: number, background: string, color: string, ...lines: string[]) {
     ctx.fillStyle = background;
     ctx.fillRect(0, row * 256, 512, 256);
@@ -75,5 +77,46 @@ export function blade(batch: Batch, f: ReturnType<typeof frame>, y: number, id: 
       batch.courses[start + j * 3 + 1] =
         1 - (2048 + (id + (j < 2 ? 0.985 : 0.015)) * 128) / atlasHeight;
     }
+  }
+}
+
+// Four trades in display order, with a separate row for each tenant variant.
+const names = [
+  "FOLIO BOOKS",
+  "W R E N",
+  "Juniper & Co.",
+  "CLAY HOUSE",
+  "Alder & Page",
+  "M A R E",
+  "FERN STUDIO",
+  "Stone & Slip",
+  "QUARTO",
+  "Linden Cloth",
+  "BLOOM",
+  "K I L N",
+  "The Paper Loft",
+  "R O W A N",
+  "Ivy & Stem",
+  "FORM STUDIO",
+];
+function shopLetters(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = "white";
+  names.forEach((name, i) => {
+    ctx.font = /[a-z]/.test(name)
+      ? "italic 50px Georgia"
+      : i % 3
+        ? "bold 40px Arial"
+        : "44px Georgia";
+    ctx.fillText(name, 256, i * 64 + 33, 460);
+  });
+}
+// Reuse the front quad of the fascia. Clamp outside the lettering in the shader.
+export function shopName(batch: Batch, start: number, tenant: number, length: number) {
+  const span = length / Math.min(3.08, length - 0.46);
+  for (let j = 0; j < 4; j++) {
+    batch.courses[start + j * 3] = 0.5 + (j === 0 || j === 3 ? -0.5 : 0.5) * span;
+    batch.courses[start + j * 3 + 1] =
+      1 - ((tenant % names.length) + (j < 2 ? 0.98 : 0.02)) / (names.length * 4);
+    batch.courses[start + j * 3 + 2] = finish.lettering;
   }
 }

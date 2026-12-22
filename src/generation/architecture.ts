@@ -38,7 +38,7 @@ export function planFrontages(
       length > 6 &&
       w.top >= 7 &&
       w.top <= 25 &&
-      random("oriel:" + w.id)() < (style.orielChance ?? 0) &&
+      random("oriel:" + w.id)() < ((w.style ?? style).orielChance ?? 0) &&
       fits(0.85)
     )
       w.oriel = true;

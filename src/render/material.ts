@@ -1,13 +1,57 @@
+import skin from "../shaders/skin.glsl?raw";
 import { lettering } from "./signs.ts";
 import { contact } from "./contact.ts";
 import type { District } from "../generation/district.ts";
+import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import surface from "../shaders/surface.glsl?raw";
 import reflection from "../shaders/reflection.glsl?raw";
-export async function streetscape(map: District) {
-  const maps: Record<string, T.IUniform> = { letters: { value: lettering(map) } };
-  const { cover, width, height, left, lo, cell } = map.terrain;
-  const growth = new T.DataTexture(cover, width, height, T.RedFormat);
+// Group repeatable soils in WebGL2 arrays to stay below the 16-sampler limit.
+// Flip the rows here because WebGL cannot flip a 3D texture on upload.
+async function groundMaps(data: boolean) {
+  const layers = ["asphalt_01", "Grass001", "gravelly_sand", "brown_mud_leaves_01"];
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1024;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.setTransform(1, 0, 0, -1, 0, 1024);
+  const stride = 1024 * 1024 * 4;
+  const pixels = new Uint8Array(stride * layers.length);
+  const loader = new T.ImageLoader();
+  await Promise.all(
+    layers.map(async (id, i) => {
+      const image = await loader.loadAsync(
+        import.meta.env.BASE_URL + "materials/" + id + (data ? "-nr" : "") + ".webp",
+      );
+      ctx.drawImage(image, 0, 0);
+      pixels.set(ctx.getImageData(0, 0, 1024, 1024).data, i * stride);
+    }),
+  );
+  const texture = new T.DataArrayTexture(pixels, 1024, 1024, layers.length);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.magFilter = T.LinearFilter;
+  texture.anisotropy = 8;
+  if (!data) texture.colorSpace = T.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+export async function streetscape(map: District, light: Daylight) {
+  const seconds = { value: 0 };
+  const maps: Record<string, T.IUniform> = {
+    seconds,
+    skyLow: light.uniforms.horizon,
+    skyHigh: light.uniforms.zenith,
+    night: light.uniforms.night,
+    letters: { value: lettering(map) },
+  };
+  const { cover, bank, width, height, left, lo, cell } = map.terrain;
+  const zones = new Uint8Array(2 * cover.length);
+  for (let i = 0; i < cover.length; i++) {
+    zones[2 * i] = cover[i];
+    zones[2 * i + 1] = bank[i];
+  }
+  const growth = new T.DataTexture(zones, width, height, T.RGFormat);
   growth.minFilter = growth.magFilter = T.LinearFilter;
   growth.needsUpdate = true;
   maps.growth = { value: growth };
@@ -28,12 +72,14 @@ export async function streetscape(map: District) {
       }),
     );
   }
-  await Promise.all([
-    pair("tar", "asphalt_01"),
+  const [earth, earthNR] = await Promise.all([
+    groundMaps(false),
+    groundMaps(true),
     pair("clay", "brick_wall_02"),
     pair("slab", "concrete_pavement"),
-    pair("lawn", "Grass001"),
   ]);
+  maps.earth = { value: earth };
+  maps.earthNR = { value: earthNR };
   maps.board = { value: maps.slab.value };
   maps.boardNR = { value: maps.slabNR.value };
   let loadingWood = false;
@@ -45,6 +91,34 @@ export async function streetscape(map: District) {
   });
   const probe = new T.CubeCamera(0.25, 420, target);
   const environment = { value: null as T.CubeTexture | null };
+  // A single front pane reflects continuously across objects at different depths.
+  const glazing = new T.MeshBasicMaterial({
+    envMap: target.texture,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.28,
+  });
+  glazing.onBeforeCompile = (shader) => {
+    const vary = "varying float incidence;\n";
+    shader.vertexShader =
+      vary +
+      shader.vertexShader.replace(
+        "#include <envmap_vertex>",
+        `
+      #include <envmap_vertex>
+      vReflect*=length(worldPosition.xyz-cameraPosition);
+      incidence=abs(dot(cameraToVertex,worldNormal));`,
+      );
+    shader.fragmentShader =
+      vary +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+      float grazing=1.-incidence;
+      diffuseColor.a+=.58*pow(grazing,3.);
+      #include <opaque_fragment>`,
+      );
+  };
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     side: T.DoubleSide,
@@ -73,7 +147,7 @@ export async function streetscape(map: District) {
           }
         #endif
         #ifdef USE_INSTANCING_COLOR
-          if(course.z!=16.)vColor.rgb=color;
+          if(course.z!=16.&&course.z!=0.)vColor.rgb=color;
         #endif`,
       );
     shader.fragmentShader =
@@ -83,7 +157,10 @@ export async function streetscape(map: District) {
           "#include <normalmap_pars_fragment>",
           "#define USE_NORMALMAP_TANGENTSPACE\n#include <normalmap_pars_fragment>\n#undef USE_NORMALMAP_TANGENTSPACE",
         )
-        .replace("void main() {", surface + "\nvoid main() {")
+        .replace(
+          "void main() {",
+          surface.replace("#include <ground_skin>", skin.trimEnd()) + "\nvoid main() {",
+        )
         .replace(
           "#include <color_fragment>",
           "#include <color_fragment>\ndiffuseColor.rgb=surface(diffuseColor.rgb,vCourse,vWorld);",
@@ -106,8 +183,10 @@ export async function streetscape(map: District) {
   };
   return {
     material,
+    seconds,
+    glazing,
     surroundings: target.texture,
-    capture(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
+    capture(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, moved = true) {
       // Exclude the blended canopy and avoid sampling the target while writing it.
       if (
         !loadingWood &&
@@ -116,11 +195,13 @@ export async function streetscape(map: District) {
         loadingWood = true;
         void pair("board", "weathered_planks");
       }
-      shade.bake(camera.position.x, -camera.position.z);
+      if (moved) shade.bake(camera.position.x, -camera.position.z);
       environment.value = null;
       probe.position.copy(camera.position);
       probe.position.y += 1.3;
+      glazing.visible = false;
       probe.update(renderer, scene);
+      glazing.visible = true;
       environment.value = target.texture;
     },
   };

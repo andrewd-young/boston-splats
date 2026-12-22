@@ -1,3 +1,4 @@
+import type { Neighborhood, Landmark } from "../src/generation/neighborhood.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MultiPolygon } from "polygon-clipping";
@@ -58,4 +59,56 @@ test("indexed surface checks preserve holes, overlapping polygons and exact edge
   for (let x = -13; x <= 13; x += 0.5)
     for (let z = -17; z <= 17; z += 0.5)
       assert.equal(hit(x, z), contains(polygons, x, z), [x, z].join());
+});
+
+test("sections resolve frontage and paving independently and reject stale landmark assignments", () => {
+  const area: MultiPolygon = [
+    [
+      [
+        [0, 0],
+        [8, 0],
+        [8, 8],
+        [0, 8],
+      ],
+    ],
+  ];
+  const data = {
+    blocks: "brick house 10 0 1 1 1 6 1",
+    lots: "house 10 1 1 6 1 6 2 1 2",
+    streets: "",
+    fixtures: "",
+  };
+  const profile: Neighborhood = {
+    name: "Sample",
+    start: { x: 0, z: 0, yaw: 0, pitch: 0 },
+    bounds: [-10, -10, 10, 10],
+    extent: [-10, -10, 10, 10],
+    labels: [],
+    frontage: { bricks: [0x987654], bayWidth: 3, stoneBayWidth: 4, floorHeight: 3 },
+    sections: [
+      { id: "walk", area, paving: "brick", frontage: { bayWidth: 2 } },
+      { id: "court", area, paving: "pavers" },
+    ],
+  };
+  const map = district(data, profile);
+  assert.equal(map.facades[0].style?.bayWidth, 2);
+  assert.equal(map.facades[0].style?.floorHeight, 3);
+  assert.equal(profile.frontage.bayWidth, 3);
+  assert.ok(!contains(map.paving.brick, 3, 4) && contains(map.paving.pavers, 3, 4));
+  const spec: Landmark = {
+    id: "hall",
+    name: "Hall",
+    anchor: [2, 2],
+    replace: ["house"],
+    asset: () => {},
+  };
+  const build = (...landmarks: Landmark[]) => district(data, { ...profile, landmarks });
+  assert.throws(() => build({ ...spec, replace: ["missing"] }), /footprint/);
+  assert.throws(() => build(spec, { ...spec, id: "other" }), /conflicting/);
+  assert.throws(() => build({ ...spec, id: "walk" }), /duplicate/);
+  assert.throws(() => build({ ...spec, anchor: [Infinity, 0] }), /anchor/);
+  assert.throws(
+    () => district(data, { ...profile, sections: [{ id: "bad", area: { plazaAt: [1, 2] } }] }),
+    /Unresolved/,
+  );
 });

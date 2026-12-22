@@ -4,7 +4,7 @@ import skyline from "../../../data/cambridge.txt?raw";
 import core from "../../../data/square-ids.txt?raw";
 import streets from "../../../data/district.txt?raw";
 import river from "../../../data/waterfront.txt?raw";
-import fixtures from "../../../data/fixtures.txt?raw";
+import fixtures from "../../../data/back-bay/fixtures.txt?raw";
 import trees from "../../../data/trees.txt?raw";
 import lamps from "../../../assets/back-bay-lamps.glb?url";
 import { profile } from "./profile.ts";

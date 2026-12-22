@@ -1,5 +1,6 @@
 uniform sampler2D mirrorSampler,shore;
-uniform vec3 sunDirection;
+uniform vec3 sunDirection,sunlight;
+uniform float day;
 uniform float time;
 uniform vec4 shoreGrid,exposureBand;
 varying vec4 mirrorCoord,worldPosition;
@@ -33,10 +34,10 @@ void main(){
  vec2 uv=mirrorCoord.xy/mirrorCoord.w;
  uv+=vec2(dot(slope,view.zx*vec2(-1.,1.)),dot(slope,view.xz))*vec2(.13,.47);
  vec3 reflected=texture2D(mirrorSampler,clamp(uv,.002,.998)).rgb;
- float fresnel=.075+.81*pow(1.-clamp(dot(view,n),0.,1.),4.);
+ float fresnel=.12+.84*pow(1.-clamp(dot(view,n),0.,1.),4.);
  float flash=pow(max(0.,dot(reflect(-view,n),sunDirection)),580.);
  vec3 deep=mix(vec3(.02,.039,.031),vec3(.064,.069,.035),edge);
- vec3 c=mix(deep*(1.+low*.25),reflected*vec3(.71,.83,.82),fresnel)+vec3(3.,2.5,1.8)*flash;
+ vec3 c=mix(deep*(.05+.95*day)*(1.+low*.25),reflected*vec3(.71,.83,.82),fresnel)+sunlight*5.*flash;
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

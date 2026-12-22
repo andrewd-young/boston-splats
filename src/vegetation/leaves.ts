@@ -56,7 +56,11 @@ function shoot(detailed: boolean) {
         colors.push(s, s, s);
       }
       if (detailed && j) {
-        for (const n of [i, i + 1]) indices.push(n - 3, n - 2, n, n, n - 2, n + 1);
+        // At each end the three vertices meet. Skip the collapsed triangles.
+        for (const n of [i, i + 1]) {
+          if (j !== 1) indices.push(n - 3, n - 2, n);
+          if (j !== 4) indices.push(n, n - 2, n + 1);
+        }
       } else if (!detailed && j === 4) {
         // Use the same tip, shoulders and attachment for subpixel folds.
         indices.push(i - 11, i - 4, i - 6, i - 6, i - 4, i + 1);
@@ -86,6 +90,18 @@ export function canopy(count: number) {
         "#include <begin_vertex>\n" + leaf.replace("#include <breeze>", breeze),
       );
   };
+  // Thin leaves transmit a fraction of backlight through the shadowed side.
+  const compile = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    compile(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+      float backlight=max(0.,-dot(normal,directionalLights[0].direction));
+      outgoingLight+=diffuseColor.rgb*vec3(.12,.10,.042)*backlight*directionalLights[0].color;
+      #include <opaque_fragment>`,
+    );
+  };
   transition(material);
   const mesh = new T.InstancedMesh(geometry, material, count);
   mesh.customDepthMaterial = depth;
@@ -99,6 +115,7 @@ export function canopy(count: number) {
       mesh.geometry = distance < (mesh.geometry === geometry ? 30 : 24) ? geometry : simplified;
     },
     gust,
+    clockTime,
     dispose() {
       mesh.dispose();
       material.dispose();
@@ -109,20 +126,20 @@ export function canopy(count: number) {
 
 // At street distance a cutout represents a whole twig fan. Generate the
 // silhouette from many little sprays, leaving sky holes between them.
-function spray() {
+function spray(dense = true) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext("2d")!,
     rand = random("twig fan");
-  for (let i = 0; i < 87; i++) {
+  for (let i = 0; i < (dense ? 87 : 62); i++) {
     const a = rand() * Math.PI * 2,
-      r = Math.sqrt(rand()) * 102;
+      r = Math.sqrt(rand()) * (72 + rand() * 37);
     const x = 128 + Math.cos(a) * r,
       y = 128 + Math.sin(a) * r;
-    for (let j = 0; j < 52; j++) {
+    for (let j = 0; j < (dense ? 52 : 21); j++) {
       const t = rand() * 6.28,
         d = rand() * 23;
-      const value = Math.round(125 + rand() * 86 + 0.26 * (128 - y));
+      const value = Math.round(85 + rand() * 141 + 0.26 * (128 - y));
       ctx.fillStyle = "rgb(" + value + "," + value + "," + value + ")";
       ctx.beginPath();
       ctx.ellipse(
@@ -141,14 +158,91 @@ function spray() {
   tex.colorSpace = T.SRGBColorSpace;
   return tex;
 }
+const twigMap = spray(false);
+// Curved sprays overlap inside a branch. Keep the folded shoots around
+// their perimeter for parallax and individual leaf silhouettes.
+const fan = new T.PlaneGeometry(2, 2, 4, 4);
+const vertices = fan.attributes.position;
+for (let i = 0; i < vertices.count; i++) {
+  const x = vertices.getX(i),
+    y = vertices.getY(i);
+  vertices.setZ(i, 0.19 * (1 - x * x - y * y) + 0.13 * Math.sin(7 * x + 3 * y) * Math.cos(6 * y));
+}
+fan.computeVertexNormals();
+
+export function crownFill(count: number, clockTime: { value: number }, gust: { value: T.Vector2 }) {
+  const options = { map: twigMap, alphaTest: 0.31, side: T.DoubleSide };
+  const material = new T.MeshLambertMaterial(options);
+  const depth = new T.MeshDepthMaterial({
+    ...options,
+    alphaTest: 0.58,
+    depthPacking: T.RGBADepthPacking,
+  });
+  for (const pass of [material, depth])
+    pass.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { clockTime, gust });
+      shader.vertexShader =
+        "uniform float clockTime; uniform vec2 gust;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `
+      vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
+      ${breeze}
+      mat3 basis=mat3(instanceMatrix);
+      vec3 transformed=position+transpose(basis)*offset/dot(basis[0],basis[0]);`,
+        );
+      if (pass === material)
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <map_fragment>",
+            `
+      #include <map_fragment>
+      diffuseColor.rgb/=max(.4,diffuseColor.a);
+    `,
+          )
+          .replace(
+            "#include <opaque_fragment>",
+            `
+      float through=max(0.,-dot(normal,directionalLights[0].direction));
+      outgoingLight+=diffuseColor.rgb*vec3(.17,.15,.08)*through*directionalLights[0].color;
+      #include <opaque_fragment>`,
+          );
+    };
+  transition(material);
+  const mesh = new T.InstancedMesh(fan, material, count);
+  mesh.customDepthMaterial = depth;
+  mesh.castShadow = mesh.receiveShadow = true;
+  return {
+    mesh,
+    dispose() {
+      mesh.dispose();
+      material.dispose();
+      depth.dispose();
+    },
+  };
+}
 const mass = new T.MeshBasicMaterial({
   map: spray(),
-  alphaTest: 0.37,
+  alphaTest: 0.23,
+  alphaToCoverage: true,
   side: T.DoubleSide,
   vertexColors: true,
   fog: true,
 });
+// Transparent texels are black in the canvas mip chain. Restore edge color.
+mass.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `
+    #include <map_fragment>
+    diffuseColor.rgb/=max(.34,diffuseColor.a);
+  `,
+  );
+};
 transition(mass, true);
+export function shadeFoliage(day: number) {
+  mass.color.setRGB(0.045 + 0.955 * day, 0.065 + 0.935 * day, 0.135 + 0.865 * day);
+}
 export function distantFoliage() {
   const vertices: number[] = [],
     uv: number[] = [],

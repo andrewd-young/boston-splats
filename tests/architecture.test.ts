@@ -1,3 +1,4 @@
+import { forecourts, run, tread, rise } from "../src/generation/forecourt.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { planFrontages } from "../src/generation/architecture.ts";
@@ -13,6 +14,18 @@ const style: FrontageStyle = {
   stoneBayWidth: 4,
   floorHeight: 4,
   orielChance: 1,
+};
+const garden = {
+  ...style,
+  courts: {
+    walk: 2,
+    depth: 1.3,
+    gardenDepth: 3,
+    treeChance: 1,
+    bedChance: 1,
+    fenceChance: 1,
+    dropChance: 1,
+  },
 };
 const fixtures = [["retail", "1", "1"]];
 function store(): Wall {
@@ -44,7 +57,13 @@ test("storefront silhouettes persist across detail levels and rebuilding is dete
   planFrontages([w], style, fixtures, () => true);
   function build(near: boolean) {
     const b = new Batch();
-    frontage(b, w, style, near ? new Instances() : undefined);
+    const panes = new Batch();
+    frontage(b, w, style, near ? new Instances() : undefined, panes);
+    assert.equal(panes.indices.length > 0, near);
+    assert.equal(
+      b.courses.some((v, i) => i % 3 === 2 && v === finish.lettering),
+      near,
+    );
     assert.ok(b.positions.every(Number.isFinite));
     assert.equal(b.courses.length, b.positions.length);
     assert.ok(b.indices.every((i) => i >= 0 && i < b.positions.length / 3));
@@ -61,4 +80,52 @@ test("storefront silhouettes persist across detail levels and rebuilding is dete
     assert.ok(!b.courses.some((v, i) => i % 3 === 2 && v === 14));
   }
   assert.ok(near.courses.some((v, i) => i % 3 === 2 && v === finish.display));
+});
+
+test("forecourts share the door bay, tile boundaries and descending walking surface", () => {
+  const shop = store();
+  shop.a = [31, -7];
+  shop.b = [31, 3];
+  planFrontages([shop], style, fixtures, () => true);
+  const courts = forecourts([shop], [], garden, () => true);
+  const stair = shop.courts!.find((c) => c.kind === "stairs")!;
+  const bed = shop.courts!.find((c) => c.kind === "bed")!;
+  assert.equal(courts.holes.length, 1);
+  assert.ok(bed.r < stair.l);
+  const z = -7 + (stair.l + stair.r) / 2;
+  assert.equal(courts.level(31.4, z), -0.96);
+  assert.equal(courts.level(31.5, -7 + bed.l + 0.2), undefined);
+  assert.equal(courts.level(32, -7 + stair.l + 0.1), undefined);
+  for (let i = 0; i < 5; i++)
+    assert.equal(courts.level(31 + run - (i + 0.5) * tread, z), -(i + 1) * rise);
+  assert.equal(courts.level(34, z), 0);
+  const b = new Batch();
+  frontage(b, shop, garden, new Instances());
+  assert.ok(b.positions.every(Number.isFinite));
+});
+test("a narrow setback and existing trees exclude unsafe forecourts", () => {
+  const a = store(),
+    b = store();
+  planFrontages([a, b], style, fixtures, () => true);
+  forecourts([a], [], garden, (x) => x < 6.8);
+  assert.equal(a.courts, undefined);
+  forecourts([b], [{ kind: "tree", radius: 3, x: 5, z: 1.5 }], garden, () => true);
+  assert.ok(b.courts?.every((c) => c.kind === "bed"));
+});
+
+test("residential stairs match the high sill only where the front walk fits", () => {
+  const style = { ...garden, courts: { ...garden.courts, highStoopChance: 1 } };
+  const home: Wall = { ...store(), kind: "brick", entry: true };
+  const tight: Wall = { ...home };
+  const plan = forecourts([home], [], style, () => true);
+  const runUp = home.courts!.find((c) => c.kind === "stoop")!;
+  assert.ok(runUp);
+  const z = home.a[1] + (runUp.l + runUp.r) / 2;
+  for (let i = 0; i < 9; i++)
+    assert.equal(plan.level(4 + runUp.front - (i + 0.5) * tread, z), (i + 1) * rise);
+  assert.equal(plan.level(4.1, z), 1.44);
+  assert.equal(plan.level(4 + runUp.front + 0.2, z), 0);
+  assert.equal(plan.holes.length, 0);
+  forecourts([tight], [], style, (x) => x < 8);
+  assert.ok(!tight.courts?.some((c) => c.kind === "stoop"));
 });

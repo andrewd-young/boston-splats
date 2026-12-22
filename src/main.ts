@@ -1,9 +1,11 @@
+import { timeControl } from "./viewer/time.ts";
+import { presentation } from "./render/presentation.ts";
 import { exposure } from "./render/exposure.ts";
 import { meadow } from "./vegetation/grass.ts";
 import { river } from "./terrain/river.ts";
 import { backBay as neighborhood } from "./neighborhoods/back-bay/index.ts";
 import { GaussianSplatRenderer } from "gaussian-splat-lite";
-import { lampKit } from "./streets/lamps.ts";
+import { lampKit, streetLights } from "./streets/lamps.ts";
 import * as T from "three";
 import "./style.css";
 import { district } from "./generation/district.ts";
@@ -14,7 +16,7 @@ import { daylight } from "./render/daylight.ts";
 import { streetscape } from "./render/material.ts";
 const status = document.querySelector("output")!;
 async function boot() {
-  const renderer = new T.WebGLRenderer({ antialias: true });
+  const renderer = new T.WebGLRenderer();
   document.body.append(renderer.domElement);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -23,29 +25,37 @@ async function boot() {
     camera = new T.PerspectiveCamera(59, 1, 0.08, 1300);
   const { profile, data, lamps } = neighborhood;
   const { start } = profile;
+  const clock = timeControl(1015);
+  const light = await daylight(scene, clock());
   const map = district(data, profile),
-    { material, capture, surroundings } = await streetscape(map);
+    { material, seconds, glazing, capture, surroundings } = await streetscape(map, light);
   const adapt = exposure(renderer, camera, surroundings);
   const terrain = ground(map);
   scene.add(terrain.batch.mesh(material));
 
+  const illuminate = streetLights(scene, map.sites, light);
   const blades = meadow(map, scene);
-  const light = daylight(scene, 924);
+
   const { prepare, update } = tiles(
     terrain.details,
     map,
     start,
     scene,
     material,
-    light.dir,
-    await lampKit(lamps),
+    glazing,
+    light,
+    await lampKit(lamps, light),
+    seconds,
   );
   const move = walk(camera, renderer.domElement, map, start, prepare);
   const foliage = new GaussianSplatRenderer({ renderer, preBlurAmount: 0.12 });
-  const water = river(map, light.dir, foliage);
+  const water = river(map, light, foliage);
   scene.add(foliage);
   if (water) scene.add(water);
 
+  const display = presentation(renderer, scene, camera, light);
+  let recapture = false,
+    lastCapture = -Infinity;
   let previous = 0,
     width = 0,
     height = 0,
@@ -55,7 +65,8 @@ async function boot() {
       width = innerWidth;
       height = innerHeight;
       dpr = devicePixelRatio;
-      renderer.setPixelRatio(dpr);
+      // Bound the multisampled HDR and depth buffers on high-density displays.
+      renderer.setPixelRatio(Math.min(dpr, Math.sqrt(3200000 / (width * height))));
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -63,13 +74,18 @@ async function boot() {
     const dt = Math.min(0.08, (time - previous) * 0.001);
     const p = move(dt);
     previous = time;
+    seconds.value = time * 0.001;
+    if (light.update(clock())) recapture = true;
     const refresh = update(camera.position, time * 0.001);
     blades(p.x, p.z, time * 0.001);
+    illuminate(p.x, p.z);
     light.follow(p.x, p.z);
-    if (refresh) {
+    if (refresh || (recapture && time - lastCapture > 120)) {
+      lastCapture = time;
+      recapture = false;
       foliage.visible = false;
       if (water) water.visible = false;
-      capture(renderer, scene, camera);
+      capture(renderer, scene, camera, refresh);
       foliage.visible = true;
     }
     if (water && profile.waterfront) {
@@ -77,7 +93,7 @@ async function boot() {
       water.material.uniforms.time.value = time * 0.001;
     }
     adapt(time, dt);
-    renderer.render(scene, camera);
+    display();
     status.hidden = true;
   });
 }

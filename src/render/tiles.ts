@@ -1,13 +1,15 @@
+import { spray } from "../terrain/spray.ts";
 import { utilityPole } from "../streets/service.ts";
 import { Instances } from "./model.ts";
 import { meter, rack, signpost, hydrant, bench, bin } from "../streets/hardware.ts";
 import { transition, viewer, detailRange } from "./lod.ts";
 import { plantBed } from "../vegetation/planting.ts";
-import { distantFoliage } from "../vegetation/leaves.ts";
+import { distantFoliage, shadeFoliage } from "../vegetation/leaves.ts";
 import { furniture } from "../streets/furniture.ts";
 import { parkedCar } from "../streets/parking.ts";
 import { planting, distantTree } from "../vegetation/trees.ts";
 import type { lampKit } from "../streets/lamps.ts";
+import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
 import { Batch } from "./geometry.ts";
@@ -27,15 +29,19 @@ type Tile = {
   z: number;
   walls: Wall[];
   roofs: Lot[];
+  landmarks: District["landmarks"];
   sites: Site[];
   loaded?: boolean;
   base?: T.Mesh;
   far?: T.Mesh;
   near?: T.Mesh;
+  panes?: T.Mesh;
   reach: number;
+  viewDistance: number;
   foliage?: T.Mesh;
   trees?: ReturnType<typeof planting>;
   posts?: T.Group;
+  sprays?: ReturnType<typeof spray>[];
 };
 import type { ground } from "../terrain/ground.ts";
 export function tiles(
@@ -44,8 +50,10 @@ export function tiles(
   start: { x: number; z: number },
   scene: T.Scene,
   material: T.Material,
-  sun: T.Vector3,
+  glazing: T.Material,
+  light: Daylight,
   lamps: Awaited<ReturnType<typeof lampKit>>,
+  seconds: T.IUniform,
 ) {
   const grid = new Map<string, Tile>();
   function tile(x: number, z: number) {
@@ -57,16 +65,24 @@ export function tiles(
         reach: tileSize * Math.SQRT1_2 + 10,
         walls: [],
         roofs: [],
+        landmarks: [],
+        viewDistance: 0,
         sites: [],
       });
     return grid.get(key)!;
   }
-  for (const w of map.walls) {
+  for (const place of map.landmarks) {
+    const t = tile(...place.anchor);
+    t.landmarks.push(place);
+    t.viewDistance = Math.max(t.viewDistance, place.viewDistance ?? 0);
+  }
+  for (const w of map.facades) {
     const t = tile((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2);
     t.walls.push(w);
     for (const [x, z] of [w.a, w.b]) t.reach = Math.max(t.reach, Math.hypot(x - t.x, z - t.z) + 3);
   }
   for (const lot of map.roofs) {
+    if (map.replaced(lot)) continue;
     const center = lot.ring.reduce(([x, z], [a, b]) => [x + a, z + b], [0, 0]);
     tile(center[0] / lot.ring.length, center[1] / lot.ring.length).roofs.push(lot);
   }
@@ -78,6 +94,7 @@ export function tiles(
     m.onBeforeCompile = material.onBeforeCompile;
     return transition(m, far, range);
   }
+  transition(glazing);
   const near = layer(false),
     far = layer(true),
     groundDetail = layer(false, new T.Vector2(55, 76));
@@ -118,8 +135,9 @@ export function tiles(
       const closest = d - t.reach;
       if (closest < detailRange.y + 9 && !t.posts) {
         const b = new Batch();
+        const panes = new Batch();
         const models = new Instances();
-        for (const w of t.walls) frontage(b, w, map.profile.frontage, models);
+        for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage, models, panes);
         for (const site of t.sites) {
           const design = hardware.get(site.kind);
           if (design)
@@ -131,25 +149,30 @@ export function tiles(
                 : ((site.kind === "bench" ? 1 : -1) * Math.PI) / 2 - (site.angle ?? 0),
             );
           else if (site.kind === "car") parkedCar(models, site, map.roadLevel(site.x));
-          else if (site.kind === "planter") plantBed(b, site, map);
+          else if (site.kind === "planter") plantBed(b, site, map, models);
           else if (site.kind !== "boat") furniture(b, site);
         }
         t.near = attach(b, near);
+        t.panes = attach(panes, glazing);
+        if (t.panes) t.panes.castShadow = false;
         t.posts = lamps(t.sites);
-        models.attach(t.posts, near);
+
         scene.add(t.posts);
         const trees = t.sites.filter((s) => s.kind === "tree");
         if (trees.length) {
-          t.trees = planting(trees, near, sun, map);
+          t.trees = planting(trees, near, light, map, models);
           scene.add(t.trees.group);
           active.add(t.trees);
         }
+        models.attach(t.posts, near);
       } else if (closest > detailRange.y + 21 && t.posts) {
         t.posts.traverse((o) => {
           if (o instanceof T.InstancedMesh) o.dispose();
         });
         t.posts.removeFromParent();
         t.posts = undefined;
+        remove(t.panes);
+        t.panes = undefined;
         remove(t.near);
         t.near = undefined;
         if (t.trees) {
@@ -167,10 +190,18 @@ export function tiles(
             const { center, radius } = mesh.boundingSphere!;
             mesh.visible = Math.hypot(center.x - x, center.z + z) < detailRange.y + radius + 7;
           }
-      const resident = d < (map.profile.distantScenery?.(t.x, t.z) ? 960 : t.loaded ? 540 : 490);
+      const resident =
+        d < t.viewDistance ||
+        d < (map.profile.distantScenery?.(t.x, t.z) ? 960 : t.loaded ? 540 : 490);
       if (!resident) {
         if (!t.loaded) continue;
         t.loaded = false;
+        for (const points of t.sprays ?? []) {
+          points.removeFromParent();
+          points.geometry.dispose();
+          points.material.dispose();
+        }
+        t.sprays = undefined;
         remove(t.base);
         remove(t.far);
         remove(t.foliage);
@@ -182,8 +213,16 @@ export function tiles(
         const fixed = new Batch(),
           b = new Batch(),
           cards = distantFoliage();
+        for (const place of t.landmarks) {
+          place.asset(fixed, { anchor: place.anchor, lots: place.lots, water: map.water });
+          if (place.cascade) {
+            const points = spray(place.cascade, seconds, light.uniforms.night);
+            (t.sprays ??= []).push(points);
+            scene.add(points);
+          }
+        }
         for (const { ring, top } of t.roofs) fixed.cap([ring], top, 0x665e56);
-        for (const w of t.walls) frontage(b, w, map.profile.frontage);
+        for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage);
         for (const site of t.sites) {
           if (site.kind === "tree")
             distantTree(b, site, cards, map.terrain.elevation(site.x, site.z));
@@ -211,6 +250,7 @@ export function tiles(
   return {
     prepare,
     update(eye: T.Vector3, time: number) {
+      shadeFoliage(light.uniforms.day.value);
       viewer.copy(eye);
       const x = eye.x,
         z = -eye.z;

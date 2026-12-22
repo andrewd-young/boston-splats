@@ -1,3 +1,4 @@
+import { shopName } from "../render/signs.ts";
 import { type Batch, finish, type frame } from "../render/geometry.ts";
 import { display } from "./display.ts";
 import type { Shop } from "../generation/architecture.ts";
@@ -15,6 +16,8 @@ export function shopfront(
   bays: number,
   entry: number,
   near: boolean,
+  panes?: Batch,
+  sill = 0,
 ) {
   const { box, face, at, length } = f;
   const { tenant, blade, striped } = shop;
@@ -26,8 +29,10 @@ export function shopfront(
   const lip = head - 0.23;
   const fascia = head + 0.42;
   // One continuous painted entablature ties the individual display openings together.
+  const fasciaStart = batch.courses.length;
   box(0.02, length - 0.02, head, fascia, -0.11, 0.135, color, finish.wood);
   if (near) {
+    if (length > 2.1) shopName(batch, fasciaStart, tenant, length);
     box(0.01, length - 0.01, fascia - 0.02, fascia + 0.055, 0, 0.215, iron, finish.metal);
     box(0.02, length - 0.02, head, head + 0.032, 0.13, 0.16, brass, finish.metal);
   }
@@ -56,19 +61,43 @@ export function shopfront(
     }
     if (door) {
       const half = Math.min(0.56, width * 0.32);
-      box(l, r, 0, 0.045, back, 0.04, 0x918171, finish.granite);
-      face(l, r, 0.045, bar, back, 0x282d2c, finish.glass);
+      if (sill < 0) {
+        for (const sign of [-1, 1]) {
+          const u = m + sign * 1.02;
+          box(u - 0.12, u + 0.12, sill, 0, back, 0.07, color, finish.wood);
+        }
+
+        box(l, r, bar + sill - 0.03, bar + sill + 0.05, back, back + 0.1, color, finish.wood);
+      }
+      box(l, r, sill, sill + 0.045, back, 0.04, 0x918171, finish.granite);
+      face(l, r, sill + 0.045, bar, back, 0x282d2c, finish.glass);
       for (const u of [m - half, m + half])
-        box(u - 0.048, u + 0.048, 0, bar, back, back + 0.106, color, finish.wood);
-      box(m - half, m + half, 0.04, 0.27, back, back + 0.085, brass, finish.metal);
+        box(u - 0.048, u + 0.048, sill, bar, back, back + 0.106, color, finish.wood);
+      box(m - half, m + half, sill + 0.04, sill + 0.27, back, back + 0.085, brass, finish.metal);
       const u = m + half - 0.13;
-      box(u - 0.022, u + 0.022, 0.86, 1.43, back + 0.1, back + 0.14, brass, finish.metal);
+      box(
+        u - 0.022,
+        u + 0.022,
+        sill + 0.86,
+        sill + 1.43,
+        back + 0.1,
+        back + 0.14,
+        brass,
+        finish.metal,
+      );
       for (const y of [0.89, 1.36])
-        box(u - 0.02, u + 0.02, y, y + 0.035, back, back + 0.13, brass, finish.metal);
+        box(u - 0.02, u + 0.02, sill + y, sill + y + 0.035, back, back + 0.13, brass, finish.metal);
     } else {
       box(l, r, 0, 0.32, back, 0.065, color, finish.wood);
       box(l, r, 0.31, 0.36, back, 0.09, 0x978572, finish.granite);
-      face(l, r, 0.36, bar, back, tenant % 2 ? 0x473934 : 0x323433, finish.glass);
+      face(l, r, 0.36, bar, back, tenant % 2 ? 0x473934 : 0x323433);
+      panes?.quad(
+        at(l, 0.36, -0.096),
+        at(r, 0.36, -0.096),
+        at(r, bar, -0.096),
+        at(l, bar, -0.096),
+        0xffffff,
+      );
       display(batch, f, tenant, i, l, r, bar);
       box(m - 0.018, m + 0.018, 0.36, bar, -0.09, -0.032, brass, finish.metal);
       box(l + 0.12, r - 0.12, bar - 0.068, bar - 0.035, -0.49, -0.42, 0xffda93, finish.display);

@@ -70,3 +70,19 @@ button:focus-visible {
   outline: 1px solid #48625f;
   outline-offset: -4px;
 }
+#sun {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #203339;
+  background: #f1f2eb;
+  box-shadow: 0 4px 24px #0004;
+}
+#sun input {
+  width: min(35vw, 260px);
+  accent-color: #48625f;
+}
+time {
+  font-variant-numeric: tabular-nums;
+}

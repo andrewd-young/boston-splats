@@ -5,7 +5,13 @@ import { build } from "vite";
 import type { renderShaders } from "./shader-scene.ts";
 
 const file = "src/shaders/surface.glsl";
-const snippet = readFileSync(file, "utf8").replaceAll("\r\n", "\n").trimEnd();
+const skinFile = "src/shaders/skin.glsl";
+const skin = readFileSync(skinFile, "utf8").trimEnd().replaceAll("\r\n", "\n");
+const surface = readFileSync(file, "utf8").replaceAll("\r\n", "\n").trimEnd();
+const marker = "#include <ground_skin>";
+const skinStart = surface.split(marker)[0].split("\n").length;
+const extraLines = skin.split("\n").length - 1;
+const snippet = surface.replace(marker, skin);
 const dir = "target/shaders";
 mkdirSync(dir, { recursive: true });
 
@@ -27,7 +33,8 @@ async function capture() {
       if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
       if (path === "/scene.js")
         return route.fulfill({ contentType: "text/javascript", body: chunk.code });
-      if (/^\/materials\/[\w-]+\.webp$/.test(path)) return route.fulfill({ path: "public" + path });
+      if (path === "/materials/sky.jpg" || /^\/materials\/[\w-]+\.webp$/.test(path))
+        return route.fulfill({ path: "public" + path });
       return route.abort();
     });
     await page.goto("http://localhost/");
@@ -59,10 +66,15 @@ function report(log: string, path: string, source: string, checker: string, seve
     }
     const local = n - before;
     const inside = mapped && local > 0 && local <= snippet.split("\n").length;
+    const inSkin = inside && local >= skinStart && local <= skinStart + extraLines;
+    const origin = inSkin ? skinFile : inside ? file : path;
+    const row = inSkin
+      ? local - skinStart + 1
+      : inside
+        ? local - (local > skinStart ? extraLines : 0)
+        : n;
     const level = match[1] === "WARNING" ? "warning" : severity;
-    console.log(
-      `${inside ? file : path}:${inside ? local : n}: ${level}: [${checker} ${path}] ${match[3]}`,
-    );
+    console.log(`${origin}:${row}: ${level}: [${checker} ${path}] ${match[3]}`);
   }
 }
 
@@ -99,6 +111,12 @@ for (const [i, program] of programs.entries()) {
       console.error(`${path} failed WebGL2 compilation`);
     }
     report(shader.log, path, shader.source, "WebGL2", "error");
+    if (
+      shader.stage === "vert" &&
+      shader.source.includes("stonePosition") &&
+      shader.source.includes("#define FLAT_SHADED")
+    )
+      throw Error("Stone gradient disabled by flat shading");
     if (shader.stage !== "frag") continue;
     const status = offline(path, shader.source);
     console.log(`${path} WebGL2 ${program.linked ? "linked" : "failed"}, glslang ${status}`);
@@ -116,6 +134,6 @@ for (const [i, program] of programs.entries()) {
     console.error(`${name} WebGL2 link failed: ${program.log}`);
   }
 }
-for (const pass of ["cube", "display"]) {
+for (const pass of ["cube", "display", "night"]) {
   if (!passes.has(pass)) throw Error(`Missing ${pass} surface shader`);
 }

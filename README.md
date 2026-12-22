@@ -1,6 +1,6 @@
 # Boston Unbuilt
 
-Explore Boston’s Back Bay and the Charles River Esplanade on foot in a browser. Start on Newbury Street near Dartmouth, cross the Commonwealth Avenue Mall, or jump straight to a dock overlooking the Charles. The light stays fixed on a late-summer afternoon.
+Explore Boston’s Back Bay and the Charles River Esplanade on foot in a browser. Start on Newbury Street near Dartmouth, cross the Commonwealth Avenue Mall, or jump straight to a dock overlooking the Charles. Start at 16:55 on a summer afternoon. Press **T** to change the time without moving.
 
 Boston Unbuilt uses Three.js and WebGL2 to turn geographic records into a walkable city. Mapped streets, roof outlines and tree locations anchor the scene. Procedural rules fill in details such as window spacing, storefronts and park furniture.
 
@@ -17,15 +17,17 @@ Open the local URL printed by the development server.
 
 ## Explore
 
-| Control              | Action                           |
-| -------------------- | -------------------------------- |
-| **WASD**             | Move at 8 m/s                    |
-| **Shift** + **WASD** | Move faster at 14 m/s            |
-| **Drag**             | Look around                      |
-| **M**                | Open or close the map            |
-| **Click on the map** | Move to a street, path or bridge |
-| **Escape**           | Close the map                    |
-| **Reload the page**  | Return to Newbury Street         |
+| Control              | Action                                                    |
+| -------------------- | --------------------------------------------------------- |
+| **WASD**             | Move at 8 m/s                                             |
+| **Shift** + **WASD** | Move faster at 14 m/s                                     |
+| **Drag**             | Look around                                               |
+| **T**                | Show or hide the 24-hour time slider                      |
+| **[** / **]**        | Step backward or forward 15 minutes, wrapping at midnight |
+| **M**                | Open or close the map                                     |
+| **Click on the map** | Move to a street, path or bridge                          |
+| **Escape**           | Close the map or time control                             |
+| **Reload the page**  | Return to Newbury Street                                  |
 
 **Find the waterfront.** Open the map and look just left of the Esplanade label. Three straight docks extend upward from the long island. Click the path at the base of the middle dock, then drag left to face the Charles. The small bridge just below the dock on the map crosses the lagoon.
 
@@ -44,7 +46,7 @@ The production build includes the map, shaders, renderer, lamp kit and local mat
 
 The walkable district includes Back Bay, Copley Square, the Commonwealth Avenue Mall, and Esplanade paths and crossings. Across the river, simplified building shapes represent Cambridge.
 
-- **Buildings.** City roof outlines approximate street-level footprints. Storefronts and window spacing are inferred. Copley landmarks and the Prudential Tower use the shared facade system.
+- **Buildings.** City roof outlines approximate street-level footprints. Storefronts, shop names and window spacing are inferred. Copley landmarks and the Prudential Tower use custom geometry registered in the [Back Bay profile](src/neighborhoods/back-bay/profile.ts).
 - **Land and water.** The street grade, small variations in park elevation and water depth near the banks are estimates. The river surface is level.
 - **Street and park details.** Cars, benches, boats, signs, street equipment, dock profiles and planting beyond the tree inventory are illustrative. Café seating and fountain effects are omitted.
 - **Movement.** Collision checks account for buildings, water and changes in deck height. You can pass through small props and railings.
@@ -62,7 +64,19 @@ Select the neighborhood in [main.ts](src/main.ts). The viewer currently loads on
 - `buildings/`, `streets/`, `terrain/` and `vegetation/` build reusable features. [Path sampling](src/terrain/path.ts) feeds walking and [path geometry](src/terrain/pathMesh.ts) from the same field.
 - `render/` owns tile streaming, GPU resources and lighting. `shaders/` holds GLSL and `viewer/` handles walking and map interaction.
 
+### Sections and landmarks
+
+Keep hand-authored placement rows in `data/<slug>/fixtures.txt` and bind them in the neighborhood input module. Use typed [sections and landmarks](src/generation/neighborhood.ts) for local exceptions. [Back Bay](src/neighborhoods/back-bay/profile.ts) shows both. Give each place a stable ID unique within the profile.
+
+- A section selects a multipolygon or the mapped plaza containing `plazaAt`. Override paving, frontage defaults at wall midpoints or inferred park trees. Later sections win for each supplied field. A supplied `courts` object replaces that group. Pavers also replace the raised path finish inside the section while retaining mapped pedestrian access for placement.
+- A landmark names an asset builder and an anchor in local metres. List building IDs in `replace` to take over every roof part and facade for those buildings. Use `replaceAbove` to select only parts whose roof height exceeds a threshold within a shared ID. Leave `replace` empty for additions such as the Hatch Shell. A bridge can supply `replacesPiers` to retain the connected deck and walking surface. Set `viewDistance` in metres for landmarks visible beyond normal tile range. [Resolution](src/generation/places.ts) checks assignments during district generation. Roofprints still drive map outlines and collisions.
+- The [Copley builders](src/neighborhoods/back-bay/copley/index.ts) write into the anchor tile’s static batch using local map coordinates and shared finishes. The builder receives the anchor, selected lots and water polygons. Keep it deterministic across unloads. Supply `support(x, z)` for changes outside buildings, returning metres above grade, `null` for an obstacle or `undefined` to keep the underlying surface.
+
+The selected district's input files are bundled together. Geometry loads and unloads with existing tiles. A new district can bind its own files without changing the tile renderer.
+
 ### Geography and walking
+
+[Crossings](src/generation/crossings.ts) connect consecutive spans of matching width and elevation. Each record supplies a half-width, heights above local grade and an ordered centreline. Height changes follow distance along the record. Keep connected endpoints identical and use `dock` for timber piers. Shared cross sections drive both [bridge geometry](src/terrain/crossings.ts) and walking. The [bank](src/terrain/bank.ts) keeps the mapped boundary at grade and slopes into the river. The last value on a `parkedge` fixture sets minimum bin separation in metres across parallel paths.
 
 [Map inputs](src/neighborhoods/back-bay/index.ts) feed the [district reader](src/generation/district.ts). The offline map compiler separates public parks from other grass. It keeps mapped pedestrian areas and buffers path centerlines by half their tagged width, with defaults by route type where widths are missing. See [data/SOURCES.md](data/SOURCES.md) for coverage, source snapshots and regeneration instructions.
 
@@ -77,7 +91,11 @@ Counterclockwise map triangles face up after conversion. For a directed lot edge
 
 </details>
 
-[Side streets](src/generation/streets.ts) use oriented curb slots and available setback depth from the offline compiler. Regular streets can receive parallel parking, sidewalk joints, trees and curb equipment. Service alleys can receive parking aprons, utility lines, bins and exterior stairs. Set road class and width defaults in [back-bay.json](data/back-bay.json) and occupancy in [fixtures.txt](data/fixtures.txt). Regenerate the geographic inputs after changing compiler rules.
+[Side streets](src/generation/streets.ts) use oriented curb slots and available setback depth from the offline compiler. Regular streets can receive parallel parking, sidewalk joints, trees and curb equipment. Service alleys can receive parking aprons, utility lines, bins and exterior stairs. Set road class and width defaults in [back-bay.json](data/back-bay.json) and occupancy in [fixtures.txt](data/back-bay/fixtures.txt). Regenerate the geographic inputs after changing compiler rules.
+
+### Street frontage
+
+The optional `frontage.courts` profile controls minimum clear walking width, shop bed depth, residential garden depth (metres) and the chances of beds, fencing, small garden trees and lower shop entries. [Forecourt placement](src/generation/forecourt.ts) shares the facade bay layout, excludes rear walls and checks the setback against existing sites. Lower entrances cut the paving and descend six 16 cm steps. On residential lots with enough clearance and headroom, `highStoopChance` selects a nine-step stoop. The [planting generator](src/vegetation/garden.ts) combines clipped hedging and evergreens with lower planting in deep gardens. Tree pits and shop borders share the same library with different spacing and height rules. Named sections define the brick walks, leaving concrete elsewhere. The `infill` fixture controls spacing, setback, crown radius and candidate probability for curb trees. An optional `avenueInfill` row overrides those values on slots aligned with configured avenue curbs.
 
 ### Buildings and level of detail
 
@@ -85,11 +103,13 @@ Counterclockwise map triangles face up after conversion. For a directed lot edge
 
 [Architecture placement](src/generation/architecture.ts) checks exposed edges and samples the outward setback before adding upper bays, canopies or hanging signs. Set the probability of projecting bays in the neighborhood profile. The first two values of the optional `retail` fixture control awning and sign probability on qualifying shops. Café seating remains unused. Shop displays, transoms and doors are inferred. [Window displays](src/buildings/display.ts) use a stable seed per storefront and bay. They have physical depth and share the street reflection. Interiors are closed to walking.
 
-Trees keep the same branch layout across detail levels. Leaf folds flatten before the index buffers change. At a distance, generated foliage cutouts replace leafy shoots.
+Trees keep the same crown outline and branch tips across detail levels. Overlapping curved leaf sprays fill the interior, with folded shoots on the outer limbs. Leaf folds flatten before the index buffers change. At a distance, generated foliage cutouts replace leafy shoots.
 
 ### Light, reflections and foliage
 
-Three.js manages the WebGL2 scene, camera, animation loop, shadow map, glass reflection cube and clipped river reflection. Lighting calculations use linear color. The display pass applies ACES tone mapping and sRGB encoding. The sun stays fixed while camera exposure adapts gradually to a small sample of the reflection cube.
+Three.js manages the WebGL2 scene, camera, animation loop, shadow map, glass reflection cube and clipped river reflection. Lighting calculations use linear color. The [sky](src/shaders/sky.frag.glsl) extracts a fixed cloud layer from a local Poly Haven panorama. Solar altitude drives the light color, sky gradient, haze, water highlights and dusk transition. The [display pass](src/shaders/display.glsl) estimates occlusion from nearby depth samples before ACES tone mapping and sRGB encoding. The main render target is capped at 3.2 million pixels to limit multisample memory use. Exposure adapts to the reflection cube, which refreshes as the viewer walks or changes the time. At dusk, up to ten nearby lanterns and globes illuminate the scene with point lights. They fade toward the edge of the active group and cast no individual shadows. A local ground texture supplies broader pools of light. Bright sources contribute a soft glow after dark.
+
+Try 19:50 from the Harvard Bridge looking west along the Charles, then 22:00 under the trees on Commonwealth Avenue. The clock stays at the selected time until adjusted or reloaded. It approximates a summer day without a calendar or weather feed.
 
 [Gaussian-Splat-Lite](https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/blob/main/docs/ProceduralSplats.md) renders prelit, oriented foliage splats using the opaque scene’s depth buffer. The [tree generator](src/vegetation/trees.ts) transfers fresh arrays to the library and releases splats when tiles leave the cache. Instanced leafy twigs appear in reflections and cast moving shadows. The visible and shadow passes share the same wind.
 
@@ -113,7 +133,7 @@ blender -b --factory-startup --python scripts/author-lamps.py
 
 After installing dependencies, run `npm run test:shaders` or choose **Tasks → Run Task → Check streetscape shaders** in VS Code. This separate check requires Chrome with WebGL2 and `glslangValidator` on your system path. Set `CHROME_PATH` or `GLSLANG_VALIDATOR` to override the executable locations.
 
-The [test scene](tests/shader-scene.ts) renders a shadowed batch with the streetscape material, textures, fog and daylight. It checks compilation and linking for the linear reflection cube, ACES/sRGB display, sky and shadow depth programs. Surface finishes share programs through the `course` attribute.
+The [test scene](tests/shader-scene.ts) renders a shadowed batch with the streetscape material, textures, fog and daylight. It checks compilation and linking for the linear reflection cube, shop glass, depth-based occlusion, ACES/sRGB display, sky, night lighting, glow and shadow depth programs. Surface finishes share programs through the `course` attribute.
 
 **Scope.** WebGL2 failures fail the command. Offline validator findings are advisory. The check skips river, grass and splat rendering. It does not compare rendered pixels or test other browser drivers.
 
@@ -133,6 +153,7 @@ The task runs independently of GLSL Lint settings. GLSL Lint 1.9.2 has no per-fi
 Waterfront and Cambridge data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [sources and import notes](data/SOURCES.md) for City of Boston roof outlines, street segments, trees and park references.
 
 - [Boston Complete Streets](https://www.boston.gov/sites/default/files/file/2020/09/02%20CHAPTER%202%20-%20SIDEWALKS.pdf#page=73) informed the streetlamp profiles.
-- [Mote](https://github.com/3merillon/mote) informed the shared terrain field used for drawing, walking and planting.
+- [LightweightVK Grass Field](https://github.com/corporateshark/lightweightvk_ai/blob/master/samples/001_GrassField.cpp) informed the shared atmospheric lighting and ground material blending.
+- [Mote](https://github.com/3merillon/mote) provides the basis for [procedural ground detail](src/terrain/skin.ts). Three sizes of partially buried rocks stream with the grass in 8 m patches. [Smaller grains](src/shaders/skin.glsl) blend into the ground material as their screen coverage shrinks. Distance to mapped water thins grass and increases exposed gravel. Walking follows the shared relief beneath these details.
 - [GLSL Studies](https://github.com/gokayfem/glsl-studies), [Bob](https://github.com/Bndrwe/bob) and [Solar-System](https://github.com/3merillon/Solar-System) informed procedural materials and architecture.
 - [Curl-Noise](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf) and [GPU Gems vegetation animation](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) informed the wind field.

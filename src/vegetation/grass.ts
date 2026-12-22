@@ -1,3 +1,5 @@
+import { groundSkin, patchSize, samples } from "../terrain/skin.ts";
+import { stones } from "../terrain/stones.ts";
 import { noise } from "../terrain/relief.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
@@ -12,7 +14,7 @@ export function meadow(map: District, scene: T.Scene) {
       turf.closePath();
     }
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
+  canvas.width = canvas.height = samples;
   const mask = canvas.getContext("2d", { willReadFrequently: true })!;
   const blade = new T.BufferGeometry();
   const pos: number[] = [],
@@ -50,12 +52,13 @@ export function meadow(map: District, scene: T.Scene) {
       "#include <normal_fragment_begin>\nnormal=normalize(mat3(viewMatrix)*vec3(0.,1.,0.)+.24*normal);",
     );
   };
-  const live = new Map<string, T.InstancedMesh | null>();
+  const live = new Map<string, ReturnType<typeof patch>>();
   let last = "";
   function patch(x: number, z: number) {
     mask.resetTransform();
-    mask.clearRect(0, 0, 128, 128);
-    mask.setTransform(16, 0, 0, 16, -x * 16, -z * 16);
+    mask.clearRect(0, 0, samples, samples);
+    const scale = samples / patchSize;
+    mask.setTransform(scale, 0, 0, scale, -x * scale, -z * scale);
     mask.fill(turf, "evenodd");
     mask.globalCompositeOperation = "destination-out";
     for (const site of map.sites) {
@@ -78,7 +81,7 @@ export function meadow(map: District, scene: T.Scene) {
       mask.stroke();
     }
     mask.globalCompositeOperation = "source-over";
-    const data = mask.getImageData(0, 0, 128, 128).data;
+    const data = mask.getImageData(0, 0, samples, samples).data;
     if (!data.some((v) => v > 0)) return null;
     const n = 8800,
       mesh = new T.InstancedMesh(blade, mat, n);
@@ -87,9 +90,9 @@ export function meadow(map: District, scene: T.Scene) {
       color = new T.Color();
     let j = 0;
     for (let i = 0; i < n; i++) {
-      const u = rand() * 8,
-        v = rand() * 8;
-      if (data[(Math.floor(v * 16) * 128 + Math.floor(u * 16)) * 4 + 3] < 254) continue;
+      const u = rand() * patchSize,
+        v = rand() * patchSize;
+      if (data[(Math.floor(v * scale) * samples + Math.floor(u * scale)) * 4 + 3] < 254) continue;
       const density = map.terrain.density(x + u, z + v);
       if (density + rand() * 0.33 < 0.73) continue;
       const tuft = noise((x + u) * 2.6, (z + v) * 2.6);
@@ -112,12 +115,20 @@ export function meadow(map: District, scene: T.Scene) {
     mesh.count = j;
     mesh.receiveShadow = true;
     scene.add(mesh);
-    return mesh;
+    const skin = groundSkin(map.terrain, x, z, data);
+    const ground = skin.length ? stones(skin, x, z) : null;
+    if (ground) scene.add(ground);
+    return () => {
+      mesh.removeFromParent();
+      mesh.dispose();
+      ground?.removeFromParent();
+      ground?.geometry.dispose();
+    };
   }
   return (x: number, z: number, time: number) => {
     clock.value = time;
-    const a = Math.floor(x / 8),
-      b = Math.floor(z / 8),
+    const a = Math.floor(x / patchSize),
+      b = Math.floor(z / patchSize),
       key = a + "," + b;
     if (key === last) return;
     last = key;
@@ -126,12 +137,11 @@ export function meadow(map: District, scene: T.Scene) {
       for (let j = b - 2; j <= b + 2; j++) {
         const k = i + "," + j;
         keep.add(k);
-        if (!live.has(k)) live.set(k, patch(i * 8, j * 8));
+        if (!live.has(k)) live.set(k, patch(i * patchSize, j * patchSize));
       }
     for (const [k, m] of live)
       if (!keep.has(k)) {
-        m?.removeFromParent();
-        m?.dispose();
+        m?.();
         live.delete(k);
       }
   };

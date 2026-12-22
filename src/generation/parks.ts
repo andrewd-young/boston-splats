@@ -38,6 +38,7 @@ export function populateParks(
   clear: (x: number, z: number) => boolean,
   access: Check,
   publicParks: MultiPolygon,
+  allowTree: Check = () => true,
 ) {
   const key = (x: number, z: number) => Math.floor(x / 16) + "," + Math.floor(z / 16);
   const cells = new Map<string, Site[]>();
@@ -82,7 +83,8 @@ export function populateParks(
         const rand = random("lawn tree:" + i + "," + j);
         const x = (i + 0.13 + 0.74 * rand()) * step,
           z = (j + 0.13 + 0.74 * rand()) * step;
-        if (!contains(shape, x, z) || !clear(x, z) || !room(x, z, true)) continue;
+        if (!contains(shape, x, z) || !clear(x, z) || !allowTree(x, z) || !room(x, z, true))
+          continue;
         if (
           ![-1.15, 1.15].every((u) =>
             [-1.15, 1.15].every((v) => contains(shape, x + u, z + v) && clear(x + u, z + v)),

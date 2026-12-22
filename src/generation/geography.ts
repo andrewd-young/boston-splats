@@ -1,7 +1,11 @@
+import type { FrontageStyle } from "./neighborhood.ts";
+import type { Run } from "./crossings.ts";
+import type { Court } from "./forecourt.ts";
 import type { Pair, MultiPolygon } from "polygon-clipping";
 import type { Shop } from "./architecture.ts";
 export type Point = Pair;
 export type Wall = {
+  style?: FrontageStyle;
   id: string;
   kind: string;
   top: number;
@@ -9,6 +13,7 @@ export type Wall = {
   street: boolean;
   a: Point;
   b: Point;
+  courts?: Court[];
   shop?: Shop;
   oriel?: boolean;
   entry?: boolean;
@@ -20,11 +25,25 @@ export type Site = {
   z: number;
   radius: number;
   lawn?: boolean;
+  garden?: boolean;
+  crownSpace?: number[];
   angle?: number;
   labels?: [number, number];
 };
 export type Lot = { id: string; top: number; ring: Point[] };
-export type Span = { width: number; start: number; end: number; a: Point; b: Point };
+export type Span = Run & {
+  customPiers?: boolean;
+  opening?: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  na: Point;
+  nb: Point;
+  distance: number;
+  length: number;
+  last: boolean;
+};
 export const grade = (z: number) => Math.max(-0.36, Math.min(0.36, -0.003 * z));
 // Map +z is forward at yaw zero. Reflect z once into Three's right-handed Y-up space.
 export const xyz = (x: number, y: number, z: number): [number, number, number] => [
@@ -63,27 +82,30 @@ export function contains(polygons: MultiPolygon, x: number, z: number) {
   );
 }
 export function deck(spans: Span[], x: number, z: number, previous?: number) {
-  let nearest = Infinity,
-    level: number | undefined;
-  for (const {
-    width,
-    start,
-    end,
-    a: [ax, az],
-    b: [bx, bz],
-  } of spans) {
-    const dx = bx - ax,
-      dz = bz - az;
-    const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
-    if (t < -0.00001 || t > 1.00001) continue;
-    const d = Math.hypot(x - ax - t * dx, z - az - t * dz),
-      y = start + t * (end - start);
-    if (d <= width && d < nearest && (previous === undefined || Math.abs(y - previous) < 0.55)) {
-      nearest = d;
-      level = y;
-    }
+  for (const s of spans) {
+    if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
+    const { a, b, width: w, start, end, na, nb } = s;
+    const u = x - a[0],
+      v = z - a[1],
+      dx = b[0] - a[0],
+      dz = b[1] - a[1];
+
+    // Interpolate the exact triangles used by the two halves of the slab.
+    // Each runs from the first centre to the opposite outer corner.
+    const side = (u * dz - v * dx >= 0 ? 1 : -1) * w;
+    const bx = dx + side * nb[0],
+      bz = dz + side * nb[1];
+    const ax = side * na[0],
+      az = side * na[1];
+    let t: number;
+    if (side * (u * bz - v * bx) >= 0) {
+      if (side * ((u - ax) * (bz - az) - (v - az) * (bx - ax)) > 1e-7) continue;
+      t = (u * az - v * ax) / (bx * az - bz * ax);
+    } else t = (u * nb[1] - v * nb[0]) / (dx * nb[1] - dz * nb[0]);
+    if (t < -1e-7 || t > 1.0000001) continue;
+    const y = start + t * (end - start);
+    if (previous === undefined || Math.abs(y - previous) < 0.55) return y;
   }
-  return level;
 }
 
 // Index immutable, clipped polygons by horizontal bands. A ray only tests

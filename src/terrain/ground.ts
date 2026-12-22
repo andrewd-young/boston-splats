@@ -1,11 +1,15 @@
+import { drawCrossings } from "./crossings.ts";
+import { bank } from "./bank.ts";
+import { pebble } from "./grit.ts";
 import { drawPath } from "./pathMesh.ts";
 import { sidewalk, wires } from "../streets/service.ts";
 import clip, { type MultiPolygon, type Polygon } from "polygon-clipping";
 import { Batch, finish, frame } from "../render/geometry.ts";
 import type { District } from "../generation/district.ts";
-import { contains, grade, random, type Point } from "../generation/geography.ts";
+import { surfaceTest, contains, grade, random, type Point } from "../generation/geography.ts";
 
 export function ground({
+  courts,
   roads,
   sidewalks,
   cables,
@@ -13,7 +17,8 @@ export function ground({
   grass,
   terrain,
   pavement,
-  paths,
+  trails: paths,
+  paving,
   profile,
   reflectiveWater,
   spans,
@@ -42,7 +47,7 @@ export function ground({
   for (const rings of water)
     if (!reflectiveWater.includes(rings)) batch.cap(rings, -0.01, 0x455c59);
   const walk = clip.difference(strip(z, Z), roads, water, grass, paths);
-  const brick = profile.brickPaving ?? [];
+  const { brick, pavers } = paving;
   // Split the paved mesh at the crown and landing breaks so interpolation
   // cannot carry a depressed corner across a full block.
   const pads = corners.map(([a, b]): Polygon => [
@@ -53,9 +58,10 @@ export function ground({
       [a - 2.45, b + 2.45],
     ],
   ]);
-  const flat = clip.difference(walk, ...pads);
-  surface(clip.intersection(flat, brick), 0, 0x996854, finish.paving);
-  surface(clip.difference(flat, brick), 0, 0xcabfb2, finish.concrete);
+  const flat = clip.difference(walk, ...pads, ...courts.holes);
+  surface(clip.intersection(flat, brick), 0, 0xb06c51, finish.paving);
+  surface(clip.intersection(flat, pavers), 0, 0xc4beb6, finish.pavers);
+  surface(clip.difference(flat, brick, pavers), 0, 0xcabfb2, finish.concrete);
   for (const [i, pad] of pads.entries()) {
     const [a, b] = corners[i],
       landing = clip.intersection(walk, pad);
@@ -125,7 +131,18 @@ export function ground({
     detail((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (batch) => wires(batch, cable));
   }
   for (const strip of sidewalks) {
-    if (ramp(strip.x, strip.z) === 0) detail(strip.x, strip.z, (batch) => sidewalk(batch, strip));
+    if (ramp(strip.x, strip.z)) continue;
+    let depth = Math.min(strip.depth, 4.1);
+    while (
+      depth > 0.2 &&
+      contains(
+        brick,
+        strip.x + Math.sin(strip.angle) * depth,
+        strip.z - Math.cos(strip.angle) * depth,
+      )
+    )
+      depth -= 0.1;
+    if (depth > 0.4) detail(strip.x, strip.z, (batch) => sidewalk(batch, { ...strip, depth }));
   }
   // The original polygon fills the exact, flat edge. Only raised triangles
   // are emitted above it. Tile boundaries share the same field samples.
@@ -164,63 +181,16 @@ export function ground({
       });
     }
   for (const rings of water)
-    for (const ring of rings)
-      for (let i = 1; i < ring.length; i++) {
-        const a = ring[i - 1],
-          b = ring[i],
-          { at, length } = frame(batch, a, b);
-        batch.quad(at(0, -1.2, 0), at(length, -1.2, 0), at(length, 0, 0), at(0, 0, 0), 0x514939);
-        if (!profile.waterfront || !reflectiveWater.includes(rings)) continue;
-        const n = Math.ceil(length / 1.25);
-        for (let k = 0; k < n; k++) {
-          const u = (k * length) / n,
-            v = ((k + 1) * length) / n;
-          const h = profile.waterfront.level - grade(-at(u, 0, 0)[2]);
-          const [x, , z] = at(u, 0, 0);
-          detail(x, -z, (batch) => {
-            const { box } = frame(batch, a, b);
-            const rand = random(x + "," + z);
-            const wall = Math.sin(a[1] * 0.08 + a[0]) > 0.4;
-            box(
-              u - 0.005,
-              v + 0.005,
-              h - 0.4,
-              wall ? 0.085 : 0.008,
-              -0.1,
-              0.1,
-              wall ? 0x817b6d : 0x574939,
-              finish.stone,
-            );
-            if (!wall) {
-              for (let j = 0; j < 3; j++) {
-                const t = u + rand() * (v - u),
-                  w = 0.14 + rand() * 0.33,
-                  d = 0.16 + rand() * 0.26;
-                const top = h + 0.1 + rand() * (-h + 0.025),
-                  c = [0x574f43, 0x74695b, 0x8e816e][j];
-                const p = (m: number, r: number, y: number) =>
-                  at(t + w * r * Math.cos(m * 1.047), y, d * r * Math.sin(m * 1.047));
-                for (let m = 0; m < 6; m++)
-                  batch.quad(
-                    p(m, 1, h - 0.12),
-                    p(m + 1, 1, h - 0.12),
-                    p(m + 1, 0.62, top),
-                    p(m, 0.62, top),
-                    c,
-                  );
-                for (let m = 0; m < 6; m++)
-                  batch.quad(
-                    p(m, 0.62, top),
-                    p(m + 1, 0.62, top),
-                    at(t + 0.05, top + 0.07, 0),
-                    at(t + 0.05, top + 0.07, 0),
-                    c,
-                  );
-              }
-            }
-          });
-        }
+    for (const ring of rings) {
+      if (profile.waterfront && reflectiveWater.includes(rings)) {
+        bank(batch, ring, profile.waterfront.level, detail);
+        continue;
       }
+      for (let i = 1; i < ring.length; i++) {
+        const { at, length } = frame(batch, ring[i - 1], ring[i]);
+        batch.quad(at(0, -1.2, 0), at(length, -1.2, 0), at(length, 0, 0), at(0, 0, 0), 0x514939);
+      }
+    }
   const rand = random("streets");
   for (const { u: a, w } of avenues)
     for (const { u: b, w: h } of crosses) {
@@ -312,7 +282,17 @@ export function ground({
               0x4d4945,
               13,
             );
-            if (!cut && length > 4 && rand() < 0.063) {
+            const sediment = random("gutter:" + px + "," + pz);
+            const drain = !cut && length > 4 && rand() < 0.063;
+            if (!cut && !drain && sediment() < 0.63) {
+              const start = u + sediment() * (v - u);
+              for (let i = 0; i < 18; i++) {
+                const pos = start + 0.35 * (sediment() - 0.5);
+                if (pos > u && pos < v)
+                  pebble(batch, at(pos, y + 0.005, -0.054 - 0.29 * sediment() ** 2), sediment);
+              }
+            }
+            if (drain) {
               box(u, u + 0.62, y, y + 0.009, -0.422, -0.06, 0x292723);
               for (let j = 0; j < 10; j++)
                 box(
@@ -328,99 +308,8 @@ export function ground({
           });
         }
       }
-  for (const [index, { a, b, width, start, end }] of spans.entries()) {
-    const { at, length, box } = frame(batch, a, b);
-    const level = (u: number) => start + ((end - start) * u) / length;
-    const p = (u: number, h: number, d: number) => at(u, level(u) + h, d);
-    function beam(l: number, r: number, d: number, w: number, h: number, t: number, c: number) {
-      for (const s of [d - w, d + w]) batch.quad(p(l, h, s), p(r, h, s), p(r, t, s), p(l, t, s), c);
-      for (const y of [h, t])
-        batch.quad(
-          p(l, y, d + w),
-          p(r, y, d + w),
-          p(r, y, d - w),
-          p(l, y, d - w),
-          c,
-          w > 1 ? finish.concrete : finish.metal,
-        );
-    }
-    const dock = start === 0.16 && end === 0.16;
-    if (dock) {
-      box(0, length, -0.05, 0.11, -width, width, 0x392c20);
-      const n = Math.round(length / 0.164);
-      for (let i = 0; i < n; i++) {
-        const u = (length * i) / n,
-          v = (length * (i + 1)) / n - 0.006;
-        const col = [0xb49e85, 0xbda68e, 0xb5a692, 0x9e8d7c][Math.floor(rand() * 4)];
-        box(u, v, 0.107, 0.155, -width, width, col);
-        const first = batch.positions.length / 3;
-        batch.quad(
-          at(u, start, width),
-          at(v, start, width),
-          at(v, start, -width),
-          at(u, start, -width),
-          col,
-          finish.timber,
-        );
-        for (let j = 0; j < 4; j++) {
-          batch.courses[3 * (first + j)] = j === 1 || j === 2 ? v : u;
-          batch.courses[3 * (first + j) + 1] = j < 2 ? 0 : width * 2;
-        }
-        for (const d of [width - 0.16, -width + 0.16])
-          box(u + 0.068, u + 0.086, start, start + 0.004, d - 0.009, d + 0.009, 0x423931);
-      }
-    } else beam(-0.055, length + 0.055, 0, width, -0.26, 0, 0x958d80);
-    for (const sign of [-1, 1]) {
-      const d = sign * (width - 0.075);
-      if (dock) {
-        box(0, length, -0.23, 0.159, d - 0.085, d + 0.085, 0x74563c);
-        for (let u = 2; u < length; u += 5) {
-          box(u - 0.14, u + 0.14, -1.3, 0.38, d - 0.14, d + 0.14, 0x524332);
-          box(u - 0.15, u + 0.15, 0.36, 0.408, d - 0.15, d + 0.15, 0x383937);
-          box(u - 0.21, u + 0.21, 0.22, 0.26, d - 0.05, d + 0.05, 0xa69d8e);
-        }
-        continue;
-      }
-      const iron = 0x293933;
-      // Miter returns where consecutive ramp segments turn at a landing.
-      function join(other: Point | undefined, origin: Point) {
-        if (!other) return 0;
-        const dx = (b[0] - a[0]) / length,
-          dz = (b[1] - a[1]) / length;
-        const u = other[0] - origin[0],
-          v = other[1] - origin[1];
-        const along = (origin === a ? -1 : 1) * (dx * u + dz * v);
-        return Math.max(
-          -width,
-          Math.min(width, (d * (dz * u - dx * v)) / Math.max(0.01, Math.hypot(u, v) + along)),
-        );
-      }
-      const prev = spans[index - 1],
-        next = spans[index + 1];
-      const l = prev?.b[0] === a[0] && prev.b[1] === a[1] ? join(prev.a, a) : 0;
-      const r = length - (next?.a[0] === b[0] && next.a[1] === b[1] ? join(next.b, b) : 0);
-      if (r <= l) continue;
-      beam(l, r, d, 0.061, 1.025, 1.11, iron);
-      beam(l, r, d, 0.036, 0.14, 0.2, iron);
-      const count = Math.ceil((r - l) / (width > 5 ? 1.5 : 0.162));
-      for (let i = 0; i <= count; i++) {
-        const u = l + ((r - l) * i) / count,
-          rad = i % 12 ? 0.012 : 0.044;
-        box(u - rad, u + rad, level(u), level(u) + 1.06, d - rad, d + rad, iron);
-      }
-      const spacing = width > 5 ? 34 : 12;
-      for (let u = 3; u < length; u += spacing)
-        if (level(u) > 0.3)
-          box(
-            u - 0.34,
-            u + 0.34,
-            -1.28,
-            level(u) - 0.19,
-            d * 0.76 - 0.29,
-            d * 0.76 + 0.29,
-            0x807868,
-          );
-    }
-  }
+  const onRoad = surfaceTest(roads),
+    onPath = surfaceTest(paths);
+  drawCrossings(batch, spans, (x, z) => !onRoad(x, z) && !onPath(x, z));
   return { batch, details };
 }

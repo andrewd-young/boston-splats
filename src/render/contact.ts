@@ -16,10 +16,10 @@ export function contact(map: District) {
     bake(x: number, z: number) {
       center.set(x, z);
       ctx.setTransform(8, 0, 0, 8, 512 - 8 * x, 512 - 8 * z);
-      ctx.fillStyle = "white";
+      ctx.fillStyle = "red";
       ctx.fillRect(x - 64, z - 64, 128, 128);
       const path = new Path2D();
-      for (const { a, b, base } of map.walls) {
+      for (const { a, b, base, courts } of map.walls) {
         if (
           base ||
           Math.min(a[0], b[0]) > x + 68 ||
@@ -30,6 +30,27 @@ export function contact(map: District) {
           continue;
         path.moveTo(...a);
         path.lineTo(...b);
+        if (!courts) continue;
+        const dx = b[0] - a[0],
+          dz = b[1] - a[1],
+          len = Math.hypot(dx, dz);
+        for (const { l, r, front, back, kind } of courts) {
+          ctx.save();
+          ctx.transform(dx / len, dz / len, dz / len, -dx / len, ...a);
+          for (const [spread, opacity] of [
+            [0.38, 0.07],
+            [0.17, 0.18],
+            [0.045, 0.34],
+          ]) {
+            ctx.fillStyle = "rgba(0,0,0," + opacity + ")";
+            const depth = front - back + spread * 2;
+            if (kind === "bed") ctx.fillRect(l - spread, back - spread, r - l + spread * 2, depth);
+            else
+              for (const edge of [l, r - 0.16])
+                ctx.fillRect(edge - spread, back - spread, 0.16 + spread * 2, depth);
+          }
+          ctx.restore();
+        }
       }
       ctx.lineCap = "round";
       for (const [width, opacity] of [
@@ -72,6 +93,26 @@ export function contact(map: District) {
         }
         ctx.restore();
       }
+      // Green stores incident lamplight independently of red occlusion.
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const site of map.sites) {
+        if (
+          (site.kind !== "lamp" && site.kind !== "globe") ||
+          Math.abs(site.x - x) > 72 ||
+          Math.abs(site.z - z) > 72
+        )
+          continue;
+        const r = site.kind === "lamp" ? 8 : 6;
+        const g = ctx.createRadialGradient(site.x, site.z, 0, site.x, site.z, r);
+        g.addColorStop(0, "#00ff00");
+        g.addColorStop(0.4, "#007600");
+        g.addColorStop(0.73, "#002400");
+        g.addColorStop(1, "#000000");
+        ctx.fillStyle = g;
+        ctx.fillRect(site.x - r, site.z - r, 2 * r, 2 * r);
+      }
+      ctx.restore();
       texture.needsUpdate = true;
     },
   };
