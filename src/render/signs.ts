@@ -4,6 +4,7 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 
 // The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
+const panelHeight = 19;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -15,12 +16,19 @@ export function lettering(map: District) {
   ctx.scale(1, 0.75);
   shopLetters(ctx);
   ctx.restore();
+  if ((map.profile.panels?.length ?? 0) * panelHeight > 256) throw Error("Too many sign panels");
   map.profile.panels?.forEach(([name, bg, ink], i) => {
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 768 + i * 32, 512, 32);
+    ctx.fillRect(0, 768 + i * panelHeight, 512, panelHeight);
     ctx.fillStyle = ink;
-    ctx.font = "bold 24px Arial";
-    ctx.fillText(name, 256, 785 + i * 32, 485);
+    ctx.font = "bold 16px Arial";
+    // A complete row maps to the physical fascia. Use its width even for
+    // short names so the letters do not collapse into a narrow central strip.
+    ctx.save();
+    ctx.translate(256, 769 + (i + 0.5) * panelHeight);
+    ctx.scale(446 / Math.max(1, ctx.measureText(name).width), 1);
+    ctx.fillText(name, 0, 0);
+    ctx.restore();
   });
   ctx.translate(0, 1024);
   function panel(row: number, background: string, color: string, ...lines: string[]) {
@@ -137,6 +145,7 @@ export function panelUV(batch: Batch, row: number, vertical = false) {
   for (let j = 0; j < 4; j++) {
     const k = vertical ? (j + 3) % 4 : j;
     batch.courses[start + 3 * j] = k === 0 || k === 3 ? 0 : 1;
-    batch.courses[start + 3 * j + 1] = (4096 - 768 - row * 32 - (k < 2 ? 31 : 1)) / atlasHeight;
+    batch.courses[start + 3 * j + 1] =
+      (4096 - 768 - row * panelHeight - (k < 2 ? panelHeight - 1 : 1)) / atlasHeight;
   }
 }

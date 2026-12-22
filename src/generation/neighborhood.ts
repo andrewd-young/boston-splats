@@ -1,6 +1,6 @@
 import type { MultiPolygon, Polygon } from "polygon-clipping";
 import type { Batch } from "../render/geometry.ts";
-import type { Lot, Point, Span } from "./geography.ts";
+import type { Lot, Point, Site, Span } from "./geography.ts";
 
 export type DistrictData = {
   blocks: string;
@@ -27,6 +27,7 @@ export type FrontageStyle = {
     highStoopChance?: number;
   };
   facade?: "commercial" | "stone";
+  apartment?: boolean;
   banner?: number;
   curtainAbove?: number;
   orielChance?: number;
@@ -54,26 +55,44 @@ export type Landmark = {
     spacing: number;
     count: number;
   };
+  sites?: Site[];
   asset: (batch: Batch, site: LandmarkSite) => void;
+  crosswalks?: [Point, Point][];
+  road?: {
+    lawns: Polygon[];
+    sites: Site[];
+    cuts: Polygon[];
+    lanes: (batch: Batch, onRoad: LocationTest, roadLevel: (x: number) => number) => void;
+  };
+  transit?: { color: string; a: Point; b: Point; stop: Point; cut: Polygon; median: Polygon };
   // Height above grade, null blocks passage, undefined leaves ground unchanged.
-  transit?: { a: Point; b: Point; stop: Point; cut: Polygon; median: Polygon };
-  support?: (x: number, z: number) => number | null | undefined;
+  support?: (x: number, z: number, previous?: number) => number | null | undefined;
 };
 export type Section = {
   id: string;
   area: MultiPolygon | { plazaAt: Point };
   paving?: "brick" | "concrete" | "pavers";
   parkTrees?: boolean;
+  defaults?: FrontageStyle;
   frontage?: Partial<FrontageStyle>;
 };
+export type TransitRoute = {
+  color: string;
+  underground: boolean;
+  points: Point[];
+  stops: [name: string, location: Point][];
+};
 export type Neighborhood = {
+  routes?: TransitRoute[];
   name: string;
   start: { x: number; z: number; yaw: number; pitch: number };
   bounds: Bounds;
   extent: Bounds;
   labels: [name: string, x: number, z: number, kind?: "water"][];
   frontage: FrontageStyle;
+  shopSigns?: { generic: number[]; addresses: { at: Point; panel: number }[] };
   panels?: [text: string, background: string, ink: string][];
+  crosswalks?: [Point, Point][];
   sections?: Section[];
   landmarks?: Landmark[];
   groveSeed?: string;
@@ -90,3 +109,10 @@ export type Neighborhood = {
     shelteredRange: Point;
   };
 };
+
+// Local layers own a footprint and their architectural defaults. The city owns
+// navigation, map-wide transit and the shared geographic frame.
+export type LocalProfile = Pick<
+  Neighborhood,
+  "name" | "frontage" | "labels" | "panels" | "shopSigns" | "crosswalks" | "sections" | "landmarks"
+> & { area: MultiPolygon };

@@ -101,7 +101,23 @@ export const sciencePlaza: Landmark = {
   anchor: [335, -745],
   replace: ["B014402", "B014399", "B014400", "B014401", "B014392"],
   viewDistance: 660,
+  support(x, z) {
+    if (
+      x >= 232.6 &&
+      x <= 379.4 &&
+      Math.abs(z + 932.15) <= 0.39 &&
+      Math.abs(((x - 231) % 10) - 5) <= 3.4
+    )
+      return null;
+  },
   asset(b, { lots, water }) {
+    // Split granite seats leave the root zone and walk-through gaps open.
+    const edge = frame(b, [231, -932.15], [381, -932.15]);
+    for (let u = 0; u < edge.length; u += 10) {
+      edge.box(u + 1.8, u + 8.2, -0.12, 0.29, -0.28, 0.28, 0x857d71, finish.concrete);
+      for (const x of [u + 1.6, u + 5])
+        edge.box(x, x + 3.38, 0.29, 0.46, -0.39, 0.39, 0xc9c1b1, finish.granite);
+    }
     for (const lot of lots) {
       if (lot.id === "B014402") church(b, lot);
       else arcade(b, lot);

@@ -28,11 +28,7 @@ def parcels(boundary, roads, existing, pitch=24, depth=19):
         if block.geom_type != 'Polygon' or block.area < 160:
             continue
         block = block.simplify(1.05)
-        corners = list(block.minimum_rotated_rectangle.exterior.coords)
-        a,b = max(zip(corners, corners[1:]), key=lambda pair: LineString(pair).length)
-        angle = atan2(b[1]-a[1], b[0]-a[0])
-        origin = block.centroid
-        aligned = rotate(block, -angle, origin, use_radians=True)
+        aligned, angle, origin = aligned_block(block)
         left,low,right,high = aligned.bounds
         count = max(1,round((right-left)/pitch))
         width = (right-left)/count
@@ -48,6 +44,93 @@ def parcels(boundary, roads, existing, pitch=24, depth=19):
                     if not 2.4 < lot.distance(roads) <= 9 or lot.intersects(existing):
                         continue
                     yield orient(lot)
+
+
+def chamfer(lot, roads, neighbors):
+    """Shorten exposed acute tips so a corner entrance has a real facade."""
+    ring = list(lot.exterior.coords)[:-1]
+    result = []
+    for i,p in enumerate(ring):
+        a,b = ring[i-1],ring[(i+1)%len(ring)]
+        l,r = LineString([p,a]),LineString([p,b])
+        cos = (a[0]-p[0])*(b[0]-p[0])+(a[1]-p[1])*(b[1]-p[1])
+        if min(l.length,r.length)>7 and cos>.28*l.length*r.length and Point(p).distance(roads)<11 and (
+            len(neighbors.query(Point(p),predicate='dwithin',distance=.1)) == 1
+        ):
+            trim = min(4.6,.41*l.length,.41*r.length)
+            result.extend([seg.interpolate(trim).coords[0] for seg in (l,r)])
+        else:
+            result.append(p)
+    shape=Polygon(result)
+    return shape if shape.is_valid and lot.buffer(.001).covers(shape) else lot
+
+
+def aligned_block(part):
+    corners = list(part.minimum_rotated_rectangle.exterior.coords)
+    a,b = max(zip(corners,corners[1:]),key=lambda pair: LineString(pair).length)
+    angle = atan2(b[1]-a[1],b[0]-a[0])
+    center = part.centroid
+    return rotate(part,-angle,center,use_radians=True), angle, center
+
+
+def interior_wings(boundary,roads,occupied):
+    """Large campus blocks can fit freestanding halls facing pedestrian paths."""
+    free = boundary.difference(roads.buffer(10).union(occupied.buffer(9)))
+    for part in get_parts(free):
+        if part.area<4000:
+            continue
+        aligned, angle, center = aligned_block(part)
+        x,z=center.coords[0]
+        for offset in [-32,32]:
+            for width in [48,40,32]:
+                hall=box(x+offset-width/2,z-10,x+offset+width/2,z+10)
+                if aligned.covers(hall):
+                    yield orient(rotate(hall,angle,center,use_radians=True))
+                    break
+
+
+def block_gaps(boundary, roads, occupied, depth=21):
+    """Fit short returns along missing street edges, including diagonal blocks."""
+    front = roads.buffer(depth + 4, quad_segs=3).difference(roads.buffer(3.9))
+    free = boundary.intersection(front).difference(occupied.buffer(2.6))
+    for gap in get_parts(free.buffer(-4.2).buffer(4.2, join_style='mitre').intersection(free)):
+        if gap.geom_type != 'Polygon' or gap.area < 134 or gap.interiors:
+            continue
+        gap = gap.simplify(.65)
+        if gap.distance(roads) < 3 or gap.distance(occupied) < 2:
+            continue
+        aligned, angle, origin = aligned_block(gap)
+        l,t,r,u = aligned.bounds
+        n = max(1,round((r-l)/24))
+        for i in range(n):
+            cell = box(l+(r-l)*i/n,t-1,l+(r-l)*(i+1)/n,u+1)
+            for part in get_parts(aligned.intersection(cell)):
+                if part.area < 115 or part.buffer(-3.5).is_empty:
+                    continue
+                lot = rotate(part,angle,origin,use_radians=True)
+                if lot.distance(roads)<6 and lot.buffer(2).intersection(roads.buffer(3)).area>5:
+                    yield orient(lot)
+
+
+def courts(terrain,boundary,roads,occupied):
+    """Leave service access around the perimeter and a through walk on deep sites."""
+    free = boundary.buffer(-4).difference(roads.buffer(6).union(occupied.buffer(3.4)))
+    for gap in get_parts(free.buffer(-3.5).buffer(3.5).intersection(free)):
+        if gap.geom_type != 'Polygon' or gap.area < 135 or gap.distance(occupied)>5:
+            continue
+        lawn, angle, origin = aligned_block(gap)
+        l,t,r,u = lawn.bounds
+        if u-t>17:
+            lawn = lawn.difference(box(l-1,origin.y-1.6,r+1,origin.y+1.6))
+        if r-l>55:
+            lawn = lawn.difference(box(origin.x-1.6,t-1,origin.x+1.6,u+1))
+        for part in get_parts(rotate(lawn,angle,origin,use_radians=True)):
+            if part.area<56 or part.buffer(-2).is_empty:
+                continue
+            shape=part.simplify(.72)
+            emit(terrain,'grass',list(shape.exterior.coords)[:-1])
+            for hole in shape.interiors:
+                emit(terrain,'cutgrass',list(hole.coords)[:-1])
 
 
 def extend_streets(source, boundary, terrain):
@@ -74,10 +157,43 @@ def extend_streets(source, boundary, terrain):
             emit(terrain,'road',list(street.exterior.coords)[:-1])
             if alley:
                 alleys.append(part)
+                routes.append((int(attrs['segment_id']),len(streets)-1,part,width,True,0))
             elif name and attrs['cfcc'] in parking['classes'] and width <= parking['maxHalfWidth']:
                 flow = {'FT':1,'TF':-1}.get(attrs['oneway'],0)
                 routes.append((f"fw{attrs['segment_id']}",len(streets)-1,part,width,False,flow))
     return streets, routes, alleys
+
+
+def quadrangle(terrain, footprints, records, roads):
+    """Fit the inferred halls and approach to a local street-aligned frame."""
+    def at(u,d):
+        return (600 + .15132*u + .98848*d, -1150 - .98848*u + .15132*d)
+    def rect(a,b,c,d):
+        return [at(a,c),at(b,c),at(b,d),at(a,d)]
+    for name,h,a,b,c,d in [
+        ('dodge',18.8,99,129,28,84), ('richards',18.8,191,221,28,84),
+        ('ell',21.4,133,187,88,107), ('west',20.5,245,301,30,57),
+        ('south',16.4,238,297,76,101)]:
+        lot=orient(Polygon(rect(a,b,c,d)))
+        if lot.distance(roads)<2 or any(lot.intersects(p) for p in footprints):
+            raise ValueError('Campus clearance: '+name)
+        footprints.append(lot)
+        records.append(('quad-'+name,h))
+    # Keep the circular lawn free of automatic park planting. Leave a
+    # continuous ring walk and clear approaches to the three staircases.
+    emit(terrain,'plaza',rect(129,191,21,88))
+    center = Point(at(160,56))
+    emit(terrain,'lawn',list(center.buffer(13,quad_segs=24).exterior.coords)[:-1])
+    for side in [-1,1]:
+        for near,far in [(27,48),(64,83)]:
+            bed = Polygon(rect(160+side*8,160+side*26,near,far))
+            turf = bed.difference(center.buffer(18,quad_segs=24))
+            emit(terrain,'lawn',list(turf.exterior.coords)[:-1])
+        for depth in [31,76]:
+            emit(terrain,'row',[at(160+side*13,depth),at(160+side*23,depth), (9.96,5.4)])
+        for depth in [36,56,79]:
+            emit(terrain,'globe',[at(160+side*16,depth)])
+    emit(terrain,'lawn',rect(153,167,22,25))
 
 
 def fenway(source):
@@ -92,8 +208,7 @@ def fenway(source):
     existing = union_all([p for p in outlines('lots.txt',2) if p.distance(area)<10])
     footprints, records = [], []
     campus = Polygon([(610,-1555),(782,-1555),(782,-1110),(580,-1080)])
-    for lot in [*parcels(area.difference(campus), roads, existing),
-                *parcels(area.intersection(campus), roads, existing, pitch=42, depth=25)]:
+    def add(lot):
         x,z = lot.centroid.coords[0]
         key = blake2s(f'{x:.1f},{z:.1f}'.encode(),digest_size=5).hexdigest()
         floors = (4,5,5,6,6,7)[int(key,16)%6]
@@ -101,13 +216,56 @@ def fenway(source):
             floors += 2
         if -986 < z < -960 and 20 < x < 65:
             floors = 15
+        # Four and five storey rows in the Symphony Road residential core.
+        if 255<x<470 and -1345<z<-1020:
+            floors = 4 + int(key,16)%2
         if campus.contains(lot.centroid):
             floors = (4,5,6)[int(key,16)%3]
         footprints.append(lot)
         records.append(('F'+key, round(floors*(4.1 if campus.contains(lot.centroid) else 3.55),1)))
+    for lot in parcels(area.difference(campus), roads, existing):
+        add(lot)
+    for lot in parcels(area.intersection(campus), roads, existing, pitch=42, depth=25):
+        add(lot)
+    # Keep the apartment and garage on opposite sides of Edgerly. The
+    # angled retail entry faces the triangular island across New Edgerly.
+    garage = Polygon([(243,-1094),(305,-1094),(314,-1054),(314,-1045),
+                      (299,-1030),(262,-1030),(259,-1048)])
+    garage = garage.difference(roads.buffer(3.3)).simplify(.55)
+    garage = garage.buffer(-8).buffer(8,quad_segs=8).simplify(.09)
+    apartments = Polygon([(311,-983),(372,-983),(382,-965),(311,-965)])
+    for name,height,shape in [('church-park-garage',17.8,garage),
+                              ('church-park-apartments',36.5,apartments)]:
+        if shape.geom_type!='Polygon' or shape.distance(roads)<2 or shape.intersects(existing):
+            raise ValueError('Site clearance: '+name)
+        for i in reversed(range(len(footprints))):
+            if footprints[i].intersects(shape):
+                footprints.pop(i)
+                records.pop(i)
+        footprints.append(orient(shape))
+        records.append((name,height))
+    island = Polygon([(329,-1052),(329,-1029),(347,-1029)])
+    emit(terrain,'plaza',list(island.exterior.coords)[:-1])
+    emit(terrain,'lawn',[(331,-1047),(331,-1032),(340,-1032)])
+    emit(terrain,'row',[(333,-1041),(333,-1034),(6.9,3.6)])
+    quadrangle(terrain,footprints,records,roads)
+    # Preserve the quad approach and its axial view toward the central doors.
+    reserve = Polygon([(628,-1232),(716,-1220),(741,-1384),(648,-1398)])
+    buildable = area.difference(reserve).difference(island.buffer(2))
+    for lot in block_gaps(buildable,roads,union_all([existing,*footprints])):
+        add(lot)
+    halls = interior_wings(buildable, roads, union_all([existing,*footprints]))
+    pedestrian = set()
+    for lot in halls:
+        add(lot)
+        pedestrian.add(records[-1][0])
+    neighbors = STRtree(footprints)
+    footprints = [chamfer(p,roads,neighbors) if key.startswith('F') else p
+                  for p,(key,h) in zip(footprints,records)]
+    courts(terrain,buildable,roads,union_all([existing,*footprints]))
     with (target/'lots.txt').open('w') as plan, (target/'blocks.txt').open('w') as walls:
         write_buildings(plan, walls, terrain, footprints, records, roads, alleys, set(),
-                        dict(custom=[],stone=[],glassAbove=68,shopBandsX=[]))
+                        dict(pedestrian=pedestrian,custom=[],stone=[],glassAbove=68,shopBandsX=[]))
         trunks=[]
         obstacles=STRtree(footprints+[existing,roads])
         with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:

@@ -1,3 +1,4 @@
+import crossings from "../../../data/back-bay/crosswalks.txt?raw";
 import blocks from "../../../data/blocks.txt?raw";
 import lots from "../../../data/lots.txt?raw";
 import skyline from "../../../data/cambridge.txt?raw";
@@ -11,5 +12,14 @@ import { profile } from "./profile.ts";
 export const backBay = {
   profile,
   lamps,
-  data: { blocks, lots, skyline, core, streets, river, fixtures, trees },
+  data: {
+    blocks,
+    lots,
+    skyline,
+    core,
+    streets,
+    river,
+    fixtures: fixtures + "\n" + crossings,
+    trees,
+  },
 };

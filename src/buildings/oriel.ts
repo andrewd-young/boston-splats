@@ -12,15 +12,17 @@ export function oriel(
   trim: number,
   sash: number,
   near: boolean,
+  masonry?: number,
 ) {
-  const half = Math.min(width * 0.45, 1.82),
+  const half = Math.min(width * (masonry ? 0.39 : 0.45), 1.82),
     flat = half * 0.55;
   const y = low + (high - low) * 0.19,
     t = high - (high - low) * 0.215;
+  const depth = masonry ? 0.78 : 0.72;
   const corners = [
     [-half, 0],
-    [-flat, 0.72],
-    [flat, 0.72],
+    [-flat, depth],
+    [flat, depth],
     [half, 0],
   ];
   const at = (i: number, h: number) => f.at(mid + corners[i][0], h, corners[i][1]);
@@ -30,8 +32,8 @@ export function oriel(
     const p = (u: number, h: number) => f.at(mid + a + u * (b - a), h, d + u * (e - d));
     const panel = (l: number, r: number, b: number, t: number, color: number, kind: number) =>
       batch.quad(p(l, b), p(r, b), p(r, t), p(l, t), color, kind);
-    panel(0, 1, low, y, trim, finish.granite);
-    panel(0, 1, t, high, sash, finish.wood);
+    panel(0, 1, low, y, masonry ?? trim, masonry ? finish.brick : finish.granite);
+    panel(0, 1, t, high, masonry ?? sash, masonry ? finish.brick : finish.wood);
     const post = near ? 0.07 / Math.hypot(b - a, e - d) : 0;
     panel(post, 1 - post, y, t, pane, finish.glass);
     if (!near) continue;

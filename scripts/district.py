@@ -214,7 +214,7 @@ def streetscape(terrain, routes, streets, footprints, trunks, reserved):
                     point = Point(at(0,width+1.42))
                     if not free(point,1.18) or any(point.distance(p)<1.14 for p in near_pads(point)):
                         continue
-                    emit(terrain,'gapsite',point.coords,f'{key}:{sign}:{i}',int(sign!=side))
+                    emit(terrain,'gapsite',point.coords,f'{key}:{sign}:{i}',int(sign!=side),round(yaw,5))
 
             for d in range(11,int(line.length)-8,25):
                 for shift in (0,2,-2,4,-4,6,-6):
@@ -281,6 +281,8 @@ def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, squ
                 for i in range(n):
                     start,end,mid = [edge.interpolate(left+(right-left)*t/n) for t in (i,i+1,i+.5)]
                     face = LineString([mid,(mid.x+v*18,mid.y-u*18)]).intersects(roads)
+                    if key in buildings.get('pedestrian', ()) and i == n//2:
+                        face = True
                     style = 'stone' if key in buildings['stone'] else 'brick'
                     if h > buildings['glassAbove']:
                         style = 'glass'

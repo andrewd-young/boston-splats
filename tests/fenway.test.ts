@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { profile } from "../src/neighborhoods/fenway/profile.ts";
+import { profile } from "../src/neighborhoods/profile.ts";
 import { district } from "../src/generation/district.ts";
 import { contains } from "../src/generation/geography.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
@@ -13,7 +13,7 @@ const map = district(
     blocks: read("blocks", "fenway/blocks"),
     lots: read("lots", "fenway/lots"),
     streets: read("district", "fenway/streets"),
-    fixtures: read("back-bay/fixtures", "fenway/plaza"),
+    fixtures: read("back-bay/fixtures", "fenway/plaza", "back-bay/crosswalks", "fenway/crosswalks"),
     trees: read("trees"),
     core: read("square-ids"),
     skyline: read("cambridge"),
@@ -97,4 +97,170 @@ test("Mass Ave never requests boutique assets or sign blades", () => {
   const front = map.facades.filter((w) => w.style?.facade === "commercial" && w.street);
   assert.ok(front.filter((w) => w.kind === "commercial").length > 40);
   assert.ok(front.every((w) => !w.shop));
+});
+
+test("Symphony supports continuous travel below Mass Ave and across its deck", () => {
+  const pass = map.landmarks.find((l) => l.id === "symphony-underpass")!;
+  const length = Math.hypot(134, 255);
+  const at = (u: number, d: number): [number, number] => [
+    418 + (134 * u - 255 * d) / length,
+    -782 - (255 * u + 134 * d) / length,
+  ];
+  for (const side of [-1, 1]) {
+    let y = -0.14;
+    for (let u = -1; u < length + 1; u += 0.25) {
+      const next = map.floor(...at(u, side * 2.8), y);
+      assert.ok(next !== undefined && Math.abs(next - y) < 0.02, String(u));
+      if (u === 140) assert.ok(next < -5);
+      y = next;
+    }
+  }
+  for (let d = -15; d < 15; d += 0.25) assert.equal(map.floor(...at(140, d)), -0.14);
+  assert.equal(map.floor(...at(40, 6.1)), undefined);
+  assert.equal(map.floor(...at(40, 0)), undefined);
+  assert.ok(contains(map.excavations, ...at(40, 0)));
+  assert.ok(!contains(map.excavations, ...at(140, 0)));
+  const b = new Batch();
+  pass.asset(b, { anchor: pass.anchor, lots: [], water: [] });
+  assert.ok(b.positions.every(Number.isFinite));
+});
+
+test("planted reservations use the shared lawn and fixture data, with openings at intersections", () => {
+  for (const l of map.landmarks.filter((l) => l.road)) {
+    const { sites } = l.road!;
+    assert.ok(sites.length);
+    for (const { x, z, kind } of sites) {
+      assert.ok(contains(map.grass, x, z), l.id);
+      assert.ok(!contains(map.roads, x, z));
+      assert.ok(
+        map.sites.some((s) => s.x === x && s.z === z && s.kind === kind),
+        l.id,
+      );
+    }
+  }
+  const rail = map.landmarks.find((l) => l.transit)!;
+  assert.ok(profile.routes!.some((r) => r.underground && r.points.at(-1) === rail.transit!.a));
+  const b = new Batch();
+  rail.asset(b, { anchor: rail.anchor, lots: [], water: [] });
+  for (const kind of [finish.ballast, finish.rubber])
+    assert.ok(b.courses.some((v, i) => i % 3 === 2 && v === kind));
+  const quad = map.landmarks.find((l) => l.id === "krentzman")!;
+  assert.equal(quad.lots.length, 3);
+  assert.notEqual(map.floor(...quad.anchor), undefined);
+});
+
+test("formal lawns preserve the plaza tree line and a clear quad sightline", () => {
+  assert.ok(contains(map.grass, 310, -912));
+  assert.ok(contains(map.grass, 240, -1150));
+  for (let x = 231; x <= 381; x += 10) {
+    assert.ok(map.sites.some((s) => s.kind === "tree" && s.lawn && s.x === x && s.z === -930));
+    assert.notEqual(map.floor(x, -933), undefined);
+  }
+  assert.equal(map.floor(236, -932.15), undefined);
+  const q = map.landmarks.find((l) => l.id === "krentzman")!;
+  const [x, z] = q.anchor;
+  assert.ok(contains(map.grass, x, z));
+  assert.ok(!map.sites.some((s) => s.kind === "tree" && Math.hypot(x - s.x, z - s.z) < 13));
+  for (const [dx, dz, run] of [
+    [0.98848, 0.15132, 32],
+    [0.15132, -0.98848, 31],
+    [-0.15132, 0.98848, 31],
+  ]) {
+    let previous = 0;
+    for (let i = 4; i > 0.1; i -= 0.05) {
+      const y = map.floor(x + dx * (run - i), z + dz * (run - i));
+      assert.ok(y !== undefined && y >= previous && y - previous < 0.16);
+      previous = y;
+    }
+    assert.equal(previous, 1.05);
+  }
+  for (const place of [q, map.landmarks.find((l) => l.id === "westland-market")!]) {
+    const b = new Batch();
+    place.asset(b, { anchor: place.anchor, lots: place.lots, water: map.water });
+    assert.ok(b.positions.length && b.positions.every(Number.isFinite));
+    assert.ok(b.courses.some((v, i) => i % 3 === 2 && v === 14));
+  }
+});
+
+test("commercial signs are unique at an address and spaced along the block", () => {
+  const signs = map.facades
+    .filter((w) => w.panel !== undefined)
+    .map((w) => ({ panel: w.panel, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }));
+  const pho = signs.filter((s) => s.panel === 1);
+  assert.equal(pho.length, 1);
+  assert.ok(Math.hypot(pho[0].x - 106, pho[0].z + 965) < 16);
+  for (const a of signs)
+    for (const b of signs)
+      if (a !== b && a.panel === b.panel) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 32);
+  assert.ok(map.facades.some((w) => w.rear && w.id.startsWith("F")));
+  assert.ok(map.cables.some((c) => c.a[1] < -1100 && c.a[0] > 100));
+});
+
+test("crosswalks cover the grid and skew approaches while reserving parking clearance", () => {
+  const cars = map.sites.filter((s) => s.kind === "car");
+  for (const [x, z] of [
+    [347, -1324],
+    [-161, -41],
+    [398, -949],
+  ]) {
+    assert.ok(
+      map.crosswalks.some(
+        ([a, b]) => Math.hypot((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - z) < 15,
+      ),
+    );
+  }
+  for (const [[x, z], [u, v]] of map.crosswalks) {
+    const dx = u - x,
+      dz = v - z,
+      length = Math.hypot(dx, dz);
+    assert.ok(contains(map.roads, x + dx / 2, z + dz / 2));
+    for (const car of cars) {
+      const a = car.x - x,
+        b = car.z - z;
+      assert.ok(
+        Math.abs(a * dz - b * dx) > 3.5 * length ||
+          Math.abs((a * dx + b * dz) / length - length / 2) > length / 2 + 0.5,
+      );
+    }
+  }
+});
+
+test("service partitions use lane coordinates and leave the travel lane accessible", () => {
+  const fences = map.sites.filter((s) => s.kind === "stockade");
+  assert.ok(fences.some((s) => s.x > 300 && s.z < -1200));
+  for (const { x, z, angle } of fences) {
+    assert.ok(Number.isFinite(angle));
+    assert.ok(!contains(map.roads, x, z));
+    assert.equal(map.floor(x, z), undefined);
+  }
+  assert.notEqual(map.floor(350.67, -1281.22), undefined);
+});
+
+test("Fenway resets neighborhood defaults and retains local overrides", () => {
+  const residential = map.facades.find(
+    (w) => w.a[0] > 180 && w.a[0] < 260 && w.a[1] < -1110 && w.style?.apartment,
+  );
+  assert.equal(residential?.style?.floorHeight, 3.55);
+  assert.equal(residential?.style?.courts?.walk, 1.95);
+  assert.equal(profile.frontage.courts?.walk, 2.2);
+  assert.equal(map.facades.find((w) => w.style?.banner === 6)?.style?.floorHeight, 4.3);
+});
+
+test("the market faces Dickson Park across Edgerly and the apartment block faces Mass Ave", () => {
+  const market = map.landmarks.find((p) => p.id === "westland-market")!;
+  const apartments = map.landmarks.find((p) => p.id === "church-park")!;
+  assert.ok(market.lots[0].ring.every(([x, z]) => x < 316 && z < -1028));
+  assert.ok(apartments.lots[0].ring.every(([, z]) => z > -995));
+  assert.ok(contains(map.roads, 338, -1022));
+  assert.ok(contains(map.grass, 334, -1035));
+  for (const p of [market, apartments, map.landmarks.find((p) => p.id === "dickson-park")!]) {
+    const b = new Batch();
+    p.asset(b, { anchor: p.anchor, lots: p.lots, water: map.water });
+    assert.ok(b.positions.length && b.positions.every(Number.isFinite));
+    const sign = b.courses.flatMap((v, i) => (i % 3 === 2 && v === 14 ? [i - 2] : []));
+    assert.equal(sign.length, p === market ? 4 : 0);
+    for (const i of sign) {
+      assert.ok(Math.hypot(b.positions[i] - 307, b.positions[i + 2] - 1037) < 5);
+    }
+  }
 });

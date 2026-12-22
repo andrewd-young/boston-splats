@@ -1,3 +1,4 @@
+import { assignSigns } from "./architecture.ts";
 import clip, { type MultiPolygon } from "polygon-clipping";
 import { contains, type Lot, type Wall } from "./geography.ts";
 import type { Neighborhood } from "./neighborhood.ts";
@@ -38,16 +39,16 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
   });
   // Later sections win independently for each property.
   const paving: { brick: MultiPolygon; pavers: MultiPolygon } = { brick: [], pavers: [] };
-  for (const { shape, paving: kind, frontage } of sections) {
+  for (const { shape, paving: kind, defaults, frontage } of sections) {
     if (kind) {
       for (const key of ["brick", "pavers"] as const)
         paving[key] =
           key === kind ? clip.union(paving[key], shape) : clip.difference(paving[key], shape);
     }
-    if (frontage)
+    if (defaults || frontage)
       for (const w of walls)
         if (contains(shape, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2))
-          w.style = { ...(w.style ?? profile.frontage), ...frontage };
+          w.style = { ...(defaults ?? w.style ?? profile.frontage), ...frontage };
   }
   for (const w of walls) {
     if (w.kind !== "brick" && w.kind !== "shop") continue;
@@ -66,5 +67,6 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
   const allowParkTree = (x: number, z: number) =>
     treeRules.find((s) => contains(s.shape, x, z))?.parkTrees ?? true;
   const facades = walls.filter((w) => !replaced(w));
+  assignSigns(facades, profile.shopSigns);
   return { allowParkTree, landmarks, replaced, paving, facades };
 }

@@ -15,6 +15,7 @@ export type Wall = {
   b: Point;
   courts?: Court[];
   shop?: Shop;
+  panel?: number;
   oriel?: boolean;
   entry?: boolean;
   rear?: boolean;

@@ -1,5 +1,5 @@
 import { random, seed, type Wall } from "./geography.ts";
-import type { FrontageStyle } from "./neighborhood.ts";
+import type { FrontageStyle, Neighborhood } from "./neighborhood.ts";
 
 export type Shop = {
   tenant: number;
@@ -19,7 +19,13 @@ export function planFrontages(
 ) {
   const [, awnings, signs] = fixtures.find(([kind]) => kind === "retail") ?? [];
   for (const w of walls) {
-    if (!w.street || w.rear || w.base || (w.kind !== "brick" && w.kind !== "shop")) continue;
+    if (
+      !w.street ||
+      w.rear ||
+      w.base ||
+      (w.kind !== "brick" && w.kind !== "shop" && !(w.kind === "commercial" && w.style?.apartment))
+    )
+      continue;
     const [x, z] = w.a,
       dx = w.b[0] - x,
       dz = w.b[1] - z,
@@ -53,5 +59,40 @@ export function planFrontages(
       blade: length > 6 && draw("blade") < Number(signs) && fits(1.5),
       striped: draw("stripe") < 0.26,
     };
+  }
+}
+
+// Bind unique names once, before tile splitting. Allocate the other signs
+// in stable spatial order and prefer the least repeated category nearby.
+export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
+  if (!signs) return;
+  const fronts = walls
+    .filter((w) => w.kind === "commercial")
+    .map((w) => ({
+      w,
+      x: (w.a[0] + w.b[0]) / 2,
+      z: (w.a[1] + w.b[1]) / 2,
+    }))
+    .sort((a, b) => a.x - b.x || a.z - b.z);
+  for (const {
+    at: [x, z],
+    panel,
+  } of signs.addresses) {
+    let best = 16,
+      match: Wall | undefined;
+    for (const f of fronts) {
+      const distance = Math.hypot(f.x - x, f.z - z);
+      if (distance < best && f.w.panel === undefined) {
+        match = f.w;
+        best = distance;
+      }
+    }
+    if (match) match.panel = panel;
+  }
+  for (const { w, x, z } of fronts) {
+    if (w.panel !== undefined || Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) < 5) continue;
+    const nearby = fronts.filter((f) => Math.hypot(f.x - x, f.z - z) < 32);
+    const options = signs.generic.filter((p) => !nearby.some((f) => f.w.panel === p));
+    if (options.length) w.panel = options[seed("fascia:" + w.id + w.a.join()) % options.length];
   }
 }

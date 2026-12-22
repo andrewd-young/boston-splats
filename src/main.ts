@@ -3,7 +3,7 @@ import { presentation } from "./render/presentation.ts";
 import { exposure } from "./render/exposure.ts";
 import { meadow } from "./vegetation/grass.ts";
 import { river } from "./terrain/river.ts";
-import { city as neighborhood } from "./neighborhoods/fenway/index.ts";
+import { city as neighborhood } from "./neighborhoods/index.ts";
 import { GaussianSplatRenderer } from "gaussian-splat-lite";
 import { lampKit, streetLights } from "./streets/lamps.ts";
 import * as T from "three";

@@ -12,7 +12,8 @@ import type { lampKit } from "../streets/lamps.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
-import { Batch } from "./geometry.ts";
+import { garden } from "../vegetation/garden.ts";
+import { Batch, frame } from "./geometry.ts";
 import { xyz, tileKey, tileSize, type Wall, type Lot, type Site } from "../generation/geography.ts";
 import { frontage } from "../buildings/frontage.ts";
 const hardware = new Map([
@@ -166,7 +167,11 @@ export function tiles(
                 ? (site.angle ?? 0)
                 : ((site.kind === "bench" ? 1 : -1) * Math.PI) / 2 - (site.angle ?? 0),
             );
-          else if (site.kind === "car") parkedCar(models, site, map.roadLevel(site.x));
+          else if (site.kind === "border") {
+            const { x, z, angle = 0, radius } = site;
+            const f = frame(b, [x, z], [x + Math.cos(angle), z + Math.sin(angle)]);
+            garden(models, f.at, "border:" + x + "," + z, -radius, radius, -1, 1, 0.02, 0, true);
+          } else if (site.kind === "car") parkedCar(models, site, map.roadLevel(site.x));
           else if (site.kind === "planter") plantBed(b, site, map, models);
           else if (site.kind !== "boat") furniture(b, site);
         }

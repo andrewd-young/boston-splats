@@ -27,8 +27,9 @@ export function frontage(
   const stone = kind === "stone",
     glass = kind === "glass";
   const wall = stone ? 0xcbb092 : glass ? 0x667684 : style.bricks[n % style.bricks.length],
-    trim = stone ? 0xe0c6a2 : [0xb18a71, 0xc19f82, 0x835847][n % 3];
-  const sash = [0x35332d, 0x493731, 0xb7ac96, 0x233732][seed("sash" + id) % 4];
+    pale = style.apartment && !stone && wall >> 16 >= 205,
+    trim = pale ? 0xede0c6 : stone ? 0xe0c6a2 : [0xb18a71, 0xc19f82, 0x835847][n % 3];
+  const sash = pale ? 0x283532 : [0x35332d, 0x493731, 0xb7ac96, 0x233732][seed("sash" + id) % 4];
   const tenant = seed(id + ":" + w.a.join(","));
   const material = stone ? finish.stone : glass ? 0 : finish.brick;
   if (kind === "mass") {
@@ -50,6 +51,24 @@ export function frontage(
       const p = at(center, (k + 0.235) * height - 0.135, 0);
       near.place(landing, p, yaw);
       if (k < floors - 1) near.place(flight, p, yaw, 0xffffff, [1, height / 4, 1]);
+    }
+  }
+  if (near && w.rear && !base && length > 3.5 && height > 2.8) {
+    // Junction boxes and slack service cables sit between the window rows.
+    const y = height - 0.25;
+    box(0.19, 0.48, y - 0.26, y + 0.13, 0, 0.13, 0x52504b, finish.metal);
+    for (const offset of [0, 0.08]) {
+      const point = (i: number, h: number) =>
+        at((length * i) / 16, y + offset - 0.19 * Math.abs(Math.sin((i * Math.PI) / 8)) + h, 0.07);
+      for (let i = 0; i < 16; i++)
+        batch.quad(
+          point(i, 0),
+          point(i + 1, 0),
+          point(i + 1, 0.03),
+          point(i, 0.03),
+          iron,
+          finish.rubber,
+        );
     }
   }
   if (!near) {
@@ -81,6 +100,38 @@ export function frontage(
     }
     box(0, length, sill - 0.15, sill + 0.24, 0, 0.52, 0x4a4140, finish.metal);
   }
+  if (style.apartment && w.street && !w.rear && !base && top > 9) {
+    const coping = pale ? 0xe2d3b6 : [0xc3a989, 0xcdbc9e, 0xab9074][n % 3];
+    if (pale) {
+      box(0, length, top - 0.47, top - 0.14, 0, 0.41, 0x435550, finish.metal);
+      box(0, length, top - 0.14, top + 0.09, 0, 0.56, 0x71837a, finish.metal);
+      if (near)
+        for (let y = 0.35; y < height - 0.3; y += 0.42)
+          for (let i = 0; i < bays; i++)
+            for (const u of [i * width, (i + 1) * width - 0.29])
+              box(u, u + 0.29, y, y + 0.38, 0, 0.08, trim, finish.stone);
+    }
+    // Courses return along the full street wall, including narrow end bays.
+    for (const y of [height - 0.22, top - 1.05]) {
+      if (near) box(0, length, y, y + 0.19, 0, 0.18, coping, finish.stone);
+      else face(0, length, y, y + 0.19, 0.18, coping, finish.stone);
+    }
+    if (near)
+      for (let u = 0.32; u < length - 0.16; u += 0.63)
+        box(u - 0.09, u + 0.09, top - 0.77, top - 0.49, 0.01, 0.27, coping, finish.stone);
+    if (kind === "commercial") {
+      box(0, length, height - 0.1, height + 0.14, 0, 0.44, coping, finish.stone);
+      box(0.15, length - 0.15, height - 0.35, height - 0.19, 0.19, 1.04, 0x633629, finish.metal);
+    } else if (entry >= 0) {
+      const u = (entry + 0.5) * width;
+      const half = Math.min(1.32, width * 0.45);
+      for (const s of [-1, 1]) {
+        const x = u + s * (half - 0.11);
+        box(x - 0.12, x + 0.12, 0, height - 0.33, 0, 0.24, coping, finish.stone);
+      }
+      box(u - half, u + half, height - 0.54, height - 0.29, 0, 0.4, coping, finish.stone);
+    }
+  }
   const raised = w.courts?.some((c) => c.kind === "stoop");
   for (const c of w.courts ?? []) {
     if (c.kind === "stoop") continue;
@@ -90,7 +141,7 @@ export function frontage(
     else box(c.l, c.r, 0, 0.62, c.back, c.front, 0x475027);
   }
   const retail = kind === "commercial";
-  if (retail) commercial(batch, f, tenant, height, top, !!near, style.banner);
+  if (retail) commercial(batch, f, tenant, height, top, !!near, style.banner, w.panel);
   else if (w.shop) {
     if (near) face(0, length, Math.min(3.25, height - 0.55), height, 0, wall, material);
     shopfront(
@@ -140,9 +191,27 @@ export function frontage(
         oriel(batch, f, mid, width, low, high, pane, 0x69857c, 0x4e675f, !!near);
         continue;
       }
-      if (w.oriel && j > 0 && i % 3 === n % Math.min(3, bays)) {
+      // Vary the arrangement by building. Keep the stack aligned across floors.
+      const paired = style.apartment && bays >= 4 && n % 2 === 0;
+      if (
+        w.oriel &&
+        j > 0 &&
+        (paired ? i === 0 || i === bays - 1 : i % 3 === n % Math.min(3, bays))
+      ) {
         if (near) face(left, right, low, high, 0, wall, material);
-        oriel(batch, f, mid, width, low, high, pane, trim, sash, !!near);
+        oriel(
+          batch,
+          f,
+          mid,
+          width,
+          low,
+          high,
+          pane,
+          trim,
+          sash,
+          !!near,
+          style.apartment ? wall : undefined,
+        );
         continue;
       }
       if (!near) {
@@ -172,6 +241,16 @@ export function frontage(
           for (const u of [l, mid, r])
             box(u - 0.04, u + 0.04, 0.18, 0.96, 0.03, 0.08, iron, finish.metal);
           box(l - 0.08, r + 0.08, 0.955, 1.05, 0, 0.11, trim, finish.granite);
+        }
+        if (w.rear && !j) {
+          for (let u = l + 0.18; u < r - 0.1; u += 0.17)
+            face(u - 0.018, u + 0.018, b, t, 0.044, iron, finish.metal);
+          for (const y of [b + 0.24, t - 0.24]) face(l, r, y, y + 0.05, 0.057, iron, finish.metal);
+        }
+        if (w.rear && j && seed(tenant + ":" + i + ":" + j) % 11 === 0) {
+          box(l + 0.12, Math.min(l + 0.84, r - 0.1), b, b + 0.43, 0, 0.44, 0xb5b6af, finish.metal);
+          for (let y = b + 0.09; y < b + 0.39; y += 0.055)
+            face(l + 0.18, Math.min(l + 0.79, r - 0.14), y, y + 0.021, 0.45, iron);
         }
         const bar = b + (t - b) * 0.5;
         box(mid - 0.029, mid + 0.029, b, t, -0.19, -0.105, sash, finish.wood);

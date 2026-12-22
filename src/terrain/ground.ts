@@ -1,3 +1,4 @@
+import { crosswalk } from "../streets/crosswalk.ts";
 import { drawCrossings } from "./crossings.ts";
 import { bank } from "./bank.ts";
 import { pebble } from "./grit.ts";
@@ -6,12 +7,13 @@ import { sidewalk, wires } from "../streets/service.ts";
 import clip, { type MultiPolygon, type Polygon } from "polygon-clipping";
 import { Batch, finish, frame } from "../render/geometry.ts";
 import type { District } from "../generation/district.ts";
-import { surfaceTest, contains, grade, random, type Point } from "../generation/geography.ts";
+import { surfaceTest, contains, grade, random } from "../generation/geography.ts";
 
 export function ground({
   courts,
   roads,
   excavations,
+  crosswalks,
   sidewalks,
   cables,
   water,
@@ -193,12 +195,12 @@ export function ground({
         batch.quad(at(0, -1.2, 0), at(length, -1.2, 0), at(length, 0, 0), at(0, 0, 0), 0x514939);
       }
     }
-  const rand = random("streets");
-  for (const { u: a, w } of avenues)
+  const onRoad = surfaceTest(roads);
+  for (const place of profile.landmarks ?? []) place.road?.lanes(batch, onRoad, roadLevel);
+  for (const [a, b] of crosswalks) crosswalk(batch, a, b, onRoad, roadLevel);
+  for (const { u: a } of avenues)
     for (const { u: b, w: h } of crosses) {
       for (const sign of [-1, 1]) {
-        const u = +a + sign * (+w + 2.5),
-          v = +b + sign * (+h + 2.5);
         const drain = frame(batch, [a, b + sign * (h + 8)], [a, b + sign * (h + 8) + 1]);
         for (let i = 0; i < 24; i++) {
           const point = (j: number, r: number) =>
@@ -217,29 +219,6 @@ export function ground({
             point(i, 0),
             i % 2 ? 0x594f42 : 0x655949,
           );
-        }
-        for (const [from, to] of [
-          [
-            [u, +b - +h],
-            [u, +b + +h],
-          ],
-          [
-            [+a - +w, v],
-            [+a + +w, v],
-          ],
-        ] as [Point, Point][]) {
-          const { at, length } = frame(batch, from, to);
-          for (let i = 0.3; i < length - 0.3; i += 0.89) {
-            const p = at(i, 0, 0);
-            if (contains(roads, p[0], -p[2]))
-              batch.quad(
-                at(i, -0.133, 1.28),
-                at(i + 0.42, -0.133, 1.28),
-                at(i + 0.42, -0.133, -1.28),
-                at(i, -0.133, -1.28),
-                rand() > 0.3 ? 0xb3aea0 : 0x9d9a8f,
-              );
-          }
         }
       }
     }
@@ -310,8 +289,7 @@ export function ground({
           });
         }
       }
-  const onRoad = surfaceTest(roads),
-    onPath = surfaceTest(paths);
+  const onPath = surfaceTest(paths);
   drawCrossings(batch, spans, (x, z) => !onRoad(x, z) && !onPath(x, z));
   return { batch, details };
 }

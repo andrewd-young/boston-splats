@@ -1,18 +1,16 @@
 import type { Landmark } from "../generation/neighborhood.ts";
-import type { Point } from "../generation/geography.ts";
+import { corridor, railing, type Corridor } from "./corridor.ts";
 import { finish, frame, type Batch } from "../render/geometry.ts";
 import { panelUV } from "../render/signs.ts";
 
-type Alignment = {
+type Alignment = Corridor & {
   id: string;
   name: string;
-  start: Point;
-  end: Point;
   // Distances along the median in metres. Crossings are flush with asphalt.
   incline: number;
-  crossings: [number, number][];
   platform: [number, number];
   panel: number;
+  color: string;
 };
 const iron = 0x303735,
   concrete = 0xa6a096,
@@ -20,25 +18,26 @@ const iron = 0x303735,
 const gauge = 1.435,
   spacing = 1.96;
 
-export function lightRail({
-  id,
-  name,
-  start,
-  end,
-  incline,
-  crossings,
-  platform: [lo, hi],
-  panel,
-}: Alignment): Landmark {
-  const [x, z] = start,
-    length = Math.hypot(end[0] - x, end[1] - z);
-  const dx = (end[0] - x) / length,
-    dz = (end[1] - z) / length;
-  const point = (u: number, d: number): Point => [x + dx * u + dz * d, z + dz * u - dx * d];
-  const strip = (l: number, r: number, w: number) => [
-    [point(l, -w), point(r, -w), point(r, w), point(l, w)],
-  ];
-  const crossing = (u: number) => crossings.some(([a, b]) => u >= a && u <= b);
+export function lightRail(spec: Alignment): Landmark {
+  const {
+    id,
+    name,
+    start,
+    end,
+    incline,
+    crossings,
+    platform: [lo, hi],
+    panel,
+  } = spec;
+  const { point, along, across, length, band, breaks, crossing, road, plant } = corridor(spec);
+  const cut = incline ? band(0, incline, -4.2, 4.2) : [];
+  if (incline) road.cuts.push(cut);
+  const cuts = breaks(lo, hi);
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1],
+      b = cuts[i];
+    if (!crossing((a + b) / 2) && (b <= lo || a >= hi)) plant(a, b);
+  }
   const rise = (u: number) => (incline ? Math.min(0, 6.1 * (u / incline - 1)) : 0);
   const platform = (u: number) => u >= lo && u <= hi;
   const height = (u: number) => -0.14 + 0.39 * Math.min(1, (u - lo) / 5, (hi - u) / 5);
@@ -48,16 +47,22 @@ export function lightRail({
     name,
     anchor: point(length / 2, 0),
     viewDistance: Math.max(550, length + 180),
+    crosswalks: crossings.map(([a, b]) => {
+      const u = (a + b) / 2;
+      return [point(u, -18.5), point(u, 18.5)];
+    }),
+    road,
     transit: {
+      color: spec.color,
       a: start,
       b: end,
       stop,
-      cut: incline ? strip(0, incline, 4.2) : [],
-      median: strip(0, length, 6.9),
+      cut,
+      median: band(0, length, -6.9, 6.9),
     },
     support(px, pz) {
-      const u = (px - x) * dx + (pz - z) * dz,
-        d = Math.abs((px - x) * dz - (pz - z) * dx);
+      const u = along(px, pz),
+        d = Math.abs(across(px, pz));
       if (u < 0 || u > length || d > 7.2) return;
       if (crossing(u)) return -0.14;
       if (platform(u) && d >= 3.55 && d <= 7.15) return height(u);
@@ -78,19 +83,31 @@ export function lightRail({
       ) {
         box(l, r, y, h, c - w / 2, c + w / 2, color, kind);
       }
-      const cuts = [...new Set([0, incline, lo, hi, length, ...crossings.flat()])].sort(
-        (a, b) => a - b,
-      );
-      for (let j = 1; j < cuts.length; j++) {
-        const a = cuts[j - 1],
-          c = cuts[j],
+
+      const limits = breaks(lo, hi, incline);
+      for (let j = 1; j < limits.length; j++) {
+        const a = limits[j - 1],
+          c = limits[j],
           mid = (a + c) / 2;
         const start = b.positions.length;
         if (!crossing(mid)) {
-          box(a, c, -0.33, -0.112, -4.25, 4.25, 0x6d665c, finish.granite);
+          box(a, c, -0.33, -0.112, -4.25, 4.25, 0x88847c, finish.ballast);
           for (let u = Math.ceil(a / 0.67) * 0.67; u < c - 0.22; u += 0.67)
             for (const side of [-1, 1])
               bar(u, u + 0.21, -0.113, -0.065, side * spacing, 2.66, 0x675244, finish.timber);
+        } else {
+          for (const side of [-1, 1])
+            for (const offset of [-1.13, 0, 1.13])
+              bar(
+                a,
+                c,
+                -0.145,
+                -0.131,
+                side * spacing + offset,
+                offset === 0 ? 1.24 : 0.69,
+                0x393d3c,
+                finish.rubber,
+              );
         }
         for (const side of [-1, 1])
           for (const offset of [-gauge / 2, gauge / 2]) {
@@ -118,7 +135,7 @@ export function lightRail({
           }
         if (mid < incline) {
           for (let k = start; k < b.positions.length; k += 3)
-            b.positions[k + 1] += rise((b.positions[k] - x) * dx + (-b.positions[k + 2] - z) * dz);
+            b.positions[k + 1] += rise(along(b.positions[k], -b.positions[k + 2]));
         }
         if (crossing(mid) || platform(mid)) continue;
         for (const s of [-1, 1]) {
@@ -133,10 +150,7 @@ export function lightRail({
             finish.concrete,
           );
           const base = mid < incline ? 0.58 : 0.08;
-          for (let u = a; u < c; u += 2.6)
-            bar(u, u + 0.065, base, base + 0.93, s * 4.25, 0.075, iron, finish.metal);
-          for (const y of [base + 0.42, base + 0.9])
-            bar(a, c, y, y + 0.06, s * 4.25, 0.07, iron, finish.metal);
+          railing(f, a, c, s * 4.25, base);
         }
       }
       if (incline) {
@@ -154,7 +168,7 @@ export function lightRail({
           bar(a, c, -0.3, 0.25, side * 5.35, 3.6, concrete, finish.concrete);
           bar(a, c, 0.25, 0.266, side * 3.88, 0.58, 0xdcb22c, finish.paint);
           for (let k = first; k < b.positions.length; k += 3) {
-            const u = (b.positions[k] - x) * dx + (-b.positions[k + 2] - z) * dz;
+            const u = along(b.positions[k], -b.positions[k + 2]);
             b.positions[k + 1] += height(u) - 0.25;
           }
         }
@@ -177,6 +191,15 @@ export function lightRail({
         }
         for (const s of [-1, 1]) {
           const d = s * spacing;
+          if (u > 0)
+            b.quad(
+              at(u, y + 6.43, 0),
+              at(u, y + 6, d),
+              at(u, y + 5.93, d),
+              at(u, y + 6.36, 0),
+              iron,
+              finish.metal,
+            );
           for (const h of [5.13, 6]) {
             const a = h + y,
               c = h + rise(v);

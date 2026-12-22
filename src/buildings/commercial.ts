@@ -10,6 +10,7 @@ export function commercial(
   top: number,
   near: boolean,
   banner?: number,
+  panel?: number,
 ) {
   const { box, face, at, length: w } = f,
     metal = 0x242628,
@@ -18,8 +19,11 @@ export function commercial(
     pitch = (w - 0.42) / n,
     door = seed % 2 ? n - 1 : 0;
   box(0, w, head, h, 0, 0.23, 0x383433, finish.metal);
-  face(0.12, w - 0.12, head + 0.055, h - 0.075, 0.24, 0xffffff, 14);
-  panelUV(b, seed % 6);
+  if (panel !== undefined) {
+    const half = Math.min(3.4, w / 2 - 0.12);
+    face(w / 2 - half, w / 2 + half, head + 0.055, h - 0.075, 0.24, 0xffffff, 14);
+    panelUV(b, panel);
+  }
   for (const x of [0, w - 0.21]) box(x, x + 0.21, 0, h, 0, 0.32, 0x88817a, finish.stone);
   for (let i = 0; i < n; i++) {
     const l = 0.21 + pitch * i,

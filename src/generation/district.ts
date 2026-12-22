@@ -1,3 +1,4 @@
+import { planCrosswalks } from "./crosswalks.ts";
 import { crossings, type Run } from "./crossings.ts";
 import { places } from "./places.ts";
 import { forecourts } from "./forecourt.ts";
@@ -148,6 +149,7 @@ export function district(
       [
         "road",
         "grass",
+        "lawn",
         "park",
         "cutpark",
         "plaza",
@@ -172,6 +174,12 @@ export function district(
     if (!first) return [];
     return clip.difference(clip.union(first, ...rest), ...(layers["cut" + kind] ?? []));
   };
+  const corridors = profile.landmarks?.flatMap((l) => (l.road ? [l.road] : [])) ?? [];
+  for (const { lawns, sites: plantings } of corridors) {
+    (layers.grass ??= []).push(...lawns);
+    (layers.cutroad ??= []).push(...lawns);
+    for (const site of plantings) sites.push({ ...site });
+  }
   const lines = profile.landmarks?.flatMap((l) => (l.transit ? [l.transit] : [])) ?? [];
   for (const line of lines) (layers.road ??= []).push(line.median);
   const roads = merge("road"),
@@ -181,10 +189,16 @@ export function district(
     publicParks = merge("park"),
     plazas = merge("plaza"),
     parks = clip.difference(merge("grass"), paths, roads, water, decks),
-    grass = [...parks, ...clip.difference(merge("shore"), paths, roads, water, decks)];
+    // Formal lawns have deliberate tree rows and clear sightlines.
+    grass = [
+      ...parks,
+      ...clip.difference([...merge("shore"), ...merge("lawn")], paths, roads, water, decks, parks),
+    ];
   const local = places(profile, roofs, walls, plazas);
   const trails = local.paving.pavers.length ? clip.difference(paths, local.paving.pavers) : paths;
   const onRoad = surfaceTest(roads);
+  for (const place of local.landmarks)
+    for (const site of place.sites ?? []) sites.push({ ...site });
   const onGrass = surfaceTest(grass);
   const onPath = surfaceTest(paths);
   const inWater = surfaceTest(water);
@@ -197,10 +211,18 @@ export function district(
     const { x, z } = sites[i];
     if (onSurface(x, z)) sites.splice(i, 1);
   }
-  for (const [x, lo, hi, step, radius] of treeRows)
-    for (let z = lo; z <= hi; z += step)
+  for (const row of treeRows) {
+    const [a, b, c, d, e, f] = row;
+    const [dx, dz, step, radius] = row.length === 5 ? [0, c - b, d, e] : [c - a, d - b, e, f];
+    const length = Math.hypot(dx, dz);
+    if (!length || step <= 0) continue;
+    for (let u = 0; u <= length; u += step) {
+      const x = a + (dx * u) / length,
+        z = b + (dz * u) / length;
       if (onGrass(x, z) && !blocked(x, z) && !sites.some((s) => Math.hypot(x - s.x, z - s.z) < 2))
         sites.push({ kind: "tree", x, z, radius });
+    }
+  }
   // Inferred grove trees stay on grass, clear of paths, decks and the river.
   for (const [left, lo, right, hi, step] of groves) {
     const rand = random(profile.groveSeed ?? profile.name + " grove");
@@ -257,6 +279,7 @@ export function district(
       publicParks,
       local.allowParkTree,
     );
+  const crosswalks = planCrosswalks(profile, fixtureRows, { avenues, crosses }, onRoad);
   const { sidewalks, cables } = populateStreets(
     streetRows,
     sites,
@@ -266,6 +289,7 @@ export function district(
     grass,
     onSurface,
     blocked,
+    crosswalks.blocksParking,
   );
   // Clear inferred and mapped fixtures from the stage and reserved sightlines
   // after generation to preserve the seed sequence elsewhere.
@@ -317,6 +341,7 @@ export function district(
         return Infinity;
       });
     }
+  const partitions = sites.filter((s) => s.kind === "stockade");
   const terrain = relief(grass, sites, spans, paths, water);
   const pavement = pathField(trails);
   function floor(x: number, z: number, previous?: number) {
@@ -326,8 +351,16 @@ export function district(
     if (y !== undefined) return y;
     if (inWater(x, z)) return;
     for (const landmark of local.landmarks) {
-      const y = landmark.support?.(x, z);
+      const y = landmark.support?.(x, z, previous);
       if (y !== undefined) return y ?? undefined;
+    }
+    for (const s of partitions) {
+      const dx = x - s.x,
+        dz = z - s.z;
+      if (Math.abs(dx) > 1.3 || Math.abs(dz) > 1.3) continue;
+      const u = Math.sin(s.angle!),
+        v = Math.cos(s.angle!);
+      if (Math.abs(dx * u + dz * v) < 1.17 && Math.abs(dx * v - dz * u) < 0.2) return;
     }
     const court = courts.level(x, z);
     if (court !== 0) return court;
@@ -337,7 +370,8 @@ export function district(
   }
   return {
     ...local,
-    excavations: lines.flatMap((l) => (l.cut.length ? [l.cut] : [])),
+    crosswalks: crosswalks.lines,
+    excavations: corridors.flatMap((c) => c.cuts),
     trails,
     walls,
     courts,

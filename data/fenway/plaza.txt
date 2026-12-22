@@ -1,6 +1,19 @@
 # Inferred plaza perimeter and reflecting pool parallel to the colonnade.
 plaza 247 -883 246 -824 285 -789 211 -650 300 -610 458 -891 399 -936 269 -934
 basin 391.2 -827.87 299.02 -657.17 272.62 -671.43 364.8 -842.13
-grass 398.24 -824.07 316.51 -672.7 309.47 -676.5 391.2 -827.87
+# Mass Ave lawn, clipped around the church and the approach to the pool.
+lawn 223 -932 387 -932 357 -874 345 -874 326 -886 312 -894 296 -893 285 -879 266 -873 246 -894
+row 231 -930 381 -930 10 4.75
+# Planting strips along the library walk.
+lawn 220 -925 237 -899 241 -901 224 -927
+lawn 241 -893 258 -858 263 -861 246 -894
+lawn 261 -852 275 -819 279 -822 265 -854
 # Inferred planted fringe beyond the Fenway parkway.
 grass 115 -1278 153 -1283 180 -1318 242 -1387 356 -1446 420 -1525 434 -1590 155 -1590
+# Leave a paved promenade around the pool. Paired lawns flank the crossing.
+lawn 405.7 -833.68 367.69 -763.29 373.85 -759.96 411.86 -830.35
+lawn 365.31 -758.89 331.58 -696.42 337.74 -693.09 371.47 -755.56
+lawn 392.64 -822.55 363.66 -768.87 366.12 -767.54 395.11 -821.22
+row 392.27 -819.34 365.66 -770.06 9 3.35
+lawn 359.38 -760.95 328.5 -703.76 330.96 -702.43 361.84 -759.62
+row 359.01 -757.74 330.5 -704.95 9 3.35

@@ -22,6 +22,7 @@ export function populateStreets(
   grass: MultiPolygon,
   onSurface: (x: number, z: number) => boolean,
   blocked: (x: number, z: number) => boolean | undefined,
+  crossing?: (x: number, z: number) => boolean,
 ) {
   const records = (key: string) =>
     rules.filter(([k]) => k === key).map(([, ...args]) => args.map(Number));
@@ -63,6 +64,7 @@ export function populateStreets(
     const occupancy = bay ? alleyFill : fill;
     if (
       !occupancy ||
+      crossing?.(x, z) ||
       random("parking:" + id)() > occupancy ||
       !clear(x, z, bay ? 2.66 : 5.3, "car") ||
       gaps.some(([a, b, r]) => Math.hypot(a - x, b - z) < r)
@@ -129,14 +131,23 @@ export function populateStreets(
       }
     }
   }
-  for (const [id, away, a, b] of gapsites) {
-    const x = +a,
-      z = +b;
+  for (const [id, away, ...args] of gapsites) {
+    // Older snapshots have only coordinates and no surveyed lane tangent.
+    const [x, z] = args.slice(-2).map(Number);
+    const yaw = args.length === 3 ? Number(args[0]) : undefined;
     if (!clear(x, z, 1.58) || contains(grass, x, z) || onSurface(x, z)) continue;
     const rand = random("access:" + id);
     if (+away && rand() < 0.39 && clear(x, z, 12, "tree"))
       add({ kind: "tree", x, z, radius: 2.35 + 1.16 * rand() });
-    else if (rand() < 0.24 && clear(x, z, 12, "bin")) add({ kind: "bin", x, z, radius: 0 });
+    else if (yaw !== undefined && +away && rand() < 0.54 && clear(x, z, 1.9)) {
+      const angle = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+      const dx = Math.sin(angle),
+        dz = Math.cos(angle);
+      if (
+        [-1, 1].every((s) => !onSurface(x + s * dx, z + s * dz) && !blocked(x + s * dx, z + s * dz))
+      )
+        add({ kind: "stockade", x, z, angle, radius: 1 });
+    } else if (rand() < 0.24 && clear(x, z, 12, "bin")) add({ kind: "bin", x, z, radius: 0 });
   }
   return {
     sidewalks,

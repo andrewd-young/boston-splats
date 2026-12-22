@@ -37,6 +37,23 @@ export function furniture(
         batch.quad(p(j), p(j + 1), at(0, y, 0.346), at(0, y, 0.346), i === 0 ? 0x28b474 : 0x41241a);
       }
     }
+  } else if (kind === "stockade") {
+    for (const u of [-1, 1])
+      box(u - 0.055, u + 0.055, -0.06, 1.84, -0.07, 0.07, 0x716154, finish.timber);
+    for (const y of [0.28, 1.44]) box(-1, 1, y, y + 0.09, -0.07, 0, 0x746250, finish.timber);
+    for (let i = 0; i < 14; i++) {
+      const u = -1 + i / 7;
+      box(
+        u,
+        u + 0.135,
+        0.045,
+        1.7 + 0.04 * rand(),
+        0,
+        0.05,
+        [0x97816e, 0x87786d, 0x927b66][Math.floor(rand() * 3)],
+        finish.timber,
+      );
+    }
   } else if (kind === "fence") {
     post(0, 0, 0, 1.13, 0.047);
     for (const y of [0.27, 0.93]) box(0, radius, y, y + 0.046, -0.022, 0.022, iron, finish.metal);
