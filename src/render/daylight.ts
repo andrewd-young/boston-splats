@@ -1,4 +1,5 @@
 import * as T from "three";
+import { shadowLayer } from "./model.ts";
 import { lighting } from "./lighting.ts";
 import vertexShader from "../shaders/sky.vert.glsl?raw";
 import fragmentShader from "../shaders/sky.frag.glsl?raw";
@@ -36,6 +37,9 @@ export async function daylight(scene: T.Scene, minutes: number) {
     }),
   );
   sky.frustumCulled = false;
+  // At far depth the sky can skip pixels already covered by opaque geometry.
+  sky.renderOrder = 10;
+  sun.shadow.camera.layers.enable(shadowLayer);
   sun.shadow.radius = 1.82;
   sun.castShadow = true;
   sun.shadow.mapSize.set(3072, 3072);

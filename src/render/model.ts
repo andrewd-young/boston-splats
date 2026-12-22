@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { finish } from "./geometry.ts";
 
+export const shadowLayer = 1;
 export type Point3 = [number, number, number];
 export const steel = 0xbfc0ba,
   rubber = 0x191a1b,
@@ -11,6 +12,10 @@ export const steel = 0xbfc0ba,
 // Model in metres, +Z facing out. Preserve smooth normals at curved surfaces
 // and hard boundaries at joints. Bake each design once into a single mesh.
 export class Model {
+  private readonly distant: boolean;
+  constructor(distant = false) {
+    this.distant = distant;
+  }
   private parts: T.BufferGeometry[] = [];
   add(
     g: T.BufferGeometry,
@@ -44,7 +49,9 @@ export class Model {
     rotation?: Point3,
   ) {
     this.add(
-      new RoundedBoxGeometry(...size, round > 0.018 ? 3 : 1, round),
+      this.distant && round < 0.018
+        ? new T.BoxGeometry(...size)
+        : new RoundedBoxGeometry(...size, !this.distant && round > 0.018 ? 3 : 1, round),
       color,
       kind,
       at,
@@ -62,7 +69,7 @@ export class Model {
     this.add(
       new T.LatheGeometry(
         profile.map(([r, y]) => new T.Vector2(r, y)),
-        segments,
+        this.distant ? Math.min(segments, 20) : segments,
       ),
       color,
       kind,
@@ -79,12 +86,23 @@ export class Model {
     segments = 20,
     kind = finish.metal,
   ) {
-    this.add(new T.CylinderGeometry(r, r, length, segments), color, kind, at, rotation);
+    this.add(
+      new T.CylinderGeometry(r, r, length, this.distant ? Math.min(segments, 10) : segments),
+      color,
+      kind,
+      at,
+      rotation,
+    );
   }
   tube(points: Point3[], r: number, color: number, kind = finish.metal) {
     const curve = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
     this.add(
-      new T.TubeGeometry(curve, points.length === 2 ? 1 : points.length * 3, r, 10),
+      new T.TubeGeometry(
+        curve,
+        points.length === 2 ? 1 : points.length * (this.distant ? 1 : 3),
+        r,
+        this.distant ? 5 : 10,
+      ),
       color,
       kind,
     );
@@ -97,6 +115,10 @@ export class Model {
     color: number,
     kind: number,
   ) {
+    if (this.distant) {
+      cols = Math.ceil(cols / 2);
+      rows = Math.ceil(rows / 2);
+    }
     const g = new T.PlaneGeometry(1, 1, cols, rows);
     for (let i = 0; i < g.attributes.uv.count; i++) {
       g.attributes.position.setXYZ(i, ...point(g.attributes.uv.getX(i), g.attributes.uv.getY(i)));
@@ -117,8 +139,20 @@ export class Model {
   }
 }
 
-type Design = () => T.BufferGeometry;
+type Design = (() => T.BufferGeometry) & { distant?: () => T.BufferGeometry };
 const library = new Map<Design, T.BufferGeometry>();
+function shared(design: Design) {
+  if (!library.has(design)) library.set(design, design());
+  return library.get(design)!;
+}
+const variants = new WeakMap<T.InstancedMesh, [T.BufferGeometry, T.BufferGeometry]>();
+export function updateModel(mesh: T.InstancedMesh, distance: number) {
+  const pair = variants.get(mesh);
+  if (!pair) return;
+  const [close, distant] = pair;
+  if (distance > 32) mesh.geometry = distant;
+  else if (distance < 28) mesh.geometry = close;
+}
 export class Instances {
   private placements = new Map<Design, { matrix: T.Matrix4; color: number }[]>();
   place(design: Design, at: Point3, yaw: number, color = 0xffffff, scale: Point3 = [1, 1, 1]) {
@@ -131,13 +165,24 @@ export class Instances {
   }
   attach(group: T.Object3D, material: T.Material) {
     for (const [design, poses] of this.placements) {
-      if (!library.has(design)) library.set(design, design());
-      const mesh = new T.InstancedMesh(library.get(design)!, material, poses.length);
+      const mesh = new T.InstancedMesh(shared(design), material, poses.length);
+      if (design.distant) {
+        const proxy = shared(design.distant);
+        variants.set(mesh, [mesh.geometry, proxy]);
+        // The 84 m shadow field samples at 27 mm. Reuse the same silhouette
+        // in that pass even while the viewer sees the fully tessellated car.
+        const caster = new T.InstancedMesh(proxy, material, poses.length);
+        caster.instanceMatrix = mesh.instanceMatrix;
+        caster.layers.set(shadowLayer);
+        caster.castShadow = true;
+        mesh.add(caster);
+      }
       poses.forEach(({ matrix, color }, i) => {
         mesh.setMatrixAt(i, matrix);
         mesh.setColorAt(i, new T.Color(color));
       });
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = !design.distant;
+      mesh.receiveShadow = true;
       group.add(mesh);
     }
   }

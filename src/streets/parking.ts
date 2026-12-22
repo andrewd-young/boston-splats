@@ -6,8 +6,8 @@ import { Model, steel, rubber, type Instances, type Point3 } from "../render/mod
 const paint = 0xffffff,
   glass = 0x1d2933;
 const fleet = [0x283f58, 0x777b80, 0x191d24, 0xd0cfc8, 0x78281e, 0x3a5054, 0xbcb8b1, 0x20252b];
-const sedan = () => car(false),
-  wagon = () => car(true);
+const sedan = Object.assign(() => car(false), { distant: () => car(false, true) }),
+  wagon = Object.assign(() => car(true), { distant: () => car(true, true) });
 export function parkedCar(models: Instances, { x, z, angle = 0 }: Site, road: number) {
   const n = seed(x + "," + z);
   models.place(
@@ -18,7 +18,7 @@ export function parkedCar(models: Instances, { x, z, angle = 0 }: Site, road: nu
     [0.97 + (n % 6) * 0.01, 1, 0.93 + ((n >>> 8) % 12) * 0.01],
   );
 }
-function wheel(m: Model, s: number, z: number, sport: boolean) {
+function wheel(m: Model, s: number, z: number, sport: boolean, distant: boolean) {
   const axis: Point3 = [0, 0, (-s * Math.PI) / 2],
     center: Point3 = [s * 0.773, 0.327, z];
   m.turn(
@@ -40,14 +40,15 @@ function wheel(m: Model, s: number, z: number, sport: boolean) {
     axis,
     48,
   );
-  for (const r of [0.251, 0.283, 0.304])
-    m.add(
-      new T.TorusGeometry(r, 0.002, 5, 44),
-      0x242424,
-      f.rubber,
-      [s * (r > 0.3 ? 0.867 : 0.876), 0.327, z],
-      [0, Math.PI / 2, 0],
-    );
+  if (!distant)
+    for (const r of [0.251, 0.283, 0.304])
+      m.add(
+        new T.TorusGeometry(r, 0.002, 5, 44),
+        0x242424,
+        f.rubber,
+        [s * (r > 0.3 ? 0.867 : 0.876), 0.327, z],
+        [0, Math.PI / 2, 0],
+      );
   m.turn(
     center,
     [
@@ -66,7 +67,7 @@ function wheel(m: Model, s: number, z: number, sport: boolean) {
     40,
   );
   m.add(
-    new T.TorusGeometry(0.214, 0.009, 7, 48),
+    new T.TorusGeometry(0.214, 0.009, distant ? 4 : 7, distant ? 20 : 48),
     steel,
     f.chrome,
     [s * 0.88, 0.327, z],
@@ -98,8 +99,8 @@ function wheel(m: Model, s: number, z: number, sport: boolean) {
     );
 }
 
-function car(wagon: boolean) {
-  const m = new Model();
+function car(wagon: boolean, distant = false) {
+  const m = new Model(distant);
   // Sections run from the sill up over the belt and into the hood.
   const width = (z: number) =>
     0.91 - 0.019 * Math.cos(z * 2.4) - 0.142 * Math.pow(Math.abs(z) / 2.25, 12);
@@ -130,7 +131,7 @@ function car(wagon: boolean) {
     };
     m.patch(144, 10, (u, v) => side(4.5 * u - 2.25, v), paint, f.paint);
     for (const z of [-1.396, 1.396]) {
-      wheel(m, s, z, wagon);
+      wheel(m, s, z, wagon, distant);
       const lip: Point3[] = [];
       for (let i = 0; i <= 24; i++) {
         const a = (i * Math.PI) / 24,

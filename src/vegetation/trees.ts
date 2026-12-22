@@ -293,6 +293,9 @@ export function planting(
       }
     }
   }
+  // The splat renderer sorts every visible collection, even behind the eye.
+  // Pad for wind, projected radius and a few frames of camera motion.
+  const bounds = new T.Box3().setFromArray(centers).expandByScalar(4);
   const splats = new ProceduralSplats({
     centers: new Float32Array(centers),
     scales: new Float32Array(scales),
@@ -310,9 +313,7 @@ export function planting(
   const gust = blade.gust.value;
   return {
     group,
-    animate(time: number, eye: T.Vector3) {
-      leaves.setParameter("daylightAmount", light.uniforms.day.value);
-      leaves.setParameter("viewer", eye);
+    animate(time: number, eye: T.Vector3, view: T.Frustum) {
       blade.update(time, eye);
       const { x, z } = sites[0],
         u = x * 0.37 + time * 4,
@@ -325,6 +326,12 @@ export function planting(
         T.MathUtils.lerp(field[offset], field[next], t) / 128 - 0.4,
         T.MathUtils.lerp(field[offset + 1], field[next + 1], t) / 128 - 1,
       );
+      // Only the sorted fill is absent in mirrors and the sun pass. Keep
+      // moving the opaque leaves above even when this collection is culled.
+      leaves.visible = view.intersectsBox(bounds) && bounds.distanceToPoint(eye) < 75;
+      if (!leaves.visible) return;
+      leaves.setParameter("daylightAmount", light.uniforms.day.value);
+      leaves.setParameter("viewer", eye);
       leaves.setParameter("clockTime", time);
       leaves.setParameter("gust", gust);
     },

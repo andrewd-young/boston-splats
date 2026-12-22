@@ -137,7 +137,13 @@ export async function streetscape(map: District, light: Daylight) {
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-        vCourse=course;
+        #ifdef USE_COLOR_ALPHA
+          // Static batches carry sRGB and a finish ID in one RGBA8 attribute.
+          vCourse=vec3(course.xy,round(color.a*255.));
+          vColor=vec4(mix(pow((color.rgb+.055)/1.055,vec3(2.4)),color.rgb/12.92,lessThanEqual(color.rgb,vec3(.04045))),1.);
+        #else
+          vCourse=course;
+        #endif
         vWorld=position;
         #ifdef USE_INSTANCING
           vWorld=(instanceMatrix*vec4(position,1.)).xyz;
@@ -178,6 +184,15 @@ export async function streetscape(map: District, light: Daylight) {
         if(f==16.||f==19.){roughnessFactor=(f==16.?.24:.31)+.12*patina;metalnessFactor=f==16.?.29:.68;}
         if(f==17.||f==24.)roughnessFactor=.16;
         if(f==18.)roughnessFactor=.86;`,
+        )
+        // Three computes a zero contribution outside each streetlamp's radius.
+        // Skip the physical BRDF there, including its specular lookup.
+        .replace(
+          "#include <lights_fragment_begin>",
+          T.ShaderChunk.lights_fragment_begin.replace(
+            "RE_Direct( directLight,",
+            "if (directLight.visible) RE_Direct( directLight,",
+          ),
         )
         .replace("#include <opaque_fragment>", reflection + "\n#include <opaque_fragment>");
   };

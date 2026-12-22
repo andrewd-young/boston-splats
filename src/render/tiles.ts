@@ -1,6 +1,6 @@
 import { spray } from "../terrain/spray.ts";
 import { utilityPole } from "../streets/service.ts";
-import { Instances } from "./model.ts";
+import { Instances, updateModel, shadowLayer } from "./model.ts";
 import { meter, rack, signpost, hydrant, bench, bin } from "../streets/hardware.ts";
 import { transition, viewer, detailRange } from "./lod.ts";
 import { plantBed } from "../vegetation/planting.ts";
@@ -97,7 +97,8 @@ export function tiles(
   transition(glazing);
   const near = layer(false),
     far = layer(true),
-    groundDetail = layer(false, new T.Vector2(55, 76));
+    groundRange = new T.Vector2(55, 76),
+    groundDetail = layer(false, groundRange);
   function attach(b: Batch, m: T.Material) {
     if (!b.indices.length) return;
     const mesh = b.mesh(m);
@@ -107,6 +108,23 @@ export function tiles(
   function remove(mesh?: T.Mesh) {
     mesh?.removeFromParent();
     mesh?.geometry.dispose();
+  }
+  // Fully opaque batches can use early depth rejection. Leave 7 m for
+  // movement before the next streaming update, including diagonal motion.
+  function selectLayer(mesh: T.Mesh, x: number, z: number, layer: T.Material, range: T.Vector2) {
+    const { min, max } = mesh.geometry.boundingBox!;
+    const dx = Math.max(min.x - x, x - max.x, 0),
+      dz = Math.max(min.z + z, -z - max.z, 0);
+    const nearest = Math.hypot(dx, dz);
+    const farthest = Math.hypot(Math.max(x - min.x, max.x - x), Math.max(-z - min.z, max.z + z));
+    if (layer === far) {
+      mesh.visible = farthest > range.x - 7;
+      mesh.material = nearest >= range.y + 7 ? material : layer;
+    } else {
+      // Keep shadow casters available at low sun angles beyond the colour fade.
+      mesh.layers.set(nearest < range.y + 7 ? 0 : shadowLayer);
+      mesh.material = farthest <= range.x - 7 ? material : layer;
+    }
   }
   let lastX = start.x,
     lastZ = start.z,
@@ -122,12 +140,12 @@ export function tiles(
         const b = new Batch();
         for (const draw of cell.draw) draw(b);
         local.set(key, attach(b, groundDetail));
-      } else if (existing && d > 170) {
-        existing.removeFromParent();
-        existing.geometry.dispose();
+      } else if (d > 170) {
+        remove(existing);
         local.delete(key);
       }
     }
+    for (const mesh of local.values()) if (mesh) selectLayer(mesh, x, z, groundDetail, groundRange);
     for (const t of grid.values()) {
       const d = Math.hypot(t.x - x, t.z - z);
       // The two layers coexist through the whole fade. Include tile extent,
@@ -188,7 +206,11 @@ export function tiles(
           if (mesh instanceof T.InstancedMesh) {
             if (!mesh.boundingSphere) mesh.computeBoundingSphere();
             const { center, radius } = mesh.boundingSphere!;
-            mesh.visible = Math.hypot(center.x - x, center.z + z) < detailRange.y + radius + 7;
+            const distance = Math.hypot(center.x - x, center.z + z) - radius;
+            mesh.visible = distance < detailRange.y + 7;
+            if (mesh.material === near || mesh.material === material)
+              mesh.material = distance + 2 * radius < detailRange.x - 7 ? material : near;
+            updateModel(mesh, distance);
           }
       const resident =
         d < t.viewDistance ||
@@ -230,12 +252,16 @@ export function tiles(
         }
         t.base = attach(fixed, material);
         t.far = attach(b, far);
-        if (t.far) t.far.castShadow = false;
+        if (t.far) {
+          t.far.castShadow = false;
+          t.far.renderOrder = 2;
+        }
         t.foliage = cards.mesh();
         if (t.foliage) scene.add(t.foliage);
       }
       const show = d + t.reach > detailRange.x - 9;
-      if (t.far) t.far.visible = show;
+      if (t.near) selectLayer(t.near, x, z, near, detailRange);
+      if (t.far) selectLayer(t.far, x, z, far, detailRange);
       if (t.foliage) t.foliage.visible = show;
     }
   }
@@ -246,16 +272,23 @@ export function tiles(
     populate(x, z);
     changed = true;
   }
+  const viewProjection = new T.Matrix4(),
+    view = new T.Frustum();
   prepare(start.x, start.z);
   return {
     prepare,
-    update(eye: T.Vector3, time: number) {
+    update(camera: T.PerspectiveCamera, time: number) {
+      const eye = camera.position;
+      camera.updateMatrixWorld();
+      view.setFromProjectionMatrix(
+        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
       shadeFoliage(light.uniforms.day.value);
       viewer.copy(eye);
       const x = eye.x,
         z = -eye.z;
       if (Math.hypot(x - lastX, z - lastZ) > 6) populate(x, z);
-      for (const tree of active) tree.animate(time, eye);
+      for (const tree of active) tree.animate(time, eye, view);
       if (!changed && Math.hypot(x - captureX, z - captureZ) < 30) return false;
       captureX = x;
       captureZ = z;

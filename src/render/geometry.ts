@@ -38,6 +38,10 @@ export const finish = {
   litTrim: 36,
   illuminated: 37,
 };
+const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
+  const c = i / 65535;
+  return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+});
 export class Batch {
   positions: number[] = [];
   colors: number[] = [];
@@ -66,17 +70,40 @@ export class Batch {
       for (const p of ring) this.vertex(xyz(p.x, y, p.y), col, p.x, p.y, kind);
     for (const [a, b, c] of faces) this.indices.push(i + a, i + b, i + c);
   }
+  clear() {
+    this.positions.length = 0;
+    this.courses.length = 0;
+    this.colors.length = 0;
+    this.indices.length = 0;
+  }
   mesh(material: T.Material) {
     const geo = new T.BufferGeometry();
-    for (const [key, values] of Object.entries({
-      position: this.positions,
-      color: this.colors,
-      course: this.courses,
-    }))
-      geo.setAttribute(key, new T.Float32BufferAttribute(values, 3));
+    geo.setAttribute("position", new T.Float32BufferAttribute(this.positions, 3));
+    // Keep positions and texture coordinates at full precision. A byte per
+    // sRGB channel round-trips authored hex colours, including dark trim.
+    const count = this.positions.length / 3,
+      colors = new Uint8Array(count * 4),
+      uv = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      for (let k = 0; k < 3; k++)
+        colors[4 * i + k] = srgb[Math.round(this.colors[3 * i + k] * 65535)];
+      colors[4 * i + 3] = this.courses[3 * i + 2];
+      uv[2 * i] = this.courses[3 * i];
+      uv[2 * i + 1] = this.courses[3 * i + 1];
+    }
+    geo.setAttribute("course", new T.BufferAttribute(uv, 2));
+    geo.setAttribute("color", new T.BufferAttribute(colors, 4, true));
     geo.setIndex(this.indices);
     geo.computeVertexNormals();
+    const source = geo.attributes.normal.array;
+    const normals = new Int16Array(source.length);
+    for (let i = 0; i < normals.length; i++) normals[i] = Math.round(source[i] * 32767);
+    geo.setAttribute("normal", new T.BufferAttribute(normals, 3, true));
     const mesh = new T.Mesh(geo, material);
+    // Batches bake their vertices in world space. Test the actual slab,
+    // especially for wide, nearly flat paths and tall narrow buildings.
+    geo.computeBoundingBox();
+    mesh.intersectsFrustum = (frustum) => frustum.intersectsBox(geo.boundingBox!);
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   }

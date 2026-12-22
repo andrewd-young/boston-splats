@@ -53,6 +53,19 @@ export function meadow(map: District, scene: T.Scene) {
     );
   };
   const live = new Map<string, ReturnType<typeof patch>>();
+  // Preserve the original seed sequence across the patch. Group surviving
+  // tufts into independently culled cells and only upload occupied slots.
+  const attempts = 8800,
+    cells = 2,
+    cellSize = patchSize / cells;
+  const groups = Array.from({ length: cells * cells }, () => ({
+    transforms: new Float32Array(attempts * 16),
+    colors: new Float32Array(attempts * 3),
+    bounds: new T.Box3(),
+    count: 0,
+  }));
+  let eyeX = 0,
+    eyeZ = 0;
   let last = "";
   function patch(x: number, z: number) {
     mask.resetTransform();
@@ -83,13 +96,16 @@ export function meadow(map: District, scene: T.Scene) {
     mask.globalCompositeOperation = "source-over";
     const data = mask.getImageData(0, 0, samples, samples).data;
     if (!data.some((v) => v > 0)) return null;
-    const n = 8800,
-      mesh = new T.InstancedMesh(blade, mat, n);
+    const root = new T.Vector3(),
+      scaleVector = new T.Vector3();
     const rand = random("lawn" + x + "," + z),
       matrix = new T.Matrix4(),
       color = new T.Color();
-    let j = 0;
-    for (let i = 0; i < n; i++) {
+    for (const group of groups) {
+      group.count = 0;
+      group.bounds.makeEmpty();
+    }
+    for (let i = 0; i < attempts; i++) {
       const u = rand() * patchSize,
         v = rand() * patchSize;
       if (data[(Math.floor(v * scale) * samples + Math.floor(u * scale)) * 4 + 3] < 254) continue;
@@ -100,33 +116,57 @@ export function meadow(map: District, scene: T.Scene) {
 
       matrix
         .makeRotationY(rand() * 6.28)
-        .scale(new T.Vector3(h * 0.84, h, h * 0.84))
+        .scale(scaleVector.set(h * 0.84, h, h * 0.84))
         .setPosition(...xyz(x + u, map.terrain.elevation(x + u, z + v) - 0.006, z + v));
-      mesh.setMatrixAt(j, matrix);
-      mesh.setColorAt(
-        j++,
-        color.setRGB(
+      const group = groups[Math.floor(u / cellSize) + cells * Math.floor(v / cellSize)];
+      group.bounds.expandByPoint(root.setFromMatrixPosition(matrix));
+      matrix.toArray(group.transforms, group.count * 16);
+      color
+        .setRGB(
           0.066 + (1 - density) * 0.21 + rand() * 0.055,
           0.113 + tuft * 0.091,
           0.021 + rand() * 0.025,
-        ),
-      );
+        )
+        .toArray(group.colors, group.count * 3);
+      group.count++;
     }
-    mesh.count = j;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
+    const meshes: T.InstancedMesh[] = [];
+    for (const { count, transforms, colors, bounds } of groups) {
+      if (!count) continue;
+      const mesh = new T.InstancedMesh(blade, mat, count);
+      mesh.instanceMatrix.array.set(transforms.subarray(0, count * 16));
+      mesh.instanceColor = new T.InstancedBufferAttribute(colors.slice(0, count * 3), 3);
+      // Roots plus the maximum bent blade extent. Avoid transforming every
+      // tuft twice to recompute both the box and Three's sorting sphere.
+      const box = bounds.clone().expandByScalar(0.45);
+      mesh.boundingSphere = box.getBoundingSphere(new T.Sphere());
+      mesh.intersectsFrustum = (frustum) => {
+        if (!frustum.intersectsBox(box)) return false;
+        // Beyond the blade shader's 15 m fade all its vertices coincide.
+        const dx = Math.max(box.min.x - eyeX, eyeX - box.max.x, 0),
+          dz = Math.max(box.min.z + eyeZ, -eyeZ - box.max.z, 0);
+        return dx * dx + dz * dz < 225;
+      };
+      mesh.receiveShadow = true;
+      meshes.push(mesh);
+      scene.add(mesh);
+    }
     const skin = groundSkin(map.terrain, x, z, data);
     const ground = skin.length ? stones(skin, x, z) : null;
     if (ground) scene.add(ground);
     return () => {
-      mesh.removeFromParent();
-      mesh.dispose();
+      for (const mesh of meshes) {
+        mesh.removeFromParent();
+        mesh.dispose();
+      }
       ground?.removeFromParent();
       ground?.geometry.dispose();
     };
   }
   return (x: number, z: number, time: number) => {
     clock.value = time;
+    eyeX = x;
+    eyeZ = z;
     const a = Math.floor(x / patchSize),
       b = Math.floor(z / patchSize),
       key = a + "," + b;
