@@ -10,6 +10,8 @@
     "format:check": "prettier --check .",
     "lint": "tsc --noEmit && eslint . --max-warnings=0",
     "test": "node --test tests/*.test.ts && python3 tests/maps.py",
+    "audit:city": "node tests/audit.ts",
+    "survey": "npm run audit:city && node tests/survey.ts",
     "test:shaders": "node tests/shaders.ts",
     "check": "npm run format:check && npm run lint && npm test"
   },

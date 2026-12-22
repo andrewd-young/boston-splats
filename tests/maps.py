@@ -12,7 +12,12 @@ assert {r[0] for r in rows('roofs.txt')} >= {'B014387','B014353','B014369'}
 # Building identity survives compilation, across the study and streamed walls.
 walls = [r for r in rows('blocks.txt') if r[0] in ('stone', 'glass', 'shop', 'brick')]
 lots = {r[0] for r in rows('lots.txt')}
-assert len(lots)==1682
+assert len(lots)==1681 and 'B112253' not in lots
+lanes = rows('lanes.txt')
+for segment in ('10029','12254'):
+    assert any(r[1]==segment and int(r[6])+int(r[7])>=2 for r in lanes)
+assert any(r[1]=='5661' for r in lanes)
+assert all(r[14:16]==['-','-'] for r in lanes if r[1]=='5661')
 core = {r[0] for r in rows('square-ids.txt')}
 streamed = {r[1] for r in walls}
 assert core.isdisjoint(streamed) and core | streamed == lots

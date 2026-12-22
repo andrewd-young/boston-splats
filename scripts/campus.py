@@ -1,5 +1,6 @@
 """Extend East Fenway with surveyed campus parcels beyond the inferred blocks."""
 from math import atan2
+from pitches import write_pitch
 from shapely import Point, Polygon, get_parts, union_all, line_merge, LineString
 from shapely.geometry.polygon import orient
 from shapely.ops import substring
@@ -89,6 +90,7 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
     emit(terrain,'screened',bridge.coords[1:-1],2.4,3.8,3.8)
     approach(*bridge.coords[-2:], True)
 
+    turf = []
     roofs, lawns, paths, fields = [], [], [bridge.buffer(3.5)], []
     widths = rules['waterfront']['pathHalfWidths']
     campus_paths = []
@@ -108,6 +110,8 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
         elif line.is_ring:
             if tags.get('leisure')=='pitch':
                 fields.append(Polygon(line).buffer(0))
+                if tags.get('surface') == 'artificial_turf':
+                    turf.append((key,tags.get('sport'),fields[-1]))
             elif tags.get('landuse')=='grass' or tags.get('leisure') in ('garden','park'):
                 lawns.append(Polygon(line).buffer(0))
     # Formal lawns often have untagged outer ways, including the central
@@ -150,6 +154,8 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
         records.append((key,round(height or max(1,floors)*3.8,1)))
 
     obstacles = union_all([*lots,roads,occupied,railway]).buffer(.8)
+    for key, sport, pitch in turf:
+        write_pitch(terrain, key, sport, pitch, area, obstacles)
     walks = union_all(paths).intersection(area)
     pitches = union_all(fields).union(formal.difference(walks)).intersection(area).difference(obstacles)
     grass = union_all(lawns).intersection(area).difference(obstacles.union(pitches).union(walks))

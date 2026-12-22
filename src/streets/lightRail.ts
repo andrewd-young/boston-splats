@@ -1,3 +1,4 @@
+import type { Point } from "../generation/geography.ts";
 import type { Landmark } from "../generation/neighborhood.ts";
 import { corridor, railing, type Corridor } from "./corridor.ts";
 import { finish, frame, type Batch } from "../render/geometry.ts";
@@ -7,6 +8,10 @@ type Alignment = Corridor & {
   id: string;
   name: string;
   // Distances along the median in metres. Crossings are flush with asphalt.
+  // Station at the track centre, then metres along per metre across.
+  walks: [station: number, skew: number][];
+  verge: [number, number];
+  dividedEdge: number;
   incline: number;
   platform: [number, number];
   panel: number;
@@ -96,10 +101,14 @@ export function lightRail(spec: Alignment): Landmark {
     name,
     anchor: point(length / 2, 0),
     viewDistance: Math.max(550, length + 180),
-    crosswalks: crossings.map(([a, b]) => {
-      const u = (a + b) / 2;
-      return [point(u, -18.5), point(u, 18.5)];
-    }),
+    // Paint only the two carriageways. The rail panels carry the same
+    // pedestrian path across the reservation without zebra bars on steel.
+    crosswalks: spec.walks.flatMap(([u, skew]) =>
+      [-1, 1].map((side): [Point, Point] => {
+        const at = (d: number) => point(u + skew * side * d, side * d);
+        return [at(spec.verge[1]), at(spec.dividedEdge)];
+      }),
+    ),
     road,
     transit: {
       color: spec.color,
@@ -216,6 +225,11 @@ export function lightRail(spec: Alignment): Landmark {
           railing(f, a, c, s * 4.25, base);
         }
       }
+      for (const [u, skew] of spec.walks)
+        for (const side of [-1, 1]) {
+          const center = u + skew * side * 4.1;
+          bar(center - 1.55, center + 1.55, -0.14, -0.13, side * 4.1, 0.6, 0xdcb22c, finish.paint);
+        }
       if (incline) {
         box(-0.08, 0.02, -6.6, -0.34, -4.25, 4.25, 0x080a0c);
         box(-0.7, 0.32, -0.48, 0.65, -4.53, 4.53, concrete, finish.concrete);

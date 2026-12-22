@@ -59,6 +59,11 @@ export const finish = {
   rail: 44,
   railHead: 45,
   bandedBrick: 46,
+  roadPaint: 47,
+  roadSymbol: 48,
+  busSymbol: 49,
+  soccer: 50,
+  football: 51,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;
@@ -95,10 +100,27 @@ export class Batch {
   ) {
     const i = this.positions.length / 3,
       col = new T.Color(tint);
-    this.vertex(a, col, u, a[1], kind);
-    this.vertex(b, col, u + width, b[1], kind);
-    this.vertex(c, col, u + width, c[1], kind);
-    this.vertex(d, col, u, d[1], kind);
+    if (kind === finish.roadPaint) {
+      // Rotate the UV frame for transverse bars. Project along the long
+      // edge so adjacent pieces of one stripe share a continuous mask.
+      if (Math.hypot(b[0] - a[0], b[2] - a[2]) < Math.hypot(d[0] - a[0], d[2] - a[2]))
+        [a, b, c, d] = [b, c, d, a];
+      const dx = b[0] - a[0],
+        dz = b[2] - a[2];
+      const length = Math.hypot(dx, dz);
+      if (!length) return;
+      width = length / 4;
+      u = (a[0] * (dx + dz * 0.37) + a[2] * (dz - dx * 0.37)) / (length * 4);
+      this.vertex(a, col, u, 0, kind);
+      this.vertex(b, col, u + width, 0, kind);
+      this.vertex(c, col, u + width, 1, kind);
+      this.vertex(d, col, u, 1, kind);
+    } else {
+      this.vertex(a, col, u, a[1], kind);
+      this.vertex(b, col, u + width, b[1], kind);
+      this.vertex(c, col, u + width, c[1], kind);
+      this.vertex(d, col, u, d[1], kind);
+    }
     if (shelter) {
       for (let j = 0; j < 4; j++) this.courses[(i + j) * 3 + 2] += 64 * shelter[j];
     }

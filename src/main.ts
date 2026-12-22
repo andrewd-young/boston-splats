@@ -28,7 +28,7 @@ async function boot() {
   const clock = timeControl(1015);
   const light = await daylight(scene, clock());
   const map = district(data, profile),
-    { material, seconds, glazing, capture, surroundings } = await streetscape(map, light);
+    { material, foliage, seconds, glazing, capture, surroundings } = await streetscape(map, light);
   const terrain = ground(map);
   scene.add(terrain.batch.mesh(material));
   // Detail generators outlive the ground builder. Drop its staging arrays.
@@ -43,6 +43,7 @@ async function boot() {
     start,
     scene,
     material,
+    foliage,
     glazing,
     light,
     await lampKit(lamps, light),

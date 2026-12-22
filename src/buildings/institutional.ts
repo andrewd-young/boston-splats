@@ -35,12 +35,17 @@ export function institutional(style: Masonry): FrontageBuilder {
       width = length / bays;
     const rows = Math.max(1, Math.round(height / storey));
     const step = (height - 0.58) / rows;
-    const arched = style.arches?.includes(id) && rows >= 4 && !base;
+    const arched = style.arches?.includes(id) && rows >= 3 && !base;
     const first = arched ? 2 : 1;
     const key = seed(id + ":" + w.a.join(","));
     face(0, length, base - 0.04, top, -0.23, clay, kind);
     box(0, length, top - 0.58, top, -0.24, 0.17, trim, finish.granite);
     box(0, length, top - 0.07, top + 0.09, -0.16, 0.24, sash, finish.metal);
+    if (arched) {
+      box(0, length, top - 0.87, top - 0.73, -0.05, 0.32, trim, finish.granite);
+      box(0, length, top - 0.25, top - 0.09, 0, 0.44, trim, finish.granite);
+      box(0, length, step * 2 - 0.28, step * 2 - 0.09, 0, 0.22, trim, finish.granite);
+    }
     for (let i = 0; i < bays; i++) {
       const x = i * width,
         m = x + width * 0.5;
@@ -62,7 +67,7 @@ export function institutional(style: Masonry): FrontageBuilder {
         if (vertical && j < rows - 1) face(l, r, head, high, -0.12, sash, finish.metal);
         else box(l, r, head, high, -0.22, 0.035, clay, kind);
         room(l, r, sill, head, -0.18, 0x344447, key + i * 11 + j * 23);
-        const rail = door ? 2.54 : head - 0.62;
+        const rail = door ? 2.54 : arched && !j ? 1.48 : head - 0.62;
         for (const y of [sill, rail, head - 0.055])
           face(l, r, y, y + 0.055, -0.109, sash, finish.metal);
         for (const u of vertical && !door ? [l, r - 0.07] : [l, m - 0.035, r - 0.07]) {
@@ -71,11 +76,54 @@ export function institutional(style: Masonry): FrontageBuilder {
         }
         if (arched && !j) {
           const radius = (r - l) / 2;
+          const spring = head - radius;
+          // Split tall glazed openings at the gallery level.
+          box(l, r, step - 0.22, step + 0.11, -0.17, -0.036, sash, finish.metal);
+          for (const y of [step - 0.28, step + 0.1, step * 0.64, (step + spring) * 0.5])
+            face(l, r, y, y + 0.075, -0.025, sash, finish.metal);
+          for (const u of [l + radius * 0.5, r - radius * 0.5])
+            face(u - 0.029, u + 0.029, door ? 2.6 : sill, spring, -0.093, sash, finish.metal);
+          for (const u of [l, r]) {
+            box(
+              u - 0.19,
+              u + 0.19,
+              spring - 0.13,
+              spring + 0.04,
+              -0.21,
+              0.21,
+              trim,
+              finish.granite,
+            );
+            box(u - 0.072, u + 0.072, sill, spring - 0.13, -0.2, 0.089, trim, finish.granite);
+          }
+          face(l, r, spring - 0.068, spring + 0.032, -0.066, sash, finish.metal);
+          for (let k = 1; k < 6; k++) {
+            const a = (k * Math.PI) / 6;
+            const x = m + radius * Math.cos(a),
+              y = spring + radius * Math.sin(a);
+            const dx = 0.025 * Math.sin(a),
+              dy = -0.025 * Math.cos(a);
+            batch.quad(
+              at(m - dx, spring - dy, -0.08),
+              at(m + dx, spring + dy, -0.08),
+              at(x + dx, y + dy, -0.08),
+              at(x - dx, y - dy, -0.08),
+              sash,
+              finish.metal,
+            );
+          }
           const edge = (a: number, d: number) =>
             at(m + radius * Math.cos(a), head - radius + radius * Math.sin(a), d);
           for (let k = 0; k < 16; k++) {
             const a = (k * Math.PI) / 16,
               c = ((k + 1) * Math.PI) / 16;
+            const rim = (angle: number) =>
+              at(
+                m + (radius + 0.145) * Math.cos(angle),
+                spring + (radius + 0.145) * Math.sin(angle),
+                0.128,
+              );
+            batch.quad(edge(a, 0.128), edge(c, 0.128), rim(c), rim(a), trim, finish.granite);
             const crown = (a: number) => at(m + radius * Math.cos(a), head, 0.035);
             batch.quad(
               edge(a, 0.035),
@@ -88,10 +136,10 @@ export function institutional(style: Masonry): FrontageBuilder {
               radius * (Math.cos(c) - Math.cos(a)),
             );
             batch.quad(
-              edge(a, 0.035),
+              edge(a, 0.128),
               edge(a, -0.18),
               edge(c, -0.18),
-              edge(c, 0.035),
+              edge(c, 0.128),
               trim,
               finish.granite,
             );

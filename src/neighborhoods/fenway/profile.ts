@@ -1,3 +1,5 @@
+import { precast } from "../../buildings/precast.ts";
+import approaches from "../../../data/fenway/approaches.json" with { type: "json" };
 import { scienceGarden } from "./scienceGarden.ts";
 import { railCut } from "./railCut.ts";
 import { westVillage, links } from "./westVillage.ts";
@@ -83,7 +85,10 @@ export const profile = {
       ],
     ],
   ],
+  lawnCare: 0.68,
   frontage: {
+    planting: { hedgeChance: 0.36, spireChance: 0.6 },
+    lanternChance: 0.43,
     courts: {
       walk: 1.95,
       depth: 1.05,
@@ -107,7 +112,13 @@ export const profile = {
     stoneBayWidth: 3.4,
   },
 
-  shopSigns: { generic: [0, 2, 3, 4, 5, 8, 9], addresses: [{ at: [106, -965], panel: 1 }] },
+  shopSigns: {
+    generic: [0, 2, 3, 4, 5, 8, 9],
+    addresses: [
+      { at: [106, -965], panel: 1 },
+      { at: [529, -912], panel: 15 },
+    ],
+  },
   panels: [
     ["DUMPLINGS", "#271f20", "#ff7449"],
     ["PHO BASIL", "#ece6d8", "#322218"],
@@ -124,6 +135,7 @@ export const profile = {
     ["WHOLE FOODS", "#254739", "#fffceb"],
     ["N", "#9e2038", "#fff2df"],
     ["UNIVERSITY", "#814634", "#e8c895"],
+    ["CAFFÉ BENE", "#37291f", "#f6d9b3"],
   ],
   labels: [
     ["Mass Ave", 88, -952],
@@ -144,32 +156,7 @@ export const profile = {
     ["Huntington Ave", 548, -1010],
     ["Symphony", 465, -867],
   ],
-  crosswalks: [
-    [
-      [2, -961.5],
-      [2, -943],
-    ],
-    [
-      [20, -961.5],
-      [20, -943],
-    ],
-    [
-      [83, -961.5],
-      [83, -943],
-    ],
-    [
-      [140, -961],
-      [140, -943],
-    ],
-    [
-      [159, -961],
-      [159, -943],
-    ],
-    [
-      [388, -958],
-      [388, -940],
-    ],
-  ],
+  crosswalks: approaches as [Point, Point][],
   landmarks: [
     sciencePlaza,
     ...westland,
@@ -195,11 +182,13 @@ export const profile = {
       start: [553, -1040],
       end: portal,
       verge: [0, 3.5],
+      dividedEdge: 21,
       crossings: [[32, 55]],
     }),
     lightRail({
       verge: [4.53, 7.15],
-      busBike: { width: 3.35, edge: 18.5 },
+      dividedEdge: 19.5,
+      busBike: { width: 3.35 },
       banner: 13,
       id: "huntington-e",
       name: "Northeastern University",
@@ -208,15 +197,63 @@ export const profile = {
       end: [704, -1830],
       incline: 141,
       crossings: [
-        [150, 166],
-        [309, 326],
+        [151, 169],
+        [298, 335],
         [467, 497],
       ],
-      platform: [168, 305],
+      // OSM pedestrian ways 1285054060, 1285054059 and 1285054058.
+      // The central opening at Forsyth carries vehicles between two walks.
+      walks: [
+        [160.4, 0.34],
+        [302.5, -0.2],
+        [331.3, -0.11],
+        [482, 0],
+      ],
+      platform: [169, 297],
       panel: 7,
     }),
   ],
   sections: [
+    {
+      id: "symphony-halls",
+      area: { ids: ["B014401", "B014573", "B014574", "B015063"] },
+      frontage: {
+        courts: undefined,
+        orielChance: 0,
+        draw: institutional({
+          brick: 0x904834,
+          trim: 0xe1d3b7,
+          sash: 0x343632,
+          pitch: 4.25,
+          storey: 4.5,
+          arches: ["B014401", "B014573"],
+          red: ["B014401", "B015063"],
+          redBrick: 0x8d3d2a,
+        }),
+      },
+    },
+    {
+      id: "symphony-plaza-apartments",
+      area: { ids: ["B015058", "B015059", "B015067"] },
+      frontage: {
+        courts: undefined,
+        facade: "commercial",
+        curtainAbove: undefined,
+        signSpacing: 14,
+        draw: precast({ axis: [0.884, 0.467], floors: 14, panel: 0xdad6c9, frameColor: 0x616669 }),
+      },
+    },
+    {
+      id: "huntington-tower",
+      area: { ids: ["B015064", "B015065"] },
+      frontage: {
+        curtainAbove: 35,
+        courts: undefined,
+        orielChance: 0,
+        apartment: false,
+        floorHeight: 3.38,
+      },
+    },
     // Brick walks alongside the reservation. Road, lawn and path masks
     // trim this band to the actual curb and landscaped quad approaches.
     {
@@ -384,6 +421,7 @@ export const profile = {
     },
     {
       id: "huntington-campus",
+      lawnCare: 0.94,
       // Keep the open quad lawn. Mix the broader crowns documented along
       // Forsyth with slender runs at tight curbs and smaller court trees.
       treeMix: {

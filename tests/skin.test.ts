@@ -57,3 +57,44 @@ test("stone classes respect cleared patches, grade and deterministic tile owners
   }
   assert.ok(bank > inland);
 });
+
+test("care changes turf coverage independently of grade and roots", () => {
+  const flat = [{ kind: "bench", radius: 1, x: 0, z: 4 }];
+  const wild = relief(lawn, flat, [], [], [], 0),
+    cut = relief(lawn, flat, [], [], [], 1);
+  assert.equal(cut.elevation(0, 4), 0);
+  assert.ok(cut.density(0, 4) > 0.6);
+  assert.equal(cut.density(0, -1), 0);
+  for (let x = -7; x < 7; x++) assert.equal(cut.elevation(x, 3), wild.elevation(x, 3));
+  const tree = relief(lawn, [{ kind: "tree", lawn: true, radius: 3, x: 0, z: 4 }], [], [], [], 1);
+  assert.equal(tree.density(0, 4), 0);
+  assert.equal(
+    groundSkin(tree, 0, 0, new Uint8ClampedArray(4 * samples * samples).fill(255)).length,
+    0,
+  );
+});
+
+test("care profiles keep holes and never extend lawns across the pavement", () => {
+  const region: MultiPolygon = [
+    [
+      [
+        [-9, -1],
+        [9, -1],
+        [9, 10],
+        [-9, 10],
+      ],
+      [
+        [-2, 2],
+        [2, 2],
+        [2, 6],
+        [-2, 6],
+      ],
+    ],
+  ];
+  const f = relief(lawn, [], [], [], [], 0, [{ shape: region, care: 1 }]);
+  const value = (x: number, z: number) =>
+    f.zones[2 * ((x - f.left) / f.cell + ((z - f.lo) / f.cell) * f.width) + 1];
+  assert.equal(value(0, 4), 128);
+  assert.equal(value(-3, 4), 255);
+  assert.equal(f.density(-8.5, 4), 0);
+});

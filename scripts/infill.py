@@ -8,6 +8,7 @@ from hashlib import blake2s
 from shapely import LineString, Point, Polygon, box, get_parts, union_all, STRtree
 from shapely.affinity import rotate
 from shapely.geometry.polygon import orient
+from frontage import fit_frontage
 from campus import extend_campus
 from district import osm_geometry, emit, local, output, rules, write_buildings, streetscape
 
@@ -19,6 +20,11 @@ def outlines(name, skip, kinds=None):
             continue
         values = list(map(float, fields[skip:]))
         yield Polygon(zip(values[::2], values[1::2])).buffer(0)
+
+
+def road_surface(paths):
+    roads = union_all([p for f in paths for p in outlines(f,1,{'road'})])
+    return roads.difference(union_all([p for f in paths for p in outlines(f,1,{'cutroad'})]))
 
 
 def parcels(boundary, roads, existing, pitch=24, depth=19):
@@ -209,7 +215,7 @@ def fenway(source):
     terrain = (target/'streets.txt').open('w')
     streets, routes, alleys = extend_streets(source, area.buffer(14), terrain)
     roads = union_all(streets + [p for p in outlines('district.txt',1,{'road'}) if p.distance(area) < 12])
-    existing = union_all([p for p in outlines('lots.txt',2) if p.distance(area)<10])
+    existing = union_all([p for p in outlines('lots.txt',2) if p.distance(area)<60])
     footprints, records = [], []
     campus = Polygon([(610,-1555),(782,-1555),(782,-1110),(580,-1080)])
     def add(lot):
@@ -248,6 +254,7 @@ def fenway(source):
                 records.pop(i)
         footprints.append(orient(shape))
         records.append((name,height))
+    roads = fit_frontage(source,target,survey,area,terrain,existing,roads,footprints,records,rules)
     island = Polygon([(329,-1052),(329,-1029),(347,-1029)])
     emit(terrain,'plaza',list(island.exterior.coords)[:-1])
     emit(terrain,'lawn',[(331,-1047),(331,-1032),(340,-1032)])

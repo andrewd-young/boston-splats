@@ -99,7 +99,7 @@ export const sciencePlaza: Landmark = {
   id: "christian-science-plaza",
   name: "Christian Science Plaza",
   anchor: [335, -745],
-  replace: ["B014402", "B014399", "B014400", "B014401", "B014392"],
+  replace: ["B014402", "B014399", "B014400", "B014392"],
   viewDistance: 660,
   support(x, z) {
     if (

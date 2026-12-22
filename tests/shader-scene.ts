@@ -4,6 +4,7 @@ import { stones } from "../src/terrain/stones.ts";
 import { streetLights } from "../src/streets/lamps.ts";
 import { presentation } from "../src/render/presentation.ts";
 import { Instances } from "../src/render/model.ts";
+import { bankPlants } from "../src/vegetation/garden.ts";
 import { meter } from "../src/streets/hardware.ts";
 import { transition } from "../src/render/lod.ts";
 import * as T from "three";
@@ -28,7 +29,7 @@ export async function renderShaders() {
   const light = await daylight(scene, 1015);
   light.follow(0, 0);
   const map = district(backBay.data, backBay.profile);
-  const { material, capture, glazing, surroundings } = await streetscape(map, light);
+  const { material, foliage, capture, glazing, surroundings } = await streetscape(map, light);
   const compile = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
@@ -92,7 +93,9 @@ export async function renderShaders() {
   scene.add(canopy.mesh, leaves.mesh);
   const props = new Instances();
   props.place(meter, [0, -1, -2], 0);
-  props.attach(scene, material);
+  props.place(bankPlants.get("shrub")!, [0, 0, -2], 0);
+  transition(foliage);
+  props.attach(scene, material, foliage);
 
   // Inspect exactly what Three submitted, before it releases the shader objects.
   let pass = "cube";

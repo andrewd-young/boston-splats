@@ -144,11 +144,14 @@ export function forecourts(
     if (draw("garden") >= rules.bedChance) continue;
     const l = entry === 0 ? width + 0.18 : 0.28,
       r = entry === bays - 1 ? length - width - 0.18 : length - 0.28;
+    const raised = w.courts?.some((c) => c.kind === "stoop");
     const fenced = draw("iron") < rules.fenceChance;
     for (const depth of w.shop
       ? [rules.depth, 0.82]
       : [rules.gardenDepth, Math.min(rules.gardenDepth, 3), rules.depth, 0.82]) {
-      if (!fit({ kind: "bed", l, r, back: 0.2, front: 0.2 + depth, fenced })) continue;
+      // Leave a light well and a maintenance strip at exposed basement windows.
+      const back = raised && depth >= 2 ? 0.86 : 0.2;
+      if (!fit({ kind: "bed", l, r, back, front: 0.2 + depth, fenced })) continue;
       if (depth >= 2.7 && r - l > 3.8 && draw("sapling") < rules.treeChance) {
         const [a, b] = point((l + r) / 2, depth - 0.38);
         if (nearby.every((s) => s.kind !== "tree" || (s.x - a) ** 2 + (s.z - b) ** 2 > 25)) {

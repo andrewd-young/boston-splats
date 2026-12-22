@@ -1,3 +1,5 @@
+import { drawPitch } from "./pitch.ts";
+import { laneMarkings } from "../streets/lanes.ts";
 import { crosswalk } from "../streets/crosswalk.ts";
 import { drawCrossings } from "./crossings.ts";
 import { bank } from "./bank.ts";
@@ -11,10 +13,14 @@ import { surfaceTest, contains, grade, random } from "../generation/geography.ts
 
 export function ground({
   courts,
+  pitches,
+  turf,
   roads,
   excavations,
   passages,
   crosswalks,
+  stops,
+  laneRuns,
   sidewalks,
   cables,
   water,
@@ -52,7 +58,7 @@ export function ground({
   for (const rings of water)
     if (!reflectiveWater.includes(rings)) batch.cap(rings, -0.01, 0x455c59);
   for (const { height, ring } of passages) batch.cap([ring], height, 0x484741, finish.metal);
-  const walk = clip.difference(strip(z, Z), roads, water, grass, paths, ...excavations);
+  const walk = clip.difference(strip(z, Z), roads, water, grass, paths, turf, ...excavations);
   // Use contrasting paving inside brick courts. Split the slab once so
   // intersections and junctions never stack coplanar path meshes.
   const paved = clip.difference(walkways, paving.pavers);
@@ -150,6 +156,7 @@ export function ground({
     details.get(key)!.draw.push(draw);
   }
 
+  for (const pitch of pitches) drawPitch(batch, pitch, detail);
   for (const cable of cables) {
     const { a, b } = cable;
     detail((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (batch) => wires(batch, cable));
@@ -216,7 +223,9 @@ export function ground({
       }
     }
   const onRoad = surfaceTest(roads);
+  laneMarkings(batch, laneRuns, surfaceTest(asphalt), roadLevel);
   for (const place of profile.landmarks ?? []) place.road?.lanes(batch, onRoad, roadLevel);
+  for (const [a, b] of stops) crosswalk(batch, a, b, onRoad, roadLevel, true);
   for (const [a, b] of crosswalks) crosswalk(batch, a, b, onRoad, roadLevel);
   for (const { u: a } of avenues)
     for (const { u: b, w: h } of crosses) {

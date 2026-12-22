@@ -37,14 +37,24 @@ export function groundSkin(field: Field, x: number, z: number, mask: Uint8Clampe
         const px = x + (i + u) * cell,
           pz = z + (j + v) * cell;
         const bank = field.shoreline(px, pz);
+        if (!bank) continue;
         const exposed = 1 - field.density(px, pz);
+        // Worn turf around trees and paths exposes loam. Reserve loose
+        // stones for the shore and keep their footprint inside the mask.
         if (exposed < 0.19) continue;
         const patch = 0.16 + 1.48 * noise(px / (spacing * 6) + step, pz / (spacing * 6) - step);
-        const share =
-          exposed * exposed * (bank * 0.9 + (step === 8 ? 0.018 : step === 4 ? 0.15 : 0.42));
+        const share = exposed * exposed * bank * (step === 8 ? 0.92 : step === 4 ? 1.05 : 1.32);
         if (hash(a, b, salt + 2) > patch * share) continue;
         const rim = step === 8 ? Math.max(0, bank - 0.86) * 6 : 0;
         const rx = spacing * (0.175 + 0.2 * hash(a, b, salt + 3)) * (1 + rim);
+        const pad = Math.ceil(rx / cell);
+        if (
+          (ix >= pad && !open(ix - pad, iz)) ||
+          (ix + pad < samples && !open(ix + pad, iz)) ||
+          (iz >= pad && !open(ix, iz - pad)) ||
+          (iz + pad < samples && !open(ix, iz + pad))
+        )
+          continue;
         const rz = rx * (0.5 + 0.46 * hash(a, b, salt + 4));
         const ry = rx * (0.32 + 0.34 * hash(a, b, salt + 5));
         const rotation = 6.283 * hash(a, b, salt + 6),

@@ -140,7 +140,9 @@ test("shared lanes follow mapped curbs and leave grade crossings unpainted", () 
     start: [0, 0],
     end: [80, 0],
     crossings: [[30, 40]],
-    busBike: { width: 3, edge: 18 },
+    verge: [4, 7],
+    dividedEdge: 18,
+    busBike: { width: 3 },
   });
   const b = new Batch();
   road.lanes(
@@ -157,4 +159,6 @@ test("shared lanes follow mapped curbs and leave grade crossings unpainted", () 
     if (x === 80) edge = Math.max(edge, z);
   }
   assert.ok(edge > 18.8);
+  // The first white dash lies midway between the median and bus lane.
+  assert.ok(b.positions.some((v, i) => i % 3 === 2 && Math.abs(Math.abs(v) - 10.5) < 0.15));
 });

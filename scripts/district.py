@@ -5,7 +5,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from math import ceil
-from shapely import LineString, Point, Polygon, box, get_parts, union_all, line_merge, STRtree
+from shapely import prepare, LineString, Point, Polygon, box, get_parts, union_all, line_merge, STRtree
 from shapely.geometry.polygon import orient
 
 
@@ -332,6 +332,7 @@ def city():
     streets = []
     routes = []
     alleys = []
+    street_edges = []
     lighting = []
     trunks = []
     district = box(*rules['streetBounds'])
@@ -364,6 +365,11 @@ def city():
             alley = attrs['cfcc'] in parking['serviceClasses']
             width = parking['serviceHalfWidth'] if alley else widths.get(name, 5.6 if name else 3.2)
             streets.append(part.buffer(width, quad_segs=3))
+            # Roof outlines include eaves and elevated structures. Keep a
+            # margin for trim at street level, including in service alleys.
+            if (alley or attrs['cfcc'] in rules['surfaceClasses']) and not (
+                    attrs['f_zlev'] or attrs['t_zlev']):
+                street_edges.append(streets[-1])
             if alley:
                 alleys.append(part)
             if (alley or (attrs['cfcc'] in parking['classes'] and name and
@@ -381,6 +387,8 @@ def city():
     park_layers(terrain)
     footprints = []
     records = []
+    clearance = union_all(street_edges).buffer(.65, quad_segs=2)
+    prepare(clearance)
     for path in sorted(source.glob('bb-roofs-*.json')):
         for item in json.loads(path.read_text())['features']:
             tags = item['attributes']
@@ -389,8 +397,15 @@ def city():
             for part in get_parts(shape):
                 if part.area < 4:
                     continue
-                footprints.append(orient(part.simplify(.84)))
-                records.append((tags['BLD_ID'],round(h if h>2 else 12,1)))
+                footprint = part.simplify(.84)
+                key = tags['BLD_ID']
+                trim = key not in square_ids and key not in buildings['custom'] and clearance.intersects(footprint)
+                if trim:
+                    footprint = footprint.difference(clearance)
+                for block in get_parts(footprint):
+                    if not trim or block.area >= 4:
+                        footprints.append(orient(block))
+                        records.append((key,round(h if h>2 else 12,1)))
     plan=(output/'lots.txt').open('w')
     tree = write_buildings(plan, lots, terrain, footprints, records, roads, alleys, square_ids, buildings)
     with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:

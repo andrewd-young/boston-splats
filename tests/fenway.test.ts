@@ -1,26 +1,11 @@
-import { readFileSync } from "node:fs";
+import { drawPitch } from "../src/terrain/pitch.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { profile } from "../src/neighborhoods/profile.ts";
-import { district } from "../src/generation/district.ts";
 import { contains } from "../src/generation/geography.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
+import { map } from "./city.ts";
 
-const read = (...names: string[]) =>
-  names.map((name) => readFileSync("data/" + name + ".txt", "utf8")).join("\n");
-const map = district(
-  {
-    blocks: read("blocks", "fenway/blocks"),
-    lots: read("lots", "fenway/lots"),
-    streets: read("district", "fenway/streets"),
-    fixtures: read("back-bay/fixtures", "fenway/plaza", "back-bay/crosswalks", "fenway/crosswalks"),
-    trees: read("trees"),
-    core: read("square-ids"),
-    skyline: read("cambridge"),
-    river: read("waterfront"),
-  },
-  profile,
-);
 test("Mass Ave sidewalks, campus streets and the shared map seam remain open", () => {
   for (const z of [-963, -940])
     for (let x = -65; x < 398; x += 0.5) assert.notEqual(map.floor(x, z), undefined);
@@ -46,7 +31,7 @@ test("Mass Ave sidewalks, campus streets and the shared map seam remain open", (
 });
 test("the plaza replaces surveyed roofs, keeps a level pool and leaves both walks open", () => {
   const place = map.landmarks.find((l) => l.id === "christian-science-plaza")!;
-  assert.equal(new Set(place.lots.map((l) => l.id)).size, 5);
+  assert.equal(new Set(place.lots.map((l) => l.id)).size, 4);
   assert.ok(!map.facades.some((w) => place.replace?.includes(w.id)));
   const b = new Batch();
   place.asset(b, { anchor: place.anchor, lots: place.lots, water: map.water });
@@ -76,6 +61,14 @@ test("the median reserves both tracks, opens the crossings and ramps to each pla
   ];
   assert.ok(contains([cut], ...at(45, 0)));
   for (const u of [20, 120, 220, 280, 355]) assert.equal(map.floor(...at(u, 0)), undefined);
+  // OSM 1285054060 runs diagonally from Krentzman to Opera Place.
+  // Both painted legs stop at the median and the path clears the sign.
+  for (const d of [-19.5, -7.15, 7.15, 19.5]) {
+    const [x, z] = at(160.4 + 0.34 * d, d);
+    assert.ok(rail.crosswalks!.flat().some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.1));
+  }
+  for (let d = -27; d <= 21; d += 0.25)
+    assert.notEqual(map.floor(...at(160.4 + 0.34 * d, d)), undefined);
   for (const u of [158, 317])
     for (let d = -10; d < 10; d += 0.25) assert.equal(map.floor(...at(u, d)), -0.14);
   for (const side of [-1, 1]) {
@@ -116,6 +109,26 @@ test("Mass Ave never requests boutique assets or sign blades", () => {
   assert.ok(front.every((w) => !w.shop));
 });
 
+test("Symphony retains surveyed roof steps, distinct facades and a continuous sidewalk", () => {
+  const heights = (id: string) =>
+    map.roofs
+      .filter((l) => l.id === id)
+      .map((l) => l.top)
+      .sort((a, b) => a - b);
+  assert.deepEqual(heights("B014573"), [12.5, 13.9, 25]);
+  assert.ok(Math.max(...heights("B015064")) > 110);
+  assert.ok(map.facades.some((w) => w.id === "B015059" && w.base === 51.8 && w.top === 56.3));
+  assert.ok(map.facades.some((w) => w.id === "B015064" && w.kind === "glass"));
+  assert.ok(map.facades.some((w) => w.id === "B014401" && w.style?.draw));
+  assert.ok(map.facades.some((w) => w.id === "B015058" && w.top > 50 && !w.style?.curtainAbove));
+  for (let u = 0; u <= 20; u += 0.5)
+    for (const d of [-0.6, 0, 0.6]) {
+      const x = 450 + u * 0.465 + d * 0.885,
+        z = -882 - u * 0.885 + d * 0.465;
+      assert.equal(map.floor(x, z), 0, [x, z].join());
+      assert.ok(!contains(map.roads, x, z));
+    }
+});
 test("Symphony supports continuous travel below Mass Ave and across its deck", () => {
   const pass = map.landmarks.find((l) => l.id === "symphony-underpass")!;
   const length = Math.hypot(134, 255);
@@ -133,6 +146,12 @@ test("Symphony supports continuous travel below Mass Ave and across its deck", (
     }
   }
   for (let d = -15; d < 15; d += 0.25) assert.equal(map.floor(...at(140, d)), -0.14);
+  for (const u of [127, 154]) {
+    assert.equal(map.floor(...at(u, 0)), 0);
+    assert.ok(!contains(map.roads, ...at(u, 0)));
+    assert.ok(map.floor(...at(u, 2.8), -5)! < -5);
+    for (const side of [-1, 1]) assert.equal(map.floor(...at(u, side * 12)), -0.14);
+  }
   assert.equal(map.floor(...at(40, 6.1)), undefined);
   assert.equal(map.floor(...at(40, 0)), undefined);
   assert.ok(contains(map.excavations, ...at(40, 0)));
@@ -188,6 +207,12 @@ test("formal lawns preserve the plaza tree line and a clear quad sightline", () 
   assert.equal(map.floor(236, -932.15), undefined);
   const q = map.landmarks.find((l) => l.id === "krentzman")!;
   const [x, z] = q.anchor;
+  const signBed = map.sites.find(
+    (s) => s.kind === "border" && s.borderDepth && Math.hypot(s.x - x, s.z - z) < 32,
+  )!;
+  assert.ok(signBed);
+  assert.equal(map.floor(signBed.x, signBed.z), undefined);
+  assert.notEqual(map.floor(signBed.x - 0.99, signBed.z - 0.15), undefined);
   assert.ok(contains(map.grass, x, z));
   assert.ok(!map.sites.some((s) => s.kind === "tree" && Math.hypot(x - s.x, z - s.z) < 13));
   for (const [dx, dz, run] of [
@@ -445,4 +470,63 @@ test("the science bridge garden keeps raised roots on soil and seats around tree
   place.asset(batch, { lots: [], anchor: place.anchor, water: map.water });
   assert.ok(batch.positions.every(Number.isFinite));
   assert.ok(batch.courses.some((f, i) => i % 3 === 2 && f === finish.soil));
+});
+
+test("wide approaches in both neighborhoods face incoming traffic from clear curbs", () => {
+  for (const x of [-401, 83]) {
+    const mast = map.sites.find((s) => s.kind === "signal" && Math.hypot(s.x - x, s.z + 962) < 10);
+    assert.ok(mast);
+    assert.equal(map.floor(mast.x, mast.z), 0);
+    assert.ok(Math.cos(mast.angle!) > 0.95);
+    assert.ok(contains(map.roads, mast.x, mast.z + 3));
+    assert.ok(map.stops.some(([a, b]) => Math.abs(b[0] - x + 3) < 0.3 && a[1] < b[1]));
+  }
+});
+
+test("the slab uses grouped windows on long elevations and a narrow stair light at the ends", () => {
+  const walls = map.facades.filter((w) => w.id === "B015058" && !w.base);
+  const counts = new Set<number>();
+  for (const w of walls) {
+    const draw = w.style?.draw;
+    assert.ok(draw);
+    const windows = (near: boolean) => {
+      const b = new Batch();
+      draw(b, w, near);
+      assert.ok(b.positions.every(Number.isFinite));
+      return b.courses.filter((v, i) => i % 12 === 2 && v === finish.room).length;
+    };
+    const n = windows(false);
+    assert.equal(n, windows(true));
+    counts.add(n);
+  }
+  assert.ok(counts.has(13) && counts.has(26));
+  assert.ok(walls.some((w) => w.panel !== undefined));
+});
+
+test("maintained turf, field gates and markings follow the imported pitch axes", () => {
+  assert.ok(map.lawnCareAt(917, -1553) > map.lawnCareAt(-651, 94));
+  for (const [id, sport] of [
+    ["677129698", "soccer"],
+    ["677129699", "american_football"],
+    ["173544916", "soccer"],
+  ]) {
+    const field = map.pitches.find((p) => p.id === id)!;
+    assert.equal(field.sport, sport);
+    assert.ok(field.length > 90 && field.width > 45);
+    assert.equal(map.floor(...field.center), 0);
+    assert.ok(!contains(map.grass, ...field.center));
+    assert.equal(map.terrain.density(...field.center), 0);
+    assert.ok(!map.sites.some((s) => contains([[field.ring]], s.x, s.z)));
+    const r = field.runs.find(
+      (s, i) =>
+        i > 0 && Math.hypot(s.a[0] - field.runs[i - 1].b[0], s.a[1] - field.runs[i - 1].b[1]) > 1,
+    )!;
+    assert.ok(r);
+    assert.equal(map.floor(r.a[0] + r.ux, r.a[1] + r.uz), undefined);
+    assert.equal(map.floor(r.a[0] - 1.6 * r.ux, r.a[1] - 1.6 * r.uz), 0);
+    const batch = new Batch();
+    drawPitch(batch, field, (_x, _z, draw) => draw(batch));
+    assert.equal(batch.courses[2], sport === "soccer" ? finish.soccer : finish.football);
+    assert.ok(batch.positions.every(Number.isFinite));
+  }
 });

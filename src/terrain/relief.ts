@@ -1,4 +1,4 @@
-import type { MultiPolygon } from "polygon-clipping";
+import type { MultiPolygon, Polygon } from "polygon-clipping";
 import type { Site, Span } from "../generation/geography.ts";
 
 function hash(i: number, j: number) {
@@ -24,6 +24,8 @@ export function relief(
   spans: Span[],
   paths: MultiPolygon = [],
   water: MultiPolygon = [],
+  defaultCare = 0.5,
+  lawns: { shape: MultiPolygon; care: number }[] = [],
 ) {
   const cell = 0.5;
   const rings = grass.flat(),
@@ -37,22 +39,45 @@ export function relief(
   const height = (Math.ceil(Math.max(...points.map((p) => p[1]))) - lo + 4) * 2;
   const distance = new Uint8Array(width * height),
     cover = new Uint8Array(width * height),
-    rise = new Uint8Array(width * height);
-  for (const ring of rings) {
+    rise = new Uint8Array(width * height),
+    zones = new Uint8Array(2 * width * height);
+  function scan(polygon: Polygon, paint: (start: number, end: number) => void) {
     const rows = new Map<number, number[]>();
-    for (let k = 1; k < ring.length; k++) {
-      const [x, z] = ring[k - 1],
-        [u, v] = ring[k];
-      for (let j = Math.ceil((Math.min(z, v) - lo) / cell); j < (Math.max(z, v) - lo) / cell; j++) {
-        if (!rows.has(j)) rows.set(j, []);
-        rows.get(j)!.push(Math.ceil((x + ((u - x) * (lo + j * cell - z)) / (v - z) - left) / cell));
+    for (const ring of polygon)
+      for (let k = 0, prev = ring.length - 1; k < ring.length; prev = k++) {
+        const [x, z] = ring[prev],
+          [u, v] = ring[k];
+        for (
+          let j = Math.max(0, Math.ceil((Math.min(z, v) - lo) / cell));
+          j < Math.min(height, (Math.max(z, v) - lo) / cell);
+          j++
+        ) {
+          if (!rows.has(j)) rows.set(j, []);
+          rows
+            .get(j)!
+            .push(Math.ceil((x + ((u - x) * (lo + j * cell - z)) / (v - z) - left) / cell));
+        }
       }
-    }
     for (const [j, hits] of rows) {
       hits.sort((a, b) => a - b);
       for (let m = 0; m < hits.length; m += 2)
-        for (let i = hits[m]; i < hits[m + 1]; i++) distance[j * width + i] ^= 32;
+        paint(j * width + Math.max(0, hits[m]), j * width + Math.min(width, hits[m + 1]));
     }
+  }
+  // Reuse the same scanlines for profile areas, including their holes.
+  // Reserve zero for paving. Store 0–100% care until the density pass.
+  const code = (care: number) => 1 + Math.round(100 * Math.min(1, Math.max(0, care)));
+  for (const polygon of grass)
+    scan(polygon, (start, end) => {
+      distance.fill(32, start, end);
+      cover.fill(code(defaultCare), start, end);
+    });
+  for (const { shape, care } of lawns) {
+    const value = code(care);
+    for (const polygon of shape)
+      scan(polygon, (start, end) => {
+        for (let i = start; i < end; i++) if (cover[i]) cover[i] = value;
+      });
   }
   // Soften the relief to zero near fixed surfaces and furniture.
   function clear(x: number, z: number, r: number) {
@@ -93,7 +118,7 @@ export function relief(
   }
   for (let k = 0; k < distance.length; k++) {
     const d = distance[k];
-    if (!d) continue;
+    if (!cover[k]) continue;
     const x = left + (k % width) * cell,
       z = lo + Math.floor(k / width) * cell;
     const broad = noise(x * 0.087, z * 0.087),
@@ -101,10 +126,14 @@ export function relief(
       fine = noise(x * 1.25, z * 1.25);
     const lift = 0.026 + 0.34 * broad * broad + 0.064 * clump;
     // Shorter wavelengths continue into the shoulders, keeping the boundary fixed.
-    const hummock = (0.012 + 0.043 * fine * fine) * smooth(Math.min(1, (d - 1) / 2));
+    const hummock = (0.012 + 0.043 * fine * fine) * smooth(Math.max(0, Math.min(1, (d - 1) / 2)));
     rise[k] = Math.round(500 * (hummock + lift * smooth(Math.min(1, Math.max(0, (d - 2) / 8)))));
-    cover[k] =
-      255 * Math.min(1, (0.19 + 0.78 * clump + 0.31 * fine) * Math.min(1, d * 0.58 + 0.19 * fine));
+    const care = (cover[k] - 1) / 100;
+    zones[2 * k + 1] = care * 127;
+    const wild = Math.min(1, 0.19 + 0.78 * clump + 0.31 * fine);
+    const mown = 0.69 + 0.16 * clump + 0.12 * fine;
+    const edge = d < 2 ? 0.77 + 0.16 * care + 0.07 * fine : 1;
+    cover[k] = 255 * edge * (wild + (mown - wild) * care);
   }
   for (const { x, z, lawn, radius } of sites)
     if (lawn) {
@@ -145,7 +174,13 @@ export function relief(
         }
     }
   }
-  for (let k = 0; k < cover.length; k++) cover[k] *= 1 - (0.78 * distance[k]) / 255;
+  // Red carries root wear and grass cover. The second channel runs
+  // from wet shoreline through natural grass to closely cut lawn.
+  for (let k = 0; k < cover.length; k++) {
+    cover[k] *= 1 - (0.78 * distance[k]) / 255;
+    zones[2 * k] = cover[k];
+    zones[2 * k + 1] = distance[k] ? 128 - distance[k] * 0.5 : 128 + zones[2 * k + 1];
+  }
   function sample(field: Uint8Array, x: number, z: number) {
     const u = (x - left) / cell,
       v = (z - lo) / cell,
@@ -164,8 +199,7 @@ export function relief(
     lo,
     width,
     height,
-    cover,
-    bank: distance,
+    zones,
     cell,
     elevation: (x: number, z: number) => sample(rise, x, z) / 500,
     shoreline: (x: number, z: number) => sample(distance, x, z) / 255,

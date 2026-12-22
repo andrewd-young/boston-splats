@@ -19,13 +19,7 @@ export function planFrontages(
 ) {
   const [, awnings, signs] = fixtures.find(([kind]) => kind === "retail") ?? [];
   for (const w of walls) {
-    if (
-      !w.street ||
-      w.rear ||
-      w.base ||
-      (w.kind !== "brick" && w.kind !== "shop" && !(w.kind === "commercial" && w.style?.apartment))
-    )
-      continue;
+    if (w.base || (!w.street && !w.rear)) continue;
     const [x, z] = w.a,
       dx = w.b[0] - x,
       dz = w.b[1] - z,
@@ -40,6 +34,13 @@ export function planFrontages(
       }
       return true;
     };
+    // Standard stoops project 2.2 m, fire escape landings 1.4 m.
+    if (w.rear || w.entry) w.tight = !fits(w.rear ? 1.5 : 2.35);
+    if (
+      w.rear ||
+      (w.kind !== "brick" && w.kind !== "shop" && !(w.kind === "commercial" && w.style?.apartment))
+    )
+      continue;
     if (
       length > 6 &&
       w.top >= 7 &&
@@ -91,6 +92,13 @@ export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
   }
   for (const { w, x, z } of fronts) {
     if (w.panel !== undefined || Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) < 5) continue;
+    // Leave space for glazed lobbies along continuous podium storefronts.
+    const spacing = w.style?.signSpacing;
+    if (
+      spacing &&
+      fronts.some((f) => f.w.panel !== undefined && Math.hypot(f.x - x, f.z - z) < spacing)
+    )
+      continue;
     const nearby = fronts.filter((f) => Math.hypot(f.x - x, f.z - z) < 32);
     const options = signs.generic.filter((p) => !nearby.some((f) => f.w.panel === p));
     if (options.length) w.panel = options[seed("fascia:" + w.id + w.a.join()) % options.length];

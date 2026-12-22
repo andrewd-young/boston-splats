@@ -1,3 +1,5 @@
+import { pitch, type Pitch } from "./pitches.ts";
+import { lanePlan } from "../streets/lanes.ts";
 import { courtyardTrees, planTrees } from "./trees.ts";
 import { planCrosswalks } from "./crosswalks.ts";
 import { crossings, type Run } from "./crossings.ts";
@@ -41,6 +43,7 @@ export function district(
     skyline = "",
     core = "",
     streets,
+    lanes = "",
     river = "",
     fixtures,
     trees = "",
@@ -49,12 +52,14 @@ export function district(
 ) {
   const { bounds } = profile;
   const fixtureRows = rows(fixtures);
+  const pitches: Pitch[] = [];
   const walls: Wall[] = [],
     sites: Site[] = [],
     roofs: Lot[] = [],
     runs: Run[] = [];
   const obstacles = new Map<string, Point[][]>();
   const streetRows = rows(streets);
+  const { runs: laneRuns, reserved } = lanePlan(rows(lanes));
   const rears = new Set(
     streetRows
       .filter(([k]) => k === "rear")
@@ -135,6 +140,10 @@ export function district(
       sites.push({ kind: type, x: +x, z: +z, radius: +radius, angle: +angle });
       continue;
     }
+    if (kind === "turf") {
+      pitches.push(pitch(args[0], args[1], points(args.slice(2).map(Number))));
+      continue;
+    }
     const v = args.map(Number);
     if (kind === "screened" || kind === "span" || kind === "ramp" || kind === "dock") {
       const [width, start, end, ...coords] = v,
@@ -203,14 +212,16 @@ export function district(
   }
   const lines = profile.landmarks?.flatMap((l) => (l.transit ? [l.transit] : [])) ?? [];
   for (const line of lines) (layers.road ??= []).push(line.median);
+  const turf: MultiPolygon = pitches.map((p) => [p.ring]);
+  const onTurf = surfaceTest(turf);
   const roads = merge("road"),
     water = merge("basin"),
-    paths = clip.difference(merge("path"), water, roads),
-    walkways = clip.difference(merge("walkway"), roads, water),
+    paths = clip.difference(merge("path"), water, roads, turf),
+    walkways = clip.difference(merge("walkway"), roads, water, turf),
     decks = merge("deck"),
     publicParks = merge("park"),
     plazas = merge("plaza"),
-    parks = clip.difference(merge("grass"), paths, walkways, roads, water, decks),
+    parks = clip.difference(merge("grass"), paths, walkways, roads, water, decks, turf),
     // Formal lawns have deliberate tree rows and clear sightlines.
     grass = [
       ...parks,
@@ -221,6 +232,7 @@ export function district(
         roads,
         water,
         decks,
+        turf,
         parks,
       ),
     ];
@@ -281,6 +293,7 @@ export function district(
     z >= bounds[1] &&
     z <= bounds[3] &&
     !blocked(x, z) &&
+    !onTurf(x, z) &&
     !onRoad(x, z) &&
     deck(spans, x, z) === undefined;
   planFrontages(
@@ -321,8 +334,10 @@ export function district(
     onSurface,
     blocked,
     crosswalks.blocksParking,
+    reserved,
   );
   for (const road of corridors) road.furnish(onRoad, place);
+  const stops = crosswalks.approaches(place);
   courtyardTrees(
     walls,
     local.mixAt,
@@ -335,6 +350,7 @@ export function district(
   for (let i = sites.length - 1; i >= 0; i--) {
     const { kind, x, z } = sites[i];
     if (
+      onTurf(x, z) ||
       (kind === "tree" && !local.allowParkTree(x, z)) ||
       (sites[i].level === undefined && local.landmarks.some((l) => l.support?.(x, z) !== undefined))
     )
@@ -355,7 +371,7 @@ export function district(
   );
   planTrees(sites, spans, blocked, local.mixAt);
   const partitions = sites.filter((s) => s.kind === "stockade");
-  const terrain = relief(grass, sites, spans, paths, water);
+  const terrain = relief(grass, sites, spans, paths, water, profile.lawnCare, local.lawns);
   const pavement = pathField(trails);
   function floor(x: number, z: number, previous?: number) {
     if (x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3] || blocked(x, z)) return;
@@ -363,6 +379,8 @@ export function district(
     const y = deck(spans, x, z, previous);
     if (y !== undefined) return y;
     if (inWater(x, z)) return;
+    for (const field of pitches) if (field.fence(x, z)) return;
+    if (onTurf(x, z)) return 0;
     for (const landmark of local.landmarks) {
       const y = landmark.support?.(x, z, previous);
       if (y !== undefined) return y ?? undefined;
@@ -384,6 +402,8 @@ export function district(
   return {
     ...local,
     crosswalks: crosswalks.lines,
+    stops,
+    laneRuns,
     passages,
     excavations: [...cuts, ...corridors.flatMap((c) => c.cuts)],
     trails,
@@ -396,6 +416,8 @@ export function district(
     roads,
     water,
     grass,
+    pitches,
+    turf,
     publicParks,
     plazas,
     paths,

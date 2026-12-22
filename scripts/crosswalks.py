@@ -3,8 +3,8 @@ from collections import defaultdict
 from pathlib import Path
 import json
 import sys
-from shapely import LineString, Point, box, prepare, union_all
-from infill import outlines
+from shapely import LineString, Point, box, prepare
+from infill import road_surface
 from campus import coverage
 from district import emit, local, output, rules
 
@@ -14,7 +14,7 @@ def junctions(features, boundary):
     for item in features:
         attrs = item['properties']
         name = attrs['st_name']
-        if not item['geometry'] or not name or attrs['cfcc'] not in rules['parking']['classes']:
+        if not item['geometry'] or not name or attrs['cfcc'] not in rules['parking']['classes'] + ['A25']:
             continue
         coords = [local(*p[:2]) for p in item['geometry']['coordinates']]
         for path,level in [(coords,attrs['f_zlev']), (coords[::-1],attrs['t_zlev'])]:
@@ -60,10 +60,10 @@ if __name__=='__main__':
     features = json.loads((Path(sys.argv[1])/'bb-sam.json').read_text())['features']
     # Keep the two survey extents independent for the standalone Back Bay map.
     bounds = box(*rules['streetBounds'])
-    roads = list(outlines('district.txt',1,{'road'}))
+    paths = ['district.txt']
     for path,boundary in [('back-bay',bounds), ('fenway',box(-118,-1555,782,-850).union(coverage).difference(bounds))]:
         if path=='fenway':
-            roads.extend(outlines('fenway/streets.txt',1,{'road'}))
+            paths.append('fenway/streets.txt')
         with (output/path/'crosswalks.txt').open('w') as out:
-            for stripe in crossings(features,union_all(roads),boundary):
+            for stripe in crossings(features,road_surface(paths),boundary):
                 emit(out,'crosswalk',stripe.coords)

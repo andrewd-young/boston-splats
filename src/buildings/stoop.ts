@@ -199,3 +199,51 @@ export function entrance() {
   m.block([0, 0.013, 0.11], [1.43, 0.032, 0.256], 0.008, 0x857968, f.granite);
   return m.build();
 }
+
+// Wall plate, short return arm and glazed carriage lantern.
+export function lantern() {
+  const m = new Model();
+  m.block([0, 0, 0.04], [0.12, 0.29, 0.085], 0.009, iron, f.metal);
+  m.block([0, 0.12, 0.16], [0.03, 0.032, 0.28], 0.003, iron, f.metal);
+  m.turn(
+    [0, 0, 0.28],
+    [
+      [0.008, -0.29],
+      [0.04, -0.25],
+      [0.11, -0.22],
+      [0.11, -0.195],
+      [0.095, -0.19],
+    ],
+    iron,
+    f.metal,
+    undefined,
+    8,
+  );
+  m.cylinder([0, -0.07, 0.28], 0.096, 0.26, 0xe9c58e, undefined, 8, f.illuminated);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    m.cylinder(
+      [0.096 * Math.cos(a), -0.07, 0.28 + 0.096 * Math.sin(a)],
+      0.008,
+      0.27,
+      iron,
+      undefined,
+      5,
+    );
+  }
+  m.turn(
+    [0, 0, 0.28],
+    [
+      [0.13, 0.052],
+      [0.13, 0.075],
+      [0.04, 0.14],
+      [0.019, 0.18],
+      [0, 0.19],
+    ],
+    iron,
+    f.metal,
+    undefined,
+    8,
+  );
+  return m.build();
+}

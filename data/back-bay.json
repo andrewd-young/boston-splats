@@ -17,6 +17,7 @@
     "Back": 2.9,
     "Dartmouth": 6.8
   },
+  "surfaceClasses": ["A21", "A25", "A31", "A35", "A40", "A41"],
   "parking": {
     "classes": ["A31", "A41", "A40"],
     "maxHalfWidth": 8,

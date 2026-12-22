@@ -98,7 +98,7 @@ export const harvard: Landmark = {
             at(x + 2.9, 7.016, side * 4.04),
             at(x, 7.016, side * 4.04),
             0xe2ddcb,
-            finish.paint,
+            finish.roadPaint,
           );
           box(x - 0.07, x + 0.07, 7, 7.68, d - 0.06, d + 0.06, steel);
         }

@@ -19,6 +19,7 @@ export type Wall = {
   panel?: number;
   oriel?: boolean;
   entry?: boolean;
+  tight?: boolean;
   rear?: boolean;
 };
 export type Site = {
@@ -27,6 +28,7 @@ export type Site = {
   z: number;
   radius: number;
   level?: number;
+  borderDepth?: number;
   lawn?: boolean;
   garden?: boolean;
   habit?: Habit;

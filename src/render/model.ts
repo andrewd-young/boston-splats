@@ -163,9 +163,14 @@ export class Instances {
     if (!this.placements.has(design)) this.placements.set(design, []);
     this.placements.get(design)!.push({ matrix, color });
   }
-  attach(group: T.Object3D, material: T.Material) {
+  attach(group: T.Object3D, material: T.Material, foliage = material) {
     for (const [design, poses] of this.placements) {
-      const mesh = new T.InstancedMesh(shared(design), material, poses.length);
+      const geometry = shared(design);
+      const mesh = new T.InstancedMesh(
+        geometry,
+        geometry.userData.foliage ? foliage : material,
+        poses.length,
+      );
       if (design.distant) {
         const proxy = shared(design.distant);
         variants.set(mesh, [mesh.geometry, proxy]);

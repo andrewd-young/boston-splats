@@ -1,6 +1,6 @@
 import { assignSigns } from "./architecture.ts";
 import clip, { type MultiPolygon } from "polygon-clipping";
-import { contains, type Lot, type Wall } from "./geography.ts";
+import { surfaceTest, contains, type Lot, type Wall } from "./geography.ts";
 import type { Neighborhood } from "./neighborhood.ts";
 
 // Resolve once, before planting or meshing. Keep source footprints for the map
@@ -32,6 +32,14 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
   const sections = (profile.sections ?? []).map((section) => {
     claim(section.id);
     const { area } = section;
+    if ("ids" in area) {
+      const buildings = new Set(area.ids);
+      const shape: MultiPolygon = roofs
+        .filter((lot) => buildings.has(lot.id))
+        .map((lot) => [lot.ring]);
+      if (!shape.length) throw new Error("Unresolved section " + section.id);
+      return { ...section, shape, buildings };
+    }
     const shape = Array.isArray(area) ? area : plazas.filter((p) => contains([p], ...area.plazaAt));
     if (!shape.length || (!Array.isArray(area) && shape.length !== 1))
       throw new Error("Unresolved section " + section.id);
@@ -76,28 +84,46 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
         w.style = { ...profile.frontage, draw: podium.draw, courts: undefined };
   }
   for (const w of walls) {
-    if (w.style?.draw) {
-      w.kind = w.style.facade === "stone" ? "stone" : "custom";
-      continue;
+    const style = w.style;
+    if (!style?.draw && w.kind !== "brick" && w.kind !== "shop") continue;
+    if (style?.draw) w.kind = "custom";
+    if (style?.facade === "stone") w.kind = "stone";
+    else if (style?.facade === "commercial" && w.street && !w.rear && !w.base) {
+      // A short return exposed by curb clipping cannot fit a shopfront.
+      if (w.top > 3 && Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 3) w.kind = "commercial";
+      else if (!style.draw) w.kind = "brick";
     }
-    if (w.kind !== "brick" && w.kind !== "shop") continue;
-    if (w.style?.facade === "stone") w.kind = "stone";
-    else if (
-      w.style?.facade === "commercial" &&
-      w.street &&
-      !w.rear &&
-      !w.base &&
-      w.top > 3 &&
-      Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 3
-    )
-      w.kind = "commercial";
   }
+  const lawns = sections.flatMap((s) =>
+    s.lawnCare === undefined
+      ? []
+      : [{ shape: s.shape, care: s.lawnCare, inside: surfaceTest(s.shape) }],
+  );
   const treeRules = sections.reverse().filter((section) => section.parkTrees !== undefined);
+  const lawnCareAt = (x: number, z: number) => {
+    for (let i = lawns.length - 1; i >= 0; i--) if (lawns[i].inside(x, z)) return lawns[i].care;
+    return profile.lawnCare ?? 0.5;
+  };
   const planting = sections.filter((s) => s.treeMix);
+  const borders = sections.filter((s) => s.defaults?.planting || s.frontage?.planting);
+  const borderAt = (x: number, z: number) => {
+    const section = borders.find((s) => contains(s.shape, x, z));
+    return section?.frontage?.planting ?? section?.defaults?.planting ?? profile.frontage.planting;
+  };
   const mixAt = (x: number, z: number) => planting.find((s) => contains(s.shape, x, z))?.treeMix;
   const allowParkTree = (x: number, z: number) =>
     treeRules.find((s) => contains(s.shape, x, z))?.parkTrees ?? true;
   const facades = walls.filter((w) => !replaced(w));
   assignSigns(facades, profile.shopSigns);
-  return { mixAt, allowParkTree, landmarks, replaced, paving, facades };
+  return {
+    lawns,
+    lawnCareAt,
+    borderAt,
+    mixAt,
+    allowParkTree,
+    landmarks,
+    replaced,
+    paving,
+    facades,
+  };
 }

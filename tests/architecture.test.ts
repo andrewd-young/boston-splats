@@ -120,6 +120,16 @@ test("residential stairs match the high sill only where the front walk fits", ()
   const plan = forecourts([home], [], style, () => true);
   const runUp = home.courts!.find((c) => c.kind === "stoop")!;
   assert.ok(runUp);
+  const bed = home.courts!.find((c) => c.kind === "bed")!;
+  assert.ok(bed.back >= 0.8);
+  const batch = new Batch();
+  frontage(batch, home, style, new Instances());
+  assert.ok(
+    batch.positions.some(
+      (x, i) =>
+        i % 3 === 0 && x < 4 && batch.positions[i + 1] < 1 && batch.courses[i + 2] === finish.room,
+    ),
+  );
   const z = home.a[1] + (runUp.l + runUp.r) / 2;
   for (let i = 0; i < 9; i++)
     assert.equal(plan.level(4 + runUp.front - (i + 0.5) * tread, z), (i + 1) * rise);
@@ -178,4 +188,61 @@ test("recessed glazing retains the same room and full pane coordinates at both d
   const close = rooms(true);
   assert.ok(new Set(close).size > 4);
   assert.deepEqual(close, rooms(false));
+});
+
+test("rowhouse dormers retain their ridge and room positions through detail changes", () => {
+  const wall = { ...store(), kind: "brick", entry: true };
+  const rowhouse = { mansardChance: 1, copper: 0x48776a, stone: 0xa58269 };
+  const panes = (near: boolean, enabled: boolean) => {
+    const b = new Batch();
+    frontage(
+      b,
+      wall,
+      { ...style, rowhouse: enabled ? rowhouse : undefined },
+      near ? new Instances() : undefined,
+    );
+    assert.ok(b.positions.every(Number.isFinite));
+    const windows = [];
+    for (let i = 0; i < b.courses.length; i += 12)
+      if (b.courses[i + 2] === finish.room && b.positions[i + 1] > 12 && b.positions[i] > 4.5)
+        windows.push(...b.positions.slice(i, i + 12));
+    assert.ok(b.positions.every((v, i) => i % 3 !== 1 || v < 16.15));
+    return windows;
+  };
+  const near = panes(true, true);
+  assert.ok(near.length >= 24);
+  assert.deepEqual(near, panes(false, true));
+  assert.deepEqual(panes(true, false), []);
+});
+
+test("curtain panel seams follow the actual floor count and fin pitch", () => {
+  const b = new Batch();
+  frontage(
+    b,
+    { ...store(), kind: "glass", top: 68 },
+    { ...style, curtainAbove: 30, floorHeight: 3.4 },
+  );
+  const i = b.courses.findIndex((v, j) => j % 3 === 2 && v === finish.curtain) - 2;
+  assert.ok(i >= 0);
+  assert.equal(b.courses[i + 3], Math.round(10 / 1.52) * 1.52);
+  assert.ok(Math.abs(b.courses[i + 7] - b.courses[i + 1] - 19 * 3.96) < 1e-9);
+});
+
+test("pale apartment piers have a single uninterrupted stone across each internal bay joint", () => {
+  const w: Wall = { ...store(), kind: "brick", entry: true };
+  const batch = new Batch();
+  frontage(batch, w, { ...style, apartment: true, bricks: [0xe5dcc4] }, new Instances());
+  const widths = [];
+  for (let k = 0; k < batch.positions.length; k += 12) {
+    if (
+      batch.courses[k + 2] !== finish.granite ||
+      Math.abs(batch.positions[k] - 4.08) > 0.001 ||
+      Math.abs(batch.positions[k + 3] - 4.08) > 0.001
+    )
+      continue;
+    if (Math.abs(batch.positions[k + 1] - 0.35) > 0.04) continue;
+    widths.push(Math.abs(batch.positions[k + 2] - batch.positions[k + 5]));
+  }
+  assert.equal(widths.filter((v) => Math.abs(v - 0.29) < 0.001).length, 2);
+  assert.ok(widths.some((v) => Math.abs(v - 0.58) < 0.001));
 });

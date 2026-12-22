@@ -27,6 +27,17 @@ for (const s of [-1, 1]) {
   for (const d of [36, 76]) place("planter", 160 + s * 7, d);
 }
 
+// Low flowering strip below the Huntington Avenue sign.
+const [signX, signZ] = at(160, 25.05);
+sites.push({
+  kind: "border",
+  x: signX,
+  z: signZ,
+  angle: axis,
+  radius: 5.64,
+  borderDepth: 0.86,
+  level: 0,
+});
 export const quad: Landmark = {
   id: "krentzman",
   name: "Krentzman Quad",
@@ -36,7 +47,7 @@ export const quad: Landmark = {
   support(x, z) {
     const u = 0.15132 * (x - 600) - 0.98848 * (z + 1150),
       d = 0.98848 * (x - 600) + 0.15132 * (z + 1150);
-    if (Math.abs(u - 160) < 5.7 && Math.abs(d - 26) < 0.53) return null;
+    if (Math.abs(u - 160) < 5.7 && d > 24.58 && d < 26.53) return null;
     const front = hallLevel(u - 160, 88 - d);
     if (front !== undefined) return front;
     return hallLevel(d - 56, 31 - Math.abs(u - 160));

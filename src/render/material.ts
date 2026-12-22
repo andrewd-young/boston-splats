@@ -25,6 +25,7 @@ async function surfaceMaps(data: boolean) {
     "Gravel041",
     "Metal024",
     "weathered_planks",
+    "Grass004",
   ];
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
@@ -66,12 +67,7 @@ export async function streetscape(map: District, light: Daylight) {
     night: light.uniforms.night,
     letters: { value: lettering(map) },
   };
-  const { cover, bank, width, height, left, lo, cell } = map.terrain;
-  const zones = new Uint8Array(2 * cover.length);
-  for (let i = 0; i < cover.length; i++) {
-    zones[2 * i] = cover[i];
-    zones[2 * i + 1] = bank[i];
-  }
+  const { zones, width, height, left, lo, cell } = map.terrain;
   const growth = new T.DataTexture(zones, width, height, T.RGFormat);
   growth.minFilter = growth.magFilter = T.LinearFilter;
   growth.needsUpdate = true;
@@ -93,13 +89,21 @@ export async function streetscape(map: District, light: Daylight) {
       }),
     );
   }
-  const [earth, earthNR, relief] = await Promise.all([
+  const [earth, earthNR, relief, roadPaint, roadSymbols, leaves] = await Promise.all([
     surfaceMaps(false),
     surfaceMaps(true),
     loader.loadAsync(import.meta.env.BASE_URL + "materials/relief.webp"),
+    loader.loadAsync(import.meta.env.BASE_URL + "materials/road-lines.webp"),
+    loader.loadAsync(import.meta.env.BASE_URL + "materials/road-symbols.webp"),
+    loader.loadAsync(import.meta.env.BASE_URL + "materials/garden.webp"),
     pair("slab", "concrete_pavement"),
   ]);
   relief.wrapS = relief.wrapT = T.RepeatWrapping;
+  roadPaint.wrapS = T.RepeatWrapping;
+  roadPaint.anisotropy = 8;
+  roadSymbols.anisotropy = 8;
+  maps.roadSymbols = { value: roadSymbols };
+  maps.roadPaint = { value: roadPaint };
   maps.reliefMap = { value: relief };
   maps.earth = { value: earth };
   maps.earthNR = { value: earthNR };
@@ -237,7 +241,16 @@ export async function streetscape(map: District, light: Daylight) {
         .replace("RE_Direct( directLight,", "if (directLight.visible) RE_Direct( directLight,"),
     );
   };
+  leaves.colorSpace = T.SRGBColorSpace;
+  leaves.anisotropy = 4;
+  const foliage = material.clone();
+  foliage.map = leaves;
+  foliage.alphaTest = 0.36;
+  foliage.onBeforeCompile = (shader) => {
+    crownLighting(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
+  };
   return {
+    foliage,
     material,
     seconds,
     glazing,

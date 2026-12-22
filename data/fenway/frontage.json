@@ -1,0 +1,6 @@
+{
+  "roofs": ["fenway-roofs.json"],
+  "streets": "bb-sam.json",
+  "bounds": [-56, -1080, 610, -810],
+  "inferredPrefix": "F"
+}

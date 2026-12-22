@@ -226,3 +226,14 @@ test("short steps reuse solid shadows until cumulative motion or sunlight change
   assert.equal(follow(dir, 0.8, 0.8), true);
   assert.equal(follow(dir.set(0, 1, 1).normalize(), 0.8, 0.8), true);
 });
+
+test("road paint follows the stripe length and shares UVs at adjoining ends", () => {
+  const b = new Batch();
+  for (const x of [0, 4])
+    b.quad([x, 0, 0], [x + 4, 0, 0], [x + 4, 0, 0.2], [x, 0, 0.2], 0xffffff, finish.roadPaint);
+  assert.equal(b.courses[3], b.courses[12]);
+  assert.equal(b.courses[3] - b.courses[0], 1);
+  b.quad([0, 0, 0], [0.2, 0, 0], [0.2, 0, 4], [0, 0, 4], 0xffffff, finish.roadPaint);
+  assert.equal(b.courses[27] - b.courses[24], 1);
+  assert.ok(b.courses.every(Number.isFinite));
+});

@@ -1,4 +1,4 @@
-uniform sampler2D growth;
+uniform sampler2D growth,roadPaint,roadSymbols;
 uniform vec4 lawnGrid;
 uniform sampler2D groundShade;
 uniform float night,seconds;
@@ -240,8 +240,16 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    vec3 n=abs(cross(dFdx(world),dFdy(world)));
    vec2 uv=n.y>max(n.x,n.z)?p:vec2(n.x>n.z?world.z:world.x,world.y);
    vec3 mineral=layerFinish(castStone,uv/1.15,1.45,.9);
-   float foot=smoothstep(0.,.35,world.y-clamp(world.z*.003,-.36,.36));
-   return base*(.38+2.56*mineral.g+.13*noiseAt(uv*3.))*(.76+.24*foot);
+   // Splash line breaks up along the base. Vertical grime follows the grain
+   // on risers and jambs, while horizontal treads keep their lighter finish.
+   float elevation=world.y-clamp(world.z*.003,-.36,.36);
+   float mottling=noiseAt(uv*3.);
+   float wet=1.-smoothstep(.01,.56,elevation+.37*(mottling-.5)+.16*age);
+   float vertical=1.-n.y/max(1.e-9,length(n));
+   float stain=vertical*smoothstep(.42,.83,noiseAt(uv*vec2(7.,.92))+.19*patchiness);
+   finishRough=mix(finishRough,.96,.5*stain);
+   vec3 stone=base*(.35+2.56*mineral.g+.22*mottling);
+   return stone*(1.-.19*stain-wet*vec3(.37,.34,.31));
  }
  if(kind==23.){
    vec3 n=abs(cross(dFdx(world),dFdy(world)));
@@ -313,20 +321,31 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    // The same shelter gradient that shades window heads marks masonry
    // immediately below projecting sills and cornices.
    float streak=noiseAt(course.xy*vec2(13.,.84));
-   wall*=1.-.31*vColor.a*smoothstep(.34,.77,streak+.3*runoff);
+   float shelter=vColor.a;
+   float rain=shelter*smoothstep(.34,.77,streak+.3*runoff);
+   float crust=smoothstep(.76,.98,shelter)*smoothstep(.42,.7,streak-.4*runoff);
+   wall*=1.-vec3(.43,.39,.35)*rain;
+   wall+=vec3(.041,.035,.028)*crust;
+   finishRough=mix(finishRough,.97,rain*.65);
    #endif
    wall=mix(wall,vec3(dot(wall,vec3(.299,.587,.114))),.2);
    return wall*mix(.48,1.,splash)*(.93+.28*runoff+.18*age);
  }
- float contact=1.;
- if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==29.||kind==39.){
+ float contact=1., verge=0.;
+ if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==15.||kind==29.||kind==39.||(kind>=47.&&kind<=51.)){
    vec2 uv=(p-shadeOrigin)/128.;
    // The 64 m half extent still covers 33 m after a 30 m walk.
    float weight=1.-smoothstep(22.,33.,length(world.xz-cameraPosition.xz));
-   vec2 field=textureLod(groundShade,uv+.5,0.).rg;
+   vec3 field=textureLod(groundShade,uv+.5,0.).rgb;
    contact=mix(1.,field.r,weight);
    pool=field.g*weight;
+   if(field.b>0. && (kind==5.||kind==6.||kind==9.||kind==15.||kind==29.)){
+     float grit=noiseAt(p*21.)-.5;
+     verge=weight*field.b*clamp(.84+.66*patchiness+.68*grit*detail,.15,1.25);
+     contact*=1.-.32*verge;
+   }
  }
+ if(kind==50.||kind==51.)return contact*pitchColour(course.xy,kind==51.);
  if(kind==29.){
    vec2 q=p/vec2(.24,.64);
    vec2 pixel=max(fwidth(q),vec2(.0001));
@@ -334,7 +353,8 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float seam=max(jointAt(q.x,pixel.x,.012),jointAt(q.y,pixel.y,.005));
    float variation=(grain(floor(q))-.5)*(1.-smoothstep(.48,1.4,max(pixel.x,pixel.y)));
    vec3 cement=sampleFinish(slab,slabNR,p/3.4,.56,.9);
-   return contact*base*cement*vec3(1.91,2.26,2.84)*(.91+.86*variation-.53*seam+.14*age+.15*patchiness);
+   vec3 paving=base*cement*vec3(1.91,2.26,2.84)*(.91+.86*variation-.53*seam+.14*age+.15*patchiness);
+   return contact*mix(paving,vec3(.09,.073,.037),verge*(.26+.38*seam));
  }
  // The flat footprint under the raised path exposes soil at worn margins.
  if(kind==7. && course.x<0. && distance(cameraPosition,world)<54.)kind=15.;
@@ -358,7 +378,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float debris=smoothstep(.28,.73,wear+.25*age);
    return deposit(tarColor,p,clamp(.88*soil+.62*shoulder*debris+.055*debris,0.,1.))*contact;
  }
- if(kind==4.||kind==39.){
+ if(kind==4.||kind==39.||(kind>=47.&&kind<=49.)){
    vec3 aggregate=layerFinish(tar,p/2.08,1.25,.98);
    float join=noiseAt(p*vec2(.75,.08)+.036*patchiness)-.64;
    float repair=smoothstep(-.02,.02,join);
@@ -377,7 +397,24 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float rut=smoothstep(.51,.89,weather+.31*patchiness);
    pavementBump(p,.012*patchiness+.006*repair-.004*lip-.019*rut-.003*split);
    if(kind==39.)asphalt=mix(asphalt,base,.78+.24*patchiness);
-   return deposit(asphalt*wear,p,.17*gritPatch)*contact;
+   if(kind==49.)asphalt=mix(asphalt,vec3(.314,.076,.06),.78+.24*patchiness);
+   vec3 pavement=deposit(asphalt*wear,p,.17*gritPatch);
+   if(kind>=47.){
+     // Let aggregate and cracks continue through the pigment. Keep wear
+     // anchored to the pavement even when a lane changes direction.
+     float worn=smoothstep(.29,.83,weather+.48*age+.25*patchiness);
+     float coverage;
+     if(kind==47.){
+       vec3 mask=texture2D(roadPaint,course.xy).rgb;
+       coverage=mix(mix(mask.r,mask.g,min(1.,2.*worn)),mask.b,max(0.,2.*worn-1.));
+     }else{
+       coverage=texture2D(roadSymbols,course.xy).r*(1.-.18*worn);
+     }
+     coverage*=1.-.85*split*smoothstep(.32,.61,weather);
+     float tooth=clamp(.72+1.4*asphalt.g+.32*grit*detail+.14*patchiness,.4,1.);
+     pavement=mix(pavement,base*tooth,coverage);
+   }
+   return pavement*contact;
  }
  if(kind==5.){
    vec3 clay=layerFinish(brickWalk,p/vec2(6.64,3.32),1.32,.94);
@@ -385,12 +422,12 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    vec3 brick=clay*base*vec3(3.95,6.85,9.2)*(1.+.31*age+.19*patchiness);
    brick=mix(brick,vec3(dot(brick,vec3(.3,.59,.11))),.16);
    pavementBump(p,.007*patchiness);
-   return contact*deposit(brick,p,.16*smoothstep(.09,.54,patchiness-age));
+   return contact*deposit(brick,p,.46*verge+.16*smoothstep(.09,.54,patchiness-age));
  }
  if(kind==6.||kind==15.){
    vec2 habitat=texture2D(growth,(p-lawnGrid.xy)/lawnGrid.zw).rg;
    vec3 up=normalize(cross(dFdx(world),dFdy(world)));
-   return groundColour(p,kind==15.,habitat,up)*contact;
+   return groundColour(p,kind==15.,habitat,up,verge)*contact;
  }
  if(kind==9.){
    // Upright slabs need a vertical texture axis and no projected pavement dirt.
@@ -398,7 +435,9 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    if(abs(normal.y)<.5){
      vec2 uv=vec2(abs(normal.x)>abs(normal.z)?world.z:world.x,world.y);
      vec3 castSlab=layerFinish(castStone,uv/1.65,1.32,.94);
-     return base*(.61+castSlab*1.28+.08*noiseAt(uv*1.2));
+     float h=world.y-clamp(world.z*.003,-.36,.36);
+     float damp=1.-smoothstep(.0,.28+.19*patchiness,h);
+     return base*(.61+castSlab*1.28+.08*noiseAt(uv*1.2))*(1.-damp*vec3(.39,.32,.28));
    }
    vec3 cement=sampleFinish(slab,slabNR,p/3.4,1.,.95);
    float pores=noiseAt(p*83.)-.5;
@@ -407,7 +446,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float spall=smoothstep(.27,.52,patchiness+.22*age+.09*pores);
    slabColor=resurface(slabColor,p,.34*spall,base*vec3(1.33,1.52,1.78));
    pavementBump(p,.006*patchiness-.004*spall+.0007*pores*detail);
-   return contact*deposit(slabColor,p,.46*stains);
+   return contact*deposit(slabColor,p,.42*verge+.46*stains);
  }
  if(kind==10.){
    vec3 timber=layerFinish(boards,course.xy/2.,1.18,.92)*base*vec3(4.,4.65,5.6);

@@ -1,3 +1,4 @@
+import { stencil } from "./lanes.ts";
 import type { Polygon } from "polygon-clipping";
 import type { Point, Site } from "../generation/geography.ts";
 import type { Landmark } from "../generation/neighborhood.ts";
@@ -11,9 +12,10 @@ export type Corridor = {
   crossings: Range[];
   verge?: Range;
   banner?: number;
-  busBike?: { width: number; edge: number };
+  dividedEdge?: number;
+  busBike?: { width: number };
 };
-export function corridor({ start, end, crossings, verge, busBike, banner }: Corridor) {
+export function corridor({ start, end, crossings, verge, dividedEdge, busBike, banner }: Corridor) {
   const [x, z] = start,
     length = Math.hypot(end[0] - x, end[1] - z);
   const dx = (end[0] - x) / length,
@@ -52,7 +54,7 @@ export function corridor({ start, end, crossings, verge, busBike, banner }: Corr
   // within this search window and must never attract a fixture or stripe.
   function curb(onRoad: (x: number, z: number) => boolean, u: number, s: number) {
     let lo = (verge?.[1] ?? 0) + 1,
-      hi = (busBike?.edge ?? lo + 9) + 3;
+      hi = (dividedEdge ?? lo + 9) + 3;
     if (!onRoad(...point(u, s * lo)) || onRoad(...point(u, s * hi))) return NaN;
     for (let j = 0; j < 10; j++) {
       const mid = (lo + hi) / 2;
@@ -111,7 +113,7 @@ export function corridor({ start, end, crossings, verge, busBike, banner }: Corr
     onRoad: (x: number, z: number) => boolean,
     roadLevel: (x: number) => number,
   ) {
-    if (!busBike) return;
+    if (!dividedEdge || !verge) return;
     const { at } = frame(batch, start, end);
 
     const limits = breaks();
@@ -126,7 +128,25 @@ export function corridor({ start, end, crossings, verge, busBike, banner }: Corr
           p[1] += roadLevel(p[0]);
           return p;
         }
-        const width = busBike.width;
+        const width = busBike?.width ?? 0;
+        const inner = verge[1] + 0.21;
+        // Only split the asphalt left after the median and reserved lane.
+        for (let u = Math.ceil(a / 9) * 9; u < b; u += 9) {
+          const v = Math.min(u + 3, b);
+          const left = laneEdge(u) - width,
+            right = laneEdge(v) - width;
+          if (!(Math.min(left, right) - inner >= 6.2)) continue;
+          const l = (left + inner) / 2,
+            r = (right + inner) / 2;
+          batch.quad(
+            paint(u, l - 0.063, 0.004),
+            paint(v, r - 0.063, 0.004),
+            paint(v, r + 0.063, 0.004),
+            paint(u, l + 0.063, 0.004),
+            0xdedbce,
+            finish.roadPaint,
+          );
+        }
         let edge = laneEdge(a);
         for (let l = a; l < b; l += 4) {
           const r = Math.min(b, l + 4),
@@ -141,7 +161,7 @@ export function corridor({ start, end, crossings, verge, busBike, banner }: Corr
             w: number,
             y: number,
             color: number,
-            kind: number = finish.paint,
+            kind: number = finish.roadPaint,
           ) {
             batch.quad(
               paint(l, left, y),
@@ -152,43 +172,23 @@ export function corridor({ start, end, crossings, verge, busBike, banner }: Corr
               kind,
             );
           }
-          stripe(edge - width, next - width, width, 0.006, 0x984e45, finish.coloredAsphalt);
-          stripe(edge - width, next - width, 0.14, 0.011, 0xdcd8c8);
-          if (verge) stripe(verge[1] + 0.21, verge[1] + 0.21, 0.11, 0.006, 0xd5ac44);
+          if (width) {
+            stripe(edge - width, next - width, width, 0.003, 0x984e45, finish.coloredAsphalt);
+            stripe(edge - width, next - width, 0.14, 0.007, 0xdcd8c8);
+          }
+          stripe(inner, inner, 0.13, 0.004, 0xe9b840);
           edge = next;
         }
+        if (!width) continue;
         for (let u = a + 21; u < b - 6; u += 45) {
           const center = laneEdge(u) - width / 2;
           if (!Number.isFinite(center)) continue;
-          const p = (v: number, d: number) => paint(u + s * v, center + d, 0.014);
-          function stroke(l: number, d: number, r: number, e: number) {
-            const k = 0.045 / Math.hypot(r - l, e - d),
-              h = (e - d) * k,
-              w = (l - r) * k;
-            batch.quad(
-              p(l - h, d - w),
-              p(r - h, e - w),
-              p(r + h, e + w),
-              p(l + h, d + w),
-              0xe1dbca,
-            );
-          }
-          for (const c of [-0.68, 0.68]) {
-            const wheel = (i: number) =>
-              [
-                c + 0.39 * Math.cos((i * Math.PI) / 7),
-                0.14 + 0.39 * Math.sin((i * Math.PI) / 7),
-              ] as Point;
-            for (let i = 0; i < 14; i++) stroke(...wheel(i), ...wheel(i + 1));
-          }
-          stroke(-0.68, 0.14, -0.31, -0.39);
-          stroke(-0.31, -0.39, 0, 0.14);
-          stroke(0, 0.14, -0.68, 0.14);
-          stroke(-0.31, -0.39, 0.42, -0.39);
-          stroke(0.42, -0.39, 0, 0.14);
-          stroke(0.68, 0.14, 0.31, -0.65);
-          stroke(0.31, -0.65, 0.58, -0.65);
-          stroke(-0.54, -0.54, -0.19, -0.54);
+          const p = (v: number, d: number) => paint(u + s * v, center + d, 0.008);
+          const stamp = (offset: number, name: "bus" | "lane" | "bike", w: number, h: number) =>
+            stencil(batch, (v, d) => p(v + offset, d), name, w, h, true);
+          stamp(-4, "bus", 1.85, 2.65);
+          stamp(0, "lane", 1.95, 2.65);
+          stamp(4, "bike", 1.32, 2.25);
         }
       }
     }
@@ -278,7 +278,8 @@ export function underpass(
       const u = along(x, z),
         d = Math.abs(across(x, z));
       if (u < 0 || u > length || d > w + 0.45) return;
-      if (u >= a && u <= b && (previous === undefined || previous > -depth / 2)) return -0.14;
+      // At street level use the actual curb and refuge polygons on the deck.
+      if (u >= a && u <= b && (previous === undefined || previous > -depth / 2)) return;
       if (d >= w || d < 0.28) return null;
       return level(u);
     },
@@ -310,8 +311,8 @@ export function underpass(
         for (let i = first; i < batch.positions.length; i += 3)
           batch.positions[i + 1] += level(along(batch.positions[i], -batch.positions[i + 2]));
         for (const s of [-1, 1]) {
-          strip(0.5 * s, 0.62 * s, 0.009, 0xe1ac40, finish.paint);
-          strip((w - 0.42) * s, (w - 0.3) * s, 0.009, 0xd8d6ca, finish.paint);
+          strip(0.5 * s, 0.62 * s, 0.009, 0xe1ac40, finish.roadPaint);
+          strip((w - 0.42) * s, (w - 0.3) * s, 0.009, 0xd8d6ca, finish.roadPaint);
           const d = s * (w + 0.22);
           box(l, r, -depth - 0.35, -0.15, d - 0.22, d + 0.22, stone, finish.stone);
           if (l === a) continue;

@@ -52,6 +52,7 @@ export function tiles(
   start: { x: number; z: number },
   scene: T.Scene,
   material: T.Material,
+  foliage: T.Material,
   glazing: T.Material,
   light: Daylight,
   lamps: Awaited<ReturnType<typeof lampKit>>,
@@ -97,6 +98,7 @@ export function tiles(
     return transition(m, far, range);
   }
   transition(glazing);
+  transition(foliage);
   const near = layer(false),
     far = layer(true),
     groundRange = new T.Vector2(55, 76),
@@ -183,10 +185,23 @@ export function tiles(
           else if (site.kind === "border") {
             const { x, z, angle = 0, radius } = site;
             const f = frame(b, [x, z], [x + Math.cos(angle), z + Math.sin(angle)]);
-            f.box(-radius, radius, -0.06, 0.05, -1, 1, 0x563520, finish.soil);
-            for (const d of [-1, 1])
+            const half = (site.borderDepth ?? 2) / 2;
+            f.box(-radius, radius, -0.06, 0.05, -half, half, 0x563520, finish.soil);
+            for (const d of [-half, half])
               f.box(-radius, radius, 0, 0.085, d - 0.04, d + 0.04, 0x91867a, finish.granite);
-            garden(models, f.at, "border:" + x + "," + z, -radius, radius, -1, 1, 0.05, 0, true);
+            garden(
+              models,
+              f.at,
+              "border:" + x + "," + z,
+              -radius,
+              radius,
+              -half,
+              half,
+              0.05,
+              0,
+              true,
+              map.borderAt(x, z),
+            );
           } else if (site.kind === "car") parkedCar(models, site, map.roadLevel(site.x));
           else if (site.kind === "planter") plantBed(b, site, map, models);
           else if (site.kind !== "boat") furniture(b, site);
@@ -203,7 +218,7 @@ export function tiles(
           scene.add(t.trees.group);
           active.add(t.trees);
         }
-        models.attach(t.posts, near);
+        models.attach(t.posts, near, foliage);
       } else if (closest > detailRange.y + 21 && t.posts) {
         t.posts.traverse((o) => {
           if (o instanceof T.InstancedMesh) o.dispose();

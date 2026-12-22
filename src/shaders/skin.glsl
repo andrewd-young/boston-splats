@@ -23,23 +23,30 @@ void gravel(inout vec3 albedo,vec2 p,float cell,float share,float footprint){
   slope=mix(slope,.82*d,keep*alpha);
   finishRough=mix(finishRough,.76,keep*alpha);
 }
-vec3 groundColour(vec2 p,bool bare,vec2 habitat,vec3 terrainNormal){
+vec3 groundColour(vec2 p,bool bare,vec2 habitat,vec3 terrainNormal,float verge){
   float footprint=length(fwidth(p));
-  float bank=habitat.g;
+  float bank=max(0.,1.-habitat.g*2.);
   float relief=1.-smoothstep(.89,.994,terrainNormal.y);
   float fine=soilWave(p,.23,footprint)+.65*soilWave(p,.057,footprint)+.45*soilWave(p,.014,footprint);
   float broad=soilWave(p,4.6,footprint)+.52*soilWave(p,1.1,footprint);
   float density=bare?0.:habitat.r;
-  float grassMix=smoothstep(.36,.69,density+.28*fine-.16*relief);
+  float grassMix=smoothstep(.36,.69,density+.23*fine-.16*relief-.16*verge);
   float wet=clamp(bank+.28*broad+.16*fine,0.,1.);
-  float rock=clamp(.15+.86*bank+.36*relief+.55*broad+.29*fine,0.,1.)*(1.-grassMix);
+  float rock=bank*clamp(.64+.36*relief+.55*broad+.29*fine,0.,1.)*(1.-grassMix);
+  float mowing=smoothstep(.38,.94,habitat.g*2.-1.);
   vec3 turf=layerFinish(grass,p/2.,.68,.96);
+  vec2 roughSlope=slope;
+  float rough=finishRough;
+  vec3 shortGrass=layerFinish(12.,p/1.6,.42,.95);
+  turf=mix(turf,shortGrass*vec3(.66,1.06,.82),mowing);
+  slope=mix(roughSlope,slope,mowing);
+  finishRough=mix(rough,finishRough,mowing);
   vec3 tint=mix(vec3(.92,1.,.82),vec3(1.76,1.17,.76),smoothstep(.16,.62,1.-density));
   vec3 packedSoil=texture(earthNR,vec3(p/2.36,loam)).rgb;
   vec3 soil=texture(earth,vec3(p/2.36,loam)).rgb;
   vec3 moss=mix(vec3(.057,.081,.023),vec3(.114,.131,.04),noiseAt(p*1.62));
   soil=mix(soil,vec3(.121,.073,.04),.28);
-  soil=mix(soil,moss,.53*wet*(1.-rock));
+  soil=mix(soil,moss,(.53*wet+.24*verge)*(1.-rock));
   slope=mix(normalSlope(packedSoil.rg)*1.24,slope,grassMix);
   finishRough=mix(packedSoil.b,finishRough,grassMix);
   vec3 colour=mix(soil,turf*tint,grassMix);
@@ -51,4 +58,43 @@ vec3 groundColour(vec2 p,bool bare,vec2 habitat,vec3 terrainNormal){
   gravel(colour,p,.016,.73*rock,footprint);
   gravel(colour,p,.005,.47*rock,footprint);
   return colour;
+}
+
+// The fitted long and short axes carry normalized coordinates, including
+// runoff outside the lines. Filter stripes by their projected pixel width.
+float fieldLine(float d,float aa){
+  return (1.-smoothstep(max(.0,.065-aa),.065+aa,abs(d)))*min(1.,.12/aa);
+}
+float fieldBox(vec2 p,vec2 halfSize){
+  vec2 q=abs(p)-halfSize;
+  return max(q.x,q.y);
+}
+vec3 pitchColour(vec2 uv,bool football){
+  vec2 size=football?vec2(109.73,48.77):vec2(105.,68.);
+  vec2 p=uv*size;
+  vec2 q=abs(p), halfSize=size*.5;
+  float aa=max(.003,.55*length(fwidth(p)));
+  float edge=fieldBox(p,halfSize);
+  float paint=fieldLine(edge,aa);
+  float stripe=smoothstep(-.24,.24,sin(p.x*.46));
+  vec3 fiber=layerFinish(12.,p/1.72,.32,.93);
+  finishRough=.99;
+  vec3 turf=vec3(.048,.133,.036)*(.55+fiber.g*2.55+.17*stripe+.17*noiseAt(p*.18));
+  if(football){
+    float yd=.9144;
+    float line=abs(mod(q.x+2.5*yd,5.*yd)-2.5*yd);
+    float hashMark=abs(mod(q.x+.5*yd,yd)-.5*yd);
+    float marks=fieldLine(hashMark,aa)*(1.-smoothstep(.22,.34+aa,abs(q.y-8.1)));
+    float inside=1.-smoothstep(-aa,aa,max(q.x-50.*yd,q.y-halfSize.y));
+    paint=max(paint,inside*max(fieldLine(line,aa),marks));
+    turf=mix(turf,vec3(.22,.029,.026),.54*smoothstep(45.7,45.8,q.x)*step(edge,0.));
+  }else{
+    vec2 goal=vec2(halfSize.x-q.x,q.y);
+    float boxLine=min(abs(fieldBox(goal-vec2(8.25,0.),vec2(8.25,20.16))),abs(fieldBox(goal-vec2(2.75,0.),vec2(2.75,9.16))));
+    float circle=abs(length(p)-9.15);
+    float arc=abs(length(goal-vec2(11.,0.))-9.15);
+    float d=min(min(circle,q.x),min(boxLine,max(arc,16.5-goal.x)));
+    paint=max(paint,fieldLine(d,aa)*(1.-smoothstep(0.,aa,edge)));
+  }
+  return mix(turf,vec3(.8,.81,.72),paint*.91);
 }

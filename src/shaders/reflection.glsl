@@ -1,5 +1,8 @@
 outgoingLight+=diffuseColor.rgb*pool*night*vec3(.32,.18,.072);
 float finishId=floor(vCourse.z+.5);
+// A short fibre pile scatters the low sun instead of reflecting a clear image.
+if(finishId==50.||finishId==51.)
+  outgoingLight-=.93*(reflectedLight.directSpecular+reflectedLight.indirectSpecular);
 if(finishId==28.){
   float lettering=texture2D(letters,vCourse.xy).a;
   if(abs(vCourse.x-.5)<.49) outgoingLight=mix(outgoingLight,vec3(.86,.68,.45),lettering);
@@ -62,7 +65,12 @@ if(finishId==30.){
   float office=grain(floor(panel/vec2(4.,1.)));
   float band=smoothstep(.17,.24,fract(panel.y))*(1.-smoothstep(.78,.88,fract(panel.y)));
   float blinds=mix(.3,.95,grain(floor(panel)+12.));
-  outgoingLight+=night*night*vec3(.36,.31,.23)*step(.75,office)*band*blinds*(1.-seam);
+  // Opaque spandrel glass hides the floor edge. Filter distant floors together.
+  float resolve=1.-smoothstep(.12,.5,pixel.y);
+  float vision=mix(.62,band,resolve);
+  outgoingLight*=.69+.31*vision;
+  outgoingLight+=vec3(.026,.029,.032)*vision*step(.64,blinds)*resolve*(1.-seam);
+  outgoingLight+=night*night*vec3(.36,.31,.23)*step(.75,office)*vision*blinds*(1.-seam);
 }
 if(finishId==31.){
   vec2 p=vWorld.xz;

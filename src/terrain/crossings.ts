@@ -110,7 +110,7 @@ export function drawCrossings(
             sign * (offset + 0.06),
             0.012,
             offset < 1 ? 0xe5b94a : 0xd8d4c4,
-            finish.paint,
+            finish.roadPaint,
           );
         }
       } else if (!s.treads) {

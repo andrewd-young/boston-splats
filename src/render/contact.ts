@@ -19,6 +19,50 @@ export function contact(map: District) {
   const sky = new T.DataTexture(bytes, gridSize, 2 * gridSize);
   sky.minFilter = sky.magFilter = T.LinearFilter;
   const bounds = new T.Vector3(0, 0, gridSize * 2);
+  // These outlines are static. Rasterize only on the existing contact refresh.
+  const edges = new Path2D();
+  for (const polygon of map.grass)
+    for (const ring of polygon) {
+      edges.moveTo(...ring[0]);
+      for (let i = 1; i < ring.length; i++) edges.lineTo(...ring[i]);
+      edges.closePath();
+    }
+  for (const pitch of map.pitches)
+    for (const run of pitch.runs) {
+      edges.moveTo(...run.a);
+      edges.lineTo(...run.b);
+    }
+  for (const site of map.sites) {
+    const { kind, x, z, angle = 0, radius } = site;
+    if (kind === "border") {
+      const depth = site.borderDepth ?? 2;
+      const bed = new Path2D();
+      bed.rect(-radius, -depth / 2, 2 * radius, depth);
+      edges.addPath(bed, new DOMMatrix().translate(x, z).rotate((angle * 180) / Math.PI));
+    } else if (kind === "fence" || kind === "stockade") {
+      const dx = Math.sin(angle),
+        dz = Math.cos(angle);
+      const l = kind === "stockade" ? -1 : 0,
+        r = kind === "stockade" ? 1 : radius;
+      edges.moveTo(x + l * dx, z + l * dz);
+      edges.lineTo(x + r * dx, z + r * dz);
+    }
+  }
+  for (const { a, b, courts } of map.walls) {
+    if (!courts) continue;
+    const dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      len = Math.hypot(dx, dz);
+    const local = new Path2D();
+    for (const { l, r, front, back, kind } of courts)
+      if (kind === "bed") local.rect(l, back, r - l, front - back);
+      else
+        for (const u of [l, r]) {
+          local.moveTo(u, back);
+          local.lineTo(u, front);
+        }
+    edges.addPath(local, new DOMMatrix([dx / len, dz / len, dz / len, -dx / len, ...a]));
+  }
   return {
     sky,
     bounds,
@@ -83,6 +127,7 @@ export function contact(map: District) {
       }
       for (const site of map.sites) {
         if (Math.abs(site.x - x) > 68 || Math.abs(site.z - z) > 68) continue;
+        if (site.kind === "border" || site.kind === "fence" || site.kind === "stockade") continue;
         if (site.kind === "tree") {
           const r = site.lawn ? site.radius * 0.78 : 1.55;
           const falloff = ctx.createRadialGradient(site.x, site.z, 0, site.x, site.z, r);
@@ -132,6 +177,16 @@ export function contact(map: District) {
       // Green stores incident lamplight independently of red occlusion.
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
+      // Blue is soil contact, separate from vehicle shadows and lamp pools.
+      for (const [width, weight] of [
+        [0.56, 0.19],
+        [0.22, 0.4],
+        [0.09, 0.48],
+      ]) {
+        ctx.strokeStyle = "rgba(0,0,255," + weight + ")";
+        ctx.lineWidth = width;
+        ctx.stroke(edges);
+      }
       for (const site of map.sites) {
         if (
           (site.kind !== "lamp" && site.kind !== "globe") ||

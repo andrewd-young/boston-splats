@@ -23,6 +23,7 @@ export function populateStreets(
   onSurface: (x: number, z: number) => boolean,
   blocked: (x: number, z: number) => boolean | undefined,
   crossing?: (x: number, z: number) => boolean,
+  reserved?: Set<string>,
 ) {
   const records = (key: string) =>
     rules.filter(([k]) => k === key).map(([, ...args]) => args.map(Number));
@@ -64,6 +65,7 @@ export function populateStreets(
     const occupancy = bay ? alleyFill : fill;
     if (
       !occupancy ||
+      !onSurface(x, z) ||
       crossing?.(x, z) ||
       random("parking:" + id)() > occupancy ||
       !clear(x, z, bay ? 2.66 : 5.3, "car") ||
@@ -95,7 +97,9 @@ export function populateStreets(
       const [yaw, side, flow, depth, x, z] = fields.map(Number);
       const nx = -side * Math.cos(yaw),
         nz = -side * Math.sin(yaw);
-      park(id, x - nx * inset, z - nz * inset, yaw + ((flow || side) < 0 ? Math.PI : 0), false);
+      const segment = id.slice(0, id.indexOf(":")).replace(/^fw/, "");
+      if (!reserved?.has(segment + ":" + side))
+        park(id, x - nx * inset, z - nz * inset, yaw + ((flow || side) < 0 ? Math.PI : 0), false);
       if (depth < 1.2) continue;
       const angle = Math.atan2(nx, -nz);
       // Match the slot's tangent as well as its distance to a configured
@@ -162,6 +166,8 @@ export function populateStreets(
       z > bounds[3] ||
       crossing?.(x, z) ||
       !clear(x, z, tree ? 2.6 : 1.65) ||
+      (kind === "signal" &&
+        (!clear(x, z, 12, "signal") || !clear(x, z, 4, "tree") || !clear(x, z, 10, "junction"))) ||
       (tree && (!clear(x, z, spacing, "tree") || !clear(x, z, 5.5, "signal"))) ||
       (lamp && (!clear(x, z, 16, "globe") || !clear(x, z, 16, "lamp")))
     )

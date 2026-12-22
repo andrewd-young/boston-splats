@@ -1,0 +1,91 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { lanePlan, laneMarkings } from "../src/streets/lanes.ts";
+import { crosswalk } from "../src/streets/crosswalk.ts";
+import { Batch, finish } from "../src/render/geometry.ts";
+
+function draw(rows: string[][]) {
+  const b = new Batch();
+  laneMarkings(
+    b,
+    lanePlan(rows).runs,
+    () => true,
+    () => -0.14,
+  );
+  return b;
+}
+test("compiled lane evidence fits the road and preserves directional tags", () => {
+  const rows = readFileSync("data/lanes.txt", "utf8")
+    .trim()
+    .split("\n")
+    .map((s) => s.split(" "));
+  const sources = new Set<string>();
+  for (const [, , source, osm, dot, width, f, b, l, r, ld, rd, , , turn, back, ...coords] of rows) {
+    sources.add(source);
+    if (source === "osm") assert.ok(+osm);
+    if (source === "dot") assert.ok(+dot);
+    assert.ok(2 * +width - Math.abs(+l) - Math.abs(+r) >= 2.6 * (+f + +b));
+    assert.equal(+l > 0, !!+ld);
+    assert.equal(+r > 0, !!+rd);
+    assert.ok(turn === "-" || turn.length === +f);
+    assert.ok(back === "-" || back.length === +b);
+    assert.ok(coords.length >= 4 && coords.length % 2 === 0);
+  }
+  assert.deepEqual(sources, new Set(["osm", "dot", "fit"]));
+  const batch = draw(rows);
+  assert.ok(batch.positions.every(Number.isFinite) && batch.courses.every(Number.isFinite));
+});
+test("left bike lanes follow tagged travel and reserve only the occupied curb", () => {
+  const row = "lane 34 osm 123 0 8 3 0 2 -2.2 1 0 0 0 - - 0 0 0 50".split(" ");
+  const plan = lanePlan([row]);
+  assert.deepEqual([...plan.reserved], ["34:-1"]);
+  for (const dir of [1, -1]) {
+    row[10] = String(dir);
+    const b = draw([row]);
+    const start = b.courses.findIndex((v, i) => i % 3 === 2 && v === finish.roadSymbol);
+    assert.ok(start >= 2);
+    assert.equal(Math.sign(b.positions[start] - b.positions[start + 6]), dir);
+  }
+});
+test("dashed dividers keep phase around a bend", () => {
+  const row = "lane 1 dot 0 1 5 2 0 0 0 0 0 0 0 - - 0 0 0 10 10 10".split(" ");
+  const b = draw([row]);
+  // [0,3], [9,10], [10,12], [18,20]
+  assert.equal(b.indices.length, 24);
+  assert.deepEqual(b.positions.slice(15, 18), b.positions.slice(24, 27));
+  assert.ok(Math.abs(b.positions[30] - 2) < 0.1);
+});
+test("a short mapped crossing extends equally to both curbs", () => {
+  const b = new Batch();
+  crosswalk(
+    b,
+    [-4, 0],
+    [4, 0],
+    (x) => Math.abs(x) <= 5.5,
+    () => -0.14,
+  );
+  const xs = b.positions.filter((_, i) => i % 3 === 0);
+  assert.ok(Math.min(...xs) < -5.35 && Math.max(...xs) > 5.35);
+  assert.ok(xs.every((x) => Math.abs(x) < 5.5));
+});
+test("both edges of an oblique crossing reach the curb", () => {
+  const b = new Batch();
+  crosswalk(
+    b,
+    [-5, 0],
+    [5, 0],
+    (x, z) => Math.abs(x - 0.35 * z) <= 5,
+    () => -0.14,
+  );
+  for (const z of [-1.48, 1.48])
+    for (const sign of [-1, 1])
+      assert.ok(
+        b.positions.some(
+          (v, i) =>
+            i % 3 === 0 &&
+            Math.abs(b.positions[i + 2] + z) < 0.001 &&
+            Math.abs(v - 0.35 * z - sign * 4.9) < 0.03,
+        ),
+      );
+});

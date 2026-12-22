@@ -1,3 +1,4 @@
+import type { FrontageStyle } from "../generation/neighborhood.ts";
 import { Model } from "../render/model.ts";
 import { garden } from "../vegetation/garden.ts";
 import { random, type Wall } from "../generation/geography.ts";
@@ -56,7 +57,13 @@ function handrail() {
   return m.build();
 }
 
-export function court(fm: Frame, w: Wall, c: Court, models: Instances) {
+export function court(
+  fm: Frame,
+  w: Wall,
+  c: Court,
+  models: Instances,
+  planting: FrontageStyle["planting"],
+) {
   const { box, at } = fm;
   const { l, r, back, front } = c;
   if (c.kind === "stairs") {
@@ -102,5 +109,17 @@ export function court(fm: Frame, w: Wall, c: Court, models: Instances) {
     railing(fm, l + 0.04, r - 0.04, front - 0.04, height + 0.058);
     for (const u of [l + 0.04, r - 0.04]) railing(fm, back, front - 0.04, u, height + 0.058, true);
   }
-  garden(models, at, "border:" + w.id + w.a.join(), l, r, back, front, height + 0.06, 0, !w.shop);
+  garden(
+    models,
+    at,
+    "border:" + w.id + w.a.join(),
+    l,
+    r,
+    back,
+    front,
+    height + 0.06,
+    0,
+    !w.shop,
+    planting,
+  );
 }

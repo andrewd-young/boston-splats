@@ -1,3 +1,4 @@
+import { mansard, lintel, fanlight } from "./rowhouse.ts";
 import { commercial } from "./commercial.ts";
 import { court } from "./court.ts";
 import { baysFor, highSteps, rise, steps } from "../generation/forecourt.ts";
@@ -5,10 +6,10 @@ import { oriel } from "./oriel.ts";
 import { shopfront } from "./storefront.ts";
 import { landing, flight } from "../streets/service.ts";
 import type { Instances } from "../render/model.ts";
-import { stoop, highStoop, entrance } from "./stoop.ts";
+import { stoop, highStoop, entrance, lantern } from "./stoop.ts";
 import type { Batch } from "../render/geometry.ts";
 import { finish, frame } from "../render/geometry.ts";
-import { seed, type Wall } from "../generation/geography.ts";
+import { random, seed, type Wall } from "../generation/geography.ts";
 import type { FrontageStyle } from "../generation/neighborhood.ts";
 const iron = 0x282724;
 export function frontage(
@@ -46,9 +47,16 @@ export function frontage(
   }
   const { bays, entry } = baysFor(w, style, length),
     floors = Math.max(1, Math.round(h / style.floorHeight));
+  const row =
+    w.street && !w.rear && !base && !stone && !glass && top <= 24 && length >= 4.5
+      ? style.rowhouse
+      : undefined;
+  const attic = row && floors >= 3 && random("roof:" + id)() < row.mansardChance;
+  const dressed =
+    w.street && !glass && !w.rear && (row || (style.apartment && top <= 26)) && n % 4 !== 0;
   const width = length / bays,
     height = h / floors;
-  if (near && w.rear && length > 4.1 && floors >= 2 && floors <= 7 && tenant % 5 < 2) {
+  if (near && w.rear && !w.tight && length > 4.1 && floors >= 2 && floors <= 7 && tenant % 5 < 2) {
     const yaw = Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]);
     const center = Math.max(2, Math.min(length - 2, (Math.floor(bays / 2) + 0.5) * width));
     for (let k = 1; k < floors; k++) {
@@ -75,10 +83,15 @@ export function frontage(
         );
     }
   }
+  if (row && floors > 1 && !w.shop) {
+    const belt = row.stone;
+    face(0, length, height - 0.25, height - 0.08, 0.06, belt, finish.granite);
+    if (near) box(0, length, height + 0.09, height + 0.135, 0, 0.135, belt, finish.granite);
+  }
   if (!near) {
     face(0, length, base, top, 0, wall, material);
-    face(0, length, top - 0.46, top - 0.21, 0.19, trim, finish.granite);
-    face(0, length, top - 0.21, top + 0.06, 0.34, 0x564538, finish.granite);
+    if (!attic) face(0, length, top - 0.46, top - 0.21, 0.19, trim, finish.granite);
+    if (!attic) face(0, length, top - 0.21, top + 0.06, 0.34, 0x564538, finish.granite);
     if (floors > 1)
       face(0, length, base + height - 0.08, base + height + 0.092, 0.11, trim, finish.granite);
   }
@@ -87,8 +100,14 @@ export function frontage(
   const curtain = top > (style.curtainAbove ?? Infinity);
   if (curtain && floors > 1) {
     const sill = base + height;
-    face(0, length, sill, top, 0.06, 0x3d545f, finish.curtain);
     const panels = Math.max(1, Math.round(length / 1.52));
+    // The shader's metre grid must coincide with the built fins and floors.
+    const first = batch.courses.length;
+    face(0, length, sill, top, 0.06, 0x3d545f, finish.curtain);
+    for (let i = 0; i < 4; i++) {
+      batch.courses[first + 3 * i] = i === 1 || i === 2 ? panels * 1.52 : 0;
+      batch.courses[first + 3 * i + 1] = (i < 2 ? 1 : floors) * 3.96;
+    }
     for (let i = 0; i < panels; i++) {
       const u = (i * length) / panels;
       const accent = (i + n) % 4 === 0;
@@ -110,11 +129,23 @@ export function frontage(
     if (pale) {
       box(0, length, top - 0.47, top - 0.14, 0, 0.41, 0x435550, finish.metal);
       box(0, length, top - 0.14, top + 0.09, 0, 0.56, 0x71837a, finish.metal);
+      // One block across each bay joint. Twin returns at the same position
+      // flicker in motion. Keep the cap below the belt and bury the back.
       if (near)
-        for (let y = 0.35; y < height - 0.3; y += 0.42)
-          for (let i = 0; i < bays; i++)
-            for (const u of [i * width, (i + 1) * width - 0.29])
-              box(u, u + 0.29, y, y + 0.38, 0, 0.08, trim, finish.stone);
+        for (let y = 0.35; y < height - 0.44; y += 0.42)
+          for (let i = 0; i <= bays; i++) {
+            const u = i * width;
+            box(
+              Math.max(0, u - 0.29),
+              Math.min(length, u + 0.29),
+              y,
+              Math.min(y + 0.38, height - 0.24),
+              -0.02,
+              0.08,
+              trim,
+              finish.granite,
+            );
+          }
     }
     // Courses return along the full street wall, including narrow end bays.
     for (const y of [height - 0.22, top - 1.05]) {
@@ -132,7 +163,7 @@ export function frontage(
       const half = Math.min(1.32, width * 0.45);
       for (const s of [-1, 1]) {
         const x = u + s * (half - 0.11);
-        box(x - 0.12, x + 0.12, 0, height - 0.33, 0, 0.24, coping, finish.stone);
+        box(x - 0.12, x + 0.12, 0, height - 0.55, -0.02, 0.24, coping, finish.stone);
       }
       box(u - half, u + half, height - 0.54, height - 0.29, 0, 0.4, coping, finish.stone);
     }
@@ -154,7 +185,7 @@ export function frontage(
   const raised = w.courts?.some((c) => c.kind === "stoop");
   for (const c of w.courts ?? []) {
     if (c.kind === "stoop") continue;
-    if (near) court(f, w, c, near);
+    if (near) court(f, w, c, near, style.planting);
     else if (c.kind === "stairs")
       box(c.l, c.r, -0.97, -0.025, c.back, c.front, 0x6f5b4e, finish.granite);
     else box(c.l, c.r, 0, 0.62, c.back, c.front, 0x475027);
@@ -178,6 +209,10 @@ export function frontage(
   for (let j = w.shop || retail ? 1 : 0; j < (curtain ? 1 : floors); j++) {
     const low = base + j * height,
       high = low + height;
+    if (attic && j === floors - 1) {
+      mansard(batch, f, low, top, bays, tenant, row.copper, !!near);
+      continue;
+    }
     for (let i = 0; i < bays; i++) {
       const door = !j && i === entry;
       const left = i * width,
@@ -194,7 +229,9 @@ export function frontage(
               ? highSteps * rise
               : 1.53
             : door
-              ? 0.8
+              ? w.tight
+                ? 0
+                : 0.8
               : height * (j ? 0.235 : 0.18)),
         t = low + height * (raised && !j ? 0.905 : stone ? 0.81 : 0.75 + 0.015 * (n % 4));
       const pane = [0x233039, 0x38444b, 0x243137, 0x47423b][(n + i * 7 + j * 13) % 4];
@@ -234,6 +271,7 @@ export function frontage(
         );
         continue;
       }
+      if (dressed && width > 2.25 && !door) lintel(batch, f, l, r, t, row?.stone ?? trim, !!near);
       const roomId = tenant + i * 37 + j * 71;
       if (!near) {
         if (door || glass) face(l, r, b, t, 0.055, pane, finish.glass);
@@ -247,11 +285,35 @@ export function frontage(
       }
       pier(left, l, low, high);
       pier(r, right, low, high);
-      if (b > low) face(l, r, low, b, 0, wall, material, true);
+      if (raised && !j && !door) {
+        // Cut the opening out of the wall so the sash can sit behind grade trim.
+        face(l, r, 0, 0.19, 0, wall, material);
+        face(l, r, 0.97, b, 0, wall, material, true);
+        f.room(l, r, 0.19, 0.97, -0.24, 0x192328, roomId + 11);
+        for (const x of [l, r - 0.08])
+          box(x, x + 0.08, 0.19, 0.97, -0.26, 0.07, trim, finish.granite);
+        box(l - 0.08, r + 0.08, 0.13, 0.21, -0.26, 0.13, trim, finish.granite);
+        box(l - 0.12, r + 0.12, 0.95, 1.08, -0.26, 0.14, trim, finish.granite);
+        for (const x of [l + 0.1, mid, r - 0.1])
+          box(x - 0.025, x + 0.025, 0.2, 0.96, -0.25, -0.17, sash, finish.wood);
+        box(l + 0.08, r - 0.08, 0.67, 0.71, -0.25, -0.16, sash, finish.wood);
+      } else if (b > low) face(l, r, low, b, 0, wall, material, true);
+      if (!j && !base && !door && !glass && w.street && !w.rear && (raised || w.entry)) {
+        const plinth = raised ? 0.126 : Math.min(0.46, b - 0.16);
+        if (plinth > 0.05) {
+          box(left, right, 0, plinth, 0, 0.055, trim, finish.granite);
+          box(left, right, plinth - 0.045, plinth, 0.055, 0.093, trim, finish.granite);
+        }
+      }
       pier(l, r, t, high);
       const jamb = glass ? iron : trim;
       const jambFinish = glass ? finish.metal : finish.granite;
-      const inset = door || glass ? 0.195 : (style.windowInset ?? 0.295) + 0.025 * (n % 3);
+      const inset =
+        door && w.street && !w.tight && !glass
+          ? 0.36
+          : door || glass
+            ? 0.195
+            : (style.windowInset ?? 0.295) + 0.025 * (n % 3);
       const back = -inset - 0.025;
       box(l, l + 0.09, b, t, back, 0.025, jamb, jambFinish);
       box(r - 0.09, r, b, t, back, 0.025, jamb, jambFinish);
@@ -263,10 +325,6 @@ export function frontage(
       if (!door) {
         if (raised && !j) {
           box(left, right, 1.13, 1.27, 0, 0.155, trim, finish.granite);
-          face(l, r, 0.18, 0.96, 0.025, 0x202527, finish.glass);
-          for (const u of [l, mid, r])
-            box(u - 0.04, u + 0.04, 0.18, 0.96, 0.03, 0.08, iron, finish.metal);
-          box(l - 0.08, r + 0.08, 0.955, 1.05, 0, 0.11, trim, finish.granite);
         }
         if (w.rear && !j) {
           for (let u = l + 0.18; u < r - 0.1; u += 0.17)
@@ -290,16 +348,33 @@ export function frontage(
           if (n % 3 === 1)
             for (const y of [b + (t - b) * 0.25, b + (t - b) * 0.75])
               face(l + 0.09, r - 0.09, y - 0.014, y + 0.014, 0.045 - inset, sash, finish.wood);
-          if (n % 2 === 0)
+          if (!dressed && n % 2 === 0)
             box(l - 0.16, r + 0.16, t + 0.14, t + 0.205, 0, 0.18, trim, finish.granite);
         }
       } else {
         const yaw = Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]);
-        near.place(entrance, at(mid, b, -0.153), yaw, 0xffffff, [
+        if (
+          w.street &&
+          !w.rear &&
+          !glass &&
+          !w.tight &&
+          width > 2.55 &&
+          random("lamp:" + id)() < (style.lanternChance ?? 0)
+        ) {
+          near.place(lantern, at(i === 0 ? r + 0.42 : l - 0.42, b + 1.78, 0), yaw);
+        }
+        near.place(entrance, at(mid, b, 0.042 - inset), yaw, 0xffffff, [
           (r - l - 0.16) / 1.4,
           (t - b) / 2.3,
           1,
         ]);
+        if (row && !raised && high - t > 0.8 && width > 2.4) {
+          fanlight(batch, f, mid, t + 0.19, radius, Math.min(0.54, high - t - 0.47), row.stone);
+          for (const x of [l - 0.11, r + 0.11]) {
+            box(x - 0.105, x + 0.105, b, t + 0.13, 0, 0.19, row.stone, finish.granite);
+            box(x - 0.155, x + 0.155, b, b + 0.32, 0, 0.24, row.stone, finish.granite);
+          }
+        }
         if (raised) {
           for (const u of [l - 0.116, r + 0.116]) {
             box(u - 0.125, u + 0.125, b, t, 0, 0.18, trim, finish.granite);
@@ -319,29 +394,31 @@ export function frontage(
           }
           box(l - 0.31, r + 0.31, t + 0.145, t + 0.22, 0, 0.32, trim, finish.granite);
         }
-        near.place(raised ? highStoop : stoop, at(mid, 0, 0), yaw, 0xffffff, [
-          Math.min(1, width / 2.17),
-          1,
-          1,
-        ]);
+        if (raised || !w.tight)
+          near.place(raised ? highStoop : stoop, at(mid, 0, 0), yaw, 0xffffff, [
+            Math.min(1, width / 2.17),
+            1,
+            1,
+          ]);
       }
     }
   }
   if (near && w.street && !retail && !w.shop && !base && length > 3) {
-    box(0.14, 0.225, 0, top - 0.28, 0.025, 0.112, 0x4a4239, finish.metal);
-    for (let y = 0.42; y < top - 0.5; y += 2.7) box(0.118, 0.246, y, y + 0.052, 0, 0.14, iron);
+    box(0.14, 0.225, 0, top - (attic ? height : 0.28), 0.025, 0.112, 0x4a4239, finish.metal);
+    for (let y = 0.42; y < top - (attic ? height + 0.2 : 0.5); y += 2.7)
+      box(0.118, 0.246, y, y + 0.052, 0, 0.14, iron);
   }
   if (near) {
     if (w.street && !glass) {
       if (!base && !retail && !w.shop && !w.entry)
         box(0, length, 0, 0.48, -0.02, 0.075, 0x806858, finish.granite);
-      box(0, length, top - 0.55, top - 0.45, 0, 0.25, trim, finish.granite);
-      if (n % 3 !== 0)
+      if (!attic) box(0, length, top - 0.55, top - 0.45, 0, 0.25, trim, finish.granite);
+      if (!attic && n % 3 !== 0)
         for (let x = 0.22; x < length - 0.17; x += 0.49)
           box(x - 0.075, x + 0.075, top - 0.42, top - 0.21, 0.18, 0.29, trim, finish.granite);
     }
-    box(0, length, top - 0.46, top - 0.21, 0, 0.19, trim, finish.granite);
-    box(0, length, top - 0.21, top + 0.06, -0.14, 0.34, 0x564538, finish.granite);
+    if (!attic) box(0, length, top - 0.46, top - 0.21, 0, 0.19, trim, finish.granite);
+    if (!attic) box(0, length, top - 0.21, top + 0.06, -0.14, 0.34, 0x564538, finish.granite);
     if (floors > 1)
       box(0, length, base + height - 0.08, base + height + 0.092, 0, 0.11, trim, finish.granite);
   }

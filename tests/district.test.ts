@@ -40,7 +40,8 @@ test("Newbury sidewalk crosses the tile boundary and meets the road", () => {
 test("building identities and one entrance per selected building survive wall splitting", () => {
   const ids = new Set(map.walls.map((w) => w.id));
   assert.ok(ids.has("B014369"));
-  assert.equal(ids.size, 1683);
+  assert.equal(ids.size, 1682);
+  assert.ok(!ids.has("B112253")); // Entire roof lies inside the road mask.
   const entries = map.walls.filter((w) => w.entry);
   assert.ok(entries.length > 0);
   assert.equal(new Set(entries.map((w) => seed(w.id))).size, entries.length);

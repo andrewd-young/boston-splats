@@ -16,6 +16,7 @@ export const profile: Neighborhood = {
       x <= 752 &&
       (z >= -1240 || (x > 140 && z >= -1190 - 0.72 * x)) &&
       (x <= 654 || z < -980 - (x - 654))),
+  lawnCare: bay.lawnCare,
   groveSeed: bay.groveSeed,
   distantScenery: bay.distantScenery,
   waterfront: bay.waterfront,
@@ -24,7 +25,7 @@ export const profile: Neighborhood = {
   landmarks: [...(bay.landmarks ?? []), ...fenway.landmarks],
   sections: [
     ...(bay.sections ?? []),
-    { id: "east-fenway", area: fenway.area, defaults: fenway.frontage },
+    { id: "east-fenway", area: fenway.area, lawnCare: fenway.lawnCare, defaults: fenway.frontage },
     ...fenway.sections,
   ],
   panels: fenway.panels,

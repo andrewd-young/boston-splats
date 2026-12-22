@@ -47,7 +47,14 @@ export function oriel(
     panel(0, 1, low, y, masonry ?? trim, masonry ? material : finish.granite);
     panel(0, 1, t, high, masonry ?? sash, masonry ? material : finish.wood);
     const post = near ? 0.07 / span : 0;
-    panel(post, 1 - post, y, t, pane, finish.glass);
+    // The front sash looks into the room. Side lights retain reflections
+    // instead of projecting two extra interiors around the same corner.
+    if (i === 1) {
+      const left = mid + a + post * span,
+        right = mid + b - post * span;
+      f.room(left, right, y, t, depth, pane, Math.round(100 * mid + low * 17) + pane);
+      if (near) f.face(mid - 0.028, mid + 0.028, y, t, depth + 0.029, sash, finish.wood);
+    } else panel(post, 1 - post, y, t, pane, finish.glass);
     if (near) for (const u of [0, 1 - post]) panel(u, u + post, y, t, sash, finish.wood);
     offset += span;
     if (!near) continue;

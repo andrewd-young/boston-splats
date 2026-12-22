@@ -7,6 +7,7 @@ export type DistrictData = {
   blocks: string;
   lots: string;
   streets: string;
+  lanes?: string;
   fixtures: string;
   skyline?: string;
   core?: string;
@@ -19,6 +20,8 @@ type LocationTest = (x: number, z: number) => boolean;
 export type FrontageBuilder = (batch: Batch, wall: Wall, near: boolean) => void;
 export type FrontageStyle = {
   draw?: FrontageBuilder;
+  planting?: { hedgeChance: number; spireChance: number };
+  lanternChance?: number;
   courts?: {
     walk: number;
     depth: number;
@@ -34,7 +37,9 @@ export type FrontageStyle = {
   sashColors?: [number, ...number[]];
   windowInset?: number;
   banner?: number;
+  signSpacing?: number;
   curtainAbove?: number;
+  rowhouse?: { mansardChance: number; copper: number; stone: number };
   orielChance?: number;
   bricks: [number, ...number[]];
   bayWidth: number;
@@ -85,11 +90,12 @@ export type Landmark = {
 };
 export type Section = {
   id: string;
-  area: MultiPolygon | { plazaAt: Point };
+  area: MultiPolygon | { plazaAt: Point } | { ids: string[] };
   wholeBuildings?: boolean;
   paving?: "brick" | "concrete" | "pavers";
   parkTrees?: boolean;
   treeMix?: TreeMix;
+  lawnCare?: number;
   defaults?: FrontageStyle;
   frontage?: Partial<FrontageStyle>;
 };
@@ -112,6 +118,7 @@ export type Neighborhood = {
   crosswalks?: [Point, Point][];
   sections?: Section[];
   landmarks?: Landmark[];
+  lawnCare?: number;
   groveSeed?: string;
   walkable?: LocationTest;
   distantScenery?: LocationTest;
@@ -130,5 +137,13 @@ export type Neighborhood = {
 // navigation, map-wide transit and the shared geographic frame.
 export type LocalProfile = Pick<
   Neighborhood,
-  "name" | "frontage" | "labels" | "panels" | "shopSigns" | "crosswalks" | "sections" | "landmarks"
+  | "name"
+  | "lawnCare"
+  | "frontage"
+  | "labels"
+  | "panels"
+  | "shopSigns"
+  | "crosswalks"
+  | "sections"
+  | "landmarks"
 > & { area: MultiPolygon };

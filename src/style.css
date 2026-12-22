@@ -15,7 +15,11 @@ output {
   inset: 45% 10%;
   text-align: center;
 }
-a {
+footer a {
+  color: inherit;
+}
+body > a,
+footer {
   position: absolute;
   bottom: 0;
   right: 0;

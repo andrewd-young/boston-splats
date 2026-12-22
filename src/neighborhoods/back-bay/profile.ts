@@ -61,7 +61,10 @@ export const profile: Neighborhood = {
     ["Hatch Shell", -690, 490],
     ["Harvard Bridge", -923, -952],
   ],
+  lawnCare: 0.52,
   frontage: {
+    planting: { hedgeChance: 0.76, spireChance: 0.34 },
+    lanternChance: 0.82,
     courts: {
       walk: 2.2,
       depth: 1.54,
@@ -81,6 +84,7 @@ export const profile: Neighborhood = {
     floorHeight: 4,
   },
   sections: [
+    { id: "river-park-turf", area: corridor(-1550, -560), lawnCare: 0.22 },
     concertLawn,
     // Preserve the clear pedestrian approach to the glass pavilion.
     {
@@ -97,12 +101,23 @@ export const profile: Neighborhood = {
       ],
       parkTrees: false,
     },
-    { id: "marlborough", area: corridor(-416, -372), paving: "brick" },
-    { id: "beacon", area: corridor(-510, -466), paving: "brick" },
+    {
+      id: "marlborough",
+      area: corridor(-416, -372),
+      paving: "brick",
+      frontage: { rowhouse: { mansardChance: 0.62, copper: 0x5c8073, stone: 0xaf8468 } },
+    },
+    {
+      id: "beacon",
+      area: corridor(-510, -466),
+      paving: "brick",
+      frontage: { rowhouse: { mansardChance: 0.46, copper: 0x444d4c, stone: 0xc5ab8f } },
+    },
     {
       id: "newbury",
       area: [...corridor(-184, -170.6), ...corridor(-151.4, -139)],
       paving: "brick",
+      frontage: { rowhouse: { mansardChance: 0.28, copper: 0x4b675e, stone: 0xb69a79 } },
     },
     { id: "copley-square", area: { plazaAt: [-9, 8] }, paving: "pavers" },
     // Keep the view from Dartmouth to the west portals open between the lawns.

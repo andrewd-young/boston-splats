@@ -75,7 +75,17 @@ export function meadow(map: District, scene: T.Scene) {
     mask.fill(turf, "evenodd");
     mask.globalCompositeOperation = "destination-out";
     for (const site of map.sites) {
-      if (Math.abs(site.x - x - 4) > 6 || Math.abs(site.z - z - 4) > 6) continue;
+      const reach = site.kind === "border" ? site.radius + 5 : 6;
+      if (Math.abs(site.x - x - 4) > reach || Math.abs(site.z - z - 4) > reach) continue;
+      if (site.kind === "border") {
+        const depth = site.borderDepth ?? 2;
+        mask.save();
+        mask.translate(site.x, site.z);
+        mask.rotate(site.angle ?? 0);
+        mask.fillRect(-site.radius, -depth / 2, site.radius * 2, depth);
+        mask.restore();
+        continue;
+      }
       const r =
         site.kind === "bench"
           ? 1.2
@@ -105,6 +115,7 @@ export function meadow(map: District, scene: T.Scene) {
       group.count = 0;
       group.bounds.makeEmpty();
     }
+    const cut = 1 - 0.48 * map.lawnCareAt(x + patchSize / 2, z + patchSize / 2);
     for (let i = 0; i < attempts; i++) {
       const u = rand() * patchSize,
         v = rand() * patchSize;
@@ -112,7 +123,7 @@ export function meadow(map: District, scene: T.Scene) {
       const density = map.terrain.density(x + u, z + v);
       if (density + rand() * 0.33 < 0.73) continue;
       const tuft = noise((x + u) * 2.6, (z + v) * 2.6);
-      const h = (0.055 + rand() * 0.067 + tuft * tuft * 0.13) * (0.44 + 0.63 * density);
+      const h = (0.055 + rand() * 0.067 + tuft * tuft * 0.13) * (0.44 + 0.63 * density) * cut;
 
       matrix
         .makeRotationY(rand() * 6.28)
