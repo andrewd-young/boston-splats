@@ -25,6 +25,7 @@ Open the local URL printed by the development server.
 | **T**                              | Show or hide the 24-hour time slider                      |
 | **[** / **]**                      | Step backward or forward 15 minutes, wrapping at midnight |
 | **M**                              | Open or close the map                                     |
+| **T** on the map                   | Toggle local Green and Orange Line routes                 |
 | **Drag on the map**                | Pan without changing your walking position                |
 | **Scroll** or **+ / -** on the map | Zoom at the pointer or map center                         |
 | **0** on the map                   | Fit the district in the map                               |
@@ -34,7 +35,11 @@ Open the local URL printed by the development server.
 
 **Explore East Fenway.** Press **M** and click the pale walk beside the long pool at **Science Plaza**. Follow the pool toward the dome, then cross Massachusetts Avenue to Westland Avenue. Hemenway Street continues past Gainsborough to Forsyth, near the Northeastern label.
 
+**Use the T map.** Open **M**, then press **T** or select **T map**. Solid lines show open tracks and dashed lines show tunnels. Station markers take you to nearby walkable ground. The overlay covers selected local segments. The crosshair picks a location and changes to a hand while panning.
+
 **Find the Green Line.** Zoom in near Northeastern and click the green stop marker to land beside the tracks. The E branch climbs from a portal into the Huntington Avenue median. Walk up either platform ramp or cross at Opera Place or Forsyth. There are no moving trains. The Commonwealth Avenue Mall stays clear of surface tracks.
+
+**Walk Huntington.** From the Northeastern platforms, cross toward the brick walks of Krentzman Quad. Follow the shared red bus and bike lanes toward the tunnel mouth. Farther along, the middle lanes drop below Mass Ave at Symphony. Enter on a ramp to stay below the intersection. Selecting the intersection from the map lands you on the upper street.
 
 **Find the waterfront.** Open the map and look just left of the Esplanade label. Three straight docks extend upward from the long island. Click the path at the base of the middle dock, then drag left to face the Charles. The small bridge just below the dock on the map crosses the lagoon.
 
@@ -65,7 +70,7 @@ The walkable district includes East Fenway through Forsyth Street, Back Bay, Cop
 
 Start with the [neighborhood contract](src/generation/neighborhood.ts). Put a profile and a local input module in `src/neighborhoods/<slug>/`. The [Back Bay profile](src/neighborhoods/back-bay/profile.ts) defines walking bounds, the larger ground extent, map labels, façade proportions, paving and waterfront rules. Its [input module](src/neighborhoods/back-bay/index.ts) binds compiled text and the lamp kit. Keep the profile independent of Vite so Node tests can supply their own records.
 
-Select the neighborhood in [main.ts](src/main.ts). The [East Fenway input](src/neighborhoods/fenway/index.ts) combines both areas in one district. Its [profile](src/neighborhoods/fenway/profile.ts) extends the Back Bay rules with a walking boundary, frontage sections and Christian Science Plaza. Keep new records in the shared meter frame and preserve feature IDs across boundaries. Supply `blocks`, `lots`, `streets` and `fixtures` as text. Omit unused optional layers. Only supply avenue and cross records for an orthogonal grid. Run the [infill compiler](scripts/infill.py) after the base district compiler to update East Fenway.
+The [city input](src/neighborhoods/index.ts) joins the geographic records from each neighborhood. The [city profile](src/neighborhoods/profile.ts) assembles the walking boundary, labels, shared routes, sections and landmarks. The [East Fenway profile](src/neighborhoods/fenway/profile.ts) owns its area and complete frontage defaults. Inside that area, defaults reset the style before street-specific overrides apply. Back Bay supplies the original survey, including roads and roofs that extend across the seam. Keep new records in the shared meter frame and preserve feature IDs across boundaries. Supply `blocks`, `lots`, `streets` and `fixtures` as text. Omit unused optional layers. Only supply avenue and cross records for an orthogonal grid. Run the [infill compiler](scripts/infill.py) after the base district compiler to update East Fenway.
 
 - `generation/` reads records, tests surfaces and places features. Keep local names, coordinates and exceptions in neighborhood modules.
 - `buildings/`, `streets/`, `terrain/` and `vegetation/` build reusable features. [Path sampling](src/terrain/path.ts) feeds walking and [path geometry](src/terrain/pathMesh.ts) from the same field.
@@ -110,7 +115,11 @@ The optional `frontage.courts` profile controls minimum clear walking width, sho
 
 [Architecture placement](src/generation/architecture.ts) checks exposed edges and samples the outward setback before adding upper bays, canopies or hanging signs. Set the probability of projecting bays in the neighborhood profile. The first two values of the optional `retail` fixture control awning and sign probability on qualifying shops. Café seating remains unused. Shop displays, transoms and doors are inferred. [Window displays](src/buildings/display.ts) use a stable seed per storefront and bay. They have physical depth and share the street reflection. Interiors are closed to walking.
 
-Trees keep the same crown outline and branch tips across detail levels. Overlapping curved leaf sprays fill the interior, with folded shoots on the outer limbs. Leaf folds flatten before the index buffers change. At a distance, generated foliage cutouts replace leafy shoots.
+[Parked cars](src/streets/parking.ts) use five shared designs with independently seeded finishes. Wheelbase and body dimensions drive wheel openings and ground shadows. The simplified shadow mesh doubles as the distant model. Body paint and glass use the existing street reflection capture.
+
+[Street surfaces](src/shaders/surface.glsl) blend asphalt at two scales and vary the amount of exposed aggregate on worn concrete. World-space height gradients add bumps around repairs, cracks and uneven bricks. These affect shading only. Road geometry, tire placement and walking continue to use the district grade.
+
+[Tree skeletons](src/vegetation/skeleton.ts) select round, oval, vase-shaped or columnar crowns. Trees keep the same crown outline and branch tips across detail levels. Overlapping curved leaf sprays fill the interior, with folded shoots on the outer limbs. Leaf folds flatten before the index buffers change. At a distance, generated foliage cutouts replace leafy shoots.
 
 ### Light, reflections and foliage
 
@@ -155,6 +164,10 @@ The task runs independently of GLSL Lint settings. GLSL Lint 1.9.2 has no per-fi
 
 </details>
 
+### Reusing divided streets
+
+The [corridor builder](src/streets/corridor.ts) measures distances from a start point along each straight section of a mapped street. The neighborhood supplies the endpoints, crossing intervals, verge offsets and optional shared lane width and nominal curb distance in metres. Lane edges sample the road polygons on each side. Use successive sections for bends or changes in layout. The [Fenway profile](src/neighborhoods/fenway/profile.ts) combines a boulevard, a two-level underpass and a [light rail reservation](src/streets/lightRail.ts). These share the ground mesh, planting inventory and walking surface. Subway paths are schematic map data. The rendered tracks supply their own surface path and stop.
+
 ## Data and credits
 
 Waterfront and Cambridge data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [sources and import notes](data/SOURCES.md) for City of Boston roof outlines, street segments, trees and park references.
@@ -164,3 +177,9 @@ Waterfront and Cambridge data © [OpenStreetMap contributors](https://www.openst
 - [Mote](https://github.com/3merillon/mote) provides the basis for [procedural ground detail](src/terrain/skin.ts). Three sizes of partially buried rocks stream with the grass in 8 m patches. [Smaller grains](src/shaders/skin.glsl) blend into the ground material as their screen coverage shrinks. Distance to mapped water thins grass and increases exposed gravel. Walking follows the shared relief beneath these details.
 - [GLSL Studies](https://github.com/gokayfem/glsl-studies), [Bob](https://github.com/Bndrwe/bob) and [Solar-System](https://github.com/3merillon/Solar-System) informed procedural materials and architecture.
 - [Curl-Noise](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf) and [GPU Gems vegetation animation](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) informed the wind field.
+
+### Street and courtyard generation
+
+After infill, run the [crosswalk compiler](scripts/crosswalks.py) with the same snapshot directory. The [shared planner](src/generation/crosswalks.ts) gives transit and authored crossings priority, then fills in grid and surveyed approaches. Parking checks the same spans used for road paint. Use `grass` for park infill and `lawn` for open turf. A `row x z endX endZ spacing radius` record adds trees along a segment where the ground permits. Landmark sites reuse the district's benches, planters and planted borders.
+
+At Westland and Mass Ave, follow the concrete Church Park façade toward Edgerly Road. Look across the triangular park for the rounded Whole Foods garage. Follow Westland toward Hemenway for planted setbacks and projecting bays. Across Huntington at the Northeastern stop, walk around the entrance wall to reach the circular lawn and the three hall staircases.
