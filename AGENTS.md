@@ -45,6 +45,12 @@ Maintain one active rendering path. Keep HTML and CSS minimal, controls unobtrus
 
 Keep generation, per-object allocation and unused passes out of the frame loop. Batch repeated forms when helpful. Release tile-owned GPU resources on eviction without disposing shared resources still in use.
 
+## Review before committing
+
+Before each code commit, use `code-simplifier` and `js-perf-notes` together once. Keep the review in this session and reuse its findings through fixes and checks. Otherwise use these skills only when requested.
+
+Review the files going into the commit, including older code around the affected paths. Look for existing helpers, repeated work and avoidable allocations. Measure performance changes on representative inputs. Keep fixes related to the task and flag significant unrelated issues briefly. Skip generated files and broad repository sweeps.
+
 ## Verify in proportion to the change
 
 Use hot reload and focused checks during development. After a meaningful visual pass, inspect an actual frame and walk through the affected area. For a tradeoff, hold camera, seed, lighting and resolution steady. Correct visible regressions before moving on. No screenshot quota or benchmark after each tweak.
