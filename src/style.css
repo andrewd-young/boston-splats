@@ -8,10 +8,7 @@ body {
 canvas {
   display: block;
   touch-action: none;
-  cursor: grab;
-}
-canvas:active {
-  cursor: grabbing;
+  cursor: default;
 }
 output {
   position: absolute;
@@ -40,7 +37,10 @@ dialog::backdrop {
 }
 dialog canvas {
   width: 100%;
-  cursor: grab;
+  cursor: crosshair;
+}
+dialog canvas.panning {
+  cursor: grabbing;
 }
 header {
   display: flex;
@@ -84,4 +84,31 @@ button:focus-visible {
 }
 time {
   font-variant-numeric: tabular-nums;
+}
+#transit {
+  flex: none;
+  font: 600 13px system-ui;
+  width: auto;
+  padding: 5px 10px;
+  border: 1px solid #346550;
+  border-radius: 15px;
+}
+#transit[aria-pressed="true"] {
+  color: white;
+  background: #15593f;
+}
+#transit + button {
+  margin-left: 0;
+}
+@media (max-width: 640px) {
+  dialog header {
+    gap: 6px;
+    padding: 6px;
+  }
+  dialog header strong {
+    display: none;
+  }
+  dialog header span {
+    font-size: 12px;
+  }
 }

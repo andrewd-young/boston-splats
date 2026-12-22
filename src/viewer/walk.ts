@@ -27,14 +27,31 @@ export function walk(
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyM" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       keys.clear();
+      if (look !== undefined) stopLooking();
       atlas.toggle();
     } else if (!atlas.open && !e.repeat) keys.add(e.code);
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
   window.addEventListener("blur", () => keys.clear());
-  canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
+  let look: number | undefined;
+  function stopLooking() {
+    if (look !== undefined && canvas.hasPointerCapture(look)) canvas.releasePointerCapture(look);
+    look = undefined;
+  }
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0 || atlas.open || look !== undefined) return;
+    look = e.pointerId;
+    canvas.setPointerCapture(look);
+  };
+  canvas.onpointerup =
+    canvas.onpointercancel =
+    canvas.onlostpointercapture =
+      (e) => {
+        if (e.pointerId === look) stopLooking();
+      };
+  window.addEventListener("blur", stopLooking);
   canvas.onpointermove = (e) => {
-    if (!atlas.open && canvas.hasPointerCapture(e.pointerId) && e.buttons) {
+    if (!atlas.open && look === e.pointerId && canvas.hasPointerCapture(e.pointerId) && e.buttons) {
       yaw += e.movementX * 0.004;
       pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * 0.004));
     }
