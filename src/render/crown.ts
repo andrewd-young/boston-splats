@@ -1,0 +1,58 @@
+import * as T from "three";
+import { shadowSize } from "./sun.ts";
+import crown from "../shaders/crown.glsl?raw";
+
+export const crownLayer = 2;
+
+// Match Three's directional depth camera exactly. Only the moving twig fans
+// write this target. Filtering their coverage avoids binary cutout shimmer.
+export function crownMap(sun: T.DirectionalLight) {
+  const camera = sun.shadow.camera.clone();
+  camera.layers.set(crownLayer);
+  const target = new T.WebGLRenderTarget(shadowSize / 2, shadowSize / 2, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  });
+  return {
+    texture: target.texture,
+    render(renderer: T.WebGLRenderer, scene: T.Scene) {
+      if (!sun.shadow.autoUpdate) return;
+      camera.position.copy(sun.position);
+      camera.lookAt(sun.target.position);
+      const previous = renderer.getRenderTarget(),
+        alpha = renderer.getClearAlpha();
+      renderer.setClearAlpha(0);
+      try {
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+      } finally {
+        renderer.setRenderTarget(previous);
+        renderer.setClearAlpha(alpha);
+      }
+    },
+  };
+}
+
+// Only modulate the sun after Three has applied solid blockers.
+export function crownLighting(
+  shader: T.WebGLProgramParametersWithUniforms,
+  texture: T.Texture,
+  lights: string,
+) {
+  shader.uniforms.crownDepth = { value: texture };
+  const end = "vDirectionalShadowCoord[ i ] ) : 1.0;";
+  shader.fragmentShader =
+    crown +
+    "\n" +
+    shader.fragmentShader.replace(
+      "#include <lights_fragment_begin>",
+      lights.replace(
+        end,
+        end +
+          `
+    directLight.color*=throughCrown(vDirectionalShadowCoord[ i ].xy,
+      cameraPosition.y-dot(viewMatrix[1].xyz,vViewPosition));`,
+      ),
+    );
+}

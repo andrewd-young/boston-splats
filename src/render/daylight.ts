@@ -1,3 +1,5 @@
+import { crownMap } from "./crown.ts";
+import { sunFollower } from "./sun.ts";
 import * as T from "three";
 import { shadowLayer } from "./model.ts";
 import { lighting } from "./lighting.ts";
@@ -40,19 +42,8 @@ export async function daylight(scene: T.Scene, minutes: number) {
   // At far depth the sky can skip pixels already covered by opaque geometry.
   sky.renderOrder = 10;
   sun.shadow.camera.layers.enable(shadowLayer);
-  sun.shadow.radius = 1.82;
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(3072, 3072);
-  Object.assign(sun.shadow.camera, {
-    left: -42,
-    right: 42,
-    bottom: -42,
-    top: 42,
-    near: 0.5,
-    far: 320,
-  });
-  sun.shadow.normalBias = 0.021;
-  sun.shadow.bias = -0.00013;
+  const followSun = sunFollower(sun);
+  const crowns = crownMap(sun);
   scene.add(sky, sun, sun.target, ambient);
   function setTime(t: number) {
     const l = lighting(t);
@@ -78,14 +69,14 @@ export async function daylight(scene: T.Scene, minutes: number) {
   return {
     dir,
     uniforms,
+    crowns,
     update(t: number) {
       if (t === minutes) return false;
       setTime(t);
       return true;
     },
     follow(x: number, z: number) {
-      sun.target.position.set(Math.round(x / 12) * 12, 0, -Math.round(z / 12) * 12);
-      sun.position.copy(sun.target.position).addScaledVector(dir, 160);
+      return followSun(dir, x, z);
     },
   };
 }

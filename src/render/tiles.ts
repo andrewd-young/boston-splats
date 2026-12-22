@@ -277,28 +277,27 @@ export function tiles(
     populate(x, z);
     changed = true;
   }
-  const viewProjection = new T.Matrix4(),
-    view = new T.Frustum();
+  const updates = { streamed: false, refresh: false };
   prepare(start.x, start.z);
   return {
     prepare,
     update(camera: T.PerspectiveCamera, time: number) {
       const eye = camera.position;
       camera.updateMatrixWorld();
-      view.setFromProjectionMatrix(
-        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-      );
       shadeFoliage(light.uniforms.day.value);
       viewer.copy(eye);
       const x = eye.x,
         z = -eye.z;
-      if (Math.hypot(x - lastX, z - lastZ) > 6) populate(x, z);
-      for (const tree of active) tree.animate(time, eye, view);
-      if (!changed && Math.hypot(x - captureX, z - captureZ) < 30) return false;
-      captureX = x;
-      captureZ = z;
-      changed = false;
-      return true;
+      updates.streamed = Math.hypot(x - lastX, z - lastZ) > 6;
+      if (updates.streamed) populate(x, z);
+      for (const tree of active) tree.animate(time, eye);
+      updates.refresh = changed || Math.hypot(x - captureX, z - captureZ) >= 30;
+      if (updates.refresh) {
+        captureX = x;
+        captureZ = z;
+        changed = false;
+      }
+      return updates;
     },
   };
 }

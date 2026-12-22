@@ -1,11 +1,16 @@
-import { transition, viewer } from "../render/lod.ts";
+import { limitToRange } from "../render/geometry.ts";
+import { twigTexture } from "./twig.ts";
+import { crownLayer, crownLighting } from "../render/crown.ts";
+import density from "../shaders/density.glsl?raw";
+import transmission from "../shaders/transmission.glsl?raw";
+import { detailRange, transition, viewer } from "../render/lod.ts";
 import * as T from "three";
 import { random } from "../generation/geography.ts";
 import breeze from "../shaders/breeze.glsl?raw";
 import leaf from "../shaders/leaf.glsl?raw";
 
 // Each instance starts at a woody branch tip. The stem and its leaves
-// share the same local bend, including in the directional depth pass.
+// share the same local bend. Twig fans carry the canopy shadow.
 function shoot(detailed: boolean) {
   const geo = new T.BufferGeometry();
   const positions: number[] = [],
@@ -76,12 +81,35 @@ function shoot(detailed: boolean) {
 }
 const geometry = shoot(true),
   simplified = shoot(false);
-export function canopy(count: number) {
+function transmit(material: T.MeshLambertMaterial, crowns: T.Texture) {
+  const compile = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    crownLighting(shader, crowns, T.ShaderChunk.lights_fragment_begin);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <lights_fragment_end>",
+      "#include <lights_fragment_end>\n" + transmission,
+    );
+  };
+  transition(material);
+}
+// Instance transforms are in world space. Allow wind displacement at
+// the edges. Only the colour pass fades with distance from the walker.
+export function foliageBounds(mesh: T.InstancedMesh, coverage?: T.InstancedMesh) {
+  mesh.computeBoundingBox();
+  const box = mesh.boundingBox!.expandByScalar(0.5);
+  limitToRange(mesh, box, viewer, detailRange.y);
+  if (coverage) {
+    coverage.boundingSphere = mesh.boundingSphere;
+    coverage.intersectsFrustum = (frustum) => frustum.intersectsBox(box);
+  }
+}
+
+export function canopy(count: number, crowns: T.Texture) {
   const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-  const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
   const clockTime = { value: 0 },
     gust = { value: new T.Vector2() };
-  material.onBeforeCompile = depth.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { clockTime, gust, leafEye: { value: viewer } });
     shader.vertexShader =
       "attribute vec3 flatLeaf; uniform vec3 leafEye; uniform float clockTime; uniform vec2 gust;\n" +
@@ -90,28 +118,14 @@ export function canopy(count: number) {
         "#include <begin_vertex>\n" + leaf.replace("#include <breeze>", breeze),
       );
   };
-  // Thin leaves transmit a fraction of backlight through the shadowed side.
-  const compile = material.onBeforeCompile;
-  material.onBeforeCompile = (shader, renderer) => {
-    compile(shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      `
-      float backlight=max(0.,-dot(normal,directionalLights[0].direction));
-      outgoingLight+=diffuseColor.rgb*vec3(.12,.10,.042)*backlight*directionalLights[0].color;
-      #include <opaque_fragment>`,
-    );
-  };
-  transition(material);
+  transmit(material, crowns);
   const mesh = new T.InstancedMesh(geometry, material, count);
-  mesh.customDepthMaterial = depth;
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.receiveShadow = true;
   return {
     mesh,
     update(time: number, eye: T.Vector3) {
       clockTime.value = time;
-      if (!mesh.boundingSphere) mesh.computeBoundingSphere();
-      const distance = mesh.boundingSphere!.distanceToPoint(eye);
+      const distance = mesh.boundingBox!.distanceToPoint(eye);
       mesh.geometry = distance < (mesh.geometry === geometry ? 30 : 24) ? geometry : simplified;
     },
     gust,
@@ -119,24 +133,23 @@ export function canopy(count: number) {
     dispose() {
       mesh.dispose();
       material.dispose();
-      depth.dispose();
     },
   };
 }
 
 // At street distance a cutout represents a whole twig fan. Generate the
 // silhouette from many little sprays, leaving sky holes between them.
-function spray(dense = true) {
+function distantSpray() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext("2d")!,
     rand = random("twig fan");
-  for (let i = 0; i < (dense ? 87 : 62); i++) {
+  for (let i = 0; i < 87; i++) {
     const a = rand() * Math.PI * 2,
       r = Math.sqrt(rand()) * (72 + rand() * 37);
     const x = 128 + Math.cos(a) * r,
       y = 128 + Math.sin(a) * r;
-    for (let j = 0; j < (dense ? 52 : 21); j++) {
+    for (let j = 0; j < 52; j++) {
       const t = rand() * 6.28,
         d = rand() * 23;
       const value = Math.round(85 + rand() * 141 + 0.26 * (128 - y));
@@ -158,7 +171,7 @@ function spray(dense = true) {
   tex.colorSpace = T.SRGBColorSpace;
   return tex;
 }
-const twigMap = spray(false);
+const twigMap = twigTexture();
 // Curved sprays overlap inside a branch. Keep the folded shoots around
 // their perimeter for parallax and individual leaf silhouettes.
 const fan = new T.PlaneGeometry(2, 2, 4, 4);
@@ -170,59 +183,97 @@ for (let i = 0; i < vertices.count; i++) {
 }
 fan.computeVertexNormals();
 
-export function crownFill(count: number, clockTime: { value: number }, gust: { value: T.Vector2 }) {
-  const options = { map: twigMap, alphaTest: 0.31, side: T.DoubleSide };
-  const material = new T.MeshLambertMaterial(options);
-  const depth = new T.MeshDepthMaterial({
-    ...options,
-    alphaTest: 0.58,
-    depthPacking: T.RGBADepthPacking,
+export function crownFill(
+  count: number,
+  clockTime: { value: number },
+  gust: { value: T.Vector2 },
+  crowns: T.Texture,
+) {
+  const material = new T.MeshLambertMaterial({
+    map: twigMap,
+    alphaTest: 0.31,
+    alphaToCoverage: true,
+    side: T.DoubleSide,
   });
-  for (const pass of [material, depth])
-    pass.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { clockTime, gust });
-      shader.vertexShader =
-        "uniform float clockTime; uniform vec2 gust;\n" +
-        shader.vertexShader.replace(
-          "#include <begin_vertex>",
-          `
+  const bend = `
       vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
       ${breeze}
       mat3 basis=mat3(instanceMatrix);
-      vec3 transformed=position+transpose(basis)*offset/dot(basis[0],basis[0]);`,
-        );
-      if (pass === material)
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            "#include <map_fragment>",
-            `
-      #include <map_fragment>
-      diffuseColor.rgb/=max(.4,diffuseColor.a);
+      vec3 transformed=position+transpose(basis)*offset/dot(basis[0],basis[0]);`;
+  const wind = "uniform float clockTime; uniform vec2 gust;\n";
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { clockTime, gust });
+    const axis = "varying vec3 twigAxis;\n";
+    shader.vertexShader =
+      axis +
+      wind +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        bend + "twigAxis=normalize(normalMatrix*basis[0]);",
+      );
+    shader.fragmentShader =
+      axis +
+      shader.fragmentShader
+        .replace(
+          "#include <map_fragment>",
+          `
+      vec4 blade=texture2D(map,vMapUv);
+      vec3 detail=blade.rgb/max(blade.a,.001);
+      diffuseColor.a*=blade.a;
+      diffuseColor.rgb*=detail.r;
+      `,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
+      #include <normal_fragment_maps>
+      vec2 slope=(detail.gb-vec2(128./255.))*2.9;
+      normal=normalize(normal+faceDirection*twigAxis*slope.x+cross(normal,twigAxis)*slope.y);
     `,
-          )
-          .replace(
-            "#include <opaque_fragment>",
-            `
-      float through=max(0.,-dot(normal,directionalLights[0].direction));
-      outgoingLight+=diffuseColor.rgb*vec3(.17,.15,.08)*through*directionalLights[0].color;
-      #include <opaque_fragment>`,
-          );
-    };
-  transition(material);
+        );
+  };
+  transmit(material, crowns);
   const mesh = new T.InstancedMesh(fan, material, count);
-  mesh.customDepthMaterial = depth;
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.receiveShadow = true;
+  const optical = new T.ShaderMaterial({
+    vertexShader:
+      wind +
+      `
+      varying vec2 tex;
+      varying float height;
+      void main(){
+        ${bend}
+        vec4 world=instanceMatrix*vec4(transformed,1.);
+        height=world.y;
+        tex=uv;
+        gl_Position=projectionMatrix*viewMatrix*world;
+      }`,
+    fragmentShader: density,
+    uniforms: { clockTime, gust, sprayMap: { value: twigMap } },
+    depthTest: false,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.CustomBlending,
+    blendSrc: T.OneFactor,
+    blendDst: T.OneFactor,
+  });
+  const coverage = new T.InstancedMesh(fan, optical, count);
+  coverage.instanceMatrix = mesh.instanceMatrix;
+  coverage.layers.set(crownLayer);
+  mesh.add(coverage);
   return {
     mesh,
+    coverage,
     dispose() {
+      coverage.dispose();
+      optical.dispose();
       mesh.dispose();
       material.dispose();
-      depth.dispose();
     },
   };
 }
 const mass = new T.MeshBasicMaterial({
-  map: spray(),
+  map: distantSpray(),
   alphaTest: 0.23,
   alphaToCoverage: true,
   side: T.DoubleSide,

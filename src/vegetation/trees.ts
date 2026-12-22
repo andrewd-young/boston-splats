@@ -1,29 +1,16 @@
 import type { Instances } from "../render/model.ts";
-import { canopy, crownFill, type distantFoliage } from "./leaves.ts";
+import { canopy, crownFill, foliageBounds, type distantFoliage } from "./leaves.ts";
 import { plantBed } from "./planting.ts";
 import type { District } from "../generation/district.ts";
-import splat from "../shaders/splat.glsl?raw";
 import type { Daylight } from "../render/daylight.ts";
 import * as T from "three";
-import { ProceduralSplats, SplatMesh, SplatModifier } from "gaussian-splat-lite";
 import { limbs, skeleton } from "./skeleton.ts";
 import { random, type Site } from "../generation/geography.ts";
 import { Batch, finish, frame } from "../render/geometry.ts";
 import { windField } from "../render/wind.ts";
-import breeze from "../shaders/breeze.glsl?raw";
 const field = windField(128);
 const forks = 4,
   sprays = 4;
-const sway = new SplatModifier({
-  glsl: splat.replace("#include <breeze>", breeze),
-  uniforms: {
-    daylightAmount: { type: "float", value: 1 },
-    clockTime: { type: "float", value: 0 },
-    viewer: { type: "worldPosition", value: new T.Vector3() },
-    gust: { type: "vec2", value: new T.Vector2() },
-  },
-});
-
 function limb(batch: Batch, a: T.Vector3, b: T.Vector3, r: number, s: number) {
   const axis = b.clone().sub(a).normalize();
   const u = new T.Vector3(0, 0, 1).cross(axis).normalize(),
@@ -56,18 +43,18 @@ export function planting(
 ) {
   const wood = new Batch(),
     shoots = 6,
-    blade = canopy(sites.length * limbs * forks * shoots);
-  const fill = crownFill(sites.length * limbs * (forks + 1) * sprays, blade.clockTime, blade.gust);
+    blade = canopy(sites.length * limbs * forks * shoots, light.crowns.texture);
+  const fill = crownFill(
+    sites.length * limbs * (forks + 1) * sprays,
+    blade.clockTime,
+    blade.gust,
+    light.crowns.texture,
+  );
   let fan = 0;
   const matrix = new T.Matrix4(),
     scale = new T.Vector3(),
     tint = new T.Color();
   let index = 0;
-  const centers: number[] = [],
-    colors: number[] = [],
-    scales: number[] = [],
-    quaternions: number[] = [],
-    opacities: number[] = [];
   const q = new T.Quaternion(),
     e = new T.Euler();
   for (const site of sites) {
@@ -237,58 +224,20 @@ export function planting(
             ),
           );
         }
-        for (let k = 0; k < 39; k++) {
-          const a = rand() * 6.283,
-            b = rand() * 2 - 1,
-            c = Math.sqrt(1 - b * b);
-          const delta = new T.Vector3(c * Math.cos(a), b, c * Math.sin(a)).multiplyScalar(
-            width * spread * 0.27 * Math.cbrt(rand()),
-          );
-          const p = delta.clone().add(end),
-            size = Math.min(5.4, spread) * (0.009 + 0.012 * rand());
-          const lit = Math.max(
-            0,
-            Math.min(
-              1,
-              0.19 +
-                0.44 * delta.y +
-                (0.18 * (p.y - fork.y)) / spread +
-                0.42 * (rand() - 0.5) +
-                0.2 * exposure,
-            ),
-          );
-          q.setFromEuler(e.set(rand() * 3, rand() * 6, rand() * 6));
-          const opacity = rand();
-          centers.push(...p.toArray());
-          colors.push(0.024 + lit * (0.12 + hue * 0.14), 0.073 + lit * 0.32, 0.023 + lit * 0.066);
-          scales.push(size * 0.85, size * 0.44, size * 0.093);
-          quaternions.push(...q.toArray());
-          opacities.push(2.2 + opacity * 1.8);
-        }
+        // Preserve the seeded positions of later forks after retiring the
+        // old fill samples (39 samples with nine random draws apiece).
+        for (let k = 0; k < 39 * 9; k++) rand();
       }
     }
   }
-  // The splat renderer sorts every visible collection, even behind the eye.
-  // Pad for wind, projected radius and a few frames of camera motion.
-  const bounds = new T.Box3().setFromArray(centers).expandByScalar(4);
-  const splats = new ProceduralSplats({
-    centers: new Float32Array(centers),
-    scales: new Float32Array(scales),
-    quaternions: new Float32Array(quaternions),
-    colors: new Float32Array(colors),
-    opacities: new Float32Array(opacities),
-  });
-  const leaves = new SplatMesh({ splats });
-  leaves.setShaderModifiers([sway]);
-  leaves.initialized.catch((error) => {
-    if (error.name !== "AbortError") console.error(error);
-  });
+  foliageBounds(blade.mesh);
+  foliageBounds(fill.mesh, fill.coverage);
   const branches = wood.mesh(material);
-  const group = new T.Group().add(branches, blade.mesh, fill.mesh, leaves);
+  const group = new T.Group().add(branches, blade.mesh, fill.mesh);
   const gust = blade.gust.value;
   return {
     group,
-    animate(time: number, eye: T.Vector3, view: T.Frustum) {
+    animate(time: number, eye: T.Vector3) {
       blade.update(time, eye);
       const { x, z } = sites[0],
         u = x * 0.37 + time * 4,
@@ -301,26 +250,17 @@ export function planting(
         T.MathUtils.lerp(field[offset], field[next], t) / 128 - 0.4,
         T.MathUtils.lerp(field[offset + 1], field[next + 1], t) / 128 - 1,
       );
-      // Only the sorted fill is absent in mirrors and the sun pass. Keep
-      // moving the opaque leaves above even when this collection is culled.
-      leaves.visible = view.intersectsBox(bounds) && bounds.distanceToPoint(eye) < 75;
-      if (!leaves.visible) return;
-      leaves.setParameter("daylightAmount", light.uniforms.day.value);
-      leaves.setParameter("viewer", eye);
-      leaves.setParameter("clockTime", time);
-      leaves.setParameter("gust", gust);
     },
     dispose() {
       branches.geometry.dispose();
       blade.dispose();
       fill.dispose();
-      leaves.dispose();
       group.removeFromParent();
     },
   };
 }
 
-// Retain the grove silhouette beyond the sorted foliage cells.
+// Retain the grove silhouette beyond the near foliage cells.
 export function distantTree(
   batch: Batch,
   site: Site,

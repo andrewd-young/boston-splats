@@ -18,7 +18,7 @@ export function frontage(
   near?: Instances,
   panes?: Batch,
 ) {
-  const f = frame(batch, w.a, w.b);
+  const f = frame(batch, w.a, w.b, true);
   const { face, box, length, at } = f;
   if (length < 0.01) return;
   const { base, top, kind, id } = w,
@@ -132,6 +132,20 @@ export function frontage(
       box(u - half, u + half, height - 0.54, height - 0.29, 0, 0.4, coping, finish.stone);
     }
   }
+  // End the wall's sky gradient at the underside of the actual cornice.
+  // Use the same course coordinates across the join and keep a backing
+  // face behind the cap. The last 55 cm of masonry is hidden by the trim.
+  const cornice = top - (w.street && !glass ? 0.55 : 0.46);
+  function pier(l: number, r: number, low: number, high: number) {
+    if (high < top - 0.001 || low >= cornice) {
+      face(l, r, low, high, 0, wall, material);
+      return;
+    }
+    const start = Math.max(low, cornice - 0.8);
+    if (start > low) face(l, r, low, start, 0, wall, material);
+    face(l, r, start, cornice, 0, wall, material, true);
+    face(l, r, cornice, high, 0, wall, material);
+  }
   const raised = w.courts?.some((c) => c.kind === "stoop");
   for (const c of w.courts ?? []) {
     if (c.kind === "stoop") continue;
@@ -223,10 +237,10 @@ export function frontage(
         }
         continue;
       }
-      face(left, l, low, high, 0, wall, material);
-      face(r, right, low, high, 0, wall, material);
-      if (b > low) face(l, r, low, b, 0, wall, material);
-      face(l, r, t, high, 0, wall, material);
+      pier(left, l, low, high);
+      pier(r, right, low, high);
+      if (b > low) face(l, r, low, b, 0, wall, material, true);
+      pier(l, r, t, high);
       const jamb = glass ? iron : trim;
       const jambFinish = glass ? finish.metal : finish.granite;
       box(l, l + 0.09, b, t, -0.23, 0.025, jamb, jambFinish);

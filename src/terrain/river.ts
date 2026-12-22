@@ -6,7 +6,7 @@ import { Batch } from "../render/geometry.ts";
 
 import fragment from "../shaders/river.glsl?raw";
 
-export function river(map: District, light: Daylight, foliage: T.Object3D) {
+export function river(map: District, light: Daylight) {
   const config = map.profile.waterfront;
   if (!config || !map.reflectiveWater.length) return;
   const [x0, z0, x1, z1] = config.shoreBounds;
@@ -52,16 +52,5 @@ export function river(map: District, light: Daylight, foliage: T.Object3D) {
   Object.assign(mesh.material.uniforms, light.uniforms);
   mesh.material.uniforms.shore = { value: shore };
   mesh.material.fragmentShader = fragment;
-  const mirror = mesh.onBeforeRender;
-  mesh.onBeforeRender = (...args) => {
-    const visible = foliage.visible;
-    foliage.visible = false;
-
-    try {
-      mirror.call(mesh, ...args);
-    } finally {
-      foliage.visible = visible;
-    }
-  };
   return mesh;
 }

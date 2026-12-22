@@ -7,6 +7,39 @@ float pool=0.;
 uniform vec2 shadeOrigin;
 uniform vec3 captureOrigin;
 uniform samplerCube streetView;
+uniform sampler2D skyField;
+uniform vec3 skyBounds;
+uniform vec3 streetSun,streetBeam;
+vec3 streetLight(vec3 world,vec3 n){
+  vec2 facing=n.xz*vec2(1.,-1.);
+  vec2 uv=(world.xz*vec2(1.,-1.)+facing*.85-skyBounds.xy)/skyBounds.z;
+  // Both planes have the same footprint. A 30 m refresh leaves the
+  // full 60 m lighting radius inside the filtered part of the atlas.
+  float distanceXZ=length(world.xz-cameraPosition.xz);
+  float weight=(1.-night)*(1.-smoothstep(39.,60.,distanceXZ));
+  if(weight<=0.)return vec3(1.);
+  uv.y*=.5;
+  vec4 field=textureLod(skyField,uv,0.);
+  vec4 moment=(textureLod(skyField,uv+vec2(0.,.5),0.)*255.-128.)/127.;
+  float h=max(0.,world.y-clamp(.003*world.z,-.36,.36));
+  float belowRoof=1.-smoothstep(0.,max(2.,field.a*40.),h);
+  // Cosine response of vertical surfaces to the lateral sky and canopy.
+  // Upward receivers retain the full overhead contribution.
+  float wallView=clamp(1.+.87*dot(facing,moment.xy),.12,1.5)*belowRoof;
+  float walls=min(1.,field.r*wallView);
+  float crown=field.b*(1.-smoothstep(3.,12.,h));
+  crown*=clamp(.72+.28*n.y+.64*dot(facing,moment.zw),.1,1.15);
+  float pavement=(1.-smoothstep(0.,5.,h))*(1.-max(n.y,0.));
+  // A wall across the street catches the sun when it faces back toward it.
+  vec2 sunMap=streetSun.xz*vec2(1.,-1.);
+  float lit=max(0.,-dot(moment.xy,sunMap))*(1.-.7*crown);
+  vec3 reflected=mix(vec3(.092,.088,.08),vec3(.21,.084,.034),field.g/max(.004,field.r));
+  vec3 bounce=walls*reflected*(1.+.42*lit*streetBeam)
+             +vec3(.13,.096,.062)*pavement*(1.-.5*crown);
+  // Green light survives passage through the crown more readily than blue.
+  vec3 transmission=1.-vec3(.34,.245,.425)*crown;
+  return mix(vec3(1.),(1.-.48*walls+bounce)*transmission,weight);
+}
 float grain(vec2 p) {
   vec3 q = fract(p.xyx * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -173,16 +206,15 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
      vec3 brick=sampleFinish(clay,clayNR,course.xy/1.56,.72,.93);
      wall=base*(.42+brick*vec3(1.65,2.2,2.8))+vec3(.15,.14,.12)*smoothstep(.37,.68,brick.g);
    }else wall=masonry(course.xy,base);
-   float level=world.y-clamp(.003*world.z,-.36,.36);
    float runoff=noiseAt(course.xy*vec2(1.6,.21))-.5;
-   float skyAccess=mix(.56,1.,smoothstep(0.,14.,level));
    wall=mix(wall,vec3(dot(wall,vec3(.299,.587,.114))),.18);
-   return wall*mix(.48,1.,splash)*skyAccess*(.93+.28*runoff+.18*age);
+   return wall*mix(.48,1.,splash)*(.93+.28*runoff+.18*age);
  }
  float contact=1.;
  if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==29.||kind==39.){
    vec2 uv=(p-shadeOrigin)/128.;
-   float weight=1.-smoothstep(.34,.49,max(abs(uv.x),abs(uv.y)));
+   // The 64 m half extent still covers 33 m after a 30 m walk.
+   float weight=1.-smoothstep(22.,33.,length(world.xz-cameraPosition.xz));
    vec2 field=textureLod(groundShade,uv+.5,0.).rg;
    contact=mix(1.,field.r,weight);
    pool=field.g*weight;

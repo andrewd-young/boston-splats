@@ -1,7 +1,11 @@
+import { sunFollower, shadowSize } from "../src/render/sun.ts";
+import { lighting } from "../src/render/lighting.ts";
+import type { Site, Wall } from "../src/generation/geography.ts";
+import { gridSize, skylight, planeSize, encodeProbes } from "../src/render/skylight.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as T from "three";
-import { Batch, finish } from "../src/render/geometry.ts";
+import { Batch, finish, frame, limitToRange } from "../src/render/geometry.ts";
 import { Instances, shadowLayer, updateModel } from "../src/render/model.ts";
 import { parkedCar } from "../src/streets/parking.ts";
 
@@ -75,4 +79,147 @@ test("all five car bodies have finite bounds, grounded wheels and inexpensive sh
       assert.ok(bounds.max.z - bounds.min.z < 5.1);
     }
   }
+});
+
+test("street probes respect wall direction, height, materials and world position on reload", () => {
+  const field = new Float32Array(2 * planeSize);
+  const wall: Wall = {
+    id: "test",
+    kind: "brick",
+    a: [-12, 0],
+    b: [12, 0],
+    base: 0,
+    top: 16,
+    street: true,
+  };
+  function sample(walls: Wall[], x = 0, z = 0) {
+    const [left, bottom] = skylight(walls, [{ kind: "tree", x: 1, z: -5, radius: 3 }], x, z, field);
+    const k = 4 * (((-5 - bottom - 1) / 2) * gridSize + (1 - left - 1) / 2);
+    return Array.from(field.slice(k, k + 4));
+  }
+  const front = sample([wall]);
+  assert.ok(front[0] > 0.25 && front[1] === front[0]);
+  assert.equal(front[2], 1);
+  assert.ok(Math.abs(front[3] - 0.4) < 0.001);
+  assert.deepEqual(sample([wall], 17, -23), front);
+  assert.deepEqual(
+    sample([
+      { ...wall, b: [0, 0] },
+      { ...wall, a: [0, 0] },
+    ]),
+    front,
+  );
+  assert.equal(sample([{ ...wall, kind: "stone" }])[1], 0);
+  assert.ok(sample([{ ...wall, top: 2 }])[0] < front[0]);
+  assert.equal(sample([{ ...wall, a: wall.b, b: wall.a }])[0], 0);
+  assert.deepEqual(sample([]), [0, 0, 1, 0]);
+});
+
+test("walking across capture and tile boundaries keeps static sun shadows on whole texels", () => {
+  const sun = new T.DirectionalLight(),
+    follow = sunFollower(sun);
+  for (const minutes of [425, 765, 1015, 1130]) {
+    const [dx, dy, dz] = lighting(minutes).sunDirection;
+    const dir = new T.Vector3(dx, dy, -dz);
+    function texels(x: number, z: number) {
+      follow(dir, x, z);
+      sun.updateMatrixWorld();
+      sun.target.updateMatrixWorld();
+      sun.shadow.updateMatrices(sun);
+      return new T.Vector3(-167, 3, 103).applyMatrix4(sun.shadow.matrix).multiplyScalar(shadowSize);
+    }
+    const origin = texels(-167.2, -103);
+    assert.equal(follow(dir, -167.2, -103), false);
+    for (let i = 1; i <= 270; i++) {
+      const delta = texels(-167.2 + i * 0.037, -103 + i * 0.133).sub(origin);
+      for (const value of [delta.x, delta.y])
+        assert.ok(Math.abs(value - 4 * Math.round(value / 4)) < 1e-7);
+    }
+  }
+});
+
+test("sill shelter survives static batching without changing finish IDs or exposed faces", () => {
+  assert.ok(Math.max(...Object.values(finish)) < 64);
+  const b = new Batch(),
+    wall = frame(b, [0, 0], [3, 0], true);
+  wall.face(1, 2, 0, 0.9, 0, 0xffffff, finish.brick, true);
+  wall.box(0.9, 2.1, 0.9, 1, -0.2, 0.16, 0xffffff, finish.granite);
+  const color = b.mesh(new T.MeshStandardMaterial()).geometry.attributes.color.array;
+  const packed = Array.from(color).filter((_, i) => i % 4 === 3);
+  assert.deepEqual(
+    packed.slice(0, 4).map((v) => v % 64),
+    Array(4).fill(finish.brick),
+  );
+  assert.deepEqual(
+    packed.slice(0, 4).map((v) => v >> 6),
+    [0, 0, 3, 3],
+  );
+  assert.deepEqual(packed.slice(4, 8), Array(4).fill(finish.granite));
+  assert.deepEqual(
+    packed.slice(20, 24).map((v) => v >> 6),
+    [3, 3, 1, 1],
+  );
+});
+
+test("directional probes preserve opposing walls, crown clearance and cumulative transmission", () => {
+  const field = new Float32Array(planeSize * 2),
+    bytes = new Uint8Array(field.length);
+  const north: Wall = {
+    id: "A",
+    a: [-11, 5],
+    b: [13, 5],
+    base: 0,
+    top: 12,
+    street: true,
+    kind: "brick",
+  };
+  const south: Wall = { ...north, id: "B", a: [13, -3], b: [-11, -3] };
+  const tree = { kind: "tree", x: 5, z: 1, radius: 4 };
+  function sample(walls: Wall[], sites: Site[], x = 0, z = 0) {
+    const [left, bottom] = skylight(walls, sites, x, z, field);
+    encodeProbes(field, bytes);
+    const k = 4 * ((-bottom / 2) * gridSize - left / 2);
+    return {
+      total: bytes[k],
+      crown: bytes[k + 2],
+      moment: Array.from(bytes.subarray(k + planeSize, k + planeSize + 4)),
+    };
+  }
+  const a = sample([north], [tree]);
+  assert.ok(a.moment[1] > 128 && a.moment[2] > 128);
+  assert.equal(a.moment[0], 128);
+  assert.equal(a.moment[3], 128);
+  assert.deepEqual(sample([north], [tree], -27, 18), a);
+  const both = sample([north, south], [tree, tree]);
+  assert.ok(both.total > a.total && both.crown > a.crown && both.crown < 2 * a.crown);
+  assert.equal(both.moment[1], 128);
+  assert.ok(sample([south], []).moment[1] < 128);
+  const crownSpace = Array(16).fill(Infinity);
+  crownSpace[8] = 1;
+  assert.equal(sample([], [{ ...tree, crownSpace }]).crown, 0);
+  assert.deepEqual(sample([], []).moment, [128, 128, 128, 128]);
+});
+
+test("vegetation stays visible through the fade and respects the drawing camera", () => {
+  const eye = new T.Vector3(0, 1, 0);
+  const box = new T.Box3(new T.Vector3(-5, 8, -25), new T.Vector3(5, 12, -15));
+  const mesh = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 1);
+  const frustum = new T.Frustum().setFromProjectionMatrix(
+    new T.OrthographicCamera(-20, 20, 20, -20, 0.1, 30).projectionMatrix,
+  );
+  limitToRange(mesh, box, eye, 15);
+  assert.equal(mesh.intersectsFrustum(frustum), false);
+  eye.z = -0.01;
+  assert.equal(mesh.intersectsFrustum(frustum), true);
+  frustum.planes[0].setComponents(1, 0, 0, -10);
+  assert.equal(mesh.intersectsFrustum(frustum), false);
+});
+
+test("short steps reuse solid shadows until cumulative motion or sunlight changes", () => {
+  const follow = sunFollower(new T.DirectionalLight());
+  const dir = new T.Vector3(1, 1, 0).normalize();
+  assert.equal(follow(dir, 0, 0), true);
+  assert.equal(follow(dir, 0.5, 0.5), false);
+  assert.equal(follow(dir, 0.8, 0.8), true);
+  assert.equal(follow(dir.set(0, 1, 1).normalize(), 0.8, 0.8), true);
 });

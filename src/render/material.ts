@@ -1,3 +1,6 @@
+import { crownLighting } from "./crown.ts";
+import penumbra from "../shaders/penumbra.glsl?raw";
+import { shadowNear, shadowFar } from "./sun.ts";
 import skin from "../shaders/skin.glsl?raw";
 import { lettering } from "./signs.ts";
 import { contact } from "./contact.ts";
@@ -40,7 +43,10 @@ export async function streetscape(map: District, light: Daylight) {
   const seconds = { value: 0 };
   const maps: Record<string, T.IUniform> = {
     seconds,
+    sunDepthSteps: { value: new T.Vector2(2.5, 8).divideScalar(shadowFar - shadowNear) },
     skyLow: light.uniforms.horizon,
+    streetSun: light.uniforms.sun,
+    streetBeam: light.uniforms.sunlight,
     skyHigh: light.uniforms.zenith,
     night: light.uniforms.night,
     letters: { value: lettering(map) },
@@ -84,6 +90,8 @@ export async function streetscape(map: District, light: Daylight) {
   maps.boardNR = { value: maps.slabNR.value };
   let loadingWood = false;
   const shade = contact(map);
+  maps.skyField = { value: shade.sky };
+  maps.skyBounds = { value: shade.bounds };
   const target = new T.WebGLCubeRenderTarget(256, {
     type: T.HalfFloatType,
     generateMipmaps: true,
@@ -139,8 +147,9 @@ export async function streetscape(map: District, light: Daylight) {
         `#include <begin_vertex>
         #ifdef USE_COLOR_ALPHA
           // Static batches carry sRGB and a finish ID in one RGBA8 attribute.
-          vCourse=vec3(course.xy,round(color.a*255.));
-          vColor=vec4(mix(pow((color.rgb+.055)/1.055,vec3(2.4)),color.rgb/12.92,lessThanEqual(color.rgb,vec3(.04045))),1.);
+          float packedFinish=round(color.a*255.);
+          vCourse=vec3(course.xy,mod(packedFinish,64.));
+          vColor=vec4(mix(pow((color.rgb+.055)/1.055,vec3(2.4)),color.rgb/12.92,lessThanEqual(color.rgb,vec3(.04045))),floor(packedFinish/64.)/3.);
         #else
           vCourse=course;
         #endif
@@ -169,7 +178,11 @@ export async function streetscape(map: District, light: Daylight) {
         )
         .replace(
           "#include <color_fragment>",
-          "#include <color_fragment>\ndiffuseColor.rgb=surface(diffuseColor.rgb,vCourse,vWorld);",
+          `#include <color_fragment>
+          #ifdef USE_COLOR_ALPHA
+            diffuseColor.a=opacity;
+          #endif
+          diffuseColor.rgb=surface(diffuseColor.rgb,vCourse,vWorld);`,
         )
         .replace(
           "#include <normal_fragment_maps>",
@@ -186,16 +199,27 @@ export async function streetscape(map: District, light: Daylight) {
         if(f==17.||f==24.)roughnessFactor=.16;
         if(f==18.)roughnessFactor=.86;`,
         )
-        // Three computes a zero contribution outside each streetlamp's radius.
-        // Skip the physical BRDF there, including its specular lookup.
         .replace(
-          "#include <lights_fragment_begin>",
-          T.ShaderChunk.lights_fragment_begin.replace(
-            "RE_Direct( directLight,",
-            "if (directLight.visible) RE_Direct( directLight,",
-          ),
+          "#include <shadowmap_pars_fragment>",
+          "#include <shadowmap_pars_fragment>\n" + penumbra,
+        )
+        .replace(
+          "#include <aomap_fragment>",
+          `#include <aomap_fragment>
+        reflectedLight.indirectDiffuse*=streetLight(vWorld,inverseTransformDirection(nonPerturbedNormal,viewMatrix));
+        #ifdef USE_COLOR_ALPHA
+          float shelter=vColor.a*vColor.a;
+          reflectedLight.indirectDiffuse*=1.-vec3(.34,.42,.49)*shelter*shelter;
+        #endif`,
         )
         .replace("#include <opaque_fragment>", reflection + "\n#include <opaque_fragment>");
+    crownLighting(
+      shader,
+      light.crowns.texture,
+      T.ShaderChunk.lights_fragment_begin
+        .replace("getShadow( directionalShadowMap", "streetShadow( directionalShadowMap")
+        .replace("RE_Direct( directLight,", "if (directLight.visible) RE_Direct( directLight,"),
+    );
   };
   return {
     material,
@@ -203,7 +227,7 @@ export async function streetscape(map: District, light: Daylight) {
     glazing,
     surroundings: target.texture,
     capture(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, moved = true) {
-      // Exclude the blended canopy and avoid sampling the target while writing it.
+      // Avoid sampling the target while writing it.
       if (
         !loadingWood &&
         map.profile.waterfront?.preloadTimber(camera.position.x, -camera.position.z)

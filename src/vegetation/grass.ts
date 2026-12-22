@@ -1,3 +1,5 @@
+import { limitToRange } from "../render/geometry.ts";
+import { viewer } from "../render/lod.ts";
 import { groundSkin, patchSize, samples } from "../terrain/skin.ts";
 import { stones } from "../terrain/stones.ts";
 import { noise } from "../terrain/relief.ts";
@@ -64,8 +66,6 @@ export function meadow(map: District, scene: T.Scene) {
     bounds: new T.Box3(),
     count: 0,
   }));
-  let eyeX = 0,
-    eyeZ = 0;
   let last = "";
   function patch(x: number, z: number) {
     mask.resetTransform();
@@ -138,15 +138,7 @@ export function meadow(map: District, scene: T.Scene) {
       mesh.instanceColor = new T.InstancedBufferAttribute(colors.slice(0, count * 3), 3);
       // Roots plus the maximum bent blade extent. Avoid transforming every
       // tuft twice to recompute both the box and Three's sorting sphere.
-      const box = bounds.clone().expandByScalar(0.45);
-      mesh.boundingSphere = box.getBoundingSphere(new T.Sphere());
-      mesh.intersectsFrustum = (frustum) => {
-        if (!frustum.intersectsBox(box)) return false;
-        // Beyond the blade shader's 15 m fade all its vertices coincide.
-        const dx = Math.max(box.min.x - eyeX, eyeX - box.max.x, 0),
-          dz = Math.max(box.min.z + eyeZ, -eyeZ - box.max.z, 0);
-        return dx * dx + dz * dz < 225;
-      };
+      limitToRange(mesh, bounds.clone().expandByScalar(0.45), viewer, 15);
       mesh.receiveShadow = true;
       meshes.push(mesh);
       scene.add(mesh);
@@ -165,8 +157,6 @@ export function meadow(map: District, scene: T.Scene) {
   }
   return (x: number, z: number, time: number) => {
     clock.value = time;
-    eyeX = x;
-    eyeZ = z;
     const a = Math.floor(x / patchSize),
       b = Math.floor(z / patchSize),
       key = a + "," + b;

@@ -101,6 +101,7 @@ function offline(path: string, source: string) {
 
 const programs = await capture();
 const passes = new Set<string>();
+const leaves = new Set<string>();
 for (const [i, program] of programs.entries()) {
   const name = `${dir}/${program.pass}-${i}`;
   for (const shader of program.stages) {
@@ -118,6 +119,14 @@ for (const [i, program] of programs.entries()) {
     )
       throw Error("Stone gradient disabled by flat shading");
     if (shader.stage !== "frag") continue;
+    if (shader.source.includes("float scatter=back*")) {
+      if (!shader.source.includes("diffuseColor.rgb*directLight.color"))
+        throw Error("Unshadowed transmission in " + path);
+      leaves.add(shader.source.includes("#define USE_MAP") ? "fan" : "shoot");
+    }
+    if (program.pass === "canopy" && shader.source.includes("above*(")) passes.add("canopy");
+    if (program.pass === "resolve" && shader.source.includes("uniform samplerCube surroundings;"))
+      passes.add("meter");
     const status = offline(path, shader.source);
     console.log(`${path} WebGL2 ${program.linked ? "linked" : "failed"}, glslang ${status}`);
     if (
@@ -126,6 +135,11 @@ for (const [i, program] of programs.entries()) {
       shader.source.startsWith("#version 300 es") &&
       shader.source.includes("#define TONE_MAPPING") === (program.pass === "display")
     ) {
+      if (
+        !shader.source.includes("streetShadow( directionalShadowMap") ||
+        !shader.source.includes("directLight.color*=throughCrown(")
+      )
+        throw Error("Directional shadow filter missing from " + path);
       passes.add(program.pass);
     }
   }
@@ -134,6 +148,8 @@ for (const [i, program] of programs.entries()) {
     console.error(`${name} WebGL2 link failed: ${program.log}`);
   }
 }
-for (const pass of ["cube", "display", "night"]) {
+for (const pass of ["cube", "display", "night", "canopy", "meter"]) {
   if (!passes.has(pass)) throw Error(`Missing ${pass} surface shader`);
 }
+
+if (leaves.size !== 2) throw Error("Missing leaf or crown transmission shader");

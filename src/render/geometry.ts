@@ -1,5 +1,18 @@
 import * as T from "three";
 import { xyz, type Point } from "../generation/geography.ts";
+// Vegetation is batched in world space. Match the shader's horizontal
+// fade from the walker even when a reflection camera draws the batch.
+export function limitToRange(mesh: T.InstancedMesh, box: T.Box3, eye: T.Vector3, range: number) {
+  mesh.boundingBox = box;
+  mesh.boundingSphere = box.getBoundingSphere(new T.Sphere());
+  mesh.intersectsFrustum = (frustum) => {
+    if (!frustum.intersectsBox(box)) return false;
+    const dx = Math.max(box.min.x - eye.x, eye.x - box.max.x, 0);
+    const dz = Math.max(box.min.z - eye.z, eye.z - box.max.z, 0);
+    return dx * dx + dz * dz < range * range;
+  };
+}
+
 type Vector = [number, number, number];
 export const finish = {
   plain: 0,
@@ -45,6 +58,14 @@ const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;
   return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
 });
+// Two high bits of the static finish byte carry vertex shelter. The
+// fragment shader applies it only to diffuse light arriving from the sky.
+type Shelter = readonly [number, number, number, number];
+const leftReturn = [2, 0, 0, 2] as const,
+  rightReturn = [0, 2, 2, 0] as const,
+  underside = [3, 3, 1, 1] as const,
+  topReturn = [0, 0, 1, 1] as const;
+const belowLedge = [0, 0, 3, 3] as const;
 export class Batch {
   positions: number[] = [];
   colors: number[] = [];
@@ -55,13 +76,26 @@ export class Batch {
     this.colors.push(color.r, color.g, color.b);
     this.courses.push(u, v, kind);
   }
-  quad(a: Vector, b: Vector, c: Vector, d: Vector, tint: number, kind = 0, u = 0, width = 1) {
+  quad(
+    a: Vector,
+    b: Vector,
+    c: Vector,
+    d: Vector,
+    tint: number,
+    kind = 0,
+    u = 0,
+    width = 1,
+    shelter?: Shelter,
+  ) {
     const i = this.positions.length / 3,
       col = new T.Color(tint);
     this.vertex(a, col, u, a[1], kind);
     this.vertex(b, col, u + width, b[1], kind);
     this.vertex(c, col, u + width, c[1], kind);
     this.vertex(d, col, u, d[1], kind);
+    if (shelter) {
+      for (let j = 0; j < 4; j++) this.courses[(i + j) * 3 + 2] += 64 * shelter[j];
+    }
     this.indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   cap(rings: Point[][], y: number, tint: number, kind = 0) {
@@ -112,13 +146,32 @@ export class Batch {
   }
 }
 // Lot rings run counterclockwise. Their outward normal in map space is (dz,-dx).
-export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point) {
+export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point, facade = false) {
   const length = Math.hypot(ex - x, ez - z),
     dx = (ex - x) / length,
     dz = (ez - z) / length;
   const at = (u: number, y: number, d: number) => xyz(x + dx * u + dz * d, y, z + dz * u - dx * d);
-  function face(l: number, r: number, b: number, t: number, d: number, color: number, kind = 0) {
-    batch.quad(at(l, b, d), at(r, b, d), at(r, t, d), at(l, t, d), color, kind, l, r - l);
+  function face(
+    l: number,
+    r: number,
+    b: number,
+    t: number,
+    d: number,
+    color: number,
+    kind = 0,
+    sheltered = false,
+  ) {
+    batch.quad(
+      at(l, b, d),
+      at(r, b, d),
+      at(r, t, d),
+      at(l, t, d),
+      color,
+      kind,
+      l,
+      r - l,
+      sheltered ? belowLedge : undefined,
+    );
   }
   function box(
     l: number,
@@ -139,10 +192,11 @@ export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point) {
       i = at(r, b, d),
       j = at(r, t, d),
       k = at(l, t, d);
-    batch.quad(a, h, k, g, color);
-    batch.quad(i, e, f, j, color);
-    batch.quad(k, j, f, g, color, kind);
-    batch.quad(a, e, i, h, color);
+    const inset = facade && d - back > 0.06 && back <= 0.025;
+    batch.quad(a, h, k, g, color, 0, 0, 1, inset ? leftReturn : undefined);
+    batch.quad(i, e, f, j, color, 0, 0, 1, inset ? rightReturn : undefined);
+    batch.quad(k, j, f, g, color, kind, 0, 1, inset ? topReturn : undefined);
+    batch.quad(a, e, i, h, color, 0, 0, 1, inset ? underside : undefined);
     batch.quad(e, a, g, f, color);
   }
   return { at, face, box, length };

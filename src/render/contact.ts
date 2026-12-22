@@ -1,20 +1,37 @@
+import { gridSize, skylight, planeSize, encodeProbes } from "./skylight.ts";
 import { carDimensions } from "../streets/parking.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
 
-// Ground occlusion in a local 128 m square. Broad sky loss and tight contact
-// share one texture, refreshed only when the resident street changes.
+// Refresh the coarse skylight probes and fine contact map together when the
+// resident street changes.
 export function contact(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext("2d")!;
   const texture = new T.CanvasTexture(canvas);
   texture.flipY = false;
+  texture.generateMipmaps = false;
+  texture.minFilter = T.LinearFilter;
   const center = new T.Vector2();
+  const field = new Float32Array(2 * planeSize);
+  const bytes = new Uint8Array(field.length);
+  const sky = new T.DataTexture(bytes, gridSize, 2 * gridSize);
+  sky.minFilter = sky.magFilter = T.LinearFilter;
+  const bounds = new T.Vector3(0, 0, gridSize * 2);
   return {
+    sky,
+    bounds,
     texture,
     center,
     bake(x: number, z: number) {
+      const [left, bottom] = skylight(map.walls, map.sites, x, z, field);
+      bounds.set(left, bottom, gridSize * 2);
+      encodeProbes(field, bytes);
+      sky.needsUpdate = true;
+      // Re-captures must rasterize a wheel or railing at the same subpixel phase.
+      x = Math.round(x * 8) / 8;
+      z = Math.round(z * 8) / 8;
       center.set(x, z);
       ctx.setTransform(8, 0, 0, 8, 512 - 8 * x, 512 - 8 * z);
       ctx.fillStyle = "red";

@@ -1,3 +1,4 @@
+import meterShader from "../shaders/meter.glsl?raw";
 import blurShader from "../shaders/blur.glsl?raw";
 import glowShader from "../shaders/glow.glsl?raw";
 import type { Daylight } from "./daylight.ts";
@@ -11,6 +12,7 @@ export function presentation(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   light: Daylight,
+  surroundings: T.CubeTexture,
 ) {
   const size = new T.Vector2();
   const target = new T.WebGLRenderTarget(1, 1, {
@@ -24,44 +26,58 @@ export function presentation(
   });
   const blurTarget = glow.clone();
   const axis = new T.Vector2();
-  const blur = new T.Mesh(
-    new T.PlaneGeometry(2, 2),
-    new T.ShaderMaterial({
-      vertexShader,
-      fragmentShader: blurShader,
-      uniforms: { source: { value: glow.texture }, axis: { value: axis } },
-    }),
-  );
-  blur.frustumCulled = false;
-  const extract = new T.Mesh(
-    new T.PlaneGeometry(2, 2),
-    new T.ShaderMaterial({
-      vertexShader,
-      uniforms: { radiance: { value: target.texture } },
-      fragmentShader: glowShader,
-    }),
-  );
-  extract.frustumCulled = false;
-  const quad = new T.Mesh(
-    new T.PlaneGeometry(2, 2),
-    new T.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
-      depthTest: false,
-      depthWrite: false,
-      uniforms: {
-        ...light.uniforms,
-        cameraWorld: { value: camera.matrixWorld },
-        radiance: { value: target.texture },
-        glow: { value: null as T.Texture | null },
-        depthMap: { value: target.depthTexture },
-        resolution: { value: size },
-        inverseProjection: { value: camera.projectionMatrixInverse },
-      },
-    }),
-  );
-  quad.frustumCulled = false;
-  return () => {
+  const plane = new T.PlaneGeometry(2, 2);
+  function pass(fragmentShader: string, uniforms: Record<string, T.IUniform>) {
+    const mesh = new T.Mesh(
+      plane,
+      new T.ShaderMaterial({
+        vertexShader,
+        fragmentShader,
+        uniforms,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+  const blur = pass(blurShader, { source: { value: glow.texture }, axis: { value: axis } });
+  const radiance = { value: target.texture };
+  const extract = pass(glowShader, { radiance });
+  // Keep the meter on the GPU. Alternate one-pixel targets so the new
+  // reading can start at the interpolated value of the previous one.
+  let current = new T.WebGLRenderTarget(1, 1, { depthBuffer: false }),
+    spare = current.clone(),
+    nextReading = 0;
+  const exposureRange = { value: null as T.Texture | null };
+  const adaptation = { value: -1 };
+  const view = {
+    cameraWorld: { value: camera.matrixWorld },
+    inverseProjection: { value: camera.projectionMatrixInverse },
+    exposureRange,
+    adaptation,
+  };
+  const meter = pass(meterShader, { ...view, surroundings: { value: surroundings } });
+  const quad = pass(fragmentShader, {
+    ...light.uniforms,
+    ...view,
+    radiance,
+    glow: { value: null as T.Texture | null },
+    depthMap: { value: target.depthTexture },
+    resolution: { value: size },
+  });
+  return (time: number, dt: number) => {
+    if (exposureRange.value) adaptation.value = T.MathUtils.damp(adaptation.value, 1, 2.3, dt);
+    if (time >= nextReading) {
+      renderer.setRenderTarget(spare);
+      renderer.render(meter, camera);
+      exposureRange.value = spare.texture;
+      const previous = current;
+      current = spare;
+      spare = previous;
+      adaptation.value = 0;
+      nextReading = time + 300;
+    }
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x, size.y);
     renderer.setRenderTarget(target);

@@ -1,10 +1,8 @@
 import { timeControl } from "./viewer/time.ts";
 import { presentation } from "./render/presentation.ts";
-import { exposure } from "./render/exposure.ts";
 import { meadow } from "./vegetation/grass.ts";
 import { river } from "./terrain/river.ts";
 import { city as neighborhood } from "./neighborhoods/index.ts";
-import { GaussianSplatRenderer } from "gaussian-splat-lite";
 import { lampKit, streetLights } from "./streets/lamps.ts";
 import * as T from "three";
 import "./style.css";
@@ -19,8 +17,7 @@ async function boot() {
   const renderer = new T.WebGLRenderer();
   document.body.append(renderer.domElement);
   renderer.shadowMap.enabled = true;
-  // The sun follows the viewer, not the six cube cameras. Share one
-  // animated shadow map across all views of this simulation step.
+  // All views share one solid shadow map and one canopy coverage pass.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -32,7 +29,6 @@ async function boot() {
   const light = await daylight(scene, clock());
   const map = district(data, profile),
     { material, seconds, glazing, capture, surroundings } = await streetscape(map, light);
-  const adapt = exposure(renderer, camera, surroundings);
   const terrain = ground(map);
   scene.add(terrain.batch.mesh(material));
   // Detail generators outlive the ground builder. Drop its staging arrays.
@@ -53,12 +49,10 @@ async function boot() {
     seconds,
   );
   const move = walk(camera, renderer.domElement, map, start, prepare);
-  const foliage = new GaussianSplatRenderer({ renderer, preBlurAmount: 0.12 });
-  const water = river(map, light, foliage);
-  scene.add(foliage);
+  const water = river(map, light);
   if (water) scene.add(water);
 
-  const display = presentation(renderer, scene, camera, light);
+  const display = presentation(renderer, scene, camera, light, surroundings);
   let recapture = false,
     lastCapture = -Infinity;
   let previous = 0,
@@ -71,7 +65,7 @@ async function boot() {
       height = innerHeight;
       dpr = devicePixelRatio;
       // Bound the multisampled HDR and depth buffers on high-density displays.
-      renderer.setPixelRatio(Math.min(dpr, Math.sqrt(3200000 / (width * height))));
+      renderer.setPixelRatio(Math.min(dpr, Math.sqrt(2_100_000 / (width * height))));
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -81,25 +75,23 @@ async function boot() {
     previous = time;
     seconds.value = time * 0.001;
     if (light.update(clock())) recapture = true;
-    const refresh = update(camera, time * 0.001);
-    blades(p.x, p.z, time * 0.001);
+    const { refresh, streamed } = update(camera, seconds.value);
+    blades(p.x, p.z, seconds.value);
     illuminate(p.x, p.z);
-    light.follow(p.x, p.z);
-    renderer.shadowMap.needsUpdate = true;
+    const movedSun = light.follow(p.x, p.z);
+    light.crowns.render(renderer, scene);
+    renderer.shadowMap.needsUpdate = movedSun || streamed || refresh;
     if (refresh || (recapture && time - lastCapture > 120)) {
       lastCapture = time;
       recapture = false;
-      foliage.visible = false;
       if (water) water.visible = false;
       capture(renderer, scene, camera, refresh);
-      foliage.visible = true;
     }
     if (water && profile.waterfront) {
       water.visible = profile.waterfront.visible(p.x, p.z);
-      water.material.uniforms.time.value = time * 0.001;
+      water.material.uniforms.time.value = seconds.value;
     }
-    adapt(time, dt);
-    display();
+    display(time, dt);
     status.hidden = true;
   });
 }
