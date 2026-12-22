@@ -1,3 +1,4 @@
+import { commercial } from "./commercial.ts";
 import { court } from "./court.ts";
 import { baysFor, highSteps, rise, steps } from "../generation/forecourt.ts";
 import { oriel } from "./oriel.ts";
@@ -57,6 +58,29 @@ export function frontage(
     face(0, length, top - 0.21, top + 0.06, 0.34, 0x564538);
     if (floors > 1) face(0, length, base + height - 0.08, base + height + 0.092, 0.11, trim);
   }
+  // A continuous upper curtain wall avoids rebuilding hundreds of individual
+  // window recesses. Keep the ground-floor entry and shop at both distances.
+  const curtain = top > (style.curtainAbove ?? Infinity);
+  if (curtain && floors > 1) {
+    const sill = base + height;
+    face(0, length, sill, top, 0.06, 0x3d545f, finish.curtain);
+    const panels = Math.max(1, Math.round(length / 1.52));
+    for (let i = 0; i < panels; i++) {
+      const u = (i * length) / panels;
+      const accent = (i + n) % 4 === 0;
+      box(
+        u,
+        u + (accent ? 0.32 : 0.08),
+        sill,
+        top,
+        0,
+        accent ? 0.38 : 0.17,
+        accent ? 0x9f4129 : 0x383c3d,
+        finish.metal,
+      );
+    }
+    box(0, length, sill - 0.15, sill + 0.24, 0, 0.52, 0x4a4140, finish.metal);
+  }
   const raised = w.courts?.some((c) => c.kind === "stoop");
   for (const c of w.courts ?? []) {
     if (c.kind === "stoop") continue;
@@ -65,7 +89,9 @@ export function frontage(
       box(c.l, c.r, -0.97, -0.025, c.back, c.front, 0x6f5b4e, finish.granite);
     else box(c.l, c.r, 0, 0.62, c.back, c.front, 0x475027);
   }
-  if (w.shop) {
+  const retail = kind === "commercial";
+  if (retail) commercial(batch, f, tenant, height, top, !!near, style.banner);
+  else if (w.shop) {
     if (near) face(0, length, Math.min(3.25, height - 0.55), height, 0, wall, material);
     shopfront(
       batch,
@@ -79,7 +105,7 @@ export function frontage(
       w.courts?.some((c) => c.kind === "stairs") ? -steps * rise : 0,
     );
   }
-  for (let j = w.shop ? 1 : 0; j < floors; j++) {
+  for (let j = w.shop || retail ? 1 : 0; j < (curtain ? 1 : floors); j++) {
     const low = base + j * height,
       high = low + height;
     for (let i = 0; i < bays; i++) {
@@ -87,7 +113,8 @@ export function frontage(
       const left = i * width,
         right = left + width,
         mid = left + width * 0.5;
-      const radius = width * (glass ? 0.425 : door ? 0.23 : 0.21 + 0.018 * (n % 4)),
+      const radius =
+          width * (glass ? 0.425 : retail ? 0.337 : door ? 0.23 : 0.21 + 0.018 * (n % 4)),
         l = mid - radius,
         r = mid + radius;
       const b =
@@ -101,6 +128,18 @@ export function frontage(
               : height * (j ? 0.235 : 0.18)),
         t = low + height * (raised && !j ? 0.905 : stone ? 0.81 : 0.75 + 0.015 * (n % 4));
       const pane = [0x233039, 0x38444b, 0x243137, 0x47423b][(n + i * 7 + j * 13) % 4];
+      if (
+        retail &&
+        style.banner !== undefined &&
+        j > 0 &&
+        top < 26 &&
+        bays >= 2 &&
+        i === bays - 1
+      ) {
+        if (near) face(left, right, low, high, 0, wall, material);
+        oriel(batch, f, mid, width, low, high, pane, 0x69857c, 0x4e675f, !!near);
+        continue;
+      }
       if (w.oriel && j > 0 && i % 3 === n % Math.min(3, bays)) {
         if (near) face(left, right, low, high, 0, wall, material);
         oriel(batch, f, mid, width, low, high, pane, trim, sash, !!near);
@@ -180,13 +219,13 @@ export function frontage(
       }
     }
   }
-  if (near && w.street && !w.shop && !base && length > 3) {
+  if (near && w.street && !retail && !w.shop && !base && length > 3) {
     box(0.14, 0.225, 0, top - 0.28, 0.025, 0.112, 0x4a4239, finish.metal);
     for (let y = 0.42; y < top - 0.5; y += 2.7) box(0.118, 0.246, y, y + 0.052, 0, 0.14, iron);
   }
   if (near) {
     if (w.street && !glass) {
-      if (!base && !w.shop && !w.entry)
+      if (!base && !retail && !w.shop && !w.entry)
         box(0, length, 0, 0.48, -0.02, 0.075, 0x806858, finish.granite);
       box(0, length, top - 0.55, top - 0.45, 0, 0.25, trim, finish.granite);
       if (n % 3 !== 0)

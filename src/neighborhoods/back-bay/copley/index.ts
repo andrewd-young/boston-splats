@@ -1,7 +1,7 @@
 import type { Landmark } from "../../../generation/neighborhood.ts";
 import { frame, finish } from "../../../render/geometry.ts";
 import { trinity } from "./trinity.ts";
-import { arch, shell } from "./masonry.ts";
+import { arch, shell } from "../../../buildings/masonry.ts";
 import { plaza } from "./plaza.ts";
 
 const clarendon: Landmark["asset"] = (b, { lots }) => {

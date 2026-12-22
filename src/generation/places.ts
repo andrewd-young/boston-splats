@@ -49,6 +49,19 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
         if (contains(shape, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2))
           w.style = { ...(w.style ?? profile.frontage), ...frontage };
   }
+  for (const w of walls) {
+    if (w.kind !== "brick" && w.kind !== "shop") continue;
+    if (w.style?.facade === "stone") w.kind = "stone";
+    else if (
+      w.style?.facade === "commercial" &&
+      w.street &&
+      !w.rear &&
+      !w.base &&
+      w.top > 3 &&
+      Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 3
+    )
+      w.kind = "commercial";
+  }
   const treeRules = sections.reverse().filter((section) => section.parkTrees !== undefined);
   const allowParkTree = (x: number, z: number) =>
     treeRules.find((s) => contains(s.shape, x, z))?.parkTrees ?? true;

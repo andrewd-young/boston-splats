@@ -1,6 +1,6 @@
 # Boston Unbuilt
 
-Explore Boston’s Back Bay and the Charles River Esplanade on foot in a browser. Start on Newbury Street near Dartmouth, cross the Commonwealth Avenue Mall, or jump straight to a dock overlooking the Charles. Start at 16:55 on a summer afternoon. Press **T** to change the time without moving.
+Explore Boston’s Back Bay, East Fenway and the Charles River Esplanade on foot in a browser. Start on Newbury Street near Dartmouth, cross the Commonwealth Avenue Mall, or jump straight to a dock overlooking the Charles. Start at 16:55 on a summer afternoon. Press **T** to change the time without moving.
 
 Boston Unbuilt uses Three.js and WebGL2 to turn geographic records into a walkable city. Mapped streets, roof outlines and tree locations anchor the scene. Procedural rules fill in details such as window spacing, storefronts and park furniture.
 
@@ -17,17 +17,24 @@ Open the local URL printed by the development server.
 
 ## Explore
 
-| Control              | Action                                                    |
-| -------------------- | --------------------------------------------------------- |
-| **WASD**             | Move at 8 m/s                                             |
-| **Shift** + **WASD** | Move faster at 14 m/s                                     |
-| **Drag**             | Look around                                               |
-| **T**                | Show or hide the 24-hour time slider                      |
-| **[** / **]**        | Step backward or forward 15 minutes, wrapping at midnight |
-| **M**                | Open or close the map                                     |
-| **Click on the map** | Move to a street, path or bridge                          |
-| **Escape**           | Close the map or time control                             |
-| **Reload the page**  | Return to Newbury Street                                  |
+| Control                            | Action                                                    |
+| ---------------------------------- | --------------------------------------------------------- |
+| **WASD**                           | Move at 8 m/s                                             |
+| **Shift** + **WASD**               | Move faster at 14 m/s                                     |
+| **Drag**                           | Look around                                               |
+| **T**                              | Show or hide the 24-hour time slider                      |
+| **[** / **]**                      | Step backward or forward 15 minutes, wrapping at midnight |
+| **M**                              | Open or close the map                                     |
+| **Drag on the map**                | Pan without changing your walking position                |
+| **Scroll** or **+ / -** on the map | Zoom at the pointer or map center                         |
+| **0** on the map                   | Fit the district in the map                               |
+| **Click on the map**               | Move to a street, path or bridge                          |
+| **Escape**                         | Close the map or time control                             |
+| **Reload the page**                | Return to Newbury Street                                  |
+
+**Explore East Fenway.** Press **M** and click the pale walk beside the long pool at **Science Plaza**. Follow the pool toward the dome, then cross Massachusetts Avenue to Westland Avenue. Hemenway Street continues past Gainsborough to Forsyth, near the Northeastern label.
+
+**Find the Green Line.** Zoom in near Northeastern and click the green stop marker to land beside the tracks. The E branch climbs from a portal into the Huntington Avenue median. Walk up either platform ramp or cross at Opera Place or Forsyth. There are no moving trains. The Commonwealth Avenue Mall stays clear of surface tracks.
 
 **Find the waterfront.** Open the map and look just left of the Esplanade label. Three straight docks extend upward from the long island. Click the path at the base of the middle dock, then drag left to face the Charles. The small bridge just below the dock on the map crosses the lagoon.
 
@@ -44,9 +51,9 @@ The production build includes the map, shaders, renderer, lamp kit and local mat
 
 ## What the map represents
 
-The walkable district includes Back Bay, Copley Square, the Commonwealth Avenue Mall, and Esplanade paths and crossings. Across the river, simplified building shapes represent Cambridge.
+The walkable district includes East Fenway through Forsyth Street, Back Bay, Copley Square, the Commonwealth Avenue Mall, and Esplanade paths and crossings. Across the river, simplified building shapes represent Cambridge.
 
-- **Buildings.** City roof outlines approximate street-level footprints. Storefronts, shop names and window spacing are inferred. Copley landmarks and the Prudential Tower use custom geometry registered in the [Back Bay profile](src/neighborhoods/back-bay/profile.ts).
+- **Buildings.** City roof outlines approximate street-level footprints. East Fenway uses inferred footprints and heights fitted to mapped streets. The Northeastern frontage suggests campus materials and scale. Individual campus buildings are approximate. Storefronts, shop names and window spacing are inferred. Copley landmarks and the Prudential Tower use custom geometry registered in the [Back Bay profile](src/neighborhoods/back-bay/profile.ts).
 - **Land and water.** The street grade, small variations in park elevation and water depth near the banks are estimates. The river surface is level.
 - **Street and park details.** Cars, benches, boats, signs, street equipment, dock profiles and planting beyond the tree inventory are illustrative. Café seating and fountain effects are omitted.
 - **Movement.** Collision checks account for buildings, water and changes in deck height. You can pass through small props and railings.
@@ -58,7 +65,7 @@ The walkable district includes Back Bay, Copley Square, the Commonwealth Avenue 
 
 Start with the [neighborhood contract](src/generation/neighborhood.ts). Put a profile and a local input module in `src/neighborhoods/<slug>/`. The [Back Bay profile](src/neighborhoods/back-bay/profile.ts) defines walking bounds, the larger ground extent, map labels, façade proportions, paving and waterfront rules. Its [input module](src/neighborhoods/back-bay/index.ts) binds compiled text and the lamp kit. Keep the profile independent of Vite so Node tests can supply their own records.
 
-Select the neighborhood in [main.ts](src/main.ts). The viewer currently loads one district at a time. Keep new records in the shared meter frame and preserve feature IDs across boundaries. Supply `blocks`, `lots`, `streets` and `fixtures` as text. Omit unused optional layers. Only supply avenue and cross records for an orthogonal grid. The offline compiler still targets Back Bay.
+Select the neighborhood in [main.ts](src/main.ts). The [East Fenway input](src/neighborhoods/fenway/index.ts) combines both areas in one district. Its [profile](src/neighborhoods/fenway/profile.ts) extends the Back Bay rules with a walking boundary, frontage sections and Christian Science Plaza. Keep new records in the shared meter frame and preserve feature IDs across boundaries. Supply `blocks`, `lots`, `streets` and `fixtures` as text. Omit unused optional layers. Only supply avenue and cross records for an orthogonal grid. Run the [infill compiler](scripts/infill.py) after the base district compiler to update East Fenway.
 
 - `generation/` reads records, tests surfaces and places features. Keep local names, coordinates and exceptions in neighborhood modules.
 - `buildings/`, `streets/`, `terrain/` and `vegetation/` build reusable features. [Path sampling](src/terrain/path.ts) feeds walking and [path geometry](src/terrain/pathMesh.ts) from the same field.
@@ -78,7 +85,7 @@ The selected district's input files are bundled together. Geometry loads and unl
 
 [Crossings](src/generation/crossings.ts) connect consecutive spans of matching width and elevation. Each record supplies a half-width, heights above local grade and an ordered centreline. Height changes follow distance along the record. Keep connected endpoints identical and use `dock` for timber piers. Shared cross sections drive both [bridge geometry](src/terrain/crossings.ts) and walking. The [bank](src/terrain/bank.ts) keeps the mapped boundary at grade and slopes into the river. The last value on a `parkedge` fixture sets minimum bin separation in metres across parallel paths.
 
-[Map inputs](src/neighborhoods/back-bay/index.ts) feed the [district reader](src/generation/district.ts). The offline map compiler separates public parks from other grass. It keeps mapped pedestrian areas and buffers path centerlines by half their tagged width, with defaults by route type where widths are missing. See [data/SOURCES.md](data/SOURCES.md) for coverage, source snapshots and regeneration instructions.
+[Map inputs](src/neighborhoods/fenway/index.ts) feed the [district reader](src/generation/district.ts). The offline map compiler separates public parks from other grass. It keeps mapped pedestrian areas and buffers path centerlines by half their tagged width, with defaults by route type where widths are missing. See [data/SOURCES.md](data/SOURCES.md) for coverage, source snapshots and regeneration instructions.
 
 [Ground geometry](src/terrain/ground.ts) follows polygon unions and holes. Walking uses the same road, water and deck records. In parks, the [relief field](src/terrain/relief.ts) combines deterministic noise at several scales within mapped lawn boundaries. Samples spaced half a meter apart drive the surface mesh, walking elevation, ground cover and wear around roots. A [path field](src/terrain/path.ts) measures distance to the merged path boundaries. Nearby tiles use 20 cm samples to shape raised asphalt with a shallow crown and worn shoulders. Walking follows the same field. [Park placement](src/generation/parks.ts) checks the seating pad, walking approach and view toward a park path or plaza. Grass alone does not qualify a site for public furniture.
 

@@ -11,7 +11,17 @@ export function lettering(map: District) {
   const ctx = canvas.getContext("2d")!;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.save();
+  ctx.scale(1, 0.75);
   shopLetters(ctx);
+  ctx.restore();
+  map.profile.panels?.forEach(([name, bg, ink], i) => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 768 + i * 32, 512, 32);
+    ctx.fillStyle = ink;
+    ctx.font = "bold 24px Arial";
+    ctx.fillText(name, 256, 785 + i * 32, 485);
+  });
   ctx.translate(0, 1024);
   function panel(row: number, background: string, color: string, ...lines: string[]) {
     ctx.fillStyle = background;
@@ -116,7 +126,17 @@ export function shopName(batch: Batch, start: number, tenant: number, length: nu
   for (let j = 0; j < 4; j++) {
     batch.courses[start + j * 3] = 0.5 + (j === 0 || j === 3 ? -0.5 : 0.5) * span;
     batch.courses[start + j * 3 + 1] =
-      1 - ((tenant % names.length) + (j < 2 ? 0.98 : 0.02)) / (names.length * 4);
+      1 - (((tenant % names.length) + (j < 2 ? 0.98 : 0.02)) * 48) / 4096;
     batch.courses[start + j * 3 + 2] = finish.lettering;
+  }
+}
+
+// Map the most recent quad onto a full-colour panel in the shared sign atlas.
+export function panelUV(batch: Batch, row: number, vertical = false) {
+  const start = batch.courses.length - 12;
+  for (let j = 0; j < 4; j++) {
+    const k = vertical ? (j + 3) % 4 : j;
+    batch.courses[start + 3 * j] = k === 0 || k === 3 ? 0 : 1;
+    batch.courses[start + 3 * j + 1] = (4096 - 768 - row * 32 - (k < 2 ? 31 : 1)) / atlasHeight;
   }
 }

@@ -1,7 +1,7 @@
 import { frame, finish, type Batch } from "../../../render/geometry.ts";
 import { xyz } from "../../../generation/geography.ts";
 import type { LandmarkSite } from "../../../generation/neighborhood.ts";
-import { arch, hip, shell, type Face } from "./masonry.ts";
+import { arch, hip, shell, type Face } from "../../../buildings/masonry.ts";
 
 const rock = 0x9e8676,
   sandstone = 0x754436,

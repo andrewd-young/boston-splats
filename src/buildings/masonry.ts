@@ -1,5 +1,5 @@
-import { type Batch, frame, finish } from "../../../render/geometry.ts";
-import { xyz, type Point, type Lot } from "../../../generation/geography.ts";
+import { type Batch, frame, finish } from "../render/geometry.ts";
+import { xyz, type Point, type Lot } from "../generation/geography.ts";
 
 export type Face = ReturnType<typeof frame>;
 export function shell(

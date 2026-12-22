@@ -172,6 +172,8 @@ export function district(
     if (!first) return [];
     return clip.difference(clip.union(first, ...rest), ...(layers["cut" + kind] ?? []));
   };
+  const lines = profile.landmarks?.flatMap((l) => (l.transit ? [l.transit] : [])) ?? [];
+  for (const line of lines) (layers.road ??= []).push(line.median);
   const roads = merge("road"),
     water = merge("basin"),
     paths = clip.difference(merge("path"), water, roads),
@@ -319,6 +321,7 @@ export function district(
   const pavement = pathField(trails);
   function floor(x: number, z: number, previous?: number) {
     if (x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3] || blocked(x, z)) return;
+    if (profile.walkable && !profile.walkable(x, z)) return;
     const y = deck(spans, x, z, previous);
     if (y !== undefined) return y;
     if (inWater(x, z)) return;
@@ -334,6 +337,7 @@ export function district(
   }
   return {
     ...local,
+    excavations: lines.flatMap((l) => (l.cut.length ? [l.cut] : [])),
     trails,
     walls,
     courts,

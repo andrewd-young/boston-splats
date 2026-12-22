@@ -1,0 +1,6 @@
+# Inferred plaza perimeter and reflecting pool parallel to the colonnade.
+plaza 247 -883 246 -824 285 -789 211 -650 300 -610 458 -891 399 -936 269 -934
+basin 391.2 -827.87 299.02 -657.17 272.62 -671.43 364.8 -842.13
+grass 398.24 -824.07 316.51 -672.7 309.47 -676.5 391.2 -827.87
+# Inferred planted fringe beyond the Fenway parkway.
+grass 115 -1278 153 -1283 180 -1318 242 -1387 356 -1446 420 -1525 434 -1590 155 -1590

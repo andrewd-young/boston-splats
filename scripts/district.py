@@ -238,6 +238,66 @@ def streetscape(terrain, routes, streets, footprints, trunks, reserved):
                     break
 
 
+def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, square_ids, buildings):
+    tree = STRtree(footprints)
+    service = STRtree(alleys)
+    for shape,(key,h) in zip(footprints, records):
+        emit(plan,key,list(shape.exterior.coords)[:-1],h)
+        if key in buildings['custom']:
+            continue
+        coords = list(shape.exterior.coords)
+        for a,b in zip(coords,coords[1:]):
+            edge = LineString([a,b])
+            if edge.length < .18:
+                continue
+            u,v = (b[0]-a[0])/edge.length, (b[1]-a[1])/edge.length
+            if key in square_ids:
+                continue
+            # Probe just outside the wall. Split wherever a neighbour starts
+            # or ends so a partial overlap cannot erase an exposed return.
+            probe = LineString([(x+v*.025, z-u*.025) for x,z in (a,b)])
+            cuts = {0., edge.length}
+            neighbours = []
+            for j in tree.query(probe, predicate='intersects'):
+                if footprints[j] is shape:
+                    continue
+                for part in get_parts(probe.intersection(footprints[j])):
+                    if part.geom_type != 'LineString' or part.length < .01:
+                        continue
+                    l,r = sorted(probe.project(Point(c)) for c in (part.coords[0],part.coords[-1]))
+                    cuts.update((l,r))
+                    neighbours.append((l,r,records[j][1]))
+            spans = []
+            for left,right in zip(sorted(cuts),sorted(cuts)[1:]):
+                base = max((y for l,r,y in neighbours if l < (left+right)/2 < r),default=0)
+                if spans and spans[-1][2] == base:
+                    spans[-1] = (spans[-1][0], right, base)
+                else:
+                    spans.append((left,right,base))
+            for left,right,base in spans:
+                if base >= h or right-left < .075:
+                    continue
+                n = ceil((right-left)/12)
+                for i in range(n):
+                    start,end,mid = [edge.interpolate(left+(right-left)*t/n) for t in (i,i+1,i+.5)]
+                    face = LineString([mid,(mid.x+v*18,mid.y-u*18)]).intersects(roads)
+                    style = 'stone' if key in buildings['stone'] else 'brick'
+                    if h > buildings['glassAbove']:
+                        style = 'glass'
+                    if face and style == 'brick' and any(
+                        lo < mid.x < hi for lo, hi in buildings['shopBandsX']
+                    ):
+                        style='shop'
+                    if not base and style == 'brick' and h >= 8 and end.distance(start) > 4:
+                        ray = LineString([mid,(mid.x+v*16,mid.y-u*16)])
+                        if len(service.query(ray, predicate='intersects')):
+                            landing = LineString([mid,(mid.x+v*1.65,mid.y-u*1.65)]).buffer(1.9, cap_style='flat')
+                            if all(footprints[j] is shape for j in tree.query(landing,predicate='intersects')):
+                                emit(terrain,'rear',[start.coords[0]],key)
+                    emit(lots,style,[start.coords[0],end.coords[0]],key,h,base,int(face))
+    return tree
+
+
 def city():
     terrain = (output/'district.txt').open('w')
     lots = (output/'blocks.txt').open('w')
@@ -308,62 +368,7 @@ def city():
                 footprints.append(orient(part.simplify(.84)))
                 records.append((tags['BLD_ID'],round(h if h>2 else 12,1)))
     plan=(output/'lots.txt').open('w')
-    tree = STRtree(footprints)
-    service = STRtree(alleys)
-    for shape,(key,h) in zip(footprints, records):
-        emit(plan,key,list(shape.exterior.coords)[:-1],h)
-        if key in buildings['custom']:
-            continue
-        coords = list(shape.exterior.coords)
-        for a,b in zip(coords,coords[1:]):
-            edge = LineString([a,b])
-            if edge.length < .18:
-                continue
-            u,v = (b[0]-a[0])/edge.length, (b[1]-a[1])/edge.length
-            if key in square_ids:
-                continue
-            # Probe just outside the wall. Split wherever a neighbour starts
-            # or ends so a partial overlap cannot erase an exposed return.
-            probe = LineString([(x+v*.025, z-u*.025) for x,z in (a,b)])
-            cuts = {0., edge.length}
-            neighbours = []
-            for j in tree.query(probe, predicate='intersects'):
-                if footprints[j] is shape:
-                    continue
-                for part in get_parts(probe.intersection(footprints[j])):
-                    if part.geom_type != 'LineString' or part.length < .01:
-                        continue
-                    l,r = sorted(probe.project(Point(c)) for c in (part.coords[0],part.coords[-1]))
-                    cuts.update((l,r))
-                    neighbours.append((l,r,records[j][1]))
-            spans = []
-            for left,right in zip(sorted(cuts),sorted(cuts)[1:]):
-                base = max((y for l,r,y in neighbours if l < (left+right)/2 < r),default=0)
-                if spans and spans[-1][2] == base:
-                    spans[-1] = (spans[-1][0], right, base)
-                else:
-                    spans.append((left,right,base))
-            for left,right,base in spans:
-                if base >= h or right-left < .075:
-                    continue
-                n = ceil((right-left)/12)
-                for i in range(n):
-                    start,end,mid = [edge.interpolate(left+(right-left)*t/n) for t in (i,i+1,i+.5)]
-                    face = LineString([mid,(mid.x+v*18,mid.y-u*18)]).intersects(roads)
-                    style = 'stone' if key in buildings['stone'] else 'brick'
-                    if h > buildings['glassAbove']:
-                        style = 'glass'
-                    if face and style == 'brick' and any(
-                        lo < mid.x < hi for lo, hi in buildings['shopBandsX']
-                    ):
-                        style='shop'
-                    if not base and style == 'brick' and h >= 8 and end.distance(start) > 4:
-                        ray = LineString([mid,(mid.x+v*16,mid.y-u*16)])
-                        if len(service.query(ray, predicate='intersects')):
-                            landing = LineString([mid,(mid.x+v*1.65,mid.y-u*1.65)]).buffer(1.9, cap_style='flat')
-                            if all(footprints[j] is shape for j in tree.query(landing,predicate='intersects')):
-                                emit(terrain,'rear',[start.coords[0]],key)
-                    emit(lots,style,[start.coords[0],end.coords[0]],key,h,base,int(face))
+    tree = write_buildings(plan, lots, terrain, footprints, records, roads, alleys, square_ids, buildings)
     with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:
         for row in csv.DictReader(file):
             if not row['neighborhood'].startswith(rules['treeNeighborhood']) or not row['x_longitude']:

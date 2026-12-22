@@ -11,6 +11,7 @@ import { surfaceTest, contains, grade, random, type Point } from "../generation/
 export function ground({
   courts,
   roads,
+  excavations,
   sidewalks,
   cables,
   water,
@@ -92,12 +93,13 @@ export function ground({
     X,
     ...avenues.flatMap(({ u, w }) => [u - w - 1, u - w, u, u + w, u + w + 1]),
   ].sort((a, b) => a - b);
+  const asphalt = excavations.length ? clip.difference(roads, ...excavations) : roads;
   const firstRoad = batch.positions.length;
   for (let i = 1; i < cuts.length; i++) {
     const l = cuts[i - 1],
       r = cuts[i];
     surface(
-      clip.intersection(roads, [
+      clip.intersection(asphalt, [
         [
           [l, z],
           [r, z],

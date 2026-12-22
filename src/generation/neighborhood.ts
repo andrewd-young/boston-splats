@@ -26,6 +26,9 @@ export type FrontageStyle = {
     dropChance: number;
     highStoopChance?: number;
   };
+  facade?: "commercial" | "stone";
+  banner?: number;
+  curtainAbove?: number;
   orielChance?: number;
   bricks: [number, ...number[]];
   bayWidth: number;
@@ -53,6 +56,7 @@ export type Landmark = {
   };
   asset: (batch: Batch, site: LandmarkSite) => void;
   // Height above grade, null blocks passage, undefined leaves ground unchanged.
+  transit?: { a: Point; b: Point; stop: Point; cut: Polygon; median: Polygon };
   support?: (x: number, z: number) => number | null | undefined;
 };
 export type Section = {
@@ -69,9 +73,11 @@ export type Neighborhood = {
   extent: Bounds;
   labels: [name: string, x: number, z: number, kind?: "water"][];
   frontage: FrontageStyle;
+  panels?: [text: string, background: string, ink: string][];
   sections?: Section[];
   landmarks?: Landmark[];
   groveSeed?: string;
+  walkable?: LocationTest;
   distantScenery?: LocationTest;
   waterfront?: {
     reflective: (polygon: Polygon) => boolean;

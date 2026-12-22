@@ -38,10 +38,9 @@ dialog {
 dialog::backdrop {
   background: #101d25a6;
 }
-dialog canvas,
-dialog canvas:active {
+dialog canvas {
   width: 100%;
-  cursor: crosshair;
+  cursor: grab;
 }
 header {
   display: flex;
