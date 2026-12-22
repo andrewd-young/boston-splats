@@ -96,8 +96,8 @@ export function planting(
           fan++,
           tint.setRGB(
             0.076 + (0.1 + 0.17 * shade) * lightness,
-            0.178 + 0.4 * lightness,
-            0.034 + (0.078 - 0.055 * shade) * lightness,
+            0.159 + 0.333 * lightness,
+            0.044 + (0.083 - 0.052 * shade) * lightness,
           ),
         );
       }
@@ -237,8 +237,8 @@ export function planting(
             index++,
             tint.setRGB(
               0.018 + (0.066 + 0.082 * hue) * lit,
-              0.054 + 0.216 * lit,
-              0.014 + 0.026 * lit,
+              0.049 + 0.182 * lit,
+              0.021 + 0.032 * lit,
             ),
           );
         }
@@ -306,12 +306,12 @@ export function distantTree(
             ? 0x385726
             : i < 8
               ? 0x537b38
-              : 0x82a446
+              : 0x799459
           : i < 4
             ? 0x476522
             : i < 8
-              ? 0x759733
-              : 0x98b648,
+              ? 0x718b43
+              : 0x8ca45a,
       );
   }
 }

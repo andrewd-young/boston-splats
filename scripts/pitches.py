@@ -14,16 +14,19 @@ def playing_area(pitch, sport):
     angle = degrees(atan2(axis.imag,axis.real))
     local = rotate(pitch,-angle,origin=(0,0))
     x,y,u,v = local.bounds
-    length,width = (105,68) if sport=='soccer' else (109.73,48.77)
+    # Try a narrower soccer layout before shortening both sidelines.
+    length,widths = (105,(68,60)) if sport=='soccer' else (109.73,(48.77,))
     for percent in range(100,54,-1):
-        w,h = length*percent/100,width*percent/100
-        if w>u-x-2 or h>v-y-2:
-            continue
-        for i in (4,3,5,2,6,1,7,0,8):
-            left,bottom = (x+u-w)/2,y+1+(v-y-h-2)*i/8
-            field = box(left,bottom,left+w,bottom+h)
-            if local.covers(field):
-                return rotate(field,angle,origin=(0,0))
+        w = length*percent/100
+        for width in widths:
+            h = width*percent/100
+            if w>u-x-2 or h>v-y-2:
+                continue
+            for i in (4,3,5,2,6,1,7,0,8):
+                left,bottom = (x+u-w)/2,y+1+(v-y-h-2)*i/8
+                field = box(left,bottom,left+w,bottom+h)
+                if local.covers(field):
+                    return rotate(field,angle,origin=(0,0))
 
 
 def write_pitch(file, key, sport, pitch, area, obstacles):

@@ -4,7 +4,9 @@ import { map } from "./city.ts";
 
 const road = surfaceTest(map.roads),
   cut = surfaceTest(map.excavations);
-const controls = map.sites.filter((s) => s.kind === "signal" || s.labels);
+const controls = map.sites.filter(
+  (s) => s.kind === "signal" || s.kind === "pedestrianSignal" || s.labels,
+);
 const gaps = [];
 let wide = 0;
 for (const [[x, z], [u, v]] of map.crosswalks) {
@@ -107,7 +109,28 @@ for (const { a, b, id, base, street, rear } of map.facades) {
   }
 }
 const pinches = [...tight.values()].sort((a, b) => a.clearance - b.clearance);
+const elevations = new Map<string, number>();
+for (const { elevation } of map.facades)
+  if (elevation?.first === 0)
+    elevations.set(elevation.form, (elevations.get(elevation.form) ?? 0) + 1);
 const summary = {
+  elevationRuns: Object.fromEntries(elevations),
+  amenities: Object.fromEntries(
+    [
+      "bus",
+      "shelter",
+      "subway",
+      "cycle",
+      "board",
+      "dumpster",
+      "cabinet",
+      "pedestrianSignal",
+      "warning",
+      "car",
+    ].map((k) => [k, map.sites.filter((s) => s.kind === k).length]),
+  ),
+  loadingDoors: map.facades.filter((w) => w.loadingBay !== undefined).length,
+  parkingSignsOnLamps: map.sites.filter((s) => s.parkingYaw !== undefined).length,
   surveyedParts: evidence.length,
   footprintOrHeightFlags: discrepancies.length,
   narrowFrontages: pinches.length,

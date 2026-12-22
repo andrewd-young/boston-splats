@@ -32,7 +32,28 @@ export function furniture(
       panelUV(batch, banner, false, true);
     }
   }
-  if (kind === "signal") {
+  if (kind === "pedestrianSignal") {
+    post(0, 0, 0, 2.79, 0.065);
+    post(0, 0, 0, 0.24, 0.13, iron, 0.092);
+    box(0.068, 0.28, 2.38, 2.46, -0.041, 0.041, iron, finish.metal);
+    box(0.2, 0.384, 2.19, 2.61, -0.2, 0.2, iron, finish.metal);
+    box(0.38, 0.55, 2.605, 2.637, -0.21, 0.21, iron, finish.metal);
+    for (const d of [-0.19, 0.19])
+      box(0.38, 0.51, 2.2, 2.61, d - 0.014, d + 0.014, iron, finish.metal);
+    box(0.38, 0.391, 2.31, 2.421, -0.068, 0.068, 0xff7623, finish.illuminated);
+    for (let j = 0; j < 4; j++)
+      box(
+        0.38,
+        0.391,
+        2.42,
+        2.53 - 0.024 * Math.abs(j - 1),
+        j * 0.035 - 0.068,
+        j * 0.035 - 0.043,
+        0xff7623,
+        finish.illuminated,
+      );
+    box(0.38, 0.391, 2.35, 2.44, 0.065, 0.093, 0xff7623, finish.illuminated);
+  } else if (kind === "signal") {
     post(0, 0, 0, 6.48, 0.135, iron, 0.084);
     post(0, 0, 0, 0.48, 0.22, iron, 0.16);
     box(0, 8.4, 5.97, 6.12, -0.075, 0.075, iron, finish.metal);
@@ -55,7 +76,16 @@ export function furniture(
       }
     }
     box(-0.18, 0.18, 2.3, 2.72, -0.22, 0.16, iron, finish.metal);
-    box(-0.095, 0.095, 2.41, 2.61, -0.235, -0.221, 0xe36223, finish.illuminated);
+    box(-0.193, 0.193, 2.716, 2.747, -0.39, -0.18, iron, finish.metal);
+    for (const x of [-0.165, 0.165])
+      box(x - 0.014, x + 0.014, 2.318, 2.715, -0.35, -0.22, iron, finish.metal);
+    // Amber raised hand inside a deep signal hood.
+    box(-0.069, 0.063, 2.415, 2.514, -0.235, -0.219, 0xe36223, finish.illuminated);
+    for (const [i, h] of [0.076, 0.114, 0.124, 0.101].entries()) {
+      const x = -0.069 + i * 0.035;
+      box(x, x + 0.025, 2.512, 2.513 + h, -0.235, -0.219, 0xff7929, finish.illuminated);
+    }
+    box(0.062, 0.091, 2.459, 2.549, -0.235, -0.219, 0xff7929, finish.illuminated);
   } else if (labels) {
     post(0, 0, 0, 3.01, 0.067, iron, 0.047);
     post(0, 0, 3.285, 3.334, 0.034);

@@ -2,7 +2,7 @@ import { forecourts, run, tread, rise } from "../src/generation/forecourt.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { planFrontages } from "../src/generation/architecture.ts";
-import type { Wall } from "../src/generation/geography.ts";
+import { grade, type Wall } from "../src/generation/geography.ts";
 import type { FrontageStyle } from "../src/generation/neighborhood.ts";
 import { frontage } from "../src/buildings/frontage.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
@@ -245,4 +245,75 @@ test("pale apartment piers have a single uninterrupted stone across each interna
   }
   assert.equal(widths.filter((v) => Math.abs(v - 0.29) < 0.001).length, 2);
   assert.ok(widths.some((v) => Math.abs(v - 0.58) < 0.001));
+});
+
+test("faceted displays reserve the glazed footprint while keeping the return and sidewalk open", () => {
+  const rules = { ...garden, displayBayChance: 1 };
+  const w = store(),
+    tight = store();
+  planFrontages([w, tight], style, fixtures, () => true);
+  const { level } = forecourts([w], [], rules, () => true);
+  const bay = w.courts?.find((c) => c.kind === "display");
+  assert.ok(bay);
+  const z = -7 + (bay.l + bay.r) / 2;
+  assert.equal(level(4.5, z), undefined);
+  assert.equal(level(4.5, -7 + bay.l + 0.01), 0);
+  assert.equal(level(4 + bay.front + 0.01, z), 0);
+  forecourts([tight], [], rules, (x) => x < 6.6);
+  assert.ok(!tight.courts?.some((c) => c.kind === "display"));
+  for (const near of [undefined, new Instances()]) {
+    const b = new Batch();
+    frontage(b, w, rules, near, new Batch());
+    assert.ok(b.positions.every(Number.isFinite));
+    assert.ok(b.courses.some((v, i) => i % 3 === 2 && v === finish.lettering));
+  }
+});
+
+test("upper windows continue over split storefronts and stop at a corner", () => {
+  const pieces: Wall[] = [
+    store(),
+    { ...store(), a: [4, 3], b: [4, 15] },
+    { ...store(), a: [4, 15], b: [14, 15] },
+  ];
+  planFrontages(pieces, style, fixtures, () => true);
+  const [a, b, c] = pieces.map((w) => w.elevation!);
+  assert.equal(a.form, "loft");
+  assert.equal(a.count, b.count);
+  assert.equal(a.first, 0);
+  assert.ok(b.first > 0 && b.first < b.count);
+  assert.equal(c.first, 0);
+  assert.notEqual(c.form, "loft");
+  assert.ok(!pieces[0].oriel && !pieces[1].oriel);
+  assert.notEqual(pieces[0].shop!.tenant % 16, pieces[1].shop!.tenant % 16);
+});
+
+test("window families keep their room identities and clear the top belt at both distances", () => {
+  for (const form of ["arched", "sash", "paired", "stone", "loft"] as const) {
+    const w: Wall = {
+      ...store(),
+      kind: "brick",
+      top: 17.75,
+      elevation: { form, first: 0, count: 3 },
+    };
+    const rooms = (near: boolean) => {
+      const b = new Batch();
+      frontage(
+        b,
+        w,
+        { ...style, apartment: true, floorHeight: 3.55 },
+        near ? new Instances() : undefined,
+      );
+      const panes = [];
+      for (let i = 0; i < b.positions.length; i += 12) {
+        if (b.courses[i + 2] % 64 !== finish.room) continue;
+        const sill = b.positions[i + 1] - grade(-b.positions[i + 2]),
+          head = b.positions[i + 7] - grade(-b.positions[i + 8]);
+        assert.ok(head > sill + 0.75 && head < w.top - 1.05);
+        panes.push([b.courses[i], Math.round(sill * 1000), Math.round(head * 1000)]);
+      }
+      assert.ok(panes.length >= 10);
+      return panes;
+    };
+    assert.deepEqual(rooms(true), rooms(false));
+  }
 });

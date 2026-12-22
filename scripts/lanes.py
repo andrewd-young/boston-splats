@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 import sys
 from shapely import Point, LineString, STRtree, box, get_parts, union_all
-from district import local, osm_geometry, output, rules, emit
+from shapely.ops import substring
+from district import decks, replaced, separate, local, osm_geometry, output, rules, emit
 from campus import coverage
 from infill import road_surface
 
@@ -141,6 +142,8 @@ def compile_lanes(source, extra):
     paths = []
     for item in json.loads((source/'bb-sam.json').read_text())['features']:
         t=item['properties']
+        if t['segment_id'] in replaced or separate(t):
+            continue
         if not item['geometry'] or not t['st_name'] or t['cfcc'] not in rules['surfaceClasses'] or t['f_zlev'] or t['t_zlev']:
             continue
         line = LineString([local(*p[:2]) for p in item['geometry']['coordinates']])
@@ -209,6 +212,14 @@ def compile_lanes(source, extra):
                 emit(out,'lane',part.simplify(.12).coords,t['segment_id'],origin,oid or 0,did or 0,
                      width,f,b,left,right,ld,rd,bus_f,bus_b,arrows(True,f),arrows(False,b))
                 stats[origin]+=1
+        # Shared deck axes keep the buffered cycle lane and lane lines
+        # continuous through the joints between elevated SAM segments.
+        for deck in decks:
+            axis = LineString(deck['axis'])
+            for a,b in deck['intervals']:
+                emit(out,'lane',substring(axis,a,b).coords,deck['segments'][0],'fit',0,0,
+                     deck['halfWidth'],*deck['lanes'],0,0,'-','-')
+                stats['fit'] += 1
     print(stats)
 
 

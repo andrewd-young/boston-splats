@@ -56,6 +56,11 @@ def paved_walks(terrain, routes, obstacles, lawns, posts):
                 break
 
 
+def surface_tracks(ways, lines):
+    return union_all([line for key,line in lines.items()
+                        if ways[key][1].get('railway')=='light_rail' and not ways[key][1].get('tunnel')])
+
+
 def extend_campus(source, survey, target, old, terrain, streets, buildings, extend_streets):
     ways, lines, relations = survey
     area = coverage.difference(old)
@@ -91,9 +96,11 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
     approach(*bridge.coords[-2:], True)
 
     turf = []
+    field_setback = 4.6
     roofs, lawns, paths, fields = [], [], [bridge.buffer(3.5)], []
     widths = rules['waterfront']['pathHalfWidths']
     campus_paths = []
+    sidewalks = []
     for key,line in lines.items():
         if not coverage.intersects(line):
             continue
@@ -104,14 +111,22 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
             if tags.get('access') in ('private','no') or tags.get('indoor')=='yes':
                 continue
             path = path_surface(line,tags,widths).buffer(0)
+            if tags.get('footway') in ('sidewalk','crossing'):
+                sidewalks.append(line)
             paths.append(path)
             if tags['highway'] != 'cycleway' and tags.get('footway') != 'crossing':
                 campus_paths.append(path)
         elif line.is_ring:
             if tags.get('leisure')=='pitch':
-                fields.append(Polygon(line).buffer(0))
+                field = Polygon(line).buffer(0)
                 if tags.get('surface') == 'artificial_turf':
-                    turf.append((key,tags.get('sport'),fields[-1]))
+                    # Keep the fence behind the curbside tree pits and walking
+                    # strip. Fit the markings and lawn to the same setback.
+                    if field.distance(roads) < field_setback:
+                        field = field.difference(roads.buffer(field_setback))
+                    for part in get_parts(field):
+                        turf.append((key,tags.get('sport'),part))
+                fields.append(field)
             elif tags.get('landuse')=='grass' or tags.get('leisure') in ('garden','park'):
                 lawns.append(Polygon(line).buffer(0))
     # Formal lawns often have untagged outer ways, including the central
@@ -129,12 +144,18 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
 
     occupied = union_all(buildings).buffer(1.8)
     railway = LineString([(750,-990),(990,-1446)]).buffer(11.6,cap_style='flat')
+    # OSM walks can fall inside the wider SAM pavement. Reserve the walk
+    # from the generated curb even where the source path disappears.
+    beside_rail = surface_tracks(ways, lines).buffer(36)
+    walk = roads.buffer(3.4).intersection(union_all(sidewalks).buffer(9)).intersection(beside_rail)
     reserve = union_all([roads.buffer(1.5),occupied,bridge.buffer(3),railway])
     lots, records = [], []
     for key,shape,tags in sorted(roofs, key=lambda row: row[0]):
         if shape.area < 65 or not area.contains(shape.centroid):
             continue
         free = shape.difference(reserve)
+        if free.intersects(walk):
+            free = free.difference(walk)
         for lot in lots:
             if free.intersects(lot):
                 free = free.difference(lot.buffer(.08))
@@ -158,7 +179,7 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
         write_pitch(terrain, key, sport, pitch, area, obstacles)
     walks = union_all(paths).intersection(area)
     pitches = union_all(fields).union(formal.difference(walks)).intersection(area).difference(obstacles)
-    grass = union_all(lawns).intersection(area).difference(obstacles.union(pitches).union(walks))
+    grass = union_all(lawns).intersection(area).difference(obstacles.union(pitches).union(walks).union(walk))
     for kind,shape in [('grass',grass),('lawn',pitches)]:
         for patch in get_parts(shape.simplify(.35)):
             if patch.area<5 or patch.buffer(-.5).is_empty:

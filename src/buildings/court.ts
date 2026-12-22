@@ -16,7 +16,7 @@ import type { Instances } from "../render/model.ts";
 
 type Frame = ReturnType<typeof frame>;
 const iron = 0x242928;
-function railing({ box }: Frame, l: number, r: number, d: number, y: number, side = false) {
+export function railing({ box }: Frame, l: number, r: number, d: number, y: number, side = false) {
   const bar = (a: number, b: number, h: number, t: number, radius: number) => {
     if (side) box(d - radius, d + radius, h, t, a, b, iron, f.metal);
     else box(a, b, h, t, d - radius, d + radius, iron, f.metal);

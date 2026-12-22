@@ -2,9 +2,25 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import views from "./views.json" with { type: "json" };
+// Separate from the georeferenced panorama set. These expose ground contact,
+// glass transmission and clearance that road-mounted cameras cannot show.
+const details = [
+  { id: "curb", x: -390, z: -31.8, yaw: 1.59, pitch: -0.7, address: "Dartmouth curb landing" },
+  { id: "edge", x: 642, z: -1388, yaw: 4.55, pitch: -0.7, address: "Northeastern platform edge" },
+  { id: "brown", x: -394, z: -356, yaw: -1.54, pitch: 0.39, address: "Marlborough rowhouses" },
+  { id: "loft", x: -154, z: -86, yaw: -1.32, pitch: 0.39, address: "Newbury upper storeys" },
+  { id: "apt", x: 331, z: -1307, yaw: 1.4, pitch: 0.39, address: "Hemenway window bays" },
+  { id: "bluebikes", x: -171.5, z: -90, yaw: 0.32, address: "Newbury bike docks" },
+  { id: "across", x: -154, z: -86, yaw: -1.32, address: "Opposite curb" },
+  { id: "crossing", x: -391, z: -35, yaw: 0.3, address: "Marlborough at Dartmouth" },
+  { id: "alley", x: -198, z: -148, yaw: 0.8, address: "Rear service court" },
+  { id: "copley", x: -54, z: -65, yaw: -0.2, address: "Copley entrance" },
+  { id: "bus", x: 252, z: -944, yaw: 0.99, address: "Mass Ave shelter" },
+  { id: "platform", x: 642, z: -1388, yaw: 3.86, address: "Northeastern platform" },
+];
 declare global {
   interface Window {
-    visit(view: (typeof views)[number]): void;
+    visit(view: (typeof details)[number]): void;
   }
 }
 const dir = "target/survey";
@@ -22,11 +38,11 @@ const server = await createServer({
           "const keys =",
           `
           window.visit = (view) => {
-            const y = map.floor(view.x, view.z, 0);
+            const y = map.walkFloor(view.x, view.z, 0);
             if (y === undefined) throw Error("Invalid viewpoint " + view.id);
             ({ x, z, yaw } = view);
             level = eyeLevel = y;
-            pitch = 0.04;
+            pitch = view.pitch ?? (view.pano ? 0.04 : -0.13);
             prepare(x, z);
           };
           const keys =`,
@@ -50,7 +66,7 @@ try {
     page.setDefaultTimeout(120000);
     await page.goto(server.resolvedUrls!.local[0]);
     await page.waitForSelector("output[hidden]", { state: "attached" });
-    for (const view of views) {
+    for (const view of [...views, ...details]) {
       console.log(view.id);
       await page.evaluate(async (v) => {
         window.visit(v);
@@ -83,11 +99,17 @@ try {
  <p>${note}</p></article>`;
       })
       .join("");
+    const gallery = details
+      .map(
+        ({ id, address }) =>
+          `<article><a href="${id}.jpg"><img width="432" height="243" src="${id}.jpg" alt="${address}"></a><h3>${address}</h3></article>`,
+      )
+      .join("");
     writeFileSync(
       dir + "/index.html",
       `<!doctype html><meta charset="utf-8"><title>Boston summer survey</title>
 <style>body{font:16px system-ui;margin:24px auto;max-width:888px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:24px}h3{margin:6px 0}img{max-width:100%;height:auto}</style>
-<h2>Boston summer survey</h2><p>16:55 · <a href="audit.json">Geographic audit</a> · Street View may snap to a nearby lane. Compare the street edges and skyline.</p><main>${cards}</main>`,
+<h2>Boston summer survey</h2><p>16:55 · <a href="audit.json">Geographic audit</a> · Street View may snap to a nearby lane. Compare the street edges and skyline.</p><main>${cards}</main><h2>Street details</h2><main>${gallery}</main>`,
     );
   } finally {
     await browser.close();

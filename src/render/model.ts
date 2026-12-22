@@ -1,4 +1,4 @@
-import { atlasHeight } from "./signs.ts";
+import { atlasHeight, decalRows } from "./signs.ts";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -49,7 +49,7 @@ export class Model {
     rotation?: Point3,
   ) {
     this.add(
-      this.distant && round < 0.018
+      round === 0 || (this.distant && round < 0.018)
         ? new T.BoxGeometry(...size)
         : new RoundedBoxGeometry(...size, !this.distant && round > 0.018 ? 3 : 1, round),
       color,
@@ -131,8 +131,20 @@ export class Model {
     const uv = g.attributes.uv;
     if (row !== 4)
       for (let i = 0; i < 4; i++)
-        uv.setXY(i, uv.getX(i), 1 - ((row + 1 - uv.getY(i) * 0.996) * 256) / atlasHeight);
+        uv.setXY(
+          i,
+          uv.getX(i) * (decalRows.includes(row) ? 0.495 : 1),
+          1 - ((row + 1 - uv.getY(i) * 0.996) * 256) / atlasHeight,
+        );
     this.add(g, 0xffffff, row === 4 ? finish.plate : finish.print, at, rotation);
+  }
+  decal(at: Point3, width: number, height: number, id: number, rotation?: Point3) {
+    const g = new T.PlaneGeometry(width, height),
+      uv = g.attributes.uv;
+    const y = decalRows[id >> 1] * 256 + (id % 2) * 128;
+    for (let i = 0; i < 4; i++)
+      uv.setXY(i, 0.505 + 0.49 * uv.getX(i), 1 - (y + 126 - 124 * uv.getY(i)) / atlasHeight);
+    this.add(g, 0xffffff, 14, at, rotation);
   }
   build() {
     return mergeGeometries(this.parts);

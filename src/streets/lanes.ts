@@ -1,4 +1,4 @@
-import { xyz, type Point } from "../generation/geography.ts";
+import { xyz, type Point, type Span } from "../generation/geography.ts";
 import { finish, type Batch } from "../render/geometry.ts";
 
 type Position = (along: number, across: number) => ReturnType<typeof xyz>;
@@ -62,6 +62,50 @@ export function lanePlan(rows: string[][]) {
   return { runs, reserved };
 }
 
+function section(width: number, left: number, right: number, f: number, b: number) {
+  const lo = -width + Math.abs(left),
+    hi = width - Math.abs(right),
+    step = (hi - lo) / (f + b);
+  return { lo, hi, step, center: lo + b * step };
+}
+
+// A bridge and a street can end at different survey stations. Join only
+// aligned two-way approaches and carry their lane split up the ramp.
+export function joinApproaches(
+  spans: Span[],
+  runs: ReturnType<typeof lanePlan>["runs"],
+  level: (x: number) => number,
+) {
+  for (const s of spans) {
+    if (s.width <= 5) continue;
+    for (const end of [false, true]) {
+      if (end ? !s.last || s.end !== 0 : s.distance !== 0 || s.start !== 0) continue;
+      const [x, z] = end ? s.b : s.a;
+      const [nx, nz] = end ? s.nb : s.na;
+      for (const { path, width, left, right, b, f } of runs) {
+        if (!f || !b) continue;
+        for (const i of [0, path.length - 1]) {
+          if (Math.hypot(path[i][0] - x, path[i][1] - z) > 4) continue;
+          const [u, v] = path[i ? i - 1 : 1];
+          const along = (v - z) * nx - (u - x) * nz;
+          if ((end ? along : -along) <= 0.96 * Math.hypot(u - x, v - z)) continue;
+          const split = section(width, left, right, f, b).center;
+          const offset = (i ? -1 : 1) * Math.sign(along) * split;
+          if (Math.abs(offset) + 0.35 > s.width - 2.8) continue;
+          path[i] = [x, z];
+          if (end) {
+            s.end = level(x);
+            s.dividerEnd = offset;
+          } else {
+            s.start = level(x);
+            s.dividerStart = offset;
+          }
+        }
+      }
+    }
+  }
+}
+
 export function laneMarkings(
   batch: Batch,
   runs: ReturnType<typeof lanePlan>["runs"],
@@ -69,10 +113,7 @@ export function laneMarkings(
   level: (x: number) => number,
 ) {
   for (const { width, f, b, left, right, ld, rd, busF, busB, forward, backward, path } of runs) {
-    const lo = -width + Math.abs(left),
-      hi = width - Math.abs(right),
-      step = (hi - lo) / (f + b);
-    const center = lo + b * step;
+    const { lo, hi, step, center } = section(width, left, right, f, b);
     let distance = 0;
     const stations = path.map(([x, z], i) => {
       const [u, v] = path[i + 1] ?? path[i];

@@ -38,7 +38,7 @@ export function precast({
     const half = Math.min(end ? 0.9 : 1.72, pitch * 0.36);
     const storefront = w.kind === "commercial";
     if (storefront) {
-      commercial(batch, f, key, ground, top, near, undefined, w.panel);
+      commercial(batch, f, key, ground, w, near);
       box(0, length, ground - 0.09, ground + 0.09, 0, 0.64, frameColor, finish.metal);
     } else {
       face(0, length, 0, ground, 0, panel, finish.concrete);

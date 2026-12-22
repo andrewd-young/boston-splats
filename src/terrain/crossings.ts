@@ -100,19 +100,23 @@ export function drawCrossings(
       // to outer diagonal used for height queries on the sloping turns.
       if (road) {
         const curb = sign * (w - 2.8);
-        strip(0, 0, curb, 0, 0x555451, finish.road);
-        strip(curb, 0, sign * w, 0, 0xa0998e, finish.concrete);
+        // Both halves must point up. A downward normal biases shadow
+        // samples into the deck and exposes the shadow-map grid.
+        strip(Math.max(0, curb), 0, Math.min(0, curb), 0, 0x494849, finish.road);
+        strip(Math.max(curb, sign * w), 0, Math.min(curb, sign * w), 0, 0xa0998e, finish.concrete);
         beam(curb, 0.12, -0.01, 0.115, 0xb6b3a9, finish.granite);
-        for (const offset of [0.14, Math.abs(curb) - 0.34]) {
-          strip(
-            sign * (offset - 0.06),
-            0.012,
-            sign * (offset + 0.06),
-            0.012,
-            offset < 1 ? 0xe5b94a : 0xd8d4c4,
-            finish.roadPaint,
-          );
-        }
+        const edge = sign * (Math.abs(curb) - 0.34);
+        strip(edge + 0.06, 0.009, edge - 0.06, 0.009, 0xdedbce, finish.roadPaint);
+        const l = (s.dividerStart ?? 0) + sign * 0.145,
+          r = (s.dividerEnd ?? 0) + sign * 0.145;
+        batch.quad(
+          p(0, l + 0.062, 0.005),
+          p(1, r + 0.062, 0.005),
+          p(1, r - 0.062, 0.005),
+          p(0, l - 0.062, 0.005),
+          0xe9b840,
+          finish.roadPaint,
+        );
       } else if (!s.treads) {
         if (sign > 0)
           batch.quad(p(0, 0, 0), p(0, w, 0), p(1, w, 0), p(1, 0, 0), 0xa0998e, finish.concrete);

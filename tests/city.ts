@@ -6,7 +6,7 @@ const read = (...names: string[]) =>
 export const map = district(
   {
     blocks: read("blocks", "fenway/blocks"),
-    lots: read("lots", "fenway/lots"),
+    lots: read("lots", "back-bay/air-rights", "fenway/lots"),
     lanes: read("lanes"),
     streets: read("district", "fenway/streets"),
     fixtures: read("back-bay/fixtures", "back-bay/crosswalks", "fenway/plaza", "fenway/crosswalks"),

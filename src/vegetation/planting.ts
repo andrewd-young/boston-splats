@@ -1,6 +1,6 @@
 import { garden } from "./garden.ts";
-import type { Instances } from "../render/model.ts";
-import { type Site } from "../generation/geography.ts";
+import { Model, iron, type Instances } from "../render/model.ts";
+import { random, xyz, type Site } from "../generation/geography.ts";
 import { frame, finish, type Batch } from "../render/geometry.ts";
 import type { District } from "../generation/district.ts";
 
@@ -56,6 +56,12 @@ export function plantBed(batch: Batch, site: Site, map: District, models: Instan
   }
   box(l, r, raised ? 0.42 : -0.18, y + 0.043, -t, -b, 0x9b9183, 13);
   box(l + 0.075, r - 0.075, y + 0.04, y + 0.052, -t + 0.075, -b - 0.075, 0x59361e, finish.soil);
+  if (!raised && Math.min(r - l, t - b) > 1.18 && random("guard:" + x + "," + z)() < 0.31)
+    models.place(guard, xyz(x + (l + r) / 2, 0, z + (t + b) / 2), 0, 0xffffff, [
+      (r - l) / 1.52,
+      1,
+      (t - b) / 1.52,
+    ]);
   garden(
     models,
     at,
@@ -68,4 +74,25 @@ export function plantBed(batch: Batch, site: Site, map: District, models: Instan
     raised ? 0 : site.radius * 0.092,
   );
   return { l, r, b, t };
+}
+
+// Scale only the horizontal spans to the clipped pit. The corner posts
+// stay on the granite edging, clear of the trunk flare and gutter.
+function guard() {
+  const m = new Model(true);
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1]) {
+      m.cylinder([s * 0.71, 0.307, t * 0.71], 0.024, 0.55, iron);
+      m.cylinder([s * 0.71, 0.59, t * 0.71], 0.036, 0.04, iron);
+    }
+    for (const y of [0.137, 0.516]) {
+      m.block([0, y, s * 0.71], [1.42, 0.035, 0.028], 0, iron);
+      m.block([s * 0.71, y, 0], [0.028, 0.035, 1.42], 0, iron);
+    }
+    for (let i = -4; i <= 4; i++) {
+      m.block([i * 0.143, 0.32, s * 0.71], [0.016, 0.388, 0.016], 0, iron);
+      m.block([s * 0.71, 0.32, i * 0.143], [0.016, 0.388, 0.016], 0, iron);
+    }
+  }
+  return m.build();
 }

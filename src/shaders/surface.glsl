@@ -193,6 +193,22 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  float detail=1.-smoothstep(.018,.32,length(fwidth(p)));
  float patchiness=noiseAt(p*1.4)-.5;
  float age=noiseAt(p*.19)-.5;
+ if(kind==52.){
+   // Truncated domes on a matte cast plate. Filter both the shoulder
+   // and the joint shadow before the grid drops below pixel resolution.
+   metric=course.xy;
+   mapped=true;
+   vec2 cell=metric*10., q=fract(cell)-.5;
+   float radius=length(q), footprint=length(fwidth(cell));
+   float fade=1.-smoothstep(.18,.88,footprint);
+   float shoulder=smoothstep(.074,.15,radius)*(1.-smoothstep(.18,.24,radius));
+   slope=q*(fade*.70*shoulder/max(.01,radius));
+   finishRough=.84+.11*patchiness;
+   vec2 fw=max(fwidth(metric),vec2(.0001));
+   float seam=max(jointAt(metric.x,fw.x,.003),jointAt(metric.y,fw.y,.003));
+   float ring=smoothstep(.16,.23,radius)*(1.-smoothstep(.23,.32,radius));
+   return base*(.93+.14*patchiness+.08*age-.43*seam+fade*(.12-.12*smoothstep(.1,.2,radius)-.36*ring));
+ }
  if(kind==38.){
    vec3 stones=reliefFinish(aggregate,p,vec2(3.15),vec3(0.));
    // Contact at timber edges and iron dust under the two running lines.
@@ -388,11 +404,11 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float aa=max(.001,fwidth(fault));
    float split=(1.-smoothstep(.001,.004+aa,abs(fault)))*min(1.,.013/aa);
    float grit=noiseAt(p*112.)-.5;
-   float wear=1.+.39*age+.26*patchiness-.21*repair+.43*detail*grit;
+   float wear=1.+.43*age+.34*patchiness-.28*repair+.43*detail*grit;
    wear-=.83*split*smoothstep(.32,.61,weather);
    float gritPatch=smoothstep(.59,.92,weather+.5*patchiness+.15*grit);
    float blend=clamp(.46+.72*age+.27*repair+.27*patchiness,.04,.96);
-   vec3 asphalt=resurface(aggregate,p,blend,vec3(.92,.96,.98))*vec3(.43,.57,.77);
+   vec3 asphalt=resurface(aggregate,p,blend,vec3(.92,.96,.98))*vec3(.62,.71,.845);
    float lip=1.-smoothstep(.0,.023,abs(join));
    float rut=smoothstep(.51,.89,weather+.31*patchiness);
    pavementBump(p,.012*patchiness+.006*repair-.004*lip-.019*rut-.003*split);
@@ -482,6 +498,8 @@ vec3 roomLight(vec2 packedUV,vec3 ray,vec3 n){
   float lit=night*step(.53,grain(key));
   vec3 paint=mix(vec3(.84,.69,.5),vec3(.49,.62,.67),grain(key+4.));
   vec3 light=vec3(.126,.142,.16)*(1.-night)+mix(vec3(.014,.018,.025),vec3(.94,.62,.31),lit)*night;
+  // Daylight varies with the drawn blinds behind each sash.
+  light*=mix(.62,1.42,grain(key+12.));
   vec3 room=paint*(.38+.38*smoothstep(-1.5,1.5,q.y));
   if(hit.y<min(4.1,hit.x))room=q.y<0.?vec3(.13,.075,.05):vec3(.7,.67,.59);
   else if(depth>=4.1){
@@ -498,11 +516,11 @@ vec3 roomLight(vec2 packedUV,vec3 ray,vec3 n){
   vec2 cloth=origin+dir*.22;
   float edge=.38+.44*grain(key+3.)+.034*cos(cloth.y*3.);
   float pleat=.68+.25*sin(cloth.x*38.)+.07*sin(cloth.x*75.);
-  if(abs(cloth.x)>edge)room=mix(paint,vec3(.92,.87,.78),.62)*pleat;
+  if(grain(key+16.)>.29&&abs(cloth.x)>edge)room=mix(paint,vec3(.92,.87,.78),.62)*pleat;
   float blind=grain(key+7.);
   if(blind>.51&&origin.y+dir.y*.09>2.8-3.8*blind){
     float slat=(origin.y+dir.y*.09)*17.;
-    room=vec3(.72,.69,.61)*(.69+.21*cos(6.283*slat)*(1.-smoothstep(.18,.55,fwidth(slat))));
+    room=mix(vec3(.32,.26,.21),vec3(1.15,1.1,1.),grain(key+11.))*(.85+.15*cos(6.283*slat)*(1.-smoothstep(.18,.55,fwidth(slat))));
   }
   return room*light;
 }

@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lanePlan, laneMarkings } from "../src/streets/lanes.ts";
+import { crossings } from "../src/generation/crossings.ts";
+import { drawCrossings } from "../src/terrain/crossings.ts";
+import { joinApproaches, lanePlan, laneMarkings } from "../src/streets/lanes.ts";
 import { crosswalk } from "../src/streets/crosswalk.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
 
@@ -88,4 +90,26 @@ test("both edges of an oblique crossing reach the curb", () => {
             Math.abs(v - 0.35 * z - sign * 4.9) < 0.03,
         ),
       );
+});
+
+test("a two-way bridge picks up street grade and divider with upward-facing pavement", () => {
+  const spans = crossings([{ a: [0, 0], b: [0, 80], width: 10.8, start: 0, end: 7 }]);
+  const { runs } = lanePlan(["lane 1 osm 0 0 10 3 1 2 2 -1 1 0 0 - - 0 2 0 -36".split(" ")]);
+  joinApproaches(spans, runs, () => -0.14);
+  assert.deepEqual(runs[0].path[0], [0, 0]);
+  assert.equal(spans[0].start, -0.14);
+  assert.equal(spans[0].dividerStart, 4);
+  const batch = new Batch();
+  drawCrossings(batch, spans, () => false);
+  const { positions: p, indices, courses } = batch;
+  let faces = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = 3 * indices[i],
+      b = 3 * indices[i + 1],
+      c = 3 * indices[i + 2];
+    if (courses[a + 2] !== finish.road) continue;
+    assert.ok((p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]) > 0);
+    faces++;
+  }
+  assert.equal(faces, 4);
 });

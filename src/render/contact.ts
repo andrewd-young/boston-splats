@@ -1,3 +1,4 @@
+import { bevel } from "../generation/forecourt.ts";
 import { gridSize, skylight, planeSize, encodeProbes } from "./skylight.ts";
 import { carDimensions } from "../streets/parking.ts";
 import * as T from "three";
@@ -56,7 +57,13 @@ export function contact(map: District) {
     const local = new Path2D();
     for (const { l, r, front, back, kind } of courts)
       if (kind === "bed") local.rect(l, back, r - l, front - back);
-      else
+      else if (kind === "display") {
+        const cut = bevel(l, r);
+        local.moveTo(l, 0.08);
+        local.lineTo(l + cut, front);
+        local.lineTo(r - cut, front);
+        local.lineTo(r, 0.08);
+      } else
         for (const u of [l, r]) {
           local.moveTo(u, back);
           local.lineTo(u, front);
@@ -97,6 +104,7 @@ export function contact(map: District) {
           dz = b[1] - a[1],
           len = Math.hypot(dx, dz);
         for (const { l, r, front, back, kind } of courts) {
+          if (kind === "display") continue;
           ctx.save();
           ctx.transform(dx / len, dz / len, dz / len, -dx / len, ...a);
           for (const [spread, opacity] of [
@@ -127,7 +135,13 @@ export function contact(map: District) {
       }
       for (const site of map.sites) {
         if (Math.abs(site.x - x) > 68 || Math.abs(site.z - z) > 68) continue;
-        if (site.kind === "border" || site.kind === "fence" || site.kind === "stockade") continue;
+        if (
+          site.kind === "warning" ||
+          site.kind === "border" ||
+          site.kind === "fence" ||
+          site.kind === "stockade"
+        )
+          continue;
         if (site.kind === "tree") {
           const r = site.lawn ? site.radius * 0.78 : 1.55;
           const falloff = ctx.createRadialGradient(site.x, site.z, 0, site.x, site.z, r);
@@ -141,17 +155,18 @@ export function contact(map: District) {
         }
         const car = site.kind === "car" ? carDimensions(site.x, site.z) : undefined;
         const w =
-            site.kind === "bench"
+            site.footprint?.[0] ??
+            (site.kind === "bench"
               ? 0.34
               : car
                 ? car.width * 0.46
                 : site.kind === "planter"
                   ? 0.64
-                  : 0.22,
-          h = site.kind === "bench" ? 0.93 : car ? car.length * 0.46 : w;
+                  : 0.22),
+          h = site.footprint?.[1] ?? (site.kind === "bench" ? 0.93 : car ? car.length * 0.46 : w);
         ctx.save();
         ctx.translate(site.x, site.z);
-        ctx.rotate(car ? (site.angle ?? 0) : -(site.angle ?? 0));
+        ctx.rotate(car || site.footprint ? (site.angle ?? 0) : -(site.angle ?? 0));
         for (const [r, opacity] of [
           [0.53, 0.075],
           [0.27, 0.13],

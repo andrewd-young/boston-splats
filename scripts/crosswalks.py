@@ -5,8 +5,8 @@ import json
 import sys
 from shapely import LineString, Point, box, prepare
 from infill import road_surface
-from campus import coverage
-from district import emit, local, output, rules
+from campus import coverage, surface_tracks
+from district import emit, local, output, rules, osm_geometry
 
 
 def junctions(features, boundary):
@@ -56,6 +56,39 @@ def crossings(features, roads, boundary):
                 break
 
 
+def side_streets(source, roads, used):
+    # Divided roads split a SAM junction into separate nodes. Recover the
+    # walks beside the tracks from OSM. The corridor owns the rail crossings.
+    ways, lines, _ = osm_geometry([source/'nu-boston.osm'])
+    tracks = surface_tracks(ways, lines)
+    for key, line in lines.items():
+        tags = ways[key][1]
+        if tags.get('footway')!='crossing' or tags.get('bridge') or tags.get('tunnel'):
+            continue
+        if not coverage.contains(line) or not 10 < line.distance(tracks) < 25 or line.length < 8:
+            continue
+        a,b = line.coords[0],line.coords[-1]
+        dx,dz = (b[0]-a[0])/line.length,(b[1]-a[1])/line.length
+        # Move away from the avenue until the full paint width fits between
+        # two sidewalk landings, allowing for offsets between surveys.
+        def probe(offset):
+            return LineString([(x+offset*dz+t*dx,z-offset*dx+t*dz)
+                               for (x,z),t in [(a,-7),(b,7)]])
+        side = 1 if probe(1).distance(tracks)>probe(-1).distance(tracks) else -1
+        for step in range(10):
+            ray = probe(step*side)
+            span = ray.intersection(roads)
+            if span.geom_type!='LineString' or span.is_empty or not 6 < span.length < 32:
+                continue
+            if min(Point(p).distance(span) for p in ray.coords)<1:
+                continue
+            if not all(probe(step*side+d).intersection(roads).length < span.length+3 for d in (-1.5,1.5)):
+                continue
+            if all(span.distance(other)>3.1 for other in used):
+                used.append(span)
+            break
+
+
 if __name__=='__main__':
     features = json.loads((Path(sys.argv[1])/'bb-sam.json').read_text())['features']
     # Keep the two survey extents independent for the standalone Back Bay map.
@@ -65,5 +98,9 @@ if __name__=='__main__':
         if path=='fenway':
             paths.append('fenway/streets.txt')
         with (output/path/'crosswalks.txt').open('w') as out:
-            for stripe in crossings(features,road_surface(paths),boundary):
+            roads = road_surface(paths)
+            stripes = list(crossings(features,roads,boundary))
+            if path=='fenway':
+                side_streets(Path(sys.argv[1]), roads, stripes)
+            for stripe in stripes:
                 emit(out,'crosswalk',stripe.coords)

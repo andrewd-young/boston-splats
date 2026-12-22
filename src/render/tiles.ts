@@ -1,3 +1,5 @@
+import { tactile } from "../streets/tactile.ts";
+import { assembly, pushButton, permit } from "../streets/amenities.ts";
 import { spray } from "../terrain/spray.ts";
 import { utilityPole } from "../streets/service.ts";
 import { Instances, updateModel, shadowLayer } from "./model.ts";
@@ -173,8 +175,43 @@ export function tiles(
             );
             continue;
           }
+          if (site.parkingYaw !== undefined)
+            models.place(permit, xyz(site.x, 0, site.z), site.parkingYaw);
+          if (site.kind === "warning") {
+            const { x, z, angle = 0 } = site;
+            const { at } = frame(b, [x, z], [x + Math.cos(angle), z + Math.sin(angle)]);
+            tactile(
+              b,
+              (u, y, d) => {
+                const p = at(u, y, d);
+                p[1] += map.ramp(p[0], -p[2]);
+                return p;
+              },
+              -0.9,
+              0.9,
+              0,
+              0.006,
+              0xb4482c,
+            );
+            continue;
+          }
+          if (
+            site.kind === "junction" ||
+            site.kind === "signal" ||
+            site.kind === "pedestrianSignal"
+          )
+            models.place(
+              pushButton,
+              xyz(site.x, 0, site.z),
+              site.kind === "pedestrianSignal"
+                ? Math.PI - (site.angle ?? 0)
+                : site.kind === "signal"
+                  ? -(site.angle ?? 0)
+                  : Math.PI / 2 - (site.angle ?? 0),
+            );
           const design = hardware.get(site.kind);
-          if (design)
+          if (site.footprint) assembly(models, panes, site);
+          else if (design)
             models.place(
               design,
               xyz(site.x, 0, site.z),
@@ -275,7 +312,13 @@ export function tiles(
           cards = distantFoliage();
         const panes = t.landmarks.length ? new Batch() : undefined;
         for (const place of t.landmarks) {
-          place.asset(fixed, { panes, anchor: place.anchor, lots: place.lots, water: map.water });
+          place.asset(fixed, {
+            panes,
+            onRoad: map.onRoad,
+            anchor: place.anchor,
+            lots: place.lots,
+            water: map.water,
+          });
           if (place.cascade) {
             const points = spray(place.cascade, seconds, light.uniforms.night);
             (t.sprays ??= []).push(points);

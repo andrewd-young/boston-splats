@@ -64,6 +64,7 @@ export const finish = {
   busSymbol: 49,
   soccer: 50,
   football: 51,
+  tactile: 52,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;

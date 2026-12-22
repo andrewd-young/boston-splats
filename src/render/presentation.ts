@@ -1,3 +1,4 @@
+import { detailRange } from "./lod.ts";
 import meterShader from "../shaders/meter.glsl?raw";
 import blurShader from "../shaders/blur.glsl?raw";
 import glowShader from "../shaders/glow.glsl?raw";
@@ -64,6 +65,7 @@ export function presentation(
     radiance,
     glow: { value: null as T.Texture | null },
     depthMap: { value: target.depthTexture },
+    detailRange: { value: detailRange },
     resolution: { value: size },
   });
   return (time: number, dt: number) => {

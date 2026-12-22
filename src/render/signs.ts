@@ -4,9 +4,10 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 
 // The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
-const panelHeight = 32,
-  shopHeight = 32;
-const panelStart = 16 * shopHeight;
+const panelHeight = 28,
+  shopHeight = 24;
+const panelStart = 16 * shopHeight,
+  artStart = panelStart + 16 * panelHeight;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -18,21 +19,20 @@ export function lettering(map: District) {
   ctx.scale(1, shopHeight / 64);
   shopLetters(ctx);
   ctx.restore();
-  if ((map.profile.panels?.length ?? 0) * panelHeight > 1024 - panelStart)
-    throw Error("Too many sign panels");
-  map.profile.panels?.forEach(([name, bg, ink], i) => {
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, panelStart + i * panelHeight, 512, panelHeight);
-    ctx.fillStyle = ink;
-    ctx.font = "bold 28px Arial";
-    // A complete row maps to the physical fascia. Use its width even for
-    // short names so the letters do not collapse into a narrow central strip.
+  if ((map.profile.panels?.length ?? 0) > 32) throw Error("Too many sign panels");
+  map.profile.panels?.forEach(([name, bg, ink, font], i) => {
     ctx.save();
-    ctx.translate(256, panelStart + 1 + (i + 0.5) * panelHeight);
-    ctx.scale((name.length === 1 ? 16 : 446) / Math.max(1, ctx.measureText(name).width), 1);
+    ctx.translate((i % 2) * 256, panelStart + Math.floor(i / 2) * panelHeight);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 256, panelHeight);
+    ctx.fillStyle = ink;
+    ctx.font = font ?? "bold 25px Arial";
+    ctx.translate(128, 1 + panelHeight / 2);
+    ctx.scale((name.length === 1 ? 16 : 224) / Math.max(1, ctx.measureText(name).width), 1);
     ctx.fillText(name, 0, 0);
     ctx.restore();
   });
+  printArt(ctx);
   ctx.translate(0, 1024);
   function panel(row: number, background: string, color: string, ...lines: string[]) {
     ctx.fillStyle = background;
@@ -43,6 +43,8 @@ export function lettering(map: District) {
       ctx.fillText(line, 256, row * 256 + 128 + (i - (lines.length - 1) / 2) * 68, 468);
     });
   }
+  ctx.save();
+  ctx.scale(0.5, 1);
   panel(0, "#a0b4a0", "#152921", "0 : 00", "INSERT CARD OR COINS", "2 HR MAX");
   panel(1, "#202629", "#fbf8ee", "CARD                 25¢", "▼                      ▼");
   panel(2, "#151c25", "#808795");
@@ -54,6 +56,7 @@ export function lettering(map: District) {
       ctx.fillRect(i * 84 + 44, j * 62 + 518, 1, 60);
     }
   panel(3, "#17674e", "#ffffff", "ParkBoston", "PAY BY PHONE");
+  ctx.restore();
   ctx.fillStyle = "#f4f3ed";
   ctx.fillRect(0, 1024, 512, 256);
   for (let i = 0; i < 16; i++) {
@@ -73,9 +76,48 @@ export function lettering(map: District) {
       112,
     );
   }
+  ctx.save();
+  ctx.scale(0.5, 1);
   panel(5, "#fbfaf2", "#aa2019", "TOW ZONE", "STREET CLEANING");
   panel(6, "#fbfaf2", "#106341", "2 HR PARKING", "8 AM – 8 PM", "MON – SAT");
   panel(7, "#116244", "#ffffff", "PAY AT METER", "←       →");
+  ctx.restore();
+  decals(ctx, map);
+  // Last equipment cell, portrait route diagram printed into a landscape UV.
+  ctx.save();
+  ctx.translate(256, 640);
+  ctx.scale(1, 0.25);
+  ctx.fillStyle = "#efece1";
+  ctx.fillRect(0, 0, 256, 384);
+  ctx.fillStyle = "#12533b";
+  ctx.fillRect(0, 0, 256, 54);
+  ctx.fillStyle = "white";
+  ctx.font = "bold 26px Arial";
+  ctx.fillText(map.profile.transitSigns?.rail ?? "", 128, 28);
+  ctx.fillStyle = "#146c47";
+  ctx.fillRect(32, 76, 8, 276);
+  ctx.font = "bold 16px Arial";
+  ctx.textAlign = "left";
+  const route = map.profile.railStops ?? [];
+  route.forEach((name, i) => {
+    const y = 80 + (264 * i) / Math.max(1, route.length - 1);
+    ctx.fillStyle = "#19513c";
+    ctx.beginPath();
+    ctx.arc(36, y, 9, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(36, y, 4, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#212929";
+    ctx.fillText(name, 59, y, 184);
+  });
+  ctx.restore();
+  ctx.fillStyle = "#252729";
+  ctx.fillRect(256, 736, 256, 32);
+  ctx.fillStyle = "#e6c784";
+  ctx.font = "bold 25px Georgia";
+  for (let i = 0; i < 10; i++) ctx.fillText(String(i), 268.5 + i * 25, 753);
   ctx.fillStyle = "#155138";
   ctx.fillRect(0, 2048, 512, 1024);
   ctx.fillStyle = "white";
@@ -148,8 +190,150 @@ export function panelUV(batch: Batch, row: number, vertical = false, monogram = 
   for (let j = 0; j < 4; j++) {
     const k = vertical ? (j + 3) % 4 : j;
     batch.courses[start + 3 * j] =
-      0.5 + (k === 0 || k === 3 ? -1 : 1) * (monogram ? 12 / 512 : 0.5);
+      (row % 2) * 0.5 + 0.25 + (k === 0 || k === 3 ? -1 : 1) * (monogram ? 12 / 512 : 126 / 512);
     batch.courses[start + 3 * j + 1] =
-      (4096 - panelStart - row * panelHeight - (k < 2 ? panelHeight - 1 : 1)) / atlasHeight;
+      (4096 - panelStart - Math.floor(row / 2) * panelHeight - (k < 2 ? panelHeight - 1 : 1)) /
+      atlasHeight;
+  }
+}
+
+// The last 192 pixels of the shop atlas hold two landscape boards and
+// four portrait prints. These are original illustrations for the simulation.
+function printArt(c: CanvasRenderingContext2D) {
+  const palette = ["#182e3b", "#77313a", "#e3b96f", "#27564a"];
+  for (let i = 0; i < 6; i++) {
+    const wide = i < 2,
+      w = wide ? 256 : 128;
+    c.save();
+    c.translate(wide ? i * w : (i - 2) * w, artStart + (wide ? 0 : 88));
+    c.fillStyle = palette[i % 4];
+    c.fillRect(0, 0, w, wide ? 88 : 104);
+    c.fillStyle = i % 2 ? "#faaf55" : "#d26843";
+    c.beginPath();
+    c.arc(wide ? 44 : 64, wide ? 43 : 53, wide ? 34 : 22, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#fdf2d6";
+    for (let j = 0; j < 7; j++) {
+      const y = wide ? 58 : 65;
+      c.fillRect((wide ? 18 : 39) + j * 8, y, 5, -10 - 27 * Math.sin((j + 1) * 0.81 + i) ** 2);
+    }
+    c.font = wide ? "bold 20px Georgia" : "bold 14px Arial";
+    c.fillText(
+      ["BOSTON ARTS", "SUMMER JAZZ", "NEW EDITION", "HOUSE MENU", "IN BLOOM", "STUDIO SALE"][i],
+      wide ? 164 : 64,
+      wide ? 34 : 15,
+      w - (wide ? 103 : 10),
+    );
+    c.font = "bold 9px Arial";
+    c.fillText(
+      [
+        "EXHIBITIONS   /   ALL SUMMER",
+        "LIVE ON BOYLSTON",
+        "BOOKS  +  PRINT",
+        "OPEN DAILY",
+        "SPRING  /  SUMMER",
+        "THE COLLECTION",
+      ][i],
+      wide ? 164 : 64,
+      wide ? 57 : 87,
+      w - (wide ? 110 : 8),
+    );
+    c.restore();
+  }
+}
+export function printUV(b: Batch, index: number) {
+  const wide = index < 2,
+    w = wide ? 256 : 128,
+    x = wide ? index * w : (index - 2) * w;
+  const y = artStart + (wide ? 0 : 88),
+    h = wide ? 88 : 104;
+  for (let j = 0; j < 4; j++) {
+    const i = b.courses.length - 12 + j * 3;
+    b.courses[i] = (x + (j === 0 || j === 3 ? 2 : w - 2)) / 512;
+    b.courses[i + 1] = (4096 - y - (j < 2 ? h - 2 : 2)) / atlasHeight;
+  }
+}
+
+// Half-width panels share the existing parking equipment rows. Leave license plates at full width.
+export const decalRows = [0, 1, 3, 5, 6, 7, 2];
+function decals(c: CanvasRenderingContext2D, map: District) {
+  const titles = map.profile.stationNames ?? [];
+  const text = map.profile.transitSigns;
+  if (titles.length > 3) throw Error("Too many station names for the equipment atlas");
+  const signs = [
+    ["#145cb4", "white", "BLUEbikes", "BOSTON   •   BIKE SHARE"],
+    ["#ffca23", "#14181b", text?.bus ?? "BUS", text?.avenue ?? ""],
+    ["#08643d", "white", titles[0] ?? "", text?.line ?? ""],
+    ["#08643d", "white", titles[1] ?? "", text?.line ?? ""],
+    ["#08643d", "white", titles[2] ?? "", text?.line ?? ""],
+    ["#f6f5ec", "#111", "T", ""],
+    ["#222d2d", "#f0e6d0", "OPEN", "come on in", "↠"],
+    ["#55362e", "#fceaba", "SALE", "in store", "today"],
+    ["#173f39", "#ffedcc", "New", "arrivals", "→"],
+    ["#fff4d9", "#1d2226", "CAUTION", "ELECTRICAL"],
+    ["#eeeae1", "#155044", "CITY WASTE", "NO PARKING"],
+    ["#fafafa", "#171819", "PUSH", "TO CROSS"],
+    ["#ae261a", "white", "NO STOPPING", "TOW ZONE"],
+  ];
+  signs.forEach(([bg, ink, title, line, tail], i) => {
+    c.save();
+    c.translate(384, decalRows[i >> 1] * 256 + 64 + 128 * (i % 2));
+    c.fillStyle = bg;
+    c.fillRect(-128, -64, 256, 128);
+    c.fillStyle = ink;
+    c.strokeStyle = ink;
+    if (title === "T") {
+      c.lineWidth = 7;
+      c.beginPath();
+      c.ellipse(0, 0, 115, 57, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.fillRect(-76, -31, 152, 17);
+      c.fillRect(-17, -15, 34, 54);
+    } else if (tail) {
+      c.strokeRect(-116, -58, 232, 116);
+      c.scale(1, 0.62);
+      c.font = "italic bold 67px Georgia";
+      c.fillText(title, 0, -42, 212);
+      c.font = "italic 43px Georgia";
+      c.fillText(line, 0, 11, 200);
+      c.fillText(tail, 0, 57, 188);
+    } else {
+      c.font = "bold 61px Arial";
+      c.fillText(title, 0, -15, 232);
+      c.font = "bold 22px Arial";
+      c.fillText(line, 0, 34, 228);
+    }
+    c.restore();
+  });
+}
+
+export function timetable(b: Batch) {
+  const i = b.courses.length - 12;
+  for (let k = 0; k < 4; k++) {
+    b.courses[i + k * 3] = k === 1 || k === 2 ? 0.996 : 0.504;
+    b.courses[i + k * 3 + 1] = 1 - (k < 2 ? 734 : 642) / atlasHeight;
+  }
+}
+
+// One strip of brass numerals serves every inferred house number.
+export function plaque(
+  batch: Batch,
+  f: ReturnType<typeof frame>,
+  x: number,
+  y: number,
+  number: number,
+) {
+  f.box(x - 0.135, x + 0.135, y - 0.073, y + 0.073, 0, 0.036, 0x9f8256, finish.metal);
+  f.face(x - 0.124, x + 0.124, y - 0.061, y + 0.061, 0.037, 0x252729);
+  const digits = String(number);
+  for (let i = 0; i < digits.length; i++) {
+    const left = x + (i - digits.length / 2) * 0.068;
+    const u = 256 + Number(digits[i]) * 25;
+    f.face(left, left + 0.068, y - 0.05, y + 0.05, 0.039, 0xffffff, 14);
+    for (let j = 0; j < 4; j++) {
+      const k = batch.courses.length - 12 + j * 3;
+      batch.courses[k] = (u + (j === 1 || j === 2 ? 24 : 1)) / 512;
+      batch.courses[k + 1] = 1 - (j < 2 ? 767 : 737) / atlasHeight;
+    }
   }
 }

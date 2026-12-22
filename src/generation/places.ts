@@ -1,4 +1,4 @@
-import { assignSigns } from "./architecture.ts";
+import { assignSigns, continuesWall } from "./architecture.ts";
 import clip, { type MultiPolygon } from "polygon-clipping";
 import { surfaceTest, contains, type Lot, type Wall } from "./geography.ts";
 import type { Neighborhood } from "./neighborhood.ts";
@@ -114,6 +114,21 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
   const allowParkTree = (x: number, z: number) =>
     treeRules.find((s) => contains(s.shape, x, z))?.parkTrees ?? true;
   const facades = walls.filter((w) => !replaced(w));
+  // Roof imports split long straight edges. Keep a single tenant across
+  // contiguous pieces of a storefront when the district requests it.
+  for (let i = 1; i < facades.length; i++) {
+    const a = facades[i - 1],
+      b = facades[i];
+    if (
+      !a.style?.joinFronts ||
+      !b.style?.joinFronts ||
+      a.kind !== "commercial" ||
+      !continuesWall(a, b)
+    )
+      continue;
+    facades.splice(i - 1, 2, { ...a, b: b.b, entry: a.entry || b.entry });
+    i--;
+  }
   assignSigns(facades, profile.shopSigns);
   return {
     lawns,

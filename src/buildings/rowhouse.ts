@@ -136,33 +136,47 @@ export function fanlight(
   radius: number,
   rise: number,
   trim: number,
+  near = true,
 ) {
   const { at, box } = f;
   const point = (a: number, w: number, d: number) =>
     at(x + Math.cos(a) * (radius + w), bottom + Math.sin(a) * (rise + w), d);
   const center = at(x, bottom, 0.055);
-  box(
-    x - radius - 0.22,
-    x + radius + 0.22,
-    bottom - 0.065,
-    bottom + 0.015,
-    0,
-    0.26,
-    trim,
-    finish.granite,
-  );
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 12,
-      b = ((i + 1) * Math.PI) / 12;
-    batch.quad(center, point(a, 0, 0.055), point(b, 0, 0.055), center, 0x253438, finish.glass);
-    batch.quad(
-      point(a, 0, 0.05),
-      point(b, 0, 0.05),
-      point(b, 0, 0.215),
-      point(a, 0, 0.215),
+  if (!near)
+    f.face(
+      x - radius - 0.22,
+      x + radius + 0.22,
+      bottom - 0.065,
+      bottom + 0.015,
+      0.26,
       trim,
       finish.granite,
     );
+  else
+    box(
+      x - radius - 0.22,
+      x + radius + 0.22,
+      bottom - 0.065,
+      bottom + 0.015,
+      0,
+      0.26,
+      trim,
+      finish.granite,
+    );
+  const segments = near ? 12 : 6;
+  for (let i = 0; i < segments; i++) {
+    const a = (i * Math.PI) / segments,
+      b = ((i + 1) * Math.PI) / segments;
+    batch.quad(center, point(a, 0, 0.055), point(b, 0, 0.055), center, 0x253438, finish.glass);
+    if (near)
+      batch.quad(
+        point(a, 0, 0.05),
+        point(b, 0, 0.05),
+        point(b, 0, 0.215),
+        point(a, 0, 0.215),
+        trim,
+        finish.granite,
+      );
     batch.quad(
       point(a, 0, 0.215),
       point(b, 0, 0.215),
@@ -171,6 +185,7 @@ export function fanlight(
       trim,
       finish.granite,
     );
+    if (!near) continue;
     batch.quad(
       point(a, 0.13, 0.215),
       point(b, 0.13, 0.215),

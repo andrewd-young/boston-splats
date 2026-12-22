@@ -1,14 +1,15 @@
 import {
   random,
-  contains,
   deck,
+  indexSite,
   tileKey,
   tileSize,
   type Site,
+  type Wall,
   type Span,
   type Point,
 } from "./geography.ts";
-import type { MultiPolygon } from "polygon-clipping";
+import type { Check } from "./parks.ts";
 
 export type Sidewalk = { x: number; z: number; angle: number; depth: number };
 export type Cable = { a: Point; b: Point; drop: boolean };
@@ -19,11 +20,12 @@ export function populateStreets(
   rules: string[][],
   spans: Span[],
   bounds: number[],
-  grass: MultiPolygon,
+  onGrass: Check,
   onSurface: (x: number, z: number) => boolean,
   blocked: (x: number, z: number) => boolean | undefined,
   crossing?: (x: number, z: number) => boolean,
   reserved?: Set<string>,
+  walls: Wall[] = [],
 ) {
   const records = (key: string) =>
     rules.filter(([k]) => k === key).map(([, ...args]) => args.map(Number));
@@ -36,16 +38,46 @@ export function populateStreets(
   const sidewalks: Sidewalk[] = [],
     cables: Cable[] = [];
   const cells = new Map<string, Site[]>();
-  function index(s: Site) {
-    const key = tileKey(s.x, s.z);
-    if (!cells.has(key)) cells.set(key, []);
-    cells.get(key)!.push(s);
-  }
   function add(s: Site) {
     sites.push(s);
-    index(s);
+    indexSite(cells, s);
   }
-  sites.forEach(index);
+  for (const s of sites) indexSite(cells, s);
+  // Classify each curb by storefronts that actually face it. Sample long
+  // facades too, without a full wall scan per parking slot.
+  const shops = new Map<string, [number, number, number, number][]>();
+  for (const { a, b, base, shop, rear, kind } of walls) {
+    if (base || rear || (!shop && kind !== "commercial")) continue;
+    const dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      length = Math.hypot(dx, dz);
+    const count = Math.ceil(length / 6);
+    for (let i = 0; i < count; i++) {
+      const x = a[0] + (dx * (i + 0.5)) / count,
+        z = a[1] + (dz * (i + 0.5)) / count;
+      const key = tileKey(x + (dz * 7) / length, z - (dx * 7) / length);
+      if (!shops.has(key)) shops.set(key, []);
+      shops.get(key)!.push([x, z, dz / length, -dx / length]);
+    }
+  }
+  function retail(x: number, z: number, nx: number, nz: number) {
+    for (let u = -12; u <= 12 + tileSize; u += tileSize)
+      for (let v = -12; v <= 12 + tileSize; v += tileSize) {
+        if (
+          shops.get(tileKey(x + u, z + v))?.some(([a, b, fx, fz]) => {
+            const d = (a - x) * nx + (b - z) * nz;
+            return (
+              fx * nx + fz * nz < -0.7 &&
+              d > 1.8 &&
+              d < 14 &&
+              Math.abs((a - x) * nz - (b - z) * nx) < 6
+            );
+          })
+        )
+          return true;
+      }
+    return false;
+  }
   function clear(x: number, z: number, r: number, kind?: string) {
     if (blocked(x, z) || deck(spans, x, z) !== undefined) return false;
     for (const a of [-tileSize, 0, tileSize])
@@ -62,7 +94,9 @@ export function populateStreets(
   function park(id: string, x: number, z: number, angle: number, bay: boolean) {
     if (x < bounds[0] + 2.7 || x > bounds[2] - 2.7 || z < bounds[1] + 2.7 || z > bounds[3] - 2.7)
       return;
-    const occupancy = bay ? alleyFill : fill;
+    const occupancy = bay
+      ? alleyFill
+      : fill * (0.82 + 0.36 * random("occupancy:" + id.slice(0, id.lastIndexOf(":")))());
     if (
       !occupancy ||
       !onSurface(x, z) ||
@@ -98,7 +132,8 @@ export function populateStreets(
       const nx = -side * Math.cos(yaw),
         nz = -side * Math.sin(yaw);
       const segment = id.slice(0, id.indexOf(":")).replace(/^fw/, "");
-      if (!reserved?.has(segment + ":" + side))
+      const payable = !reserved?.has(segment + ":" + side);
+      if (payable)
         park(id, x - nx * inset, z - nz * inset, yaw + ((flow || side) < 0 ? Math.PI : 0), false);
       if (depth < 1.2) continue;
       const angle = Math.atan2(nx, -nz);
@@ -110,9 +145,23 @@ export function populateStreets(
       const [gap, setback, radius, treeChance = 0.44] = along ? avenueInfill : infill;
       const u = x + nx * setback,
         v = z + nz * setback;
-      if (contains(grass, u, v) || onSurface(u, v)) continue;
+      if (onGrass(u, v) || onSurface(u, v)) continue;
       sidewalks.push({ x, z, angle, depth });
+      if (crossing?.(x, z)) continue;
       const rand = random("sidewalk:" + id);
+      const commercial = depth >= 2.8 && retail(x, z, nx, nz);
+      if (payable && depth >= 2.8) {
+        // Reuse an adjacent lamp standard before adding another post.
+        for (const lamp of cells.get(tileKey(u, v)) ?? []) {
+          if (
+            lamp.kind !== "lamp" ||
+            lamp.parkingYaw !== undefined ||
+            Math.hypot(lamp.x - u, lamp.z - v) > 3.6
+          )
+            continue;
+          if (random("permit:" + lamp.x + "," + lamp.z)() < 0.62) lamp.parkingYaw = angle;
+        }
+      }
       if (
         radius > 0 &&
         depth >= 3.6 &&
@@ -121,12 +170,14 @@ export function populateStreets(
         clear(u, v, gap, "tree")
       )
         add({ kind: "tree", x: u, z: v, radius });
-      else if (depth >= 2.8 && rand() < chance) {
+      else if (depth >= 2.8 && rand() < chance * (commercial ? 1.95 : 1)) {
         const a = x + nx * 0.84,
           b = z + nz * 0.84;
-        if (!onSurface(a, b) && !contains(grass, a, b) && clear(a, b, 1.8))
+        if (!onSurface(a, b) && !onGrass(a, b) && clear(a, b, 1.8))
           add({
-            kind: ["meter", "hydrant", "post", "rack"][Math.floor(rand() * 4)],
+            kind: (commercial && payable
+              ? ["meter", "hydrant", "meter", "rack"]
+              : ["post", "hydrant", "post", "rack"])[Math.floor(rand() * 4)],
             x: a,
             z: b,
             radius: 0,
@@ -139,7 +190,7 @@ export function populateStreets(
     // Older snapshots have only coordinates and no surveyed lane tangent.
     const [x, z] = args.slice(-2).map(Number);
     const yaw = args.length === 3 ? Number(args[0]) : undefined;
-    if (!clear(x, z, 1.58) || contains(grass, x, z) || onSurface(x, z)) continue;
+    if (!clear(x, z, 1.58) || onGrass(x, z) || onSurface(x, z)) continue;
     const rand = random("access:" + id);
     if (+away && rand() < 0.39 && clear(x, z, 12, "tree"))
       add({ kind: "tree", x, z, radius: 2.35 + 1.16 * rand() });
@@ -164,7 +215,7 @@ export function populateStreets(
       x > bounds[2] ||
       z < bounds[1] ||
       z > bounds[3] ||
-      crossing?.(x, z) ||
+      (kind !== "pedestrianSignal" && crossing?.(x, z)) ||
       !clear(x, z, tree ? 2.6 : 1.65) ||
       (kind === "signal" &&
         (!clear(x, z, 12, "signal") || !clear(x, z, 4, "tree") || !clear(x, z, 10, "junction"))) ||
@@ -180,7 +231,7 @@ export function populateStreets(
       for (const d of [-r, 0, r]) {
         const a = x + dx * u + dz * d,
           b = z + dz * u - dx * d;
-        if (onSurface(a, b) || blocked(a, b) || contains(grass, a, b)) return false;
+        if (onSurface(a, b) || blocked(a, b) || onGrass(a, b)) return false;
       }
     add(site);
     return true;

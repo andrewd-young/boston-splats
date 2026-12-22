@@ -1,3 +1,4 @@
+import { turnpike } from "./turnpike.ts";
 import { arcade, portal, portalBarrier, type Portal } from "./arcade.ts";
 import { prudential } from "./prudential.ts";
 import { hatch, concertLawn } from "./hatch.ts";
@@ -48,6 +49,7 @@ export const profile: Neighborhood = {
   start: { x: -167.2, z: -103, yaw: 0.018, pitch: 0.09 },
   bounds: [-1308, -1240, 654, 594],
   extent: [-1600, -1400, 740, 740],
+  stationNames: ["Copley", "Arlington", "Hynes Convention Center"],
   labels: [
     ["Charles River", -943, -215, "water"],
     ["Esplanade", -651, 94],
@@ -117,8 +119,14 @@ export const profile: Neighborhood = {
       id: "newbury",
       area: [...corridor(-184, -170.6), ...corridor(-151.4, -139)],
       paving: "brick",
-      frontage: { rowhouse: { mansardChance: 0.28, copper: 0x4b675e, stone: 0xb69a79 } },
+      frontage: {
+        displayBayChance: 0.72,
+        orielChance: 0.91,
+        bricks: [0xb25d40, 0x9f4231, 0xac5038, 0x843f33, 0xbd7350],
+        rowhouse: { mansardChance: 0.28, copper: 0x4b675e, stone: 0xb69a79 },
+      },
     },
+    { id: "boylston-shops", area: corridor(-92, -40), frontage: { displayBayChance: 0.16 } },
     { id: "copley-square", area: { plazaAt: [-9, 8] }, paving: "pavers" },
     // Keep the view from Dartmouth to the west portals open between the lawns.
     {
@@ -138,6 +146,7 @@ export const profile: Neighborhood = {
   ],
   landmarks: [
     ...copley,
+    ...turnpike,
     prudential,
     {
       id: "prudential-center",

@@ -2,8 +2,9 @@ import { drawPitch } from "../src/terrain/pitch.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { profile } from "../src/neighborhoods/profile.ts";
-import { contains } from "../src/generation/geography.ts";
-import { Batch, finish } from "../src/render/geometry.ts";
+import { contains, surfaceTest } from "../src/generation/geography.ts";
+import { tactile } from "../src/streets/tactile.ts";
+import { Batch, finish, frame } from "../src/render/geometry.ts";
 import { map } from "./city.ts";
 
 test("Mass Ave sidewalks, campus streets and the shared map seam remain open", () => {
@@ -103,7 +104,7 @@ test("the median reserves both tracks, opens the crossings and ramps to each pla
   assert.ok(batch.positions.some((y, i) => i % 3 === 1 && y < -5));
   assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.railHead));
 });
-test("Mass Ave never requests boutique assets or sign blades", () => {
+test("Mass Ave commercial fronts do not request boutique assets", () => {
   const front = map.facades.filter((w) => w.style?.facade === "commercial" && w.street);
   assert.ok(front.filter((w) => w.kind === "commercial").length > 40);
   assert.ok(front.every((w) => !w.shop));
@@ -503,6 +504,24 @@ test("the slab uses grouped windows on long elevations and a narrow stair light 
   assert.ok(walls.some((w) => w.panel !== undefined));
 });
 
+test("Huntington has a continuous paved walk behind the trees at Sweeney Field", () => {
+  // Approximate curb line through the bend along the bus lane.
+  const curb = (z: number) => 715.4 - (z + 1800) * (z < -1800 ? 0.17 : 0.19);
+  for (let z = -1830; z <= -1762; z++) {
+    assert.ok(contains(map.roads, curb(z) - 0.3, z));
+    for (const d of [2, 3, 4]) {
+      const x = curb(z) + d;
+      assert.equal(map.floor(x, z), 0);
+      assert.ok(!contains(map.turf, x, z) && !contains(map.grass, x, z));
+    }
+  }
+  const trees = map.sites.filter(
+    ({ kind, x, z }) =>
+      kind === "tree" && z >= -1830 && z <= -1762 && Math.abs(x - curb(z) - 1) < 0.8,
+  );
+  assert.ok(trees.length >= 4);
+});
+
 test("maintained turf, field gates and markings follow the imported pitch axes", () => {
   assert.ok(map.lawnCareAt(917, -1553) > map.lawnCareAt(-651, 94));
   for (const [id, sport] of [
@@ -528,5 +547,180 @@ test("maintained turf, field gates and markings follow the imported pitch axes",
     drawPitch(batch, field, (_x, _z, draw) => draw(batch));
     assert.equal(batch.courses[2], sport === "soccer" ? finish.soccer : finish.football);
     assert.ok(batch.positions.every(Number.isFinite));
+  }
+});
+
+test("Huntington sidewalks stay paved along both curbs through the rail district", () => {
+  const road = surfaceTest(map.roads),
+    grass = surfaceTest(map.grass);
+  for (const [x, z, ex, ez] of [
+    [418, -782, 552, -1037],
+    [553, -1040, 600, -1150],
+    [600, -1150, 704, -1830],
+  ]) {
+    const length = Math.hypot(ex - x, ez - z),
+      dx = (ex - x) / length,
+      dz = (ez - z) / length;
+    for (const side of [-1, 1]) {
+      let samples = 0;
+      for (let u = 0; u < length; u += 2) {
+        const at = (d: number): [number, number] => [
+          x + dx * u + side * d * dz,
+          z + dz * u - side * d * dx,
+        ];
+        // Start outside the planted median and skip open side streets.
+        let d = 10;
+        if (!road(...at(d))) continue;
+        while (d < 25 && road(...at(d))) d += 0.125;
+        // At a pointed corner the outer sample is already across the side curb.
+        if (d >= 25 || road(...at(d + 2))) continue;
+        samples++;
+        for (const offset of [0.45, 1.1, 1.8]) {
+          const p = at(d + offset);
+          assert.ok(map.floor(...p) !== undefined && !grass(...p) && !road(...p), p.join());
+        }
+      }
+      assert.ok(samples > length * 0.34);
+    }
+  }
+});
+
+test("the two side crossings and diagonal rail walk connect at the museum junction", () => {
+  for (const [x, z] of [
+    [647.5, -1617],
+    [697, -1655],
+  ]) {
+    assert.ok(
+      map.crosswalks.some(([a, b]) => Math.hypot((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - z) < 2),
+    );
+  }
+  const rail = map.landmarks.find((l) => l.id === "huntington-e")!;
+  for (const [a, b] of rail.crosswalks!.slice(-2)) {
+    assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1]) > 16);
+    for (let i = 0; i <= 10; i++)
+      assert.notEqual(
+        map.floor(a[0] + ((b[0] - a[0]) * i) / 10, a[1] + ((b[1] - a[1]) * i) / 10),
+        undefined,
+      );
+  }
+});
+
+test("the MFA replaces the surveyed shell with a walkable entrance and a clear axis", () => {
+  const m = map.landmarks.find((l) => l.id === "mfa")!;
+  assert.equal(m.lots[0].id, "NR63938");
+  const b = new Batch();
+  m.asset(b, { anchor: m.anchor, lots: m.lots, water: map.water });
+  assert.ok(b.positions.length && b.positions.every(Number.isFinite));
+  assert.ok(b.courses.some((v, i) => i % 3 === 2 && v === 14));
+  let y = -0.14;
+  for (let d = 46; d > 2.05; d -= 0.1) {
+    const x = m.anchor[0] + Math.cos(0.132) * d,
+      z = m.anchor[1] + Math.sin(0.132) * d;
+    const level = map.floor(x, z);
+    assert.ok(
+      level !== undefined && level >= y && level - y <= 0.16 && !contains(map.grass, x, z),
+      [x, z].join(),
+    );
+    y = level;
+  }
+  assert.equal(y, 1.05);
+});
+
+test("music shops join split fronts and low restaurant rows share one marquee per wall", () => {
+  const wall = (panel: number) => map.facades.find((w) => w.panel === panel)!;
+  const books = wall(23);
+  assert.equal(books.store?.form, "tiles");
+  assert.ok(books.a[1] - books.b[1] > 12);
+  assert.ok(wall(22).b[1] > books.b[1] && wall(24).a[1] < books.a[1]);
+  assert.equal(wall(1).store?.neighbor, 19);
+  assert.deepEqual(
+    [wall(1), wall(20)].map((w) => w.store?.billboard),
+    [0, 1],
+  );
+});
+
+test("Boylston bridge has one through lane plan with parking opposite the cycle track", () => {
+  const runs = map.laneRuns.filter(
+    ({ path }) =>
+      path.some(([x, z]) => Math.abs(x + 68) < 1 && z < -775) &&
+      path[0][1] > -825 &&
+      path.at(-1)![1] < -825,
+  );
+  assert.equal(runs.length, 1);
+  const [deck] = runs;
+  assert.equal(deck.f, 2);
+  assert.equal(deck.b, 2);
+  assert.ok(deck.left > 0 && deck.right < 0);
+  const cars = map.sites.filter(
+    (s) => s.kind === "car" && s.z < -786 && s.z > -850 && Math.abs(s.x + 68) < 9,
+  );
+  assert.ok(cars.length > 0 && cars.every((s) => s.x < -74));
+});
+
+test("shared amenity footprints keep support, collision and curb direction consistent", () => {
+  const groups = map.sites.filter((s) => s.footprint);
+  for (const kind of ["subway", "cycle", "bus", "shelter", "board", "cabinet", "dumpster"])
+    assert.ok(
+      groups.some((s) => s.kind === kind),
+      kind,
+    );
+  const { x, z } = profile.start;
+  for (let d = 0; d < 14; d += 0.1) assert.equal(map.walkFloor(x, z + d), 0);
+  const controls = map.sites.filter((s) => s.kind === "signal" || s.kind === "junction");
+  for (const s of groups) {
+    const [w, h] = s.footprint!,
+      c = Math.cos(s.angle!),
+      d = Math.sin(s.angle!);
+    assert.equal(map.walkFloor(s.x, s.z), undefined);
+    if (s.kind === "cabinet")
+      assert.ok(controls.some((t) => Math.hypot(t.x - s.x, t.z - s.z) < 2.41));
+    for (const u of [-0.95 * w, 0, 0.95 * w])
+      for (const v of [-0.95 * h, 0, 0.95 * h]) {
+        const a = s.x + c * u + d * v,
+          b = s.z + d * u - c * v;
+        assert.ok(!map.onRoad(a, b) && !map.ramp(a, b), [s.kind, a, b].join());
+        assert.equal(map.walkFloor(a, b), undefined);
+      }
+    if (["subway", "cycle", "bus", "shelter"].includes(s.kind)) {
+      assert.ok(map.onRoad(s.x + d * (h + 1.4), s.z - c * (h + 1.4)));
+      assert.equal(map.walkFloor(s.x - d * (h + 0.85), s.z + c * (h + 0.85)), 0);
+    }
+  }
+});
+test("warning panels follow the lowered landing and avoid lamp bases", () => {
+  const lamps = map.sites.filter((s) => s.kind === "lamp" || s.kind === "globe");
+  const pads = map.sites.filter((s) => s.kind === "warning");
+  assert.ok(pads.length > 0);
+  for (const { x, z, level, angle = 0 } of pads) {
+    assert.equal(level, map.ramp(x, z));
+    assert.equal(level, map.roadLevel(x));
+    for (const u of [-0.86, 0, 0.86]) {
+      const a = x + Math.cos(angle) * u,
+        b = z + Math.sin(angle) * u;
+      assert.ok(!map.onRoad(a, b));
+      assert.ok(map.onRoad(a + Math.sin(angle) * 0.62, b - Math.cos(angle) * 0.62));
+    }
+    assert.ok(lamps.every((s) => Math.hypot(x - s.x, z - s.z) > 0.9));
+  }
+});
+
+test("warning surfaces face the sky across the curb and both sloping platform edges", () => {
+  for (const angle of [0, Math.PI / 2, -1.42, Math.PI]) {
+    const b = new Batch();
+    const { at } = frame(b, [0, 0], [Math.cos(angle), Math.sin(angle)]);
+    tactile(b, (x, y, d) => at(x, y + x * 0.078, d), 0, 1.8, 3.89, 0.25, 0xf3b819);
+    assert.equal(b.courses[3], 3);
+    const p = b.positions;
+    for (let i = 0; i < b.indices.length; i += 3) {
+      const [a, c, d] = b.indices.slice(i, i + 3).map((j) => 3 * j);
+      assert.ok((p[c + 2] - p[a + 2]) * (p[d] - p[a]) - (p[c] - p[a]) * (p[d + 2] - p[a + 2]) > 0);
+    }
+  }
+});
+
+test("fixtures leave sloped returns and dropped landings free", () => {
+  for (const s of map.sites) {
+    if (["lamp", "globe", "rack", "tree", "junction"].includes(s.kind))
+      assert.equal(map.ramp(s.x, s.z), 0, [s.kind, s.x, s.z].join());
   }
 });

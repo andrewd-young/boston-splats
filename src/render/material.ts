@@ -228,7 +228,10 @@ export async function streetscape(map: District, light: Daylight) {
           `#include <aomap_fragment>
         reflectedLight.indirectDiffuse*=streetLight(vWorld,inverseTransformDirection(nonPerturbedNormal,viewMatrix));
         #ifdef USE_COLOR_ALPHA
-          float shelter=vColor.a*vColor.a;
+          // MSAA can extrapolate beyond a thin window reveal at a pixel
+          // centre. Keep sky occlusion bounded before the fourth power.
+          float shelter=clamp(vColor.a,0.,1.);
+          shelter*=shelter;
           reflectedLight.indirectDiffuse*=1.-vec3(.34,.42,.49)*shelter*shelter;
         #endif`,
         )

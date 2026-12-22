@@ -1,5 +1,6 @@
+import { amenities } from "./amenities.ts";
 import { pitch, type Pitch } from "./pitches.ts";
-import { lanePlan } from "../streets/lanes.ts";
+import { joinApproaches, lanePlan } from "../streets/lanes.ts";
 import { courtyardTrees, planTrees } from "./trees.ts";
 import { planCrosswalks } from "./crosswalks.ts";
 import { crossings, type Run } from "./crossings.ts";
@@ -237,7 +238,9 @@ export function district(
       ),
     ];
   const local = places(profile, roofs, walls, plazas);
-  const cuts = local.landmarks.flatMap((l) => (l.excavation ? [l.excavation] : []));
+  const cuts = local.landmarks.flatMap(
+    (l) => l.excavations ?? (l.excavation ? [l.excavation] : []),
+  );
   const trails = local.paving.pavers.length ? clip.difference(paths, local.paving.pavers) : paths;
   const onRoad = surfaceTest(roads);
   for (const place of local.landmarks)
@@ -323,6 +326,7 @@ export function district(
       publicParks,
       local.allowParkTree,
     );
+  joinApproaches(spans, laneRuns, roadLevel);
   const crosswalks = planCrosswalks(profile, fixtureRows, { avenues, crosses }, onRoad);
   const { place, sidewalks, cables } = populateStreets(
     streetRows,
@@ -330,14 +334,16 @@ export function district(
     fixtureRows,
     spans,
     bounds,
-    grass,
+    onGrass,
     onSurface,
     blocked,
     crosswalks.blocksParking,
     reserved,
+    local.facades,
   );
   for (const road of corridors) road.furnish(onRoad, place);
   const stops = crosswalks.approaches(place);
+  crosswalks.pedestrians(place, sites);
   courtyardTrees(
     walls,
     local.mixAt,
@@ -351,7 +357,10 @@ export function district(
     const { kind, x, z } = sites[i];
     if (
       onTurf(x, z) ||
-      (kind === "tree" && !local.allowParkTree(x, z)) ||
+      ((kind === "tree" || kind === "globe" || kind === "lamp" || kind === "rack") &&
+        ramp(x, z) < 0) ||
+      (kind === "tree" &&
+        (!local.allowParkTree(x, z) || local.landmarks.some((l) => l.overhead?.(x, z)))) ||
       (sites[i].level === undefined && local.landmarks.some((l) => l.support?.(x, z) !== undefined))
     )
       sites.splice(i, 1);
@@ -368,6 +377,25 @@ export function district(
       !onGrass(x, z) &&
       !onPath(x, z) &&
       !ramp(x, z),
+  );
+  for (const [record, kind, , , , variant] of fixtureRows)
+    if (record === "amenity" && kind === "subway" && !profile.stationNames?.[+variant])
+      throw Error("Missing station name for subway entrance " + variant);
+  const solidFixture = amenities(
+    sites,
+    local.facades,
+    fixtureRows,
+    profile.frontage,
+    (x, z) =>
+      clearGround(x, z) &&
+      Math.hypot(x - profile.start.x, z - profile.start.z) > 1 &&
+      !inWater(x, z) &&
+      !onPath(x, z) &&
+      !onGrass(x, z) &&
+      !ramp(x, z) &&
+      courts.level(x, z) === 0 &&
+      !local.landmarks.some((l) => l.support?.(x, z) !== undefined),
+    onRoad,
   );
   planTrees(sites, spans, blocked, local.mixAt);
   const partitions = sites.filter((s) => s.kind === "stockade");
@@ -427,8 +455,13 @@ export function district(
     corners,
     ramp,
     roadLevel,
+    onRoad,
     spans,
     floor,
+    // The paving continues beneath equipment. Only movement and map arrivals
+    // need to test the above-grade assembly.
+    walkFloor: (x: number, z: number, previous?: number) =>
+      solidFixture(x, z) ? undefined : floor(x, z, previous),
     terrain,
     pavement,
     profile,

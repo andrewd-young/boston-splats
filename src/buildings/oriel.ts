@@ -1,6 +1,6 @@
 import { type Batch, finish, type frame } from "../render/geometry.ts";
 
-// Three glazed facets share their corners and a closed sill and cap.
+// Glazed facets share their corners and a closed sill and cap.
 export function oriel(
   batch: Batch,
   f: ReturnType<typeof frame>,
@@ -14,21 +14,34 @@ export function oriel(
   near: boolean,
   masonry?: number,
   material: number = finish.brick,
+  bow = false,
+  roomId = Math.round(100 * mid + low * 17) + pane,
 ) {
   const half = Math.min(width * (masonry ? 0.39 : 0.45), 1.82),
     flat = half * 0.55;
   const y = low + (high - low) * 0.19,
     t = high - (high - low) * 0.215;
   const depth = masonry ? 0.78 : 0.72;
-  const corners = [
-    [-half, 0],
-    [-flat, depth],
-    [flat, depth],
-    [half, 0],
-  ];
+  // A five-light bow projects no further than the original fitted bay.
+  const corners = bow
+    ? [
+        [-half, 0],
+        [-half * 0.84, depth * 0.59],
+        [-half * 0.36, depth],
+        [half * 0.36, depth],
+        [half * 0.84, depth * 0.59],
+        [half, 0],
+      ]
+    : [
+        [-half, 0],
+        [-flat, depth],
+        [flat, depth],
+        [half, 0],
+      ];
   const at = (i: number, h: number) => f.at(mid + corners[i][0], h, corners[i][1]);
   let offset = mid - half;
-  for (let i = 0; i < 3; i++) {
+  const facets = corners.length - 1;
+  for (let i = 0; i < facets; i++) {
     const [a, d] = corners[i],
       [b, e] = corners[i + 1];
     const p = (u: number, h: number) => f.at(mid + a + u * (b - a), h, d + u * (e - d));
@@ -49,11 +62,11 @@ export function oriel(
     const post = near ? 0.07 / span : 0;
     // The front sash looks into the room. Side lights retain reflections
     // instead of projecting two extra interiors around the same corner.
-    if (i === 1) {
+    if (2 * i + 1 === facets) {
       const left = mid + a + post * span,
         right = mid + b - post * span;
-      f.room(left, right, y, t, depth, pane, Math.round(100 * mid + low * 17) + pane);
-      if (near) f.face(mid - 0.028, mid + 0.028, y, t, depth + 0.029, sash, finish.wood);
+      f.room(left, right, y, t, depth, pane, roomId);
+      if (near && !bow) f.face(mid - 0.028, mid + 0.028, y, t, depth + 0.029, sash, finish.wood);
     } else panel(post, 1 - post, y, t, pane, finish.glass);
     if (near) for (const u of [0, 1 - post]) panel(u, u + post, y, t, sash, finish.wood);
     offset += span;
@@ -76,5 +89,8 @@ export function oriel(
       batch.quad(q(0, h + size), q(1, h + size), p(1, h + size), p(0, h + size), color, kind);
     }
   }
-  for (const h of [low, high]) batch.quad(at(0, h), at(1, h), at(2, h), at(3, h), sash);
+  for (let i = 1; i < facets - 1; i += 2) {
+    batch.quad(at(0, high), at(i, high), at(i + 1, high), at(i + 2, high), sash);
+    batch.quad(at(0, low), at(i + 2, low), at(i + 1, low), at(i, low), sash);
+  }
 }

@@ -31,5 +31,13 @@ export const profile: Neighborhood = {
   panels: fenway.panels,
   shopSigns: fenway.shopSigns,
   crosswalks: [...(bay.crosswalks ?? []), ...fenway.crosswalks],
+  transitSigns: {
+    rail: "Green Line   E",
+    bus: "BUS   1",
+    avenue: "MASSACHUSETTS AVE",
+    line: "GREEN LINE",
+  },
+  railStops: fenway.railStops,
+  stationNames: bay.stationNames,
   routes,
 };

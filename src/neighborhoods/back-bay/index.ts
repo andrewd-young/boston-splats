@@ -1,3 +1,4 @@
+import airRights from "../../../data/back-bay/air-rights.txt?raw";
 import crossings from "../../../data/back-bay/crosswalks.txt?raw";
 import blocks from "../../../data/blocks.txt?raw";
 import lots from "../../../data/lots.txt?raw";
@@ -14,7 +15,7 @@ export const backBay = {
   lamps,
   data: {
     blocks,
-    lots,
+    lots: lots + "\n" + airRights,
     skyline,
     core,
     streets,

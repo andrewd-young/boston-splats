@@ -18,6 +18,11 @@ export type DistrictData = {
 type Bounds = [minX: number, minZ: number, maxX: number, maxZ: number];
 type LocationTest = (x: number, z: number) => boolean;
 export type FrontageBuilder = (batch: Batch, wall: Wall, near: boolean) => void;
+export type StoreDesign = {
+  form: "marquee" | "tiles" | "cafe" | "blade" | "diner";
+  neighbor?: number;
+  billboard?: number;
+};
 export type FrontageStyle = {
   draw?: FrontageBuilder;
   planting?: { hedgeChance: number; spireChance: number };
@@ -38,6 +43,8 @@ export type FrontageStyle = {
   windowInset?: number;
   banner?: number;
   signSpacing?: number;
+  displayBayChance?: number;
+  joinFronts?: boolean;
   curtainAbove?: number;
   rowhouse?: { mansardChance: number; copper: number; stone: number };
   orielChance?: number;
@@ -48,6 +55,7 @@ export type FrontageStyle = {
 };
 
 export type LandmarkSite = {
+  onRoad?: LocationTest;
   panes?: Batch;
   anchor: Point;
   lots: readonly Lot[];
@@ -63,6 +71,7 @@ export type Landmark = {
   podium?: { buildings: Record<string, number>; draw: FrontageBuilder };
   viewDistance?: number;
   excavation?: Polygon;
+  excavations?: MultiPolygon;
   inlays?: MultiPolygon;
   replacesPiers?: (span: Span) => boolean;
   omitPart?: (lot: Lot) => boolean;
@@ -86,6 +95,7 @@ export type Landmark = {
   };
   transit?: { color: string; a: Point; b: Point; stop: Point; cut: Polygon; median: Polygon };
   // Height above grade, null blocks passage, undefined leaves ground unchanged.
+  overhead?: LocationTest;
   support?: (x: number, z: number, previous?: number) => number | null | undefined;
 };
 export type Section = {
@@ -107,14 +117,21 @@ export type TransitRoute = {
 };
 export type Neighborhood = {
   routes?: TransitRoute[];
+  stationNames?: string[];
+  railStops?: string[];
+  transitSigns?: { rail: string; bus: string; avenue: string; line: string };
   name: string;
   start: { x: number; z: number; yaw: number; pitch: number };
   bounds: Bounds;
   extent: Bounds;
   labels: [name: string, x: number, z: number, kind?: "water"][];
   frontage: FrontageStyle;
-  shopSigns?: { generic: number[]; addresses: { at: Point; panel: number }[] };
-  panels?: [text: string, background: string, ink: string][];
+  shopSigns?: {
+    generic: number[];
+    designs?: Record<number, StoreDesign>;
+    addresses: { at: Point; panel: number; design?: StoreDesign }[];
+  };
+  panels?: [text: string, background: string, ink: string, font?: string][];
   crosswalks?: [Point, Point][];
   sections?: Section[];
   landmarks?: Landmark[];
@@ -142,6 +159,7 @@ export type LocalProfile = Pick<
   | "frontage"
   | "labels"
   | "panels"
+  | "railStops"
   | "shopSigns"
   | "crosswalks"
   | "sections"

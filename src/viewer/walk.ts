@@ -10,7 +10,7 @@ export function walk(
   prepare: (x: number, z: number) => void,
 ) {
   let { x, z, yaw, pitch } = start,
-    level = map.floor(x, z, 0) ?? 0;
+    level = map.walkFloor(x, z, 0) ?? 0;
   let eyeLevel = level;
   const keys = new Set<string>();
   const atlas = streetMap(
@@ -65,16 +65,16 @@ export function walk(
       s = Math.sin(yaw),
       c = Math.cos(yaw);
     function step(u: number, v: number) {
-      const y = map.floor(u, v, level);
+      const y = map.walkFloor(u, v, level);
       // Leave room for the camera near stone cheeks, rails and recessed
       // entries. Check both axes to allow sliding along an angled frontage.
       if (
         y !== undefined &&
         Math.abs(y - level) < 0.55 &&
-        map.floor(u + 0.24, v, y) !== undefined &&
-        map.floor(u - 0.24, v, y) !== undefined &&
-        map.floor(u, v + 0.24, y) !== undefined &&
-        map.floor(u, v - 0.24, y) !== undefined
+        map.walkFloor(u + 0.24, v, y) !== undefined &&
+        map.walkFloor(u - 0.24, v, y) !== undefined &&
+        map.walkFloor(u, v + 0.24, y) !== undefined &&
+        map.walkFloor(u, v - 0.24, y) !== undefined
       ) {
         x = u;
         z = v;

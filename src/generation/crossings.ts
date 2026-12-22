@@ -62,7 +62,7 @@ function junctions(rows: Run[]) {
 
 // Source rows are ordered centerlines. Keep a common cross section at each
 // connection. Round tight returns before offsetting either side of the deck.
-export function crossings(input: Run[]) {
+export function crossings(input: Run[], bendRadius = 3.3) {
   const rows = input.map((row) => ({ ...row }));
   const gaps = junctions(rows);
   const result: Span[] = [];
@@ -109,7 +109,7 @@ export function crossings(input: Run[]) {
       }
       const half = Math.tan(Math.abs(angle) / 2);
       const trim = Math.min(
-        (p.screened ? 13 : 3.3) * half,
+        (p.screened ? 13 : bendRadius) * half,
         length(p) * (j === first ? 0.87 : 0.49),
         length(q) * (j + 1 === last ? 0.87 : 0.49),
       );

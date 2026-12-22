@@ -165,3 +165,23 @@ export function flight() {
     m.block([-1.16 + i * 0.145, i * 0.25, 1.01], [0.195, 0.037, 0.58], 0.004, black);
   return m.build();
 }
+
+// Meter can, conduit and weather hood attached to the masonry pier.
+export function serviceBox() {
+  const m = new Model(true);
+  for (const x of [-0.087, 0.087]) {
+    m.cylinder([x, 0.717, 0.093], 0.023, 1.47, 0x767775);
+    for (const y of [0.33, 1.04]) m.block([x, y, 0.071], [0.091, 0.029, 0.119], 0, steel);
+  }
+  m.block([0, 1.54, 0.086], [0.318, 0.421, 0.19], 0.012, 0x888f8b);
+  m.block([0, 1.76, 0.102], [0.346, 0.047, 0.244], 0, steel);
+  for (const [z, r, color] of [
+    [0.194, 0.125, iron],
+    [0.23, 0.103, steel],
+    [0.255, 0.078, 0xd2d2bd],
+  ]) {
+    m.cylinder([0, 1.557, z], r, 0.053, color, [Math.PI / 2, 0, 0]);
+  }
+  m.block([0, 1.565, 0.283], [0.098, 0.032, 0.008], 0, iron);
+  return m.build();
+}

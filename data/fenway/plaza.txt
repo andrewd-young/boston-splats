@@ -21,3 +21,10 @@ row 359.01 -757.74 330.5 -704.95 9 3.35
 # Pedestrian refuges over the two ends of the Symphony tunnel deck.
 cutroad 481.48 -886.46 468.02 -893.53 471.51 -900.17 484.97 -893.1
 cutroad 494.97 -912.13 481.51 -919.2 486.17 -928.06 499.62 -920.98
+
+# Axial walk from the museum steps to the Huntington sidewalk.
+walkway 625 -1744.3 674 -1737.8 673 -1731.3 624 -1737.8
+# Route 1 and bike share near the plaza
+amenity shelter 258 -940 0 0
+amenity bus 232 -964 3.14159 0
+amenity cycle 282 -940 0 0

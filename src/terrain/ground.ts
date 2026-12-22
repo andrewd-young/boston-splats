@@ -1,3 +1,4 @@
+import { flat, flare } from "../generation/grid.ts";
 import { drawPitch } from "./pitch.ts";
 import { laneMarkings } from "../streets/lanes.ts";
 import { crosswalk } from "../streets/crosswalk.ts";
@@ -67,12 +68,17 @@ export function ground({
   // Split the paved mesh at the crown and landing breaks so interpolation
   // cannot carry a depressed corner across a full block.
   const inlays = profile.landmarks?.flatMap((l) => l.inlays ?? []) ?? [];
+  const cuts = [
+    x,
+    X,
+    ...avenues.flatMap(({ u, w }) => [u - w - 1, u - w, u, u + w, u + w + 1]),
+  ].sort((a, b) => a - b);
   const pads = corners.map(([a, b]): Polygon => [
     [
-      [a - 2.45, b - 2.45],
-      [a + 2.45, b - 2.45],
-      [a + 2.45, b + 2.45],
-      [a - 2.45, b + 2.45],
+      [a - flare, b - flare],
+      [a + flare, b - flare],
+      [a + flare, b + flare],
+      [a - flare, b + flare],
     ],
   ]);
   function finishes(
@@ -92,14 +98,18 @@ export function ground({
       landing = clip.intersection(walk, pad);
     if (!landing.length) continue;
     const start = batch.positions.length;
-    const steps = [-2.45, -1.2, 0, 1.2, 2.45];
-    // Clip by material before subdividing the slope. A ramp changes grade only.
+    const steps = [-flare, -flat, 0, flat, flare];
+    // Carry the crown breaks through the landing to keep its lip flush.
+    const columns = steps
+      .map((v) => a + v)
+      .concat(cuts.filter((v) => Math.abs(v - a) < flare))
+      .sort((a, b) => a - b);
     finishes(landing, (shape, color, kind) => {
       if (!shape.length) return;
-      for (let j = 1; j < steps.length; j++)
+      for (let j = 1; j < columns.length; j++)
         for (let k = 1; k < steps.length; k++) {
-          const l = a + steps[j - 1],
-            r = a + steps[j],
+          const l = columns[j - 1],
+            r = columns[j],
             s = b + steps[k - 1],
             t = b + steps[k];
           for (const rings of clip.intersection(shape, [
@@ -110,17 +120,18 @@ export function ground({
               [l, t],
             ],
           ]))
-            batch.cap(rings, 0, color, kind);
+            if (
+              avenues.length &&
+              Math.max(Math.abs(l - a), Math.abs(r - a), Math.abs(s - b), Math.abs(t - b)) <
+                flat + 0.001
+            )
+              batch.cap(rings, 0, 0xbeb6a9, finish.concrete);
+            else batch.cap(rings, 0, color, kind);
         }
     });
     for (let j = start; j < batch.positions.length; j += 3)
       batch.positions[j + 1] += ramp(batch.positions[j], -batch.positions[j + 2]);
   }
-  const cuts = [
-    x,
-    X,
-    ...avenues.flatMap(({ u, w }) => [u - w - 1, u - w, u, u + w, u + w + 1]),
-  ].sort((a, b) => a - b);
   const asphalt = excavations.length ? clip.difference(roads, ...excavations) : roads;
   const firstRoad = batch.positions.length;
   for (let i = 1; i < cuts.length; i++) {
@@ -272,7 +283,8 @@ export function ground({
             const { box } = frame(batch, ring[i - 1], ring[i]);
             const rand = random(px + "," + pz);
             const cut = h < 0 || j < 0;
-            const t = 0.013 + Math.min(h, j);
+            const first = batch.positions.length;
+            const t = 0.013;
             const c = rand() > 0.4 ? 0xaaa59a : 0x998e82;
             box(u - 0.004, v + 0.004, -0.18, t - 0.018, -0.042, 0.19, c);
             box(u + 0.008, v - 0.008, t - 0.019, t, -0.026, 0.182, c, 13);
@@ -283,6 +295,13 @@ export function ground({
               at(u, t, -0.026),
               c,
             );
+            // Slope the entire granite nosing through the flare, including
+            // its bevel. Do not leave a step across the warning strip.
+            if (cut)
+              for (let k = first; k < batch.positions.length; k += 3) {
+                const drop = ramp(batch.positions[k], -batch.positions[k + 2]);
+                batch.positions[k + 1] += drop * 1.052;
+              }
             const y = roadLevel(px);
             batch.quad(
               at(u, y + 0.006, -0.04),

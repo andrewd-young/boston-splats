@@ -244,13 +244,13 @@ export function streetMap(
         const a = (j * Math.PI) / 8,
           u = x + r * Math.sin(a),
           v = z + r * Math.cos(a);
-        const y = map.floor(u, v);
+        const y = map.walkFloor(u, v);
         if (
           y !== undefined &&
-          map.floor(u + 1, v, y) !== undefined &&
-          map.floor(u - 1, v, y) !== undefined &&
-          map.floor(u, v + 1, y) !== undefined &&
-          map.floor(u, v - 1, y) !== undefined
+          map.walkFloor(u + 1, v, y) !== undefined &&
+          map.walkFloor(u - 1, v, y) !== undefined &&
+          map.walkFloor(u, v + 1, y) !== undefined &&
+          map.walkFloor(u, v - 1, y) !== undefined
         ) {
           jump(u, v, y);
           close();

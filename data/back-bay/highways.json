@@ -1,0 +1,192 @@
+{
+  "buriedRoutes": { "A15": ["90"] },
+  "rampClasses": ["A63"],
+  "existing": [26668, 26680, 13768, 13770, 16588, 16596, 26669, 26670],
+  "corridors": [
+    {
+      "id": "river-east",
+      "name": "Storrow Drive eastbound",
+      "replace": [
+        22183, 19724, 21198, 23411, 19145, 19543, 20933, 26695, 19895, 24603, 26816, 26817, 24641
+      ],
+      "axis": [
+        [-586, -1106],
+        [-577, -1051],
+        [-574, -963],
+        [-574, -893],
+        [-566, -814],
+        [-563, -742],
+        [-563, -456],
+        [-563, -195],
+        [-563, -92],
+        [-563, -56],
+        [-570, 15],
+        [-571, 122]
+      ],
+      "width": 5.5,
+      "lanes": 3,
+      "drop": 6,
+      "descent": 175
+    },
+    {
+      "id": "river-west",
+      "name": "Storrow Drive westbound",
+      "replace": [13924, 13925, 13870, 13871, 13874, 24610],
+      "axis": [
+        [-645, -1060],
+        [-619, -940],
+        [-592, -808],
+        [-576, -722],
+        [-574, -651],
+        [-574, -456],
+        [-575, -195],
+        [-576, -63],
+        [-582, 19],
+        [-582, 161],
+        [-582, 331],
+        [-584, 441],
+        [-591, 465],
+        [-604, 491],
+        [-621, 511],
+        [-649, 536]
+      ],
+      "width": 5.5,
+      "lanes": 3,
+      "greenRail": true
+    },
+    {
+      "id": "river-return",
+      "name": "Storrow Drive west portal",
+      "replace": [],
+      "axis": [
+        [-602, 509],
+        [-618, 529],
+        [-685, 582]
+      ],
+      "width": 4.4,
+      "lanes": 2,
+      "drop": 5.5,
+      "descent": -88
+    },
+    {
+      "id": "bowker",
+      "name": "Bowker Overpass",
+      "replace": [
+        24132, 21969, 21862, 19896, 24127, 24128, 20142, 22849, 23628, 19492, 22007, 24129
+      ],
+      "axis": [
+        [-555, -1125],
+        [-527, -1164],
+        [-502, -1186],
+        [-489, -1195],
+        [-456, -1213],
+        [-429, -1224],
+        [-358, -1250],
+        [-265, -1283]
+      ],
+      "width": 8.2,
+      "lanes": 4,
+      "rise": 7
+    },
+    {
+      "id": "river-flyover",
+      "name": "Storrow Drive over Charlesgate",
+      "replace": [20910, 26683, 21599],
+      "axis": [
+        [-608, -1300],
+        [-608, -1268],
+        [-604, -1200],
+        [-586, -1106]
+      ],
+      "width": 4.8,
+      "lanes": 2,
+      "rise": 6.2
+    },
+    {
+      "id": "mall-subway",
+      "name": "Commonwealth Avenue under Massachusetts Avenue",
+      "replace": [1885, 24639, 16570, 24640],
+      "axis": [
+        [-279, -833],
+        [-280, -900],
+        [-280, -952],
+        [-291, -1003],
+        [-315, -1050],
+        [-322, -1066]
+      ],
+      "width": 8,
+      "lanes": 4,
+      "drop": 5.4,
+      "bridge": [103, 137]
+    },
+    {
+      "id": "dartmouth-in",
+      "name": "Dartmouth entrance to I-90 West",
+      "replace": [23062],
+      "axis": [
+        [42.2, -76.4],
+        [44.9, -84.7],
+        [95.46, -176.72]
+      ],
+      "width": 2.85,
+      "lanes": 1,
+      "drop": 5.5,
+      "descent": 108
+    },
+    {
+      "id": "prudential-out",
+      "name": "Prudential exit from I-90",
+      "replace": [20408],
+      "axis": [
+        [189, -370],
+        [226, -447],
+        [241, -456]
+      ],
+      "width": 2.85,
+      "lanes": 1,
+      "drop": 5.5,
+      "descent": -84
+    },
+    {
+      "id": "copley-out",
+      "name": "Copley exit from I-90",
+      "replace": [24056],
+      "axis": [
+        [161, -213],
+        [154, -189],
+        [142, -94]
+      ],
+      "width": 4.5,
+      "lanes": 2,
+      "drop": 5.5,
+      "descent": -86
+    }
+  ],
+  "trenches": [
+    {
+      "id": "pike-east",
+      "name": "Massachusetts Turnpike east of Clarendon",
+      "axis": [
+        [269, 171],
+        [313, 287],
+        [351, 396],
+        [397, 514],
+        [439, 608]
+      ],
+      "width": 16.2,
+      "lanes": 6
+    },
+    {
+      "id": "pike-west",
+      "name": "Massachusetts Turnpike west of Lyrik",
+      "axis": [
+        [-154, -1048],
+        [-185, -1122],
+        [-241, -1262]
+      ],
+      "width": 16.8,
+      "lanes": 8
+    }
+  ],
+  "covered": [24612, 24111, 19871]
+}

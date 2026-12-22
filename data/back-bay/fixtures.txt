@@ -33,7 +33,7 @@ bank -1330 -1140 -1240 586 16 3 3.4
 gap -396.6 -656 8.5
 gap -163.4 -96 7
 # curb occupancy, curb inset and service bay occupancy
-parking 0.53 1.25 0.68
+parking 0.76 1.25 0.68
 # crown spread, tree height multiplier
 canopy 1.63 1.29
 # minimum trunk spacing, curb setback, nominal crown radius, candidate probability
@@ -78,3 +78,15 @@ globe -26 -60
 globe -1 -60
 globe -12 61
 globe -15 43
+# Inferred curb anchors, local x z, facing yaw, sign variant
+amenity cycle -169 -94 1.5708 0
+amenity cycle -153 -406 -1.5708 0
+amenity cycle -56 -78 -1.5708 0
+amenity cycle -77 500 1.5708 0
+amenity subway -56 -55 -1.5708 0
+amenity subway -78 524 1.5708 1
+amenity subway -140 -963 3.14159 2
+amenity bus -175 -964 3.14159 0
+amenity bus -115 -940 0 0
+amenity bus 66 -963 3.14159 0
+amenity bus 106 -941 0 0

@@ -1,4 +1,12 @@
-import { seed, tileKey, tileSize, type Point, type Site, type Wall } from "./geography.ts";
+import {
+  seed,
+  indexSite,
+  tileKey,
+  tileSize,
+  type Point,
+  type Site,
+  type Wall,
+} from "./geography.ts";
 import type { FrontageStyle } from "./neighborhood.ts";
 import type { Polygon } from "polygon-clipping";
 
@@ -27,8 +35,10 @@ export function stairHeight(d: number) {
 
 export const highSteps = 9,
   stoopRun = landing + (highSteps - 1) * tread;
+export const bevel = (l: number, r: number) => Math.min(0.84, (r - l) * 0.19);
 export type Court = {
-  kind: "bed" | "stairs" | "stoop";
+  tall?: boolean;
+  kind: "display" | "bed" | "stairs" | "stoop";
   l: number;
   r: number;
   back: number;
@@ -45,12 +55,7 @@ export function forecourts(
   const holes: Polygon[] = [];
   const occupied = new Map<string, Level[]>();
   const fixtures = new Map<string, Site[]>();
-  function index(s: Site) {
-    const key = tileKey(s.x, s.z);
-    if (!fixtures.has(key)) fixtures.set(key, []);
-    fixtures.get(key)!.push(s);
-  }
-  sites.forEach(index);
+  for (const s of sites) indexSite(fixtures, s);
   function level(x: number, z: number) {
     for (const zone of occupied.get(tileKey(x, z)) ?? []) {
       const y = zone(x, z);
@@ -113,6 +118,8 @@ export function forecourts(
         const u = (a - x) * dx + (b - z) * dz,
           d = (a - x) * dz - (b - z) * dx;
         if (u < l || u > r || d < back || d > front) return 0;
+        if (kind === "display")
+          return d > 0.08 + ((front - 0.08) * Math.min(u - l, r - u)) / bevel(l, r) ? 0 : undefined;
         if (kind === "bed" || u < l + 0.31 || u > r - 0.31) return undefined;
         if (kind === "stoop") return rise * Math.min(highSteps, Math.ceil((stoopRun - d) / tread));
         return stairHeight(d);
@@ -141,9 +148,25 @@ export function forecourts(
       const m = (entry + 0.5) * width;
       fit({ kind: "stoop", l: m - 1.13, r: m + 1.13, back: 0, front: stoopRun, fenced: true });
     }
-    if (draw("garden") >= rules.bedChance) continue;
+
     const l = entry === 0 ? width + 0.18 : 0.28,
       r = entry === bays - 1 ? length - width - 0.18 : length - 0.28;
+    if (w.shop && r - l > 2.1 && w.top >= 7 && draw("project") < (style.displayBayChance ?? 0)) {
+      const tall = w.top > 10 && draw("tier") < 0.76;
+      if (
+        fit({
+          kind: "display",
+          l,
+          r,
+          back: 0,
+          front: 0.86 + draw("depth") * 0.56,
+          tall,
+          fenced: false,
+        })
+      )
+        continue;
+    }
+    if (draw("garden") >= rules.bedChance) continue;
     const raised = w.courts?.some((c) => c.kind === "stoop");
     const fenced = draw("iron") < rules.fenceChance;
     for (const depth of w.shop
@@ -157,7 +180,7 @@ export function forecourts(
         if (nearby.every((s) => s.kind !== "tree" || (s.x - a) ** 2 + (s.z - b) ** 2 > 25)) {
           const tree = { kind: "tree", x: a, z: b, radius: 1.56, garden: true };
           sites.push(tree);
-          index(tree);
+          indexSite(fixtures, tree);
         }
       }
       break;

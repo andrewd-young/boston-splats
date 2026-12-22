@@ -177,7 +177,11 @@ def streetscape(terrain, routes, streets, footprints, trunks, reserved):
                 return (p.x + s*dx + depth*side*dz, p.y + s*dz - depth*side*dx)
             return at, atan2(dx, -dz)
         # Distances from the centerline are positive toward this curb.
+        edges = deck_edges.get(key)
         for side in (-1, 1):
+            # Negative edge widths reserve parking. A deck has no planting strip.
+            if edges and edges[0 if side < 0 else 1] >= 0:
+                continue
             if alley:
                 # Reserve gaps for service access. Where a pair of bays fits,
                 # extend the actual asphalt so grade, curbs and cars agree.
@@ -210,8 +214,8 @@ def streetscape(terrain, routes, streets, footprints, trunks, reserved):
                     continue
                 if not free(LineString([at(-3,width),at(3,width)]),.24):
                     continue
-                depth = next((s for s in (3.6, 2.8, 1.9, 1.2)
-                              if free(Polygon([at(-3,width),at(3,width),at(3,width+s),at(-3,width+s)]),.12)),0)
+                depth = 0 if edges else next((s for s in (3.6, 2.8, 1.9, 1.2)
+                    if free(Polygon([at(-3,width),at(3,width),at(3,width+s),at(-3,width+s)]),.12)),0)
                 emit(terrain,'curb', [at(0,width)], f'{key}:{side}:{i}',round(yaw,5),side,flow,depth)
         if alley:
             previous = None
@@ -322,6 +326,25 @@ def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, squ
     return tree
 
 
+# Paired survey lines on an overpass describe a single deck. Keep the
+# lower carriageway outside the covered area, independent of its name.
+decks = [d for g in rules['gradeSeparations'] for d in g['decks']]
+deck_edges = {d['segments'][0]: d['lanes'][2:4] for d in decks}
+replaced = {key for deck in decks for key in deck['segments']}
+covered = {key: box(*g['cover']) for g in rules['gradeSeparations'] for key in g['lower']}
+
+
+highways = json.loads((output/'back-bay/highways.json').read_text())
+special = {key for road in highways['corridors'] for key in road['replace']}
+
+
+def separate(attrs):
+    # Underground routes must never contribute asphalt to the street union.
+    return (attrs['segment_id'] in special or attrs['segment_id'] in highways['covered']
+            or attrs['hwy_num'] in highways['buriedRoutes'].get(attrs['cfcc'], ())
+            or (attrs['cfcc'] in highways['rampClasses'] and min(attrs['f_zlev'], attrs['t_zlev']) < 0))
+
+
 def city():
     terrain = (output/'district.txt').open('w')
     lots = (output/'blocks.txt').open('w')
@@ -362,6 +385,12 @@ def city():
             if part.geom_type != 'LineString':
                 continue
             attrs = item['properties']
+            key = attrs['segment_id']
+            if key in replaced or separate(attrs):
+                continue
+            if key in covered:
+                streets.append(part.buffer(widths.get(name, 5.6), quad_segs=3).difference(covered[key]))
+                continue
             alley = attrs['cfcc'] in parking['serviceClasses']
             width = parking['serviceHalfWidth'] if alley else widths.get(name, 5.6 if name else 3.2)
             streets.append(part.buffer(width, quad_segs=3))
@@ -379,6 +408,14 @@ def city():
             if (name in widths or name in lamps['crossStreets']) and name not in lamps['exclude']:
                 if part.length > lamps['minLength']:
                     lighting.append((name, part, width))
+    for deck in decks:
+        axis = LineString(deck['axis'])
+        if min(deck['lanes'][2:4]) < 0:
+            routes.append((deck['segments'][0], len(streets), axis, deck['halfWidth'], False, 0))
+        streets.append(axis.buffer(deck['halfWidth'], quad_segs=3))
+    for road in highways['corridors']:
+        if not road.get('rise'):
+            streets.append(LineString(road['axis']).buffer(road['width'], quad_segs=3))
     roads = union_all(streets)
     for road in streets:
         polygon(terrain, 'road', road.simplify(.18))

@@ -1,3 +1,4 @@
+import { museum } from "./museum.ts";
 import { precast } from "../../buildings/precast.ts";
 import approaches from "../../../data/fenway/approaches.json" with { type: "json" };
 import { scienceGarden } from "./scienceGarden.ts";
@@ -113,15 +114,44 @@ export const profile = {
   },
 
   shopSigns: {
-    generic: [0, 2, 3, 4, 5, 8, 9],
+    generic: [0, 2, 3, 4, 5, 8, 9, 25, 26, 27, 28, 29, 30, 31],
+    designs: {
+      0: { form: "diner" },
+      2: { form: "diner" },
+      4: { form: "cafe" },
+      5: { form: "diner" },
+      8: { form: "diner" },
+      9: { form: "cafe" },
+      15: { form: "cafe" },
+      25: { form: "diner" },
+      27: { form: "cafe" },
+      28: { form: "diner" },
+      29: { form: "diner" },
+      31: { form: "cafe" },
+    },
     addresses: [
-      { at: [106, -965], panel: 1 },
+      { at: [109, -966], panel: 18, design: { form: "diner" } },
+      { at: [102, -966], panel: 1, design: { form: "marquee", neighbor: 19, billboard: 0 } },
+      { at: [94, -965], panel: 20, design: { form: "marquee", billboard: 1 } },
+      { at: [88, -965], panel: 21, design: { form: "diner" } },
+      { at: [-51, -1001], panel: 22, design: { form: "blade" } },
+      { at: [-51, -1011], panel: 23, design: { form: "tiles" } },
+      { at: [-51, -1020], panel: 24, design: { form: "cafe" } },
       { at: [529, -912], panel: 15 },
     ],
   },
+  railStops: [
+    "Copley",
+    "Prudential",
+    "Symphony",
+    "Northeastern University",
+    "Museum of Fine Arts",
+    "Longwood Medical Area",
+    "Brigham Circle",
+  ],
   panels: [
     ["DUMPLINGS", "#271f20", "#ff7449"],
-    ["PHO BASIL", "#ece6d8", "#322218"],
+    ["Pho Basil", "#f6de98", "#40221c", "italic bold 25px Georgia"],
     ["KITCHEN", "#171817", "#fffafa"],
     ["MARKET", "#172727", "#ffd899"],
     ["COFFEE", "#4d4643", "#ffa054"],
@@ -136,12 +166,29 @@ export const profile = {
     ["N", "#9e2038", "#fff2df"],
     ["UNIVERSITY", "#814634", "#e8c895"],
     ["CAFFÉ BENE", "#37291f", "#f6d9b3"],
+    ["M U S E U M   O F   F I N E   A R T S", "#cfc5b5", "#514634"],
+    ["M F A   B O S T O N", "#952538", "#fff4dc"],
+    ["Dumpling PALACE", "#332831", "#ffc93e", "bold 24px Georgia"],
+    ["Supreme Pizza", "#251f22", "#f4494f", "italic bold 26px Georgia"],
+    ["HAJU Kitchen", "#24201f", "#fff5df", "24px Georgia"],
+    ["Shin Hakata Ramen", "#5f382a", "#ffb594", "italic bold 24px Georgia"],
+    ["TACO BELL", "#2b2831", "#faf7ed"],
+    ["BOOKS + MUSIC", "#425d39", "#f4eedb", "24px Georgia"],
+    ["PAVEMENT COFFEEHOUSE", "#40272b", "#ffefcf"],
+    ["CANTINA", "#833d32", "#f2d3a5"],
+    ["Vinyl Exchange", "#223447", "#faf4ce", "italic 26px Georgia"],
+    ["ROASTERS", "#243736", "#fbefd8"],
+    ["The Noodle Bar", "#f2ce7b", "#602820", "bold 24px Georgia"],
+    ["DELI & GRILL", "#642628", "#ffeecc"],
+    ["Studio 18", "#252321", "#f8efdd", "24px Georgia"],
+    ["BOSTON BAGELS", "#263e52", "#fceccb"],
   ],
   labels: [
     ["Mass Ave", 88, -952],
     ["East Fenway", 269, -1190],
     ["Westland Ave", 338, -1058],
     ["Hemenway St", 354, -1331],
+    ["Museum of Fine Arts", 618, -1741],
     ["Northeastern", 681, -1300],
     ["West Village", 820, -1693],
     ["Snell Library", 850, -1300],
@@ -158,6 +205,7 @@ export const profile = {
   ],
   crosswalks: approaches as [Point, Point][],
   landmarks: [
+    museum,
     sciencePlaza,
     ...westland,
     quad,
@@ -186,6 +234,7 @@ export const profile = {
       crossings: [[32, 55]],
     }),
     lightRail({
+      canopy: 0x993e32,
       verge: [4.53, 7.15],
       dividedEdge: 19.5,
       busBike: { width: 3.35 },
@@ -199,7 +248,7 @@ export const profile = {
       crossings: [
         [151, 169],
         [298, 335],
-        [467, 497],
+        [467, 519],
       ],
       // OSM pedestrian ways 1285054060, 1285054059 and 1285054058.
       // The central opening at Forsyth carries vehicles between two walks.
@@ -207,13 +256,44 @@ export const profile = {
         [160.4, 0.34],
         [302.5, -0.2],
         [331.3, -0.11],
-        [482, 0],
+        // Forsyth Way to Parker Street, OSM 1285054056.
+        [508, -1],
       ],
       platform: [169, 297],
       panel: 7,
     }),
   ],
   sections: [
+    {
+      id: "museum-approach",
+      area: [
+        [
+          [
+            [622, -1749],
+            [674, -1742],
+            [672, -1727],
+            [620, -1734],
+          ],
+        ],
+      ],
+      parkTrees: false,
+    },
+    {
+      id: "huntington-through-walk",
+      area: [
+        [
+          [
+            [456, -938],
+            [513, -914],
+            [611, -1079],
+            [637, -1225],
+            [561, -1236],
+            [526, -1053],
+          ],
+        ],
+      ],
+      frontage: { courts: undefined },
+    },
     {
       id: "symphony-halls",
       area: { ids: ["B014401", "B014573", "B014574", "B015063"] },
@@ -309,6 +389,28 @@ export const profile = {
         ],
       ],
       frontage: { bricks: [0xe2c9a5, 0xf5e7cc, 0xba7957, 0xd7b186, 0x994f3b], orielChance: 0.83 },
+    },
+    {
+      id: "music-shops",
+      area: [
+        [
+          [
+            [-54, -980],
+            [-49, -980],
+            [-49, -1074],
+            [-54, -1074],
+          ],
+        ],
+      ],
+      frontage: {
+        facade: "commercial",
+        joinFronts: true,
+        courts: undefined,
+        apartment: false,
+        floorHeight: 4.65,
+        bayWidth: 3.2,
+        bricks: [0xac5c42, 0xc28761, 0x913c2d, 0xc2ae95],
+      },
     },
     {
       id: "mass-ave-retail",

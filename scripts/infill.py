@@ -10,7 +10,7 @@ from shapely.affinity import rotate
 from shapely.geometry.polygon import orient
 from frontage import fit_frontage
 from campus import extend_campus
-from district import osm_geometry, emit, local, output, rules, write_buildings, streetscape
+from district import separate, osm_geometry, emit, local, output, rules, write_buildings, streetscape
 
 
 def outlines(name, skip, kinds=None):
@@ -153,7 +153,7 @@ def extend_streets(source, boundary, terrain, omit=()):
         if not extra.intersects(line):
             continue
         attrs = item['properties']
-        if int(attrs['segment_id']) in omit:
+        if int(attrs['segment_id']) in omit or separate(attrs):
             continue
         name = attrs['st_name']
         alley = attrs['cfcc'] in parking['serviceClasses']
@@ -205,13 +205,40 @@ def quadrangle(terrain, footprints, records, roads):
     emit(terrain,'lawn',rect(153,167,22,25))
 
 
-def fenway(source):
-    survey = osm_geometry([source / "nu-boston.osm"])
-    target = output / 'fenway'
-    area = Polygon([(-56,-952),(-56,-1080),(-118,-1260),(157,-1260),(182,-1308),
+def reserve_sidewalks(source, target, terrain):
+    # Work after both surveys have contributed roofs and road polygons.
+    # Cut back excess asphalt at existing walls, preserving the roof IDs.
+    config = json.loads((target/'frontage.json').read_text())
+    routes = {name: [] for name in config['sidewalks']}
+    for item in json.loads((source/config['streets']).read_text())['features']:
+        t = item['properties']
+        name = t['st_name']
+        if name in routes and item['geometry'] and not t['f_zlev'] and not t['t_zlev']:
+            routes[name].append(LineString([local(*p[:2]) for p in item['geometry']['coordinates']]))
+    # Include the full curb return at angled corners so no thin strips of
+    # asphalt survive between the sidewalk and a building.
+    terrain.flush()
+    roads = road_surface(['district.txt','fenway/streets.txt'])
+    for name,lines in routes.items():
+        width = config['sidewalks'][name]
+        strip = union_all(lines).buffer(rules['streetHalfWidths'][name]+width)
+        walls = union_all([p for path in ['lots.txt','fenway/lots.txt']
+                           for p in outlines(path,2) if p.distance(strip)<width])
+        cuts = roads.buffer(.08).intersection(strip).intersection(walls.buffer(width,quad_segs=3))
+        for part in get_parts(cuts):
+            if part.area>.2 and not part.interiors:
+                emit(terrain,'cutroad',list(part.simplify(.05).exterior.coords)[:-1])
+
+
+fenway_area = Polygon([(-56,-952),(-56,-1080),(-118,-1260),(157,-1260),(182,-1308),
                     (249,-1375),(365,-1443),(425,-1513),(460,-1555),
                     (782,-1555),(782,-1110),(680,-1020),
                     (680,-850),(494,-902),(398,-949)])
+
+def fenway(source):
+    survey = osm_geometry([source / "nu-boston.osm"])
+    target = output / 'fenway'
+    area = fenway_area
     terrain = (target/'streets.txt').open('w')
     streets, routes, alleys = extend_streets(source, area.buffer(14), terrain)
     roads = union_all(streets + [p for p in outlines('district.txt',1,{'road'}) if p.distance(area) < 12])
@@ -291,6 +318,7 @@ def fenway(source):
 
     streetscape(terrain,routes,streets,footprints,trunks,box(*rules['streetBounds']))
     extend_campus(source, survey, target, area, terrain, roads, footprints, extend_streets)
+    reserve_sidewalks(source, target, terrain)
     terrain.close()
 
 

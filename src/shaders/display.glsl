@@ -1,6 +1,6 @@
 varying vec2 vUv;
 uniform sampler2D radiance,depthMap;
-uniform vec2 resolution;
+uniform vec2 resolution,detailRange;
 uniform mat4 inverseProjection,cameraWorld;
 uniform vec3 sun,horizon,sunlight;
 uniform float twilight,night;
@@ -46,10 +46,28 @@ float visibility(vec3 p){
   }
   return exp(-.31*blocked*(1.-smoothstep(36.,90.,-p.z)));
 }
+// Resolve alternating LOD samples in linear light. A single outlying
+// pixel gets more help than a continuous edge. Leave near detail untouched.
+vec3 resolveDetail(vec3 color,vec3 p){
+  float range=length((mat3(cameraWorld)*p).xz);
+  if(range<detailRange.x-2.)return color;
+  vec2 texel=1./resolution;
+  vec3 x0=texture2D(radiance,vUv-vec2(texel.x,0.)).rgb;
+  vec3 x1=texture2D(radiance,vUv+vec2(texel.x,0.)).rgb;
+  vec3 y0=texture2D(radiance,vUv-vec2(0.,texel.y)).rgb;
+  vec3 y1=texture2D(radiance,vUv+vec2(0.,texel.y)).rgb;
+  vec3 avg=(x0+x1+y0+y1)*.25;
+  float contrast=length(color-avg);
+  float edge=length(x0-x1)+length(y0-y1);
+  float isolated=contrast/(contrast+edge+.003);
+  float band=smoothstep(detailRange.x-2.,detailRange.x+6.,range)*
+    (1.-smoothstep(detailRange.y-6.,detailRange.y+2.,range));
+  return mix(color,avg,band*.27+isolated*.54);
+}
 void main(){
   vec3 color=texture2D(radiance,vUv).rgb;
   vec3 p=pointAt(gl_FragCoord.xy);
-  color*=visibility(p);
+  color=resolveDetail(color,p)*visibility(p);
   if(p.z> -1250.){
     // Looking toward the sun, aerosol scatter veils the far bank first.
     vec3 ray=mat3(cameraWorld)*normalize(p);

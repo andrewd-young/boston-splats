@@ -3,3 +3,5 @@
 /.tools/
 /dist/
 .vscode
+.DS_Store
+__pycache__/

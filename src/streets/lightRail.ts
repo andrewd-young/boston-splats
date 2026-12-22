@@ -1,8 +1,9 @@
+import { tactile } from "./tactile.ts";
 import type { Point } from "../generation/geography.ts";
 import type { Landmark } from "../generation/neighborhood.ts";
 import { corridor, railing, type Corridor } from "./corridor.ts";
 import { finish, frame, type Batch } from "../render/geometry.ts";
-import { panelUV } from "../render/signs.ts";
+import { panelUV, timetable } from "../render/signs.ts";
 
 type Alignment = Corridor & {
   id: string;
@@ -14,12 +15,12 @@ type Alignment = Corridor & {
   dividedEdge: number;
   incline: number;
   platform: [number, number];
+  canopy: number;
   panel: number;
   color: string;
 };
 const iron = 0x303735,
-  concrete = 0xa6a096,
-  green = 0x10533e;
+  concrete = 0xa6a096;
 const gauge = 1.435,
   spacing = 1.96;
 
@@ -93,8 +94,12 @@ export function lightRail(spec: Alignment): Landmark {
     if (!crossing((a + b) / 2) && (b <= lo || a >= hi)) plant(a, b);
   }
   const rise = (u: number) => (incline ? Math.min(0, 6.1 * (u / incline - 1)) : 0);
+  const inner = 3.55,
+    outer = 7.15,
+    rampLength = 5;
   const platform = (u: number) => u >= lo && u <= hi;
-  const height = (u: number) => -0.14 + 0.39 * Math.min(1, (u - lo) / 5, (hi - u) / 5);
+  const height = (u: number) =>
+    -0.14 + 0.39 * Math.min(1, (u - lo) / rampLength, (hi - u) / rampLength);
   const stop = point((lo + hi) / 2, 0);
   return {
     id,
@@ -123,10 +128,10 @@ export function lightRail(spec: Alignment): Landmark {
         d = Math.abs(across(px, pz));
       if (u < 0 || u > length || d > 7.2) return;
       if (crossing(u)) return -0.14;
-      if (platform(u) && d >= 3.55 && d <= 7.15) return height(u);
+      if (platform(u) && d >= inner && d <= outer) return height(u);
       if (d < 4.5) return null;
     },
-    asset(b) {
+    asset(b, { panes }) {
       const f = frame(b, start, end);
       const { box, at } = f;
       function bar(
@@ -228,7 +233,7 @@ export function lightRail(spec: Alignment): Landmark {
       for (const [u, skew] of spec.walks)
         for (const side of [-1, 1]) {
           const center = u + skew * side * 4.1;
-          bar(center - 1.55, center + 1.55, -0.14, -0.13, side * 4.1, 0.6, 0xdcb22c, finish.paint);
+          tactile(b, at, center - 1.55, center + 1.55, side * 4.1, -0.133, 0xf3b819);
         }
       if (incline) {
         box(-0.08, 0.02, -6.6, -0.34, -4.25, 4.25, 0x080a0c);
@@ -237,25 +242,43 @@ export function lightRail(spec: Alignment): Landmark {
       }
       for (const side of [-1, 1]) {
         for (const [a, c] of [
-          [lo, lo + 5],
-          [lo + 5, hi - 5],
-          [hi - 5, hi],
+          [lo, lo + rampLength],
+          [lo + rampLength, hi - rampLength],
+          [hi - rampLength, hi],
         ]) {
           const first = b.positions.length;
-          bar(a, c, -0.3, 0.25, side * 5.35, 3.6, concrete, finish.concrete);
-          bar(a, c, 0.25, 0.266, side * 3.88, 0.58, 0xdcb22c, finish.paint);
+          bar(
+            a,
+            c,
+            -0.3,
+            0.25,
+            (side * (inner + outer)) / 2,
+            outer - inner,
+            concrete,
+            finish.concrete,
+          );
+          tactile(b, at, a, c, side * (inner + 0.04 + 0.3), 0.255, 0xf3b819);
           for (let k = first; k < b.positions.length; k += 3) {
             const u = along(b.positions[k], -b.positions[k + 2]);
             b.positions[k + 1] += height(u) - 0.25;
           }
         }
-        for (let u = lo + 5; u < hi - 5; u += 2.4) {
-          bar(u, u + 0.065, 0.25, 1.36, side * 7.05, 0.08, iron, finish.metal);
+        for (let u = lo + rampLength; u < hi - rampLength; u += 2.4) {
+          bar(u, u + 0.065, 0.25, 1.36, side * (outer - 0.1), 0.08, iron, finish.metal);
           for (const y of [0.6, 1.3])
-            bar(u, Math.min(hi - 5, u + 2.4), y, y + 0.055, side * 7.05, 0.065, iron, finish.metal);
+            bar(
+              u,
+              Math.min(hi - rampLength, u + 2.4),
+              y,
+              y + 0.055,
+              side * (outer - 0.1),
+              0.065,
+              iron,
+              finish.metal,
+            );
         }
         for (const u of [lo + 14, hi - 14]) roundel(b, f, u, side * 6.53);
-        shelter(b, f, (lo + hi) / 2 + side * 14, side, panel);
+        shelter(b, f, (lo + hi) / 2 + side * 14, side, panel, spec.canopy, panes);
       }
       // Contact and messenger pairs share an exact attachment at each mast.
       for (let u = 0; u < length;) {
@@ -318,7 +341,15 @@ function roundel(b: Batch, { at, box }: Face, u: number, d: number) {
   box(u - 0.28, u + 0.28, 3.46, 3.58, d - 0.105, d + 0.105, 0x121514);
   box(u - 0.066, u + 0.066, 3.03, 3.47, d - 0.105, d + 0.105, 0x121514);
 }
-function shelter(b: Batch, { at, box }: Face, u: number, s: number, panel: number) {
+function shelter(
+  b: Batch,
+  { at, box }: Face,
+  u: number,
+  s: number,
+  panel: number,
+  paint: number,
+  panes?: Batch,
+) {
   const d = s * 5.65;
   for (let i = -6; i <= 6; i += 3) {
     box(
@@ -328,30 +359,55 @@ function shelter(b: Batch, { at, box }: Face, u: number, s: number, panel: numbe
       3.18,
       d + s * 1.09 - 0.07,
       d + s * 1.09 + 0.07,
-      green,
+      paint,
       finish.metal,
     );
-    box(u + i - 0.07, u + i + 0.07, 2.97, 3.12, d - 1.22, d + 1.22, green, finish.metal);
-    if (i < 6)
-      box(
-        u + i,
-        u + i + 3,
-        0.56,
-        2.83,
-        d + s * 1.09 - 0.02,
-        d + s * 1.09 + 0.02,
-        0x647979,
-        finish.glass,
-      );
+    box(u + i - 0.07, u + i + 0.07, 2.97, 3.12, d - 1.22, d + 1.22, paint, finish.metal);
+    if (i < 6 && panes) {
+      const left = u + i,
+        right = left + 3,
+        back = d + s * 1.09;
+      for (const [l, r] of [
+        [left, right],
+        [right, left],
+      ])
+        panes.quad(
+          at(l, 0.56, back),
+          at(r, 0.56, back),
+          at(r, 2.83, back),
+          at(l, 2.83, back),
+          0xffffff,
+        );
+    }
   }
   for (let i = -6; i < 6; i++)
-    box(u + i, u + i + 0.985, 3.12, 3.24, d - 1.29, d + 1.29, 0x576e65, finish.metal);
-  box(u - 6.1, u + 6.1, 2.72, 3.18, d - 1.31, d + 1.31, green, finish.metal);
+    box(u + i, u + i + 0.985, 3.12, 3.24, d - 1.29, d + 1.29, paint, finish.metal);
+  box(u - 6.1, u + 6.1, 2.72, 3.18, d - 1.31, d + 1.31, paint, finish.metal);
   for (const side of [-1, 1]) {
     const p = (x: number, y: number) => at(u + x * side, y, d + side * 1.32);
     b.quad(p(-2.7, 2.74), p(2.7, 2.74), p(2.7, 3.15), p(-2.7, 3.15), 0xffffff, 14);
     panelUV(b, panel);
   }
+  for (const x of [u - 4.5, u - 1.5, u + 1.5, u + 4.5]) {
+    box(
+      x - 1.39,
+      x + 1.39,
+      1.36,
+      1.42,
+      d + s * 1.09 - 0.045,
+      d + s * 1.09 + 0.045,
+      paint,
+      finish.metal,
+    );
+    box(x - 0.88, x + 0.88, 2.937, 2.978, d - 0.09, d + 0.09, 0xeae3c9, finish.lens);
+  }
+  // The timetable case clamps to the back rail, clear of the benches.
+  const back = d + s * 1.09;
+  box(u + 1.13, u + 1.97, 1.13, 2.34, back - 0.07, back + 0.07, iron, finish.metal);
+  const x = u + 1.55;
+  const p = (a: number, y: number) => at(x - s * a, y, back - s * 0.075);
+  b.quad(p(-0.38, 1.18), p(0.38, 1.18), p(0.38, 2.29), p(-0.38, 2.29), 0xffffff, 14);
+  timetable(b);
   for (let i = -4; i <= 4; i += 4) {
     const x = u + i;
     for (const a of [-0.95, 0.95])

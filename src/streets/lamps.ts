@@ -28,8 +28,9 @@ export async function lampKit(kit: string, light: Daylight) {
     for (const [kind, name] of [
       ["lamp", "Lantern"],
       ["globe", "Globe"],
+      ["globe", "Twin"],
     ]) {
-      const posts = sites.filter((s) => s.kind === kind);
+      const posts = sites.filter((s) => s.kind === kind && !!s.twin === (name === "Twin"));
       if (!posts.length) continue;
       model.scene.getObjectByName(name)!.traverse((part) => {
         if (!(part instanceof T.Mesh)) return;
@@ -51,7 +52,7 @@ export function streetLights(scene: T.Scene, sites: Site[], light: Daylight) {
   const posts = sites
     .filter((s) => s.kind === "lamp" || s.kind === "globe")
     .map((s) => ({
-      position: new T.Vector3(...xyz(s.x, s.kind === "lamp" ? 4.035 : 4.705, s.z)),
+      position: new T.Vector3(...xyz(s.x, s.kind === "lamp" ? 4.035 : s.twin ? 5.18 : 4.705, s.z)),
       distance: Infinity,
     }));
   const lights = Array.from({ length: Math.min(10, posts.length) }, () => {

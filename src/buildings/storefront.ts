@@ -1,9 +1,13 @@
+import { displayBay } from "./displayBay.ts";
+import type { Court } from "../generation/forecourt.ts";
 import { shopName } from "../render/signs.ts";
 import { type Batch, finish, type frame } from "../render/geometry.ts";
 import { display } from "./display.ts";
 import type { Shop } from "../generation/architecture.ts";
 
-const paint = [0x203e36, 0x582632, 0x263543, 0x36312d, 0x28444b, 0x4b3430];
+const paint = [
+  0x203e36, 0x582632, 0x263543, 0x36312d, 0x1b4574, 0x212129, 0x232321, 0x184a45, 0x772f23,
+];
 type Frame = ReturnType<typeof frame>;
 const brass = 0xba9560,
   iron = 0x252421;
@@ -18,6 +22,7 @@ export function shopfront(
   near: boolean,
   panes?: Batch,
   sill = 0,
+  bay?: Court,
 ) {
   const { box, face, at, length } = f;
   const { tenant, blade, striped } = shop;
@@ -32,7 +37,7 @@ export function shopfront(
   const fasciaStart = batch.courses.length;
   box(0.02, length - 0.02, head, fascia, -0.11, 0.135, color, finish.wood);
   if (near) {
-    if (length > 2.1) shopName(batch, fasciaStart, tenant, length);
+    if (!bay && length > 2.1) shopName(batch, fasciaStart, tenant, length);
     box(0.01, length - 0.01, fascia - 0.02, fascia + 0.055, 0, 0.215, iron, finish.metal);
     box(0.02, length - 0.02, head, head + 0.032, 0.13, 0.16, brass, finish.metal);
   }
@@ -91,26 +96,33 @@ export function shopfront(
       box(l, r, 0, 0.32, back, 0.065, color, finish.wood);
       box(l, r, 0.31, 0.36, back, 0.09, 0x978572, finish.granite);
       face(l, r, 0.36, bar, back, tenant % 2 ? 0x473934 : 0x323433);
-      panes?.quad(
-        at(l, 0.36, -0.096),
-        at(r, 0.36, -0.096),
-        at(r, bar, -0.096),
-        at(l, bar, -0.096),
-        0xffffff,
-      );
+      if (!bay)
+        panes?.quad(
+          at(l, 0.36, -0.096),
+          at(r, 0.36, -0.096),
+          at(r, bar, -0.096),
+          at(l, bar, -0.096),
+          0xffffff,
+        );
       display(batch, f, tenant, i, l, r, bar);
       box(m - 0.018, m + 0.018, 0.36, bar, -0.09, -0.032, brass, finish.metal);
       box(l + 0.12, r - 0.12, bar - 0.068, bar - 0.035, -0.49, -0.42, 0xffda93, finish.display);
     }
   }
+  if (bay) {
+    displayBay(batch, f, bay, tenant, height, near, panes);
+    if (entry < 0) return;
+  }
   if (depth) {
-    const a = blade ? 0.48 : 0.09,
-      b = length - 0.09;
+    // A projecting display leaves the entrance free for a separate hood.
+    const a = bay ? entry * width + 0.12 : blade ? 0.48 : 0.09,
+      b = bay ? (entry + 1) * width - 0.12 : length - 0.09;
+    const cloth = bay ? [0x1e334b, 0x275794, 0x202029, 0x782c28][tenant % 4] : color;
     const panels = striped && near ? 2 * Math.floor((b - a) / 0.36) + 1 : 1;
     for (let i = 0; i < panels; i++) {
       const x = a + (i * (b - a)) / panels,
         u = a + ((i + 1) * (b - a)) / panels;
-      const fabric = i % 2 ? 0xdbc9a5 : color;
+      const fabric = i % 2 ? 0xdbc9a5 : cloth;
       batch.quad(
         at(x, lip, depth),
         at(u, lip, depth),
@@ -129,7 +141,7 @@ export function shopfront(
         box(x, x + 0.027, lip - 0.025, lip, 0, depth, iron, finish.metal);
     }
   }
-  if (blade && head >= 2.68) {
+  if (!bay && blade && head >= 2.68) {
     const u = 0.23,
       y = head + 0.16;
     box(u - 0.022, u + 0.022, y, y + 0.05, 0.1, 1.27, iron, finish.metal);

@@ -1,9 +1,9 @@
 import type { Habit } from "./trees.ts";
-import type { FrontageStyle } from "./neighborhood.ts";
+import type { FrontageStyle, StoreDesign } from "./neighborhood.ts";
 import type { Run } from "./crossings.ts";
 import type { Court } from "./forecourt.ts";
 import type { Pair, MultiPolygon } from "polygon-clipping";
-import type { Shop } from "./architecture.ts";
+import type { Elevation, Shop } from "./architecture.ts";
 export type Point = Pair;
 export type Wall = {
   style?: FrontageStyle;
@@ -16,14 +16,20 @@ export type Wall = {
   b: Point;
   courts?: Court[];
   shop?: Shop;
+  elevation?: Elevation;
   panel?: number;
+  store?: StoreDesign;
   oriel?: boolean;
   entry?: boolean;
   tight?: boolean;
   rear?: boolean;
+  loadingBay?: number;
 };
 export type Site = {
   kind: string;
+  parkingYaw?: number;
+  footprint?: Point;
+  variant?: number;
   x: number;
   z: number;
   radius: number;
@@ -36,6 +42,7 @@ export type Site = {
   stripWidth?: number;
   crownSpace?: number[];
   angle?: number;
+  twin?: boolean;
   banner?: number;
   labels?: [number, number];
 };
@@ -43,6 +50,8 @@ export type Lot = { id: string; top: number; ring: Point[] };
 export type Span = Run & {
   treads?: number;
   customPiers?: boolean;
+  dividerStart?: number;
+  dividerEnd?: number;
   opening?: number;
   minX: number;
   maxX: number;
@@ -64,6 +73,12 @@ export const xyz = (x: number, y: number, z: number): [number, number, number] =
 export const tileSize = 32;
 export const tileKey = (x: number, z: number) =>
   Math.floor(x / tileSize) + "," + Math.floor(z / tileSize);
+export function indexSite(cells: Map<string, Site[]>, site: Site, x = site.x, z = site.z) {
+  const key = tileKey(x, z);
+  const bucket = cells.get(key);
+  if (bucket) bucket.push(site);
+  else cells.set(key, [site]);
+}
 export function seed(id: string) {
   let h = 2166136261;
   for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);

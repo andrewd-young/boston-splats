@@ -49,6 +49,8 @@ if(finishId==40.||finishId==11.||finishId==16.||finishId==17.||polished||finishI
   float gloss=coat?.82:glazing?1.05:finishId==16.?1.55:polished?2.5:3.9;
   vec3 light=textureLod(streetView,r,gloss+patina*.3).rgb;
   float strength=coat?.055:glazing?.23:polished?.38:finishId==16.?.078:.055;
+  // Laminated windshields retain a dark backing beneath sky reflections.
+  if(finishId==17.)strength=.129;
   outgoingLight=mix(outgoingLight,light,strength+grazing*(coat?.77:.46));
 }
 if(finishId==30.){

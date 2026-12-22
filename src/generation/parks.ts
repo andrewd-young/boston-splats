@@ -114,6 +114,19 @@ export function populateParks(
           const kind =
             random("seat:" + Math.round(x) + "," + Math.round(z))() < 0.32 ? "planter" : "bench";
           place({ kind, x, z, angle, radius: 0 });
+          if (kind === "bench" && random("bin:" + x + "," + z)() < 0.45) {
+            const a = x + dx * 1.96,
+              b = z + dz * 1.96;
+            if (
+              fitsEdge(a, b, angle, shape, clear, access) &&
+              sites.every(
+                (s) =>
+                  Math.hypot(a - s.x, b - s.z) >
+                  (s.kind === "bin" ? 42 : s.kind === "tree" ? 2.2 : 1.6),
+              )
+            )
+              place({ kind: "bin", x: a, z: b, angle, radius: 0 });
+          }
         }
         next -= length;
       }

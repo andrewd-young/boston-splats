@@ -249,6 +249,27 @@ function car(body: Body, far: boolean) {
   m.patch(14, 10, (u, v) => span(u, 1, 2 * v - 1), paint, f.autoPaint);
   for (const u of [0, 1]) {
     m.patch(16, 6, (t, v) => span(u, v, 2 * t - 1), glass, f.window);
+    if (!far && u === 1) {
+      // Follow the actual curvature of each windshield. Blades sit above
+      // their pivots with a slight overlap at the centre.
+      for (const offset of [-0.42, 0.36]) {
+        const blade = (t: number, v: number): Point3 => {
+          const [x, y, z] = span(1, v, t);
+          return [x, y + 0.012, z + 0.018];
+        };
+        m.tube(
+          [blade(offset - 0.4, 0.115), blade(offset, 0.138), blade(offset + 0.38, 0.194)],
+          0.012,
+          rubber,
+          f.rubber,
+        );
+        m.tube(
+          [blade(offset + 0.23, 0.007), blade(offset + 0.12, 0.092), blade(offset, 0.14)],
+          0.014,
+          0x343738,
+        );
+      }
+    }
     if (!far)
       for (const v of [0, 1])
         m.patch(

@@ -1,6 +1,6 @@
 import type { Point, Site } from "./geography.ts";
 import type { Neighborhood } from "./neighborhood.ts";
-import type { streetGrid } from "./grid.ts";
+import { crossingOffset, type streetGrid } from "./grid.ts";
 
 type Crossing = [Point, Point];
 
@@ -36,8 +36,8 @@ export function planCrosswalks(
   for (const { u: a, w } of avenues)
     for (const { u: b, w: h } of crosses)
       for (const s of [-1, 1]) {
-        const x = a + s * (w + 2.5),
-          z = b + s * (h + 2.5);
+        const x = a + s * (w + crossingOffset),
+          z = b + s * (h + crossingOffset);
         add([
           [x, b - h],
           [x, b + h],
@@ -102,5 +102,39 @@ export function planCrosswalks(
     }
     return stops;
   }
-  return { lines, blocksParking, approaches };
+  // A marked crossing can have a refuge or no parallel mate. Trace the
+  // actual curb on each bank before fitting a short pedestrian standard.
+  function pedestrians(place: (site: Site) => boolean, sites: Site[]) {
+    const controls = sites.filter((s) => s.kind === "signal" || s.kind === "junction");
+    for (const { x, z, dx, dz, half } of spans) {
+      if (half < 8) continue;
+      for (const side of [-1, 1]) {
+        const nx = dx * side,
+          nz = dz * side;
+        const a = x - nx * half,
+          b = z - nz * half;
+        if (controls.some((s) => Math.hypot(s.x - a, s.z - b) < 9)) continue;
+        for (const along of [2.25, -2.25, 3, -3]) {
+          const u = a + along * nz,
+            v = b - along * nx;
+          let out = -1.6;
+          if (!onRoad(u - nx * out, v - nz * out)) continue;
+          while (out < 2.6 && onRoad(u - nx * out, v - nz * out)) out += 0.16;
+          if (out >= 2.6) continue;
+          const site = {
+            kind: "pedestrianSignal",
+            x: u - nx * (out + 0.59),
+            z: v - nz * (out + 0.59),
+            radius: 0,
+            angle: Math.atan2(nx, nz),
+          };
+          if (place(site)) {
+            controls.push(site);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return { lines, blocksParking, approaches, pedestrians };
 }

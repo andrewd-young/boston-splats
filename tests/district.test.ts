@@ -11,7 +11,7 @@ const read = (name: string) => readFileSync("data/" + name + ".txt", "utf8");
 const map = district(
   {
     blocks: read("blocks"),
-    lots: read("lots"),
+    lots: read("lots") + "\n" + read("back-bay/air-rights"),
     core: read("square-ids"),
     trees: read("trees"),
     streets: read("district"),
@@ -235,7 +235,7 @@ test("street props stay off park paths and seating faces a walk or plaza with a 
 });
 
 test("Landmarks own their selected footprints and retain walkable approaches", () => {
-  assert.equal(map.landmarks.length, 8);
+  assert.equal(map.landmarks.length, profile.landmarks!.length);
   assert.ok(map.walls.some((w) => map.replaced(w)));
   assert.ok(!map.facades.some((w) => map.replaced(w)));
   for (const place of map.landmarks) {
@@ -383,4 +383,41 @@ test("Prudential podium storefronts stop below the towers and keep both entrance
   ]) {
     assert.equal(map.floor(x, z), 0);
   }
+});
+
+test("grade separation keeps the two deck walks clear of the lower highway", () => {
+  for (let z = -805; z >= -850; z--) {
+    assert.ok(contains(map.roads, -68, z));
+    for (const x of [-79.5, -78, -58.5, -57]) {
+      assert.ok(!contains(map.roads, x, z));
+      assert.equal(map.floor(x, z), 0);
+    }
+  }
+  for (const [x, z] of [
+    [-90, -882],
+    [-49, -830],
+    [-100, -1000],
+    [-154, -991],
+  ]) {
+    assert.ok(!contains(map.roads, x, z));
+    assert.equal(map.floor(x, z), undefined);
+  }
+  for (let x = -110; x <= -86; x++) {
+    assert.ok(contains(map.roads, x, -952));
+    assert.equal(map.floor(x, -940), 0);
+    assert.equal(map.floor(x, -964), 0);
+  }
+});
+
+test("highway ramps retain full width and crossings preserve both levels", () => {
+  for (const x of [-575, -570, -566]) assert.ok(map.floor(x, 62)! < -3.9);
+  assert.equal(map.floor(-280, -952, 0), -0.14);
+  assert.equal(map.floor(-280, -952, -5.54), -5.54);
+  assert.equal(map.floor(-488, -1195, 0), -0.14);
+  assert.equal(map.floor(-488, -1195, 7), 7);
+  assert.ok(contains(map.excavations, 51, -96));
+  assert.ok(map.floor(51, -96)! < -0.8);
+  assert.equal(map.floor(351, 396), undefined);
+  assert.equal(map.floor(340, 341.8), 0);
+  assert.equal(map.floor(360, 335), -0.14);
 });

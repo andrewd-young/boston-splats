@@ -296,10 +296,10 @@ export function underpass(
       ]) {
         function strip(d: number, e: number, y: number, tint: number, kind: number) {
           batch.quad(
-            at(l, level(l) + y, d),
-            at(r, level(r) + y, d),
-            at(r, level(r) + y, e),
-            at(l, level(l) + y, e),
+            at(l, level(l) + y, Math.max(d, e)),
+            at(r, level(r) + y, Math.max(d, e)),
+            at(r, level(r) + y, Math.min(d, e)),
+            at(l, level(l) + y, Math.min(d, e)),
             tint,
             kind,
           );
