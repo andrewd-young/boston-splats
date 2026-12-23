@@ -289,10 +289,18 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float fine=1.-smoothstep(.46,1.5,max(pixel.x,pixel.y));
    return base*(.79+.14*age+.18*patchiness+fine*(.43*(grain(floor(q))-.5)-.52*lap-.31*jointAt(q.x,pixel.x,.026)));
  }
- if(kind==20.){
+ if(kind==20.||kind==63.){
    // Project by face so nosings, risers and narrow jambs keep the same grain.
    vec3 n=abs(cross(dFdx(world),dFdy(world)));
    vec2 uv=n.y>max(n.x,n.z)?p:vec2(n.x>n.z?world.z:world.x,world.y);
+   if(kind==63.){
+     // Pebbles embedded in a darker matrix, projected down the cut faces.
+     vec3 clasts=layerFinish(aggregate,uv/1.84,1.26,.91);
+     float value=dot(clasts,vec3(.28,.58,.14));
+     float crust=noiseAt(uv*4.)+.4*noiseAt(uv*19.);
+     float dry=smoothstep(.0,.46,world.y-vGrade+.14*(crust-.7));
+     return base*(.53+1.98*value+.37*crust)*mix(vec3(.48,.53,.39),vec3(1.),dry);
+   }
    vec3 mineral=layerFinish(castStone,uv/1.15,1.45,.9);
    // Splash line breaks up along the base. Vertical grime follows the grain
    // on risers and jambs, while horizontal treads keep their lighter finish.
@@ -519,7 +527,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float split=(1.-smoothstep(.001,.004+aa,abs(fault)))*min(1.,.013/aa);
    float grit=noiseAt(p*112.)-.5;
    float wear=1.+.43*age+.34*patchiness-.28*repair+.43*detail*grit;
-   wear-=.83*split*smoothstep(.32,.61,weather);
+   wear-=(kind==39.?.16:.83)*split*smoothstep(.32,.61,weather);
    float gritPatch=smoothstep(.59,.92,weather+.5*patchiness+.15*grit);
    float blend=clamp(.46+.72*age+.27*repair+.27*patchiness,.04,.96);
    vec3 asphalt=resurface(aggregate,p,blend,vec3(.92,.96,.98))*vec3(.62,.71,.845);

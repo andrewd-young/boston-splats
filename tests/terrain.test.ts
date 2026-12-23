@@ -170,3 +170,43 @@ test("stair approaches follow the cross slope and level out at both flights", ()
     }
   }
 });
+
+test("gable follows the upper wall and each projecting bay has a separate roof", () => {
+  for (const porch of ["single", "recessed", "paired", "open"]) {
+    const house = housePlan(
+      {
+        id: "sample",
+        ring: [
+          [1200, -3060],
+          [1212, -3060],
+          [1212, -3042],
+          [1200, -3042],
+        ],
+        top: 11,
+      },
+      { left: true, setback: 2, floors: 3, roof: "G", finish: "F", porch },
+    );
+    const shell = new Batch();
+    house.draw(shell, false);
+    const wall = -house.footprint[2][1];
+    const main: number[] = [],
+      caps: number[] = [];
+    for (let i = 0; i < shell.positions.length; i += 3) {
+      if (shell.courses[i + 2] !== finish.shingle) continue;
+      const x = shell.positions[i],
+        z = shell.positions[i + 2];
+      if (x < 1200 || x > 1212) main.push(z);
+      else if (z > wall + 0.9) caps.push(x);
+    }
+    assert.ok(Math.abs(Math.max(...main) - wall - 0.35) < 1e-6, porch);
+    assert.ok(
+      caps.some((x) => x > 1206),
+      porch,
+    );
+    if (porch === "paired" || porch === "open")
+      assert.ok(
+        caps.some((x) => x < 1206),
+        porch,
+      );
+  }
+});

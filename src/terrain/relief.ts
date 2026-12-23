@@ -251,6 +251,22 @@ export function relief(
     const k = index(i, j);
     distance[k] = Math.max(distance[k], 255 * f * f);
   });
+  // Canopy over the bank leaves a low, mossy floor. Reuse the litter
+  // channel only on planted cells, preserving all survey and walk heights.
+  for (const tree of sites) {
+    if (!tree.lawn || tree.kind !== "tree" || sample(distance, tree.x, tree.z) === 0) continue;
+    const a = (tree.x - left) / cell,
+      b = (tree.z - lo) / cell,
+      r = Math.min(5, tree.radius * 1.24) / cell;
+    for (let j = Math.max(0, Math.floor(b - r)); j <= Math.min(height - 1, b + r); j++)
+      for (let i = Math.max(0, Math.floor(a - r)); i <= Math.min(width - 1, a + r); i++) {
+        const k = index(i, j);
+        if (!distance[k] || !cover[k] || Math.hypot(i - a, j - b) > r * (0.83 + 0.17 * hash(i, j)))
+          continue;
+        zones[zone(k >> 12, i & 63, j & 63)] = 255;
+        cover[k] = Math.min(cover[k], 82);
+      }
+  }
   // Duplicate the right and upper samples for linear filtering on the GPU.
   for (let k = 0; k < length; k++) cover[k] *= 1 - (0.78 * distance[k]) / 255;
   for (let q = 0; q < pages.length; q++) {

@@ -195,7 +195,10 @@ export function signpost() {
   return m.build();
 }
 
-export function bench() {
+export function ironBench() {
+  return bench(true);
+}
+export function bench(slatted = false) {
   const m = new Model();
   m.block([0, 0.013, 0.09], [2.34, 0.056, 1.36], 0.013, 0xa18f7d, f.granite);
   for (const x of [-0.752, 0.752]) {
@@ -238,6 +241,20 @@ export function bench() {
       0.023,
       iron,
     );
+  }
+  if (slatted) {
+    for (let i = 0; i < 36; i++) {
+      const x = (i - 17.5) * 0.055;
+      m.block([x, 0.44, 0.015], [0.036, 0.038, 0.47], 0.005, iron, f.metal);
+      m.block([x, 0.702, -0.304], [0.036, 0.538, 0.038], 0.005, iron, f.metal, [-0.29, 0, 0]);
+    }
+    for (const [y, z] of [
+      [0.406, 0.21],
+      [0.41, -0.216],
+      [0.925, -0.404],
+    ])
+      m.block([0, y, z], [2, 0.046, 0.046], 0.006, iron, f.metal);
+    return m.build();
   }
   for (let i = 0; i < 11; i++) {
     const back = i >= 6,

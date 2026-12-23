@@ -1,5 +1,5 @@
 import { finish, frame, type Batch } from "../render/geometry.ts";
-import type { Pitch } from "../generation/pitches.ts";
+import { hoopPost, type Pitch } from "../generation/pitches.ts";
 import type { Point } from "../generation/geography.ts";
 
 export function drawPitch(
@@ -8,11 +8,26 @@ export function drawPitch(
   detail: (x: number, z: number, draw: (b: Batch) => void) => void,
 ) {
   const { ring, center, dx, dz, length, sport } = field;
+  if (sport === "baseball") {
+    // The mapped ring is the skinned infield. The first axis follows the first-base line.
+    batch.cap([field.infield], 0, 0xffc190, finish.packed);
+    const f = frame(batch, center, [center[0] + dx, center[1] + dz]);
+    const home = -length / 2 + 8,
+      base = home + 18.29;
+    for (const x of [home, base])
+      for (const z of [home, base])
+        f.box(x - 0.19, x + 0.19, 0, 0.06, z - 0.19, z + 0.19, 0xf3ebd8, finish.paint);
+    for (const d of [home, base]) {
+      f.box(home, base, 0, 0.009, d - 0.045, d + 0.045, 0xf3ebd8, finish.paint);
+      f.box(d - 0.045, d + 0.045, 0, 0.009, home, base, 0xf3ebd8, finish.paint);
+    }
+    return;
+  }
   const first = batch.positions.length;
   batch.cap(
     [field.infield],
     0,
-    sport === "basketball" ? 0x7e857a : 0xffffff,
+    field.ripple ? 0x39769c : sport === "basketball" ? 0x7e857a : 0xffffff,
     sport === "basketball"
       ? finish.coloredAsphalt
       : sport === "soccer_softball"
@@ -64,18 +79,8 @@ export function drawPitch(
     }
   }
   if (sport === "basketball") {
-    const count = field.width > 26 ? 2 : 1;
-    for (let i = 0; i < count; i++) {
-      const offset = field.width * ((i + 0.5) / count - 0.5);
-      const x = center[0] + dz * offset,
-        z = center[1] - dx * offset;
-      basketball(
-        batch,
-        [x, z],
-        [x + dx, z + dz],
-        Math.min(1, (length - 0.32) / 30, (field.width / count - 0.25) / 17),
-      );
-    }
+    for (const { x, z, scale } of field.courts)
+      basketball(batch, [x, z], [x + dx, z + dz], scale, field.ripple);
     return;
   }
   for (const side of [-1, 1]) {
@@ -127,7 +132,7 @@ export function drawPitch(
 }
 
 // Paint and hardware share the long axis of the court.
-export function basketball(batch: Batch, center: Point, axis: Point, scale = 1) {
+export function basketball(batch: Batch, center: Point, axis: Point, scale = 1, ripple = false) {
   const court = frame(batch, center, axis);
   const at = (u: number, y: number, d: number) => court.at(u * scale, y, d * scale);
   const box = (
@@ -162,19 +167,56 @@ export function basketball(batch: Batch, center: Point, axis: Point, scale = 1) 
     at(-15, 0.012, 8.5),
     at(15, 0.012, 8.5),
     at(15, 0.012, -8.5),
-    0x657f77,
+    ripple ? 0x559fba : 0x657f77,
     finish.coloredAsphalt,
   );
   line(-0.04, 0.04, -7.5, 7.5);
   circle(0, 0.019, 1.8, 0.075, white);
   for (const side of [-1, 1]) {
     const x = side * 14;
+    // Half rings open toward midcourt. The three-point arc is centred on the rim.
+    const arc = (
+      origin: number,
+      r: number,
+      width: number,
+      y: number,
+      color: number,
+      kind: number,
+    ) => {
+      const p = (i: number, radius: number) => {
+        const angle = Math.PI * (i / 36 - 0.5);
+        return at(origin - side * radius * Math.cos(angle), y, side * radius * Math.sin(angle));
+      };
+      for (let i = 0; i < 36; i++)
+        batch.quad(p(i, r), p(i, r + width), p(i + 1, r + width), p(i + 1, r), color, kind);
+    };
+    if (ripple) {
+      arc(x, 5.3, 2.2, 0.014, 0x337da6, finish.coloredAsphalt);
+      arc(x, 2.8, 2.5, 0.014, 0x72bace, finish.coloredAsphalt);
+      batch.quad(
+        at(x, 0.016, -2.45),
+        at(x, 0.016, 2.45),
+        at(side * 8.2, 0.016, 2.45),
+        at(side * 8.2, 0.016, -2.45),
+        0x255a83,
+        finish.coloredAsphalt,
+      );
+    }
     line(-14, 14, side * 7.5 - 0.04, side * 7.5 + 0.04);
     line(x - 0.04, x + 0.04, -7.5, 7.5);
     line(side * 8.2 - 0.04, side * 8.2 + 0.04, -2.45, 2.45);
     circle(side * 8.2, 0.019, 1.8, 0.075, white);
     for (const d of [-2.45, 2.45]) line(side * 11.1 - 2.9, side * 11.1 + 2.9, d - 0.04, d + 0.04);
-    box(x * 1.05 - 0.075, x * 1.05 + 0.075, 0, 3.4, -0.075, 0.075, 0x474d50, finish.metal);
+    box(
+      side * hoopPost - 0.075,
+      side * hoopPost + 0.075,
+      0,
+      3.4,
+      -0.075,
+      0.075,
+      0x474d50,
+      finish.metal,
+    );
     box(x - 1.2, x + 1.2, 3.31, 3.43, -0.065, 0.065, 0x474d50, finish.metal);
     const board = x - side * 1.2;
     box(board - 0.045, board + 0.045, 2.92, 4.02, -0.91, 0.91, white, finish.paint);
@@ -184,6 +226,9 @@ export function basketball(batch: Batch, center: Point, axis: Point, scale = 1) 
     for (const d of [-0.295, 0.295])
       box(face - 0.009, face + 0.009, 3.05, 3.54, d - 0.025, d + 0.025, 0x2e3635, finish.paint);
     const hoop = board - side * 0.365;
+    arc(hoop, 6, 0.075, 0.019, white, finish.paint);
+    for (const d of [-6.0375, 6.0375])
+      line(Math.min(x, hoop), Math.max(x, hoop), d - 0.0375, d + 0.0375);
     const rim = 0xcf4318;
     box(
       Math.min(board, hoop),

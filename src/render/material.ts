@@ -1,3 +1,4 @@
+import { responsivePlants } from "../vegetation/footsteps.ts";
 import * as terrain from "../terrain/grade.ts";
 import probeDirection from "../shaders/probe.glsl?raw";
 import { reflections } from "./reflections.ts";
@@ -284,6 +285,7 @@ export async function streetscape(map: District, light: Daylight) {
   foliage.map = leaves;
   foliage.alphaTest = 0.36;
   foliage.onBeforeCompile = (shader) => {
+    responsivePlants(shader);
     crownLighting(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
   };
   return {

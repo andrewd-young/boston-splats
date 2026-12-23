@@ -1,3 +1,4 @@
+import { responsivePlants } from "./footsteps.ts";
 import { limitToRange } from "../render/geometry.ts";
 import { viewer } from "../render/lod.ts";
 import { groundSkin, patchSize, samples } from "../terrain/skin.ts";
@@ -92,6 +93,7 @@ export function meadow(map: District, scene: T.Scene) {
   const clock = { value: 0 };
   const mat = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true });
   mat.onBeforeCompile = (shader) => {
+    responsivePlants(shader, true);
     shader.uniforms.clock = clock;
     shader.vertexShader =
       "uniform float clock;\n" + shader.vertexShader.replace("#include <begin_vertex>", bend);

@@ -671,7 +671,10 @@ test("shared amenity footprints keep support, collision and curb direction consi
       kind,
     );
   const { x, z } = profile.start;
-  for (let d = 0; d < 14; d += 0.1) assert.equal(map.walkFloor(x, z + d), 0);
+  for (let d = 0; d < 14; d += 0.1)
+    assert.equal(map.walkFloor(x + Math.tan(profile.start.yaw) * d, z + d, 0, 0.24), 0);
+  assert.equal(map.walkFloor(-167.2, -97.27), undefined);
+  assert.equal(map.floor(-167.2, -97.27), 0);
   const controls = map.sites.filter((s) => s.kind === "signal" || s.kind === "junction");
   for (const s of groups) {
     const [w, h] = s.footprint!,
@@ -1123,4 +1126,75 @@ test("Mission Hill street elevations retain their entrances and walls at both di
   const [a, b] = corner.ring;
   assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 22);
   assert.ok(map.houses.get(corner)!.support((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)! > 0);
+});
+
+test("Fitzgerald Park keeps the gateway and upper lawn clear between solid features", () => {
+  const park = map.landmarks.find((l) => l.id === "fitzgerald")!;
+  const [x, z] = park.anchor;
+  for (let d = -7; d < 2; d += 0.2) {
+    for (const u of [-1, 0, 1]) {
+      const a = x - 0.674 * u + 0.739 * d,
+        b = z + 0.739 * u + 0.674 * d;
+      assert.ok(map.onPath(a, b));
+      assert.notEqual(map.walkFloor(a, b, 0, 0.24), undefined);
+    }
+  }
+  for (const u of [-2.39, 2.39, 5.5])
+    assert.equal(map.floor(x - 0.674 * u, z + 0.739 * u), undefined);
+  assert.ok(!map.sites.some((s) => s.kind === "tree" && Math.hypot(s.x - 1074, s.z + 2704) < 20));
+  const rocks = map.sites.filter((s) => s.kind === "outcrop");
+  assert.ok(rocks.length > 20);
+  for (const s of rocks) {
+    assert.ok(!map.onPath(s.x, s.z));
+    assert.equal(map.walkFloor(s.x, s.z, 0, 0.24), undefined);
+  }
+  for (const s of park.sites!) assert.ok(!map.onPath(s.x, s.z), [s.kind, s.x, s.z].join());
+});
+test("Mission Church owns its roof and the three portal approaches follow the stone treads", () => {
+  const place = map.landmarks.find((l) => l.id === "mission-church")!;
+  assert.equal(place.lots.length, 1);
+  assert.ok(map.replaced(place.lots[0]));
+  const batch = new Batch();
+  place.asset(batch, { anchor: place.anchor, lots: place.lots, water: map.water });
+  assert.ok(batch.positions.every(Number.isFinite));
+  const [x, z] = place.anchor;
+  for (const u of [-4, 0, 4]) {
+    let last = 0;
+    for (let d = 12; d >= 0.85; d -= 0.05) {
+      const a = x + (u + d) * Math.SQRT1_2,
+        b = z + (u - d) * Math.SQRT1_2;
+      const y = map.walkFloor(a, b, last, 0.24);
+      assert.ok(y !== undefined && Math.abs(y - last) < 0.31, [u, d, y, last].join());
+      last = y;
+    }
+    assert.ok(last > 1.4);
+  }
+  assert.equal(map.floor(x, z), undefined);
+});
+
+test("Mission Hill Playground has a level court with a ball screen and an open paved sideline", () => {
+  const court = map.pitches.find((p) => p.id === "418998937")!;
+  assert.equal(court.sport, "basketball");
+  assert.equal(court.runs.length, 1);
+  assert.equal(map.walkFloor(...court.center), 0);
+  for (const p of court.ring) assert.equal(grade(...p), grade(...court.center));
+  const [x, z] = court.center;
+  for (const sign of [-1, 1]) {
+    const d = sign * 14.7;
+    assert.equal(map.walkFloor(x + court.dx * d, z + court.dz * d), undefined);
+  }
+  const offset = court.width / 2;
+  assert.equal(map.floor(x - court.dz * offset, z + court.dx * offset), undefined);
+  for (let i = 0; i < 23; i += 0.5) {
+    const u = x + court.dz * i,
+      v = z - court.dx * i;
+    assert.notEqual(map.walkFloor(u, v), undefined);
+    if (i > offset) assert.ok(contains(map.walkways, u, v));
+  }
+  assert.ok(map.pitches.some((p) => p.id === "418998938" && p.sport === "baseball"));
+  assert.ok(map.sites.some((s) => s.kind === "bench" && Math.hypot(s.x - x, s.z - z) < 16));
+  const b = new Batch();
+  drawPitch(b, court, () => {});
+  assert.ok(b.positions.every(Number.isFinite));
+  assert.ok(b.positions.some((y, i) => i % 3 === 1 && y > grade(x, z) + 4));
 });

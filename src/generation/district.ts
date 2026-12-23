@@ -1,3 +1,4 @@
+import { contacts } from "./contacts.ts";
 import { pathStairs, type PathStair } from "./pathStairs.ts";
 import { housePlan } from "../buildings/decker.ts";
 import { sidewalkInventory } from "./sidewalks.ts";
@@ -82,7 +83,10 @@ export function district(
         else stairs.set(key, [plan]);
       }
   }
-  const obstacles = new Map<string, Point[][]>();
+  const obstacles = new Map<
+    string,
+    { ring: Point[]; left: number; right: number; low: number; high: number }[]
+  >();
   const streetRows = rows(streets);
   const { runs: laneRuns, reserved } = lanePlan(rows(lanes));
   const rears = new Set(
@@ -159,15 +163,30 @@ export function district(
   function indexObstacle(ring: Point[], solid = [ring]) {
     const xs = ring.map((p) => p[0]),
       zs = ring.map((p) => p[1]);
+    const parts = solid.map((ring) => {
+      const u = ring.map((p) => p[0]),
+        v = ring.map((p) => p[1]);
+      return {
+        ring,
+        left: Math.min(...u),
+        right: Math.max(...u),
+        low: Math.min(...v),
+        high: Math.max(...v),
+      };
+    });
     for (let x = Math.min(...xs); x <= Math.max(...xs) + tileSize; x += tileSize)
       for (let z = Math.min(...zs); z <= Math.max(...zs) + tileSize; z += tileSize) {
         const key = tileKey(x, z);
         if (!obstacles.has(key)) obstacles.set(key, []);
-        obstacles.get(key)!.push(...solid);
+        obstacles.get(key)!.push(...parts);
       }
   }
   const blocked = (x: number, z: number) =>
-    obstacles.get(tileKey(x, z))?.some((r) => inside(x, z, r));
+    obstacles
+      .get(tileKey(x, z))
+      ?.some(
+        (r) => x >= r.left && x <= r.right && z >= r.low && z <= r.high && inside(x, z, r.ring),
+      );
   const groves: number[][] = [],
     treeRows: number[][] = [];
   const layers: Record<string, Polygon[]> = {};
@@ -191,14 +210,17 @@ export function district(
       continue;
     }
     if (kind === "turf") {
-      const open = args[2] === "open";
+      const fence = args[2] === "open" || args[2] === "sideline" ? args[2] : "closed";
+      const start = fence === "closed" ? 2 : 3;
+      const ripple = args[start] === "ripple";
       pitches.push(
         pitch(
           args[0],
           args[1],
-          points(args.slice(open ? 3 : 2).map(Number)),
+          points(args.slice(start + Number(ripple)).map(Number)),
           tracks.get(args[0]),
-          !open,
+          fence,
+          ripple,
         ),
       );
       continue;
@@ -531,10 +553,15 @@ export function district(
     if (
       vacant.has(sites[i]) ||
       onTurf(x, z) ||
-      ((kind === "tree" || kind === "globe" || kind === "lamp" || kind === "rack") &&
+      ((kind === "tree" ||
+        kind === "globe" ||
+        kind === "lamp" ||
+        kind === "rack" ||
+        kind === "planter") &&
         ramp(x, z) < 0) ||
       (kind === "tree" &&
-        (!local.allowParkTree(x, z) || local.landmarks.some((l) => l.overhead?.(x, z)))) ||
+        ((!sites[i].lawn && !local.allowParkTree(x, z)) ||
+          local.landmarks.some((l) => l.overhead?.(x, z)))) ||
       (sites[i].level === undefined && supports.some((l) => l.support?.(x, z) !== undefined))
     )
       sites.splice(i, 1);
@@ -555,7 +582,7 @@ export function district(
   for (const [record, kind, , , , variant] of fixtureRows)
     if (record === "amenity" && kind === "subway" && !profile.stationNames?.[+variant])
       throw Error("Missing station name for subway entrance " + variant);
-  const solidFixture = amenities(
+  amenities(
     sites,
     local.facades,
     fixtureRows,
@@ -572,6 +599,7 @@ export function district(
     onRoad,
   );
   planTrees(sites, spans, blocked, local.mixAt);
+  const contact = contacts(sites);
   // Stockades are centred on their pivot. Iron panels start at a post.
   for (const { kind, x, z, angle = 0, radius } of sites) {
     if (kind !== "stockade" && kind !== "fence" && kind !== "wirepanel" && kind !== "yardFence")
@@ -659,12 +687,16 @@ export function district(
     ramp,
     roadLevel,
     onRoad,
+    onPath,
     spans,
     floor,
     // The paving continues beneath equipment. Only movement and map arrivals
     // need to test the above-grade assembly.
-    walkFloor: (x: number, z: number, previous?: number) =>
-      solidFixture(x, z) ? undefined : floor(x, z, previous),
+    contact,
+    walkFloor(x: number, z: number, previous?: number, pad = 0.03) {
+      const y = floor(x, z, previous);
+      return y === undefined || contact(x, z, y, pad) ? undefined : y;
+    },
     terrain,
     pavement,
     profile,

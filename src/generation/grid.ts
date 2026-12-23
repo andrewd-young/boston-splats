@@ -73,8 +73,19 @@ export function streetGrid(
     panel(x - sign * s * 0.48, z + sign * c * 0.48, forward ? angle : angle + Math.PI);
     corners.push([x, z]);
   }
+  // Keep survey order where flares overlap. Only nearby rows can affect the height.
+  const rows = new Map<number, Point[]>();
+  const row = (z: number) => Math.floor(z / 16);
+  for (const corner of corners) {
+    for (let i = row(corner[1] - flare); i <= row(corner[1] + flare); i++) {
+      if (!rows.has(i)) rows.set(i, []);
+      rows.get(i)!.push(corner);
+    }
+  }
   function ramp(x: number, z: number) {
-    for (const [a, b] of corners) {
+    const nearby = rows.get(row(z));
+    if (!nearby) return 0;
+    for (const [a, b] of nearby) {
       const d = Math.max(Math.abs(x - a), Math.abs(z - b));
       if (d < flare) return roadLevel(x) * Math.min(1, (flare - d) / (flare - flat));
     }

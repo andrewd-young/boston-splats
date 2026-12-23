@@ -207,10 +207,38 @@ def polygons(file,kind,geometry):
             emit(file,'cut'+kind,list(hole.coords)[:-1])
 
 
+def mission_playground(file,lines,courts):
+    # The mapped play area includes the whole terrace. Fit the renovated court
+    # across its downhill edge, with the ball screen on the first sideline.
+    def at(u,d):
+        return (1018+(u+d)*2**-.5,-2357+(u-d)*2**-.5)
+    terrace=Polygon(lines['418998937'])
+    court=[at(8,72),at(42,72),at(42,91),at(8,91)]
+    emit(file,'turf',court[:3]+court,'418998937','basketball','sideline','ripple')
+    diamond=Polygon(lines['418998938'])
+    emit(file,'turf',[at(4,5),at(40,5),at(40,41)]+list(diamond.exterior.coords)[:-1],
+         '418998938','baseball','open')
+    outfield=Polygon([at(10,12),at(55,12),at(55,39),at(10,39)])
+    courts.extend([diamond.union(outfield),terrace.union(Polygon(court))])
+    # Smith path along the outfield and a fork around the Tremont lawn.
+    def path(radius,*coords):
+        return LineString([at(*p) for p in coords]).buffer(radius,quad_segs=3)
+    apron=union_all([terrace,Polygon(court).buffer(1.6,quad_segs=3),
+        path(1.55,(72,0),(71,34),(66,57),(59,70),(48,81)),
+        path(1.65,(49,99),(55,116),(56,119)),
+        path(1.8,(14,115),(17,125),(25,136),(25,148)),
+        path(1.8,(44,115),(40,126),(25,136)),
+        path(3.9,(20,142),(31,142))])
+    polygons(file,'walkway',apron.simplify(.12))
+
+
 def parkland(file,yards,roads,buildings,entries,houses,parcels):
     ways,lines,_ = osm_geometry([cache/'hill.osm',cache/'hill-north.osm'])
     parks,woods,play,paths = [],[],[],[]
     axes=[]
+    # The upper loop and east entrance have a broad, step-free asphalt walk.
+    summit={'354670424','354670425','354670426','1115313736','1115313737','1115313738'}
+    gate=LineString([(1164.06,-2687.6),(1157.78,-2693.32)]).buffer(2.72,cap_style='flat')
     services,lots,hospitals,fields,bus = [],[],[],[],[]
     # Include the museum lots on the older side of Huntington.
     limits=infill.union(box(488,-2050,685,-1805))
@@ -223,6 +251,7 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
             services.append((key,line,tags.get('service')))
         elif highway in ('path','footway','steps','cycleway') and tags.get('footway') not in ('sidewalk','crossing'):
             widths={'path':.78,'footway':1.1,'cycleway':1.65,'steps':1.42 if key=='469231857' else 1.2}
+            if key in summit: widths['path']=1.32
             path=path_surface(line,tags,widths)
             paths.append(path)
             if (highway!='cycleway' and tags.get('area')!='yes' and tags.get('ramp')!='yes'
@@ -245,7 +274,7 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
     public=union_all(parks)
     forest=union_all(woods)
     hospital=union_all(hospitals)
-    access=union_all(paths).intersection(infill)
+    access=union_all([*paths,gate]).intersection(infill)
     hard=parking(file,services,lots,hospital,limits,union_all(bus),
                  union_all([roads,buildings.buffer(.25),forest,public,access,entries]))
     hard=set_precision(hard.simplify(.15),.01)
@@ -255,6 +284,7 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
     walks=set_precision(walks.simplify(.16),.01)
     yards=yards.difference(access.difference(public).simplify(.16))
     courts=[]
+    mission_playground(file,lines,courts)
     for key,sport,poly in fields:
         if sport not in ('basketball','soccer') or not public.contains(poly) or poly.intersects(roads): continue
         rect=list(poly.minimum_rotated_rectangle.exterior.coords)[:4]
@@ -269,6 +299,7 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
     open_ground=yards.difference(planting).difference(walks)
     polygons(file,'lawn',open_ground.difference(union_all([p for _,s,p in fields if s=='basketball'])))
     polygons(file,'path',walks)
+    polygons(file,'walkBlocks',gate.intersection(walks))
     # Preserve walk direction before the pavement union loses its centerlines.
     # Stop at junctions so rails never span an intersecting footway.
     nodes=Counter(node for key,_,_,_ in axes for node in ways[key][0])
@@ -279,7 +310,7 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
             run=LineString(line.coords[start:i+1])
             start=i
             for part in get_parts(run.intersection(walks)):
-                if part.length<2: continue
+                if part.length<2 or key in summit: continue
                 pts=list(part.simplify(.32).coords)
                 for a,b in zip(pts,pts[1:]):
                     if Point(a).distance(Point(b))>=2:

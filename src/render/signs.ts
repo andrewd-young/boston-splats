@@ -4,7 +4,7 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 
 // The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
-const panelHeight = 21,
+const panelHeight = 20,
   shopHeight = 24;
 const panelStart = 16 * shopHeight,
   artStart = panelStart + 448;

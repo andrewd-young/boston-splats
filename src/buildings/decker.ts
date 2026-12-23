@@ -202,41 +202,48 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       } else if (models)
         plantBorder(models, front.at, "border:" + id, 0, w, back, -0.08, h, 0, true);
     }
-    const fascia = Math.max(projection, landing) + 0.27;
-    const wrap = home.roof === "G" && !flat && !home.garage;
-    const roofFront = wrap ? fascia : wall + 0.35;
-    if (!near && !flat) {
-      const top = (u: number, d: number) => at(u, eave, d);
-      batch.quad(
-        top(bay - half + (square ? 0 : 0.83), projection),
-        top(bay + half - (square ? 0 : 0.83), projection),
-        top(bay + half, bayBack),
-        top(bay - half, bayBack),
-        slate,
+    // The rake belongs to the upper wall. Give each projection its own
+    // shallow hip, with the back edge tucked against the main roof.
+    const roofFront = wall + 0.35;
+    function cap(start: number, end: number, back: number, front: number, bevel: number) {
+      const inset = Math.min((end - start) * 0.35, bevel + 0.38);
+      const a = at(start, eave, back),
+        b = at(start + bevel, eave, front);
+      const c = at(end - bevel, eave, front),
+        d = at(end, eave, back);
+      const h = eave + (home.roof === "G" ? 0.29 : 0.14);
+      const left = at(start + inset, h, back),
+        right = at(end - inset, h, back);
+      batch.quad(a, b, left, left, slate, finish.shingle);
+      batch.quad(b, c, right, left, slate, finish.shingle);
+      batch.quad(c, d, right, right, slate, finish.shingle);
+    }
+    if (!near && stacked) {
+      box(l - 0.12, r + 0.12, eave - 0.12, eave, wall, landing + 0.2, trim, finish.paintedWood);
+      cap(l - 0.12, r + 0.12, wall, landing + 0.2, 0);
+    }
+    if (!near && !flat && home.roof === "F") {
+      box(
+        -0.15,
+        width + 0.15,
+        eave - 0.48,
+        eave - 0.42,
+        wall,
+        wall + 0.15,
+        trim,
+        finish.paintedWood,
       );
-      if (home.roof === "F") {
+      for (let u = 0.18; u < width; u += 0.68)
         box(
-          -0.15,
-          width + 0.15,
-          eave - 0.48,
-          eave - 0.42,
+          u - 0.07,
+          u + 0.07,
+          eave - 0.44,
+          eave - 0.25,
           wall,
-          wall + 0.15,
+          wall + 0.18,
           trim,
           finish.paintedWood,
         );
-        for (let u = 0.18; u < width; u += 0.68)
-          box(
-            u - 0.07,
-            u + 0.07,
-            eave - 0.44,
-            eave - 0.25,
-            wall,
-            wall + 0.18,
-            trim,
-            finish.paintedWood,
-          );
-      }
     }
     if (!near) {
       face(0, width, bottom, 0, wall, 0x807970, finish.stone);
@@ -528,6 +535,14 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     }
     function drawBay(center: number, radius: number) {
       const bevel = square ? 0 : paired ? Math.min(0.83, radius - 0.53) : 0.83;
+      if (!near)
+        cap(
+          center - radius - 0.14,
+          center + radius + 0.14,
+          bayBack,
+          projection + 0.14,
+          bevel + (square ? 0 : 0.08),
+        );
       const fronts = [
         [center - radius, bayBack],
         [center - radius + bevel, projection],

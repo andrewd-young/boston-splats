@@ -74,6 +74,7 @@ export const finish = {
   panel: 60,
   paintedWood: 61,
   lattice: 62,
+  conglomerate: 63,
   packed: 56,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
@@ -282,6 +283,7 @@ export function frame(
       brick ||
       stone ||
       kind === finish.granite ||
+      kind === finish.conglomerate ||
       (kind >= finish.clapboard && kind <= finish.paintedWood) ||
       kind === finish.wood ||
       kind === finish.metal ||

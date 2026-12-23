@@ -73,8 +73,9 @@ const server = await createServer({
           window.visit = (view) => {
             const y = map.walkFloor(view.x, view.z, 0);
             if (y === undefined) throw Error("Invalid viewpoint " + view.id);
-            ({ x, z, yaw } = view);
-            level = eyeLevel = y;
+            const { x, z } = view;
+            yaw = view.yaw;
+            arrive(x, z, y);
             pitch = view.pitch ?? (view.pano ? 0.04 : -0.13);
             prepare(x, z);
           };

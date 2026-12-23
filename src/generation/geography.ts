@@ -100,8 +100,8 @@ export function random(id: string) {
     return n / 4294967296;
   };
 }
-function crossesRay(x: number, z: number, [a, b]: Point, [c, d]: Point) {
-  return b > z !== d > z && x < a + ((z - b) * (c - a)) / (d - b);
+function crossesRay(x: number, z: number, a: Point, b: Point) {
+  return a[1] > z !== b[1] > z && x < a[0] + ((z - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
 }
 export function inside(x: number, z: number, ring: Point[]) {
   let hit = false;
@@ -147,8 +147,8 @@ export function deck(spans: Span[], x: number, z: number, previous?: number) {
 // edges crossing its band. Keep polygons separate so overlaps still form a union.
 export function surfaceTest(polygons: MultiPolygon) {
   type Edge = [Point, Point];
-  const bands = new Map<number, Edge[][]>();
-  const band = (z: number) => Math.floor(z / 8);
+  const bands = new Map<number, { lo: number; hi: number; edges: Edge[] }[]>();
+  const band = (z: number) => Math.floor(z / 2);
   for (const polygon of polygons) {
     const rows = new Map<number, Edge[]>();
     for (const ring of polygon) {
@@ -165,15 +165,22 @@ export function surfaceTest(polygons: MultiPolygon) {
     }
     for (const [k, edges] of rows) {
       if (!bands.has(k)) bands.set(k, []);
-      bands.get(k)!.push(edges);
+      let lo = Infinity,
+        hi = -Infinity;
+      for (const [a, b] of edges) {
+        lo = Math.min(lo, a[0], b[0]);
+        hi = Math.max(hi, a[0], b[0]);
+      }
+      bands.get(k)!.push({ lo, hi, edges });
     }
   }
   return (x: number, z: number) => {
     const row = bands.get(band(z));
     if (!row) return false;
-    for (const edges of row) {
+    for (const { lo, hi, edges } of row) {
+      if (x < lo || x > hi) continue;
       let hit = false;
-      for (const [a, b] of edges) if (crossesRay(x, z, a, b)) hit = !hit;
+      for (const edge of edges) if (crossesRay(x, z, edge[0], edge[1])) hit = !hit;
       if (hit) return true;
     }
     return false;

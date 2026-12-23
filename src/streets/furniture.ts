@@ -1,3 +1,5 @@
+import { climbers } from "../vegetation/garden.ts";
+import type { Instances } from "../render/model.ts";
 import { blade, panelUV } from "../render/signs.ts";
 import { frame, finish, type Batch } from "../render/geometry.ts";
 import { grade, random, type Site } from "../generation/geography.ts";
@@ -6,6 +8,7 @@ export function furniture(
   batch: Batch,
   { kind, x, z, angle = 0, labels, radius, banner }: Site,
   waterLevel?: number,
+  models?: Instances,
 ) {
   const { box, at } = frame(batch, [x, z], [x + Math.sin(angle), z + Math.cos(angle)]);
   const rand = random(kind + x + "," + z);
@@ -173,6 +176,7 @@ export function furniture(
   } else if (kind === "wirepanel") {
     const n = Math.ceil(radius / 2.2),
       h = 0.97 + 0.22 * rand();
+    if (models) climbers(models, at, 0, radius, 0, h);
     const wood = rand() < 0.5 ? 0x897057 : 0x66584a;
     for (let i = 0; i <= n; i++) {
       const u = (radius * i) / n;
@@ -197,6 +201,7 @@ export function furniture(
     const d = side * 1.78;
     const h = 1.32 + rand() * 0.83;
     if (rand() < 0.74) {
+      if (models) climbers(models, at, -2.55, -0.19, d, h, true);
       for (const u of [-2.42, -1.37, -0.32])
         box(u - 0.035, u + 0.035, -0.04, h, d - 0.034, d + 0.034, wood, finish.timber);
       for (let y = 0.55; y < h; y += 0.26)
@@ -240,20 +245,6 @@ export function furniture(
         iron,
         finish.metal,
       );
-  } else if (kind === "reeds" || kind === "shrub") {
-    const h = kind === "shrub" ? 1.18 : 0.62;
-    for (let i = 0; i < 180; i++) {
-      const u = rand() * 2.3 - 1.15,
-        d = rand() * 0.65 - 0.32,
-        t = h * (0.3 + rand() * 0.87) * (1 - 0.4 * Math.abs(u));
-      batch.quad(
-        at(u - 0.014, 0, d),
-        at(u + 0.014, 0, d),
-        at(u + d * 0.56, t, d + 0.21),
-        at(u + d * 0.56, t, d + 0.21),
-        [0x788335, 0xa29a4c, 0x495f27][i % 3],
-      );
-    }
   } else if (kind === "boat" && waterLevel !== undefined) {
     const y = waterLevel - grade(x, z);
     for (const sign of [-1, 1]) {

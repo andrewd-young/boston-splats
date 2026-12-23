@@ -82,10 +82,10 @@ export function furnish(
         if (x < left || x > right || Math.sin(z * 0.123 + x * 0.12) < 0.16 || !open(x, z, 2.6))
           continue;
         const u = x + (contains(water, x + 0.45, z) ? -0.56 : 0.56);
-        if (contains(grass, u, z)) add("reeds", u, z, angle);
+        if (contains(grass, u, z)) add("reeds", u, z, angle, 0.85 + 0.52 * random("reed:" + z)());
       }
     }
-  for (const [x, z] of records("thicket")) if (open(x, z, 1)) add("shrub", x, z);
+  for (const [x, z] of records("thicket")) if (open(x, z, 1)) add("shrub", x, z, 0, 1.45);
   for (const [x, z, angle] of records("boat")) if (contains(water, x, z)) add("boat", x, z, angle);
 }
 

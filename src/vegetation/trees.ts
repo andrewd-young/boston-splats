@@ -1,3 +1,4 @@
+import { trunkRadius } from "../generation/trees.ts";
 import type { Instances } from "../render/model.ts";
 import { canopy, crownFill, foliageBounds, type distantFoliage } from "./leaves.ts";
 import { plantBed } from "./planting.ts";
@@ -5,7 +6,7 @@ import type { District } from "../generation/district.ts";
 import type { Daylight } from "../render/daylight.ts";
 import * as T from "three";
 import { limbs, skeleton } from "./skeleton.ts";
-import { random, type Site } from "../generation/geography.ts";
+import { grade, random, type Site } from "../generation/geography.ts";
 import { limb, trunkMesh } from "./wood.ts";
 import { Batch, frame } from "../render/geometry.ts";
 import { windField } from "../render/wind.ts";
@@ -47,13 +48,11 @@ export function* planting(
   const q = new T.Quaternion(),
     e = new T.Euler();
   for (const site of sites) {
-    const { x, z, radius, lawn } = site;
+    const { x, z, lawn } = site;
     const level = map.terrain.elevation(x, z);
     const { height, root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
     const upright = habit === "fastigiate";
-    const trunk =
-      site.trunkRadius ??
-      (upright ? 0.73 : 1) * radius * (lawn ? 0.081 : site.garden ? 0.049 : 0.069);
+    const trunk = trunkRadius(site);
     const leaf = random("leaf:" + x + "," + z);
     const branching = random("branches:" + x + "," + z);
     const warmth = upright ? 0.39 : habit === "column" ? 0.52 : habit === "vase" ? 0.78 : 1;
@@ -91,6 +90,7 @@ export function* planting(
       }
     }
     const bed = lawn || site.garden ? undefined : plantBed(wood, site, map, models);
+    const bank = lawn && map.terrain.shoreline(x, z) > 0.03;
     const roots = random("roots" + x + "," + z);
     for (let i = 0; i < 7 && (lawn || bed); i++) {
       const a = 6.28 * roots(),
@@ -108,6 +108,10 @@ export function* planting(
             Math.sin(a) * reach,
           ),
         );
+      if (bank) {
+        if (map.onPath(toe.x, -toe.z) || map.floor(toe.x, -toe.z) === undefined) continue;
+        toe.y += grade(toe.x, -toe.z) - grade(x, z) + 0.04;
+      }
       if (bed) {
         toe.x = T.MathUtils.clamp(toe.x, x + bed.l + 0.12, x + bed.r - 0.12);
         toe.z = T.MathUtils.clamp(toe.z, -z - bed.t + 0.12, -z - bed.b - 0.12);
@@ -124,7 +128,33 @@ export function* planting(
         trunk * 0.81,
         trunk * 0.41,
       );
-      limb(wood, flare, toe, trunk * 0.41, 0.017);
+      const tip = bank ? Math.min(0.068, trunk * 0.24) : 0.017;
+      limb(wood, flare, toe, trunk * 0.41, tip);
+      if (!bank) continue;
+      // Follow patches of exposed earth, burying the tips as the roots narrow.
+      let from = toe,
+        radius = tip;
+      for (let j = 1; j <= 4; j++) {
+        const angle = a + 0.65 * Math.sin(i * 5 + j * 1.8);
+        const u = from.x + 0.34 * Math.cos(angle),
+          v = -from.z - 0.34 * Math.sin(angle);
+        if (
+          !map.terrain.woodland(u, v) ||
+          !map.terrain.woodland(2 * u - from.x, 2 * v + from.z) ||
+          map.onPath(u, v) ||
+          map.floor(u, v) === undefined
+        )
+          break;
+        const end = new T.Vector3(
+          u,
+          grade(u, v) + map.terrain.elevation(u, v) + 0.016 - j * 0.006,
+          -v,
+        );
+        const width = tip * (1 - j * 0.22);
+        limb(wood, from, end, radius, width);
+        radius = width;
+        from = end;
+      }
     }
 
     for (let i = 0; i < 27; i++) {
@@ -132,6 +162,7 @@ export function* planting(
         r = 0.3 + roots() * (lawn ? 2.3 : 1.3),
         u = x + r * Math.sin(a),
         v = z + r * Math.cos(a);
+      if (bank && map.floor(u, v) === undefined) continue;
       if (!lawn && (Math.max(Math.abs(u - x), Math.abs(v - z)) < 0.84 || map.floor(u, v) !== 0))
         continue;
       const h = Math.max(map.terrain.elevation(u, v), map.pavement.elevation(u, v)) + 0.005;
@@ -274,7 +305,7 @@ export function distantTree(
 ) {
   const { root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
   root.y -= level + 0.03;
-  const trunk = site.trunkRadius ?? site.radius * 0.064;
+  const trunk = trunkRadius(site);
   limb(batch, root, fork, trunk, trunk * 0.69);
   for (const [i, tip] of tips.entries()) {
     limb(batch, fork, tip, trunk * 0.45, 0.018);

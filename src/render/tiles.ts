@@ -1,9 +1,10 @@
+import { outcrop } from "../terrain/outcrop.ts";
 import { tactile } from "../streets/tactile.ts";
 import { assembly, pushButton, permit } from "../streets/amenities.ts";
 import { spray } from "../terrain/spray.ts";
 import { utilityPole } from "../streets/service.ts";
 import { Instances, updateModel, shadowLayer } from "./model.ts";
-import { meter, rack, signpost, hydrant, bench, bin } from "../streets/hardware.ts";
+import { meter, rack, signpost, hydrant, bench, ironBench, bin } from "../streets/hardware.ts";
 import { transition, viewer, detailRange } from "./lod.ts";
 import { plantBed } from "../vegetation/planting.ts";
 import { distantFoliage, shadeFoliage } from "../vegetation/leaves.ts";
@@ -14,7 +15,7 @@ import type { lampKit } from "../streets/lamps.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
-import { understory, garden, bankPlants, cultivars } from "../vegetation/garden.ts";
+import { understory, garden, plantSite } from "../vegetation/garden.ts";
 import { Batch, finish, frame } from "./geometry.ts";
 import { xyz, tileKey, tileSize, type Wall, type Lot, type Site } from "../generation/geography.ts";
 import { frontage } from "../buildings/frontage.ts";
@@ -49,7 +50,7 @@ type Tile = {
 };
 import type { ground } from "../terrain/ground.ts";
 export function tiles(
-  details: ReturnType<typeof ground>["details"],
+  { details, fringe }: ReturnType<typeof ground>,
   map: District,
   start: { x: number; z: number },
   scene: T.Scene,
@@ -92,6 +93,7 @@ export function tiles(
     tile(center[0] / lot.ring.length, center[1] / lot.ring.length).roofs.push(lot);
   }
   for (const site of map.sites) tile(site.x, site.z).sites.push(site);
+  for (const site of fringe) tile(site.x, site.z).sites.push(site);
   const active = new Set<Planting>();
   // Share all surface uniforms with the ground, including late texture loads.
   function layer(far: boolean, range = detailRange) {
@@ -174,19 +176,7 @@ export function tiles(
           yield;
         }
         for (const site of t.sites) {
-          const plant =
-            site.kind === "rose" ? cultivars[site.variant ?? 0] : bankPlants.get(site.kind);
-          if (plant) {
-            const r = site.radius;
-            models.place(
-              plant,
-              xyz(site.x, site.level ?? map.terrain.elevation(site.x, site.z), site.z),
-              site.angle ?? site.x,
-              site.kind === "tuft" ? 0xffe7ad : 0xe1f3d1,
-              [r, r, r],
-            );
-            continue;
-          }
+          if (plantSite(models, map.terrain, site)) continue;
           if (site.parkingYaw !== undefined)
             models.place(permit, xyz(site.x, 0, site.z), site.parkingYaw);
           if (site.kind === "warning") {
@@ -221,7 +211,9 @@ export function tiles(
                   ? -(site.angle ?? 0)
                   : Math.PI / 2 - (site.angle ?? 0),
             );
-          const design = hardware.get(site.kind);
+          const design =
+            site.kind === "bench" && site.variant === 1 ? ironBench : hardware.get(site.kind);
+          if (site.kind === "outcrop") continue;
           if (site.footprint) assembly(models, panes, site);
           else if (design)
             models.place(
@@ -253,7 +245,7 @@ export function tiles(
             );
           } else if (site.kind === "car") parkedCar(models, site, map.roadLevel);
           else if (site.kind === "planter") plantBed(b, site, map, models);
-          else if (site.kind !== "boat") furniture(b, site);
+          else if (site.kind !== "boat") furniture(b, site, undefined, models);
         }
         const trees = t.sites.filter((s) => s.kind === "tree");
         // A map jump can abandon this scan at any yield. Publish the
@@ -349,6 +341,7 @@ export function tiles(
         for (const site of t.sites) {
           if (site.kind === "tree")
             distantTree(b, site, cards, map.terrain.elevation(site.x, site.z));
+          else if (site.kind === "outcrop") outcrop(fixed, site);
           else if (site.kind === "boat") furniture(fixed, site, map.profile.waterfront?.level);
         }
         t.base = attach(fixed, material);

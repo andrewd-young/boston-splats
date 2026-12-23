@@ -1,3 +1,4 @@
+import { motion } from "./motion.ts";
 import { streetMap } from "./map.ts";
 import { xyz } from "../generation/geography.ts";
 import type { District } from "../generation/district.ts";
@@ -9,30 +10,36 @@ export function walk(
   start: { x: number; z: number; yaw: number; pitch: number },
   prepare: (x: number, z: number) => void,
 ) {
-  let { x, z, yaw, pitch } = start,
-    level = map.walkFloor(x, z, 0) ?? 0;
-  let eyeLevel = level;
+  let { yaw, pitch } = start;
+  const { body, stop, arrive, advance } = motion(map);
+  arrive(start.x, start.z, map.walkFloor(start.x, start.z, 0) ?? 0);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const keys = new Set<string>();
   const atlas = streetMap(
     map,
-    () => ({ x, z, yaw }),
+    () => ({ x: body.x, z: body.z, yaw }),
     (u, v, y) => {
-      x = u;
-      z = v;
-      level = eyeLevel = y;
+      arrive(u, v, y);
       pitch = start.pitch;
-      prepare(x, z);
+      prepare(u, v);
     },
   );
+  function toggleMap() {
+    keys.clear();
+    stop();
+    stopLooking();
+    atlas.toggle();
+  }
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyM" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      keys.clear();
-      if (look !== undefined) stopLooking();
-      atlas.toggle();
+      toggleMap();
     } else if (!atlas.open && !e.repeat) keys.add(e.code);
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
-  window.addEventListener("blur", () => keys.clear());
+  window.addEventListener("blur", () => {
+    keys.clear();
+    stop();
+  });
   let look: number | undefined;
   function stopLooking() {
     if (look !== undefined && canvas.hasPointerCapture(look)) canvas.releasePointerCapture(look);
@@ -59,37 +66,11 @@ export function walk(
   return (dt: number) => {
     const f = +keys.has("KeyW") - +keys.has("KeyS"),
       r = +keys.has("KeyD") - +keys.has("KeyA");
-    const stride =
-        (dt * (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 14 : 8)) /
-        Math.max(1, Math.hypot(f, r)),
-      s = Math.sin(yaw),
+    const s = Math.sin(yaw),
       c = Math.cos(yaw);
-    function step(u: number, v: number) {
-      const y = map.walkFloor(u, v, level);
-      // Leave room for the camera near stone cheeks, rails and recessed
-      // entries. Check both axes to allow sliding along an angled frontage.
-      if (
-        y !== undefined &&
-        Math.abs(y - level) < 0.55 &&
-        map.walkFloor(u + 0.24, v, y) !== undefined &&
-        map.walkFloor(u - 0.24, v, y) !== undefined &&
-        map.walkFloor(u, v + 0.24, y) !== undefined &&
-        map.walkFloor(u, v - 0.24, y) !== undefined
-      ) {
-        x = u;
-        z = v;
-        level = y;
-      }
-    }
-    const steps = Math.ceil(stride / 0.25);
-    if (f || r)
-      for (let i = 0; i < steps; i++) {
-        step(x + (stride / steps) * (f * s + r * c), z);
-        step(x, z + (stride / steps) * (f * c - r * s));
-      }
-    eyeLevel += (level - eyeLevel) * (1 - Math.exp(-dt * 17));
-    camera.position.set(...xyz(x, eyeLevel + 1.8, z));
+    advance(dt, f * s + r * c, f * c - r * s, keys.has("ShiftLeft") || keys.has("ShiftRight"));
+    camera.position.set(...xyz(body.x, body.eye + 1.8 + (reduced.matches ? 0 : body.bob), body.z));
     camera.rotation.set(pitch, -yaw, 0, "YXZ");
-    return { x, z };
+    return body;
   };
 }

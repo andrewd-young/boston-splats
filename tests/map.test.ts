@@ -88,6 +88,7 @@ test("dragging moves the viewport without jumping, a subsequent tap selects the 
       grass: [],
       spans: [],
       roofs: [],
+      floor: () => 0,
       walkFloor: () => 0,
     } as unknown as District,
     () => ({ x: 0, z: 0, yaw: 0 }),

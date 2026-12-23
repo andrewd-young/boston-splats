@@ -57,3 +57,13 @@ test("rose cultivars change cane and blossom geometry reproducibly within the pl
   }
   assert.equal(shapes.size, cultivars.length);
 });
+
+test("sedge fans stay below the broad spray and clear of the flower swatch", () => {
+  const tuft = bankPlants.get("tuft")!();
+  const uv = tuft.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    assert.ok(uv.getX(i) * 1024 > 568);
+    assert.ok((1 - uv.getY(i)) * 1024 > 584);
+  }
+  tuft.dispose();
+});

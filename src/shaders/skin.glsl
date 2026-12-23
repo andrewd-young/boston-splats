@@ -34,6 +34,8 @@ vec3 groundColour(vec2 p,bool bare,vec3 habitat,vec3 terrainNormal,float verge){
   float grassMix=smoothstep(.36,.69,density+.23*fine-.16*relief-.16*verge);
   float wet=clamp(bank+.28*broad+.16*fine,0.,1.);
   float rock=bank*clamp(.64+.36*relief+.55*broad+.29*fine,0.,1.)*(1.-grassMix);
+  float shadedBank=leaves*smoothstep(.01,.56,bank);
+  rock*=1.-.92*shadedBank;
   float mowing=smoothstep(.38,.94,habitat.g*2.-1.);
   vec3 turf=layerFinish(grass,p/2.,.68,.96);
   vec2 roughSlope=slope;
@@ -66,6 +68,8 @@ vec3 groundColour(vec2 p,bool bare,vec3 habitat,vec3 terrainNormal,float verge){
     colour=mix(colour,mix(mulch*vec3(.57,.61,.64),fall*vec3(1.44,1.21,1.06),drift),weight);
     slope=mix(slope,mix(normalSlope(b.rg)*rot,normalSlope(a.rg),drift)*1.14,weight);
     finishRough=mix(finishRough,.57+.43*mix(b.b,a.b,drift),weight);
+    float cushion=smoothstep(-.41,.15,broad+.42*fine+.26*noiseAt(p*2.1));
+    colour=mix(colour,moss*1.37,shadedBank*cushion);
     metric=p;
   }
   colour=deposit(colour,p,.54*rock);

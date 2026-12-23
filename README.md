@@ -19,8 +19,8 @@ Open the local URL printed by the development server.
 
 | Control                            | Action                                                    |
 | ---------------------------------- | --------------------------------------------------------- |
-| **WASD**                           | Move at 8 m/s                                             |
-| **Shift** + **WASD**               | Move faster at 14 m/s                                     |
+| **WASD**                           | Walk at 2.2 m/s                                           |
+| **Shift** + **WASD**               | Run at 4.4 m/s                                            |
 | **Drag**                           | Look around                                               |
 | **T**                              | Show or hide the 24-hour time slider                      |
 | **[** / **]**                      | Step backward or forward 15 minutes, wrapping at midnight |
@@ -32,6 +32,8 @@ Open the local URL printed by the development server.
 | **Click on the map**               | Move to a street, path or bridge                          |
 | **Escape**                         | Close the map or time control                             |
 | **Reload the page**                | Return to Newbury Street                                  |
+
+Walk into a parked car or bench at an angle to slide along it. Grass and garden plants bend as you pass and spring back. Enable reduced motion on your device to turn off the slight rise and fall of the camera.
 
 **Explore East Fenway.** Press **M** and click the pale walk beside the long pool at **Science Plaza**. Follow the pool toward the dome, then cross Massachusetts Avenue to Westland Avenue. Hemenway Street continues past Gainsborough to Forsyth, near the Northeastern label.
 
@@ -47,7 +49,7 @@ Open the local URL printed by the development server.
 
 **Visit the Museum of Fine Arts.** Follow Huntington beyond the Northeastern platforms to the diagonal crossing at Forsyth Way and Parker Street. Follow the museum side of the avenue to the brick approach and climb the steps below the four columns.
 
-**Climb Mission Hill.** Follow Huntington past the MFA and Wentworth to Brigham Circle. Continue along the street-running Green Line past Fenwood Road to Mission Park, or cross to the striped awnings and stairs at One Brigham Circle. From Tremont, take Saint Alphonsus up to the long cream building at the bend in Calumet. Cross over to Hillside Street for the porch steps and head toward Parker Hill Avenue for the higher ridge. Follow Judge Street from Calumet to the gravel footway up to Parker Hill Avenue. Visit Fitzgerald Park off Tremont or walk past the fenced basketball courts and wooded slope at McLaughlin Playground. Look for the entrance arch opposite Bucknam Street on Fisher Avenue. The [stair planner](src/generation/pathStairs.ts) fits concrete flights and landings to mapped steps and steep Mission Hill park paths. For a shortcut, press **M** and zoom into the lower left around **Mission Hill**. See the [Mission Hill sources and rebuild steps](data/SOURCES.md#mission-hill).
+**Climb Mission Hill.** Follow Huntington past the MFA and Wentworth to Brigham Circle. Continue along the street-running Green Line past Fenwood Road to Mission Park, or cross to the striped awnings and stairs at One Brigham Circle. From Tremont, take Saint Alphonsus up to the long cream building at the bend in Calumet. Cross over to Hillside Street for the porch steps and head toward Parker Hill Avenue for the higher ridge. Follow Judge Street from Calumet to the gravel footway up to Parker Hill Avenue. Enter Kevin W. Fitzgerald Park through the stone gate on Saint Alphonsus Street. Follow the asphalt loop to the open lawn and the view of Mission Church, or descend past the quarry ledge toward Brigham Circle. On Tremont Street, climb the church steps to the three portals beneath the rose window. Follow the forked walk at Mission Hill Playground to the blue basketball court above the Smith Street ballfield. Continue past the fenced basketball courts and wooded slope at McLaughlin Playground. Look for the entrance arch opposite Bucknam Street on Fisher Avenue. The [stair planner](src/generation/pathStairs.ts) fits concrete flights and landings to mapped steps and steep Mission Hill park paths. For a shortcut, press **M** and zoom into the lower left around **Mission Hill**. See the [Mission Hill sources and rebuild steps](data/SOURCES.md#mission-hill).
 
 **Visit Prudential Center.** Follow Boylston Street west from Copley Square to the glass pavilion with the white canopy. The other entrance faces Huntington Avenue at Belvidere, near Christian Science Plaza. Both are exterior landmarks. The mall interior is closed to walking.
 
@@ -161,6 +163,8 @@ Set `frontage.planting` with `hedgeChance` and `spireChance` for garden beds and
 
 In Mission Hill, the [parcel compiler](scripts/hill_sites.py) estimates worn rear yards and leaf cover under trees and along fence lines. The `yardSoil` and `litter` polygons thin grass on existing turf. Litter takes priority where they overlap. Wooded park banks use the same leaf layer. The [planting generator](src/vegetation/garden.ts) adds low plants, curled leaves and twigs when nearby tiles load.
 
+The [bank generator](src/terrain/bank.ts) fits stone shelves to the water boundary. Reeds and sedges follow their slope where the bank meets planted ground. On land, the [planting generator](src/vegetation/garden.ts) places separate mixes on wet margins, lightly maintained grass and woodland litter. Near the water, tree crowns leave gaps in tall growth over moss and exposed roots. Garden vines follow wire panels and trellises. These colonies are inferred from terrain and cover. Their positions repeat when tiles reload.
+
 Set `lawnCare` between 0 and 1 on a neighborhood or section to blend rough grass with short, dense lawn. The last matching section with a value wins. The [terrain field](src/terrain/relief.ts) keeps cover independent of fixture leveling, preserves root wear and reserves loose stones for shorelines. [Contact shading](src/render/contact.ts) follows lawn outlines, fences and planting walls onto the surrounding paving.
 
 The [pitch compiler](scripts/pitches.py) runs during campus infill. It emits `turf` records for artificial soccer and American football pitches with a usable playing area. Each record holds the OSM ID, sport, optional `open` flag, three oriented playing corners and the site perimeter. At Clemente Field, `soccer_softball open` overlays two diamonds and leaves the perimeter clear. A preceding `track` record supplies the lane count and outer boundary. The [field planner](src/generation/pitches.ts) shares fence spans and gates with walking. The [renderer](src/terrain/pitch.ts) uses the fitted axes for goals and paint. Mesh wire streams with nearby ground. Other sports retain their existing ground treatment.
@@ -270,6 +274,6 @@ At Westland and Mass Ave, follow the concrete Church Park façade toward Edgerly
 
 [Grid corners](src/generation/grid.ts) trace both banks at the paint offsets and share a dropped landing with the walk mesh. Red warning panels and yellow platform edges use the same [tactile surface](src/streets/tactile.ts) in 60 cm modules. Their domes are filtered normal relief. Keep the top triangles facing upward so the sun shadow bias points away from the slab.
 
-The [street planner](src/generation/streets.ts) samples facing storefronts and parking sides before distributing meters, racks and parking notices. The [amenity planner](src/generation/amenities.ts) fits larger groups after forecourts, using the entry bays, adjacent walls, curb direction and space for a through walk. The map and walker use `walkFloor` for collision checks. `floor` still reports pavement under freestanding equipment.
+The [street planner](src/generation/streets.ts) samples facing storefronts and parking sides before distributing meters, racks and parking notices. The [amenity planner](src/generation/amenities.ts) fits larger groups after forecourts, using the entry bays, adjacent walls, curb direction and space for a through walk. The map and [walker](src/viewer/motion.ts) share a [spatial index](src/generation/contacts.ts) of solid props. It uses circles for posts and trunks and oriented boxes for cars, benches and larger assemblies. `floor` still reports pavement under freestanding equipment.
 
 Use `amenity kind x z yaw variant` in neighborhood fixture data for a curbside anchor. Supported kinds are `cycle`, `subway`, `bus` and `shelter`. Yaw is in radians with zero facing decreasing map z and π/2 facing increasing x. Subway variants index the profile’s station names. Other anchors use zero. Check the counts in `npm run audit:city` because the planner skips sites without enough space. The [models](src/streets/amenities.ts) reuse tile instances, filtered sign art and reflective glazing. Bike frames and wheels have a cheaper distant mesh. No feed or network connection is needed.

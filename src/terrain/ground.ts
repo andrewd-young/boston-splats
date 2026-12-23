@@ -12,7 +12,7 @@ import { sidewalk, wires } from "../streets/service.ts";
 import clip, { type MultiPolygon, type Polygon } from "polygon-clipping";
 import { type Batch, finish, frame } from "../render/geometry.ts";
 import type { District } from "../generation/district.ts";
-import { surfaceTest, grade, random } from "../generation/geography.ts";
+import { surfaceTest, grade, random, type Site } from "../generation/geography.ts";
 
 export function ground({
   courts,
@@ -285,10 +285,11 @@ export function ground({
           }
       });
     }
+  const fringe: Site[] = [];
   for (const rings of water)
     for (const ring of rings) {
       if (profile.waterfront && reflectiveWater.includes(rings)) {
-        bank(batch, ring, profile.waterfront.level, detail);
+        bank(batch, ring, profile.waterfront.level, detail, terrain.density, fringe);
         continue;
       }
       for (let i = 1; i < ring.length; i++) {
@@ -434,5 +435,5 @@ export function ground({
       }
   const onPath = surfaceTest(paths);
   drawCrossings(batch, spans, (x, z) => !onRoad(x, z) && !onPath(x, z));
-  return { batch, details };
+  return { batch, details, fringe };
 }

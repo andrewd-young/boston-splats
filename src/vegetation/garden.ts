@@ -1,13 +1,32 @@
 import { BufferGeometry, Float32BufferAttribute, Color } from "three";
 import type { FrontageStyle } from "../generation/neighborhood.ts";
-import { random, tileSize, xyz } from "../generation/geography.ts";
+import { random, tileSize, xyz, type Site } from "../generation/geography.ts";
 import { noise, type relief } from "../terrain/relief.ts";
 import { finish, type Batch } from "../render/geometry.ts";
 import type { Instances, Point3 } from "../render/model.ts";
 
-// The atlas holds a single leaf, two branching sprays and a sedge fan.
+// Pixel bounds in garden.webp, measured from the top left. The broad
+// spray crosses the halfway line above the sedge. Keep a transparent gutter.
+const atlas = [
+  [4, 4, 508, 508], // leaf
+  [580, 32, 956, 566], // broad spray
+  [56, 568, 456, 1024], // fern
+  [616, 608, 984, 1020], // sedge
+] as const;
+
 // Bend each along its length and fold across the midrib for side views.
-function plant(id: string, blossom?: number) {
+type WildForm = {
+  tile: number;
+  sprays: number;
+  reach: number;
+  height: number;
+  bow: number;
+  width: number;
+  color: number;
+  seedHead?: number;
+  flowers?: number;
+};
+function plant(id: string, blossom?: number, wild?: WildForm) {
   const rand = random(blossom ? id + blossom : id);
   const points: number[] = [],
     colors: number[] = [],
@@ -20,6 +39,9 @@ function plant(id: string, blossom?: number) {
     uv.push(u, v);
     return points.length / 3 - 1;
   }
+  // Opaque patch for stems, seeds and petals.
+  const solid = (x: number, y: number, z: number, light: number) =>
+    vertex(x, y, z, 544 / 1024, 1 - 556 / 1024, light);
   function spray(
     tile: number,
     x: number,
@@ -34,7 +56,8 @@ function plant(id: string, blossom?: number) {
   ) {
     const dx = Math.cos(a),
       dz = Math.sin(a);
-    const steps = tile === 0 ? (blossom ? 3 : 5) : 2;
+    const [left, top, right, bottom] = atlas[tile];
+    const steps = tile === 0 && !wild ? (blossom ? 3 : 5) : 2;
     const twist = (rand() - 0.5) * 0.74;
     for (let j = 0; j <= steps; j++) {
       const t = j / steps,
@@ -46,8 +69,8 @@ function plant(id: string, blossom?: number) {
           x + dx * u - dz * w,
           b + w * twist + Math.abs(w) * 0.28,
           z + dz * u + dx * w,
-          tile === 3 ? 0.782 + s * 0.21 : ((tile % 2) + 0.5 + s * 0.49) / 2,
-          (1 - Math.floor(tile / 2) + 0.01 + 0.98 * t) / 2,
+          (left + ((right - left) * (s + 1)) / 2) / 1024,
+          1 - (bottom + (top - bottom) * t) / 1024,
           value * (0.42 + 0.64 * t) * (s === 0 ? 0.87 : 1),
         );
         if (j && s > -1) indices.push(k - 4, k - 3, k, k - 4, k, k - 1);
@@ -56,7 +79,81 @@ function plant(id: string, blossom?: number) {
   }
   const spire = id === "spire",
     hedge = id === "square";
-  if (id === "fern") {
+  if (wild) {
+    // Small companions use only a few folded sprays. Vary the leaf angle
+    // from upright in the centre to arching outwards at the edge.
+    tint.setHex(wild.color);
+    for (let i = 0; i < wild.sprays; i++) {
+      const f = (i + 0.5) / wild.sprays;
+      spray(
+        wild.tile,
+        0,
+        0,
+        0,
+        2.4 * i + rand() * 0.42,
+        wild.reach * (0.15 + f),
+        wild.height * (1 - 0.78 * f),
+        wild.bow * f,
+        wild.width * (0.8 + 0.4 * rand()),
+        1.24 + 0.5 * rand(),
+      );
+    }
+    if (wild.seedHead || wild.flowers) {
+      for (let i = 0; i < 3; i++) {
+        const x = (rand() - 0.5) * 0.53,
+          z = (rand() - 0.5) * 0.53,
+          h = wild.height * (0.83 + 0.36 * rand());
+        tint.setHex(0x787939);
+        for (const axis of [0, 1]) {
+          const k = points.length / 3;
+          for (const t of [0, 1.12])
+            for (const sign of [-1, 1])
+              solid(
+                x * t + axis * 0.006 * sign,
+                h * t,
+                z * t + (1 - axis) * 0.006 * sign,
+                0.58 + t * 0.58,
+              );
+          indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+        }
+        if (wild.seedHead) {
+          tint.setHex(wild.seedHead);
+          const base = solid(x * 0.94, h * 0.94, z * 0.94, 0.68);
+          const tip = solid(x * 1.12, h * 1.12, z * 1.12, 1.24);
+          for (let j = 0; j < 5; j++) {
+            const a = (j * 2 * Math.PI) / 5;
+            for (const t of [0.965, 1.095])
+              solid(x * t + 0.014 * Math.sin(a), h * t, z * t + 0.014 * Math.cos(a), t);
+            const l = base + 2 + j * 2,
+              r = base + 2 + ((j + 1) % 5) * 2;
+            indices.push(base, r, l, l, r, l + 1, l + 1, r, r + 1, l + 1, r + 1, tip);
+          }
+        }
+        // A tapering spiral of cupped flowers catches the light on both sides.
+        if (wild.flowers) {
+          tint.setHex(wild.flowers);
+          for (let j = 0; j < 15; j++) {
+            const f = j / 15,
+              t = 0.83 + 0.31 * f,
+              a = j * 2.4 + i;
+            const r = 0.052 - 0.032 * f;
+            const k = points.length / 3;
+            solid(x * t, h * t, z * t, 0.56);
+            for (let m = 0; m < 4; m++) {
+              const u = a + (m - 1.5) * 0.39;
+              solid(
+                x * t + r * Math.cos(u),
+                h * t + r * (m === 1 || m === 2 ? 0.8 : 0.35),
+                z * t + r * Math.sin(u),
+                1 + rand() * 0.72,
+              );
+              if (m) indices.push(k, k + m, k + m + 1);
+            }
+          }
+        }
+      }
+    }
+  } else if (id === "fern") {
     for (let i = 0; i < 12; i++) {
       const a = i * 2.4 + rand() * 0.3,
         f = i / 12;
@@ -127,9 +224,6 @@ function plant(id: string, blossom?: number) {
     }
     if (bloom) {
       const color = id === "blue" ? 0x9dacf5 : (blossom ?? 0xfff2d0);
-      // Opaque patch of the atlas for flower stems and small cupped florets.
-      const petal = (x: number, y: number, z: number, l: number) =>
-        vertex(x, y, z, 544 / 1024, 1 - 556 / 1024, l);
       const stems = blossom ? 5 + Math.floor(4 * rand()) : 5;
       for (let j = 0; j < stems; j++) {
         const a = j * 2.4 + (blossom ? rand() * 0.8 : 0),
@@ -138,10 +232,10 @@ function plant(id: string, blossom?: number) {
           z = r * Math.sin(a),
           y = blossom ? 0.51 + rand() * 0.34 - 0.35 * r : 0.63 - 0.039 * j + 0.09 * rand();
         tint.setHex(0x637338);
-        const base = petal(-0.006, 0, 0, 0.4);
-        petal(0.006, 0, 0, 0.4);
-        petal(x + 0.005, y, z, 1);
-        petal(x - 0.005, y, z, 1);
+        const base = solid(-0.006, 0, 0, 0.4);
+        solid(0.006, 0, 0, 0.4);
+        solid(x + 0.005, y, z, 1);
+        solid(x - 0.005, y, z, 1);
         indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
         if (blossom) {
           // Two sprays of leaflets per cane and a cupped spiral of petals.
@@ -169,7 +263,7 @@ function plant(id: string, blossom?: number) {
             function edge(angle: number, d: number, h: number, light: number) {
               const u = d * size * Math.cos(angle),
                 v = d * size * Math.sin(angle);
-              return petal(x + u, y + h * size + tilt * u, z + v, light);
+              return solid(x + u, y + h * size + tilt * u, z + v, light);
             }
             const k = edge(t, 0, -0.42, 0.32);
             edge(t - 0.83, f, 0.38 - 0.3 * f, 0.78);
@@ -189,10 +283,10 @@ function plant(id: string, blossom?: number) {
             pz = z + 0.085 * u * Math.sin(angle),
             py = y + 0.09 * v;
           const light = 0.58 + 0.38 * v + 0.36 * rand();
-          const k = petal(px, py, pz, light * 0.65);
+          const k = solid(px, py, pz, light * 0.65);
           for (let m = 0; m < 4; m++) {
             const t = m * 1.571 + angle;
-            petal(px + 0.033 * Math.cos(t), py + 0.032 * rand(), pz + 0.033 * Math.sin(t), light);
+            solid(px + 0.033 * Math.cos(t), py + 0.032 * rand(), pz + 0.033 * Math.sin(t), light);
             indices.push(k, k + 1 + ((m + 1) % 4), k + 1 + m);
           }
         }
@@ -223,13 +317,6 @@ export const cultivars = [
     (color) => () => plant("rose", color),
   ),
 ];
-export const bankPlants = new Map([
-  ["tuft", grass],
-  ["rose", rose],
-  ["yew", yew],
-  ["shrub", shrub],
-  ["hedge", hedge],
-]);
 // Each address gets a coordinated mix. Repeat in drifts, with a shorter
 // edge along the walk and taller specimens toward the building.
 const mixes = [
@@ -320,6 +407,262 @@ export function garden(
 }
 
 const fern = () => plant("fern");
+function wild(id: string, form: WildForm) {
+  return () => plant(id, undefined, form);
+}
+const rush = wild("rush", {
+  tile: 3,
+  sprays: 5,
+  reach: 0.33,
+  height: 1.03,
+  bow: 0.23,
+  width: 0.19,
+  color: 0xc7d99b,
+  seedHead: 0x714427,
+});
+const bent = wild("bent", {
+  tile: 3,
+  sprays: 3,
+  reach: 0.48,
+  height: 0.58,
+  bow: 0.68,
+  width: 0.19,
+  color: 0xede1a5,
+  seedHead: 0xd3b46a,
+});
+const sedge = wild("sedge", {
+  tile: 3,
+  sprays: 4,
+  reach: 0.56,
+  height: 0.52,
+  bow: 0.62,
+  width: 0.26,
+  color: 0xbad685,
+});
+const rosette = wild("rosette", {
+  tile: 0,
+  sprays: 6,
+  reach: 0.43,
+  height: 0.34,
+  bow: 0.46,
+  width: 0.13,
+  color: 0x9fcfad,
+});
+const bramble = wild("bramble", {
+  tile: 1,
+  sprays: 5,
+  reach: 0.57,
+  height: 0.57,
+  bow: 0.4,
+  width: 0.24,
+  color: 0x9dcc87,
+});
+const sapling = wild("sapling", {
+  tile: 1,
+  sprays: 4,
+  reach: 0.29,
+  height: 1.13,
+  bow: 0.29,
+  width: 0.21,
+  color: 0xbce489,
+});
+const frond = wild("frond", {
+  tile: 2,
+  sprays: 4,
+  reach: 0.52,
+  height: 0.5,
+  bow: 0.77,
+  width: 0.13,
+  color: 0x96d88b,
+});
+const runner = wild("runner", {
+  tile: 1,
+  sprays: 3,
+  reach: 0.46,
+  height: 0.18,
+  bow: 0.32,
+  width: 0.15,
+  color: 0xd6e292,
+});
+export const bankPlants = new Map([
+  ["tuft", grass],
+  ["reeds", rush],
+  ["sedge", sedge],
+  ["rose", rose],
+  ["yew", yew],
+  ["shrub", shrub],
+  ["hedge", hedge],
+]);
+const dock = wild("dock", {
+  tile: 0,
+  sprays: 5,
+  reach: 0.23,
+  height: 0.67,
+  bow: 0.47,
+  width: 0.09,
+  color: 0xc1cf77,
+});
+const pickerel = wild("pickerel", {
+  tile: 0,
+  sprays: 6,
+  reach: 0.37,
+  height: 0.78,
+  bow: 0.52,
+  width: 0.095,
+  color: 0x94c7b4,
+  flowers: 0x9087ee,
+});
+const goldenrod = wild("goldenrod", {
+  tile: 2,
+  sprays: 4,
+  reach: 0.32,
+  height: 0.74,
+  bow: 0.54,
+  width: 0.11,
+  color: 0xcde69f,
+  flowers: 0xffca48,
+});
+const ironweed = wild("ironweed", {
+  tile: 2,
+  sprays: 6,
+  reach: 0.39,
+  height: 0.82,
+  bow: 0.54,
+  width: 0.12,
+  color: 0x99cd87,
+  flowers: 0xe254a9,
+});
+const woods = [fern, grass, frond, bramble, runner, sapling, rosette, sedge, bent, dock];
+const margin = [rush, grass, rush, sedge, bramble, frond, bent, rosette, sapling, goldenrod];
+const wetland = [sedge, grass, rush, pickerel, ironweed, bramble, dock, grass, bramble];
+type Field = ReturnType<typeof relief>;
+
+function space(field: Field, u: number, v: number) {
+  return (
+    field.density(u, v) >= 0.065 &&
+    field.density(u - 0.52, v) > 0 &&
+    field.density(u + 0.52, v) > 0 &&
+    field.density(u, v - 0.52) > 0 &&
+    field.density(u, v + 0.52) > 0
+  );
+}
+
+// The compiler samples bank plantings at regular intervals.
+// Follow the local shore tangent, varying the length and depth of each drift.
+export function plantSite(models: Instances, field: Field, site: Site) {
+  const { kind, x, z, radius } = site;
+  const design = kind === "rose" ? cultivars[site.variant ?? 0] : bankPlants.get(kind);
+  if (!design) return false;
+  if (
+    site.level === undefined &&
+    (kind === "tuft" || kind === "shrub" || kind === "reeds") &&
+    field.shoreline(x, z) > 0.035
+  ) {
+    if (field.woodland(x, z)) return true;
+    const rand = random("drift:" + x + "," + z);
+    const bearing = Math.atan2(
+      field.shoreline(x, z + 0.5) - field.shoreline(x, z - 0.5),
+      field.shoreline(x + 0.5, z) - field.shoreline(x - 0.5, z),
+    );
+    const dx = Math.cos(bearing),
+      dz = Math.sin(bearing);
+    const vigor = noise(x * 0.13 + 43, z * 0.13);
+    const count = 6 + Math.floor(14 * vigor * vigor + rand() * 3);
+    const dominant = Math.floor(wetland.length * noise(x * 0.11, z * 0.11 + 47));
+    for (let i = 0; i < count; i++) {
+      const along = (rand() - 0.5) * (1.4 + vigor * 1.85),
+        depth = rand() * 1.48 - 0.82;
+      const u = x + dz * along + dx * depth,
+        v = z - dx * along + dz * depth;
+      if (field.woodland(u, v) || !space(field, u, v)) continue;
+      const edge = field.shoreline(u, v);
+      const plant =
+        edge < 0.35
+          ? rand() < 0.5
+            ? frond
+            : bramble
+          : rand() < 0.66
+            ? wetland[dominant]
+            : wetland[Math.floor(rand() * wetland.length)];
+      const size = (0.76 + 0.5 * rand()) * (0.8 + vigor * 0.63);
+      models.place(
+        plant,
+        xyz(u, field.elevation(u, v) - 0.025, v),
+        rand() * 6.28,
+        rand() < 0.45 ? 0xf6e9ac : 0xe4ffd7,
+        [size, Math.min(plant === rush ? 1.38 : 1.84, size * (0.68 + rand() * 0.64)), size],
+      );
+    }
+    // A low skirt of spreading vegetation softens the exposed roots.
+    const cover = rand() < 0.5 ? runner : sedge;
+    for (let i = 0; i < count; i++) {
+      const along = (rand() - 0.5) * 2.8,
+        depth = rand() * 1.4 - 0.96;
+      const u = x + dz * along + dx * depth,
+        v = z - dx * along + dz * depth;
+      if (field.woodland(u, v) || !space(field, u, v)) continue;
+      const s = 0.62 + rand() * 0.72;
+      models.place(cover, xyz(u, field.elevation(u, v) - 0.015, v), rand() * 6.28, 0xcddd89, [
+        s,
+        0.56 * s,
+        s,
+      ]);
+    }
+  } else {
+    models.place(
+      design,
+      xyz(x, site.level ?? field.elevation(x, z), z),
+      site.angle ?? x,
+      kind === "tuft" ? 0xffe7ad : 0xe1f3d1,
+      [radius, radius, radius],
+    );
+  }
+  return true;
+}
+
+// Climb the actual rails. Restrict tendrils to the supported run so
+// paths and openings between panels stay clear.
+export function climbers(
+  models: Instances,
+  at: (u: number, y: number, d: number) => Point3,
+  start: number,
+  end: number,
+  depth: number,
+  height: number,
+  trellis = false,
+) {
+  const [x, , z] = at(start, 0, depth);
+  const rand = random("vine:" + x + "," + z);
+  if (!trellis && rand() < 0.43) return;
+  const center = start + (0.2 + rand() * 0.6) * (end - start);
+  const width = Math.min((end - start) * 0.41, 0.46 + rand() * 1.18);
+  const tint = rand() < 0.5 ? 0xddf397 : 0xb2e08d;
+  const flowers = rand() < 0.5 ? goldenrod : ironweed;
+  for (let u = center - width; u <= center + width; u += 0.36) {
+    if (u < start + 0.25 || u > end - 0.25) continue;
+    const top = height * (1.12 - 0.51 * ((u - center) / width) ** 2);
+    for (let y = 0; y < top; y += 0.32) {
+      const size = 0.51 + rand() * 0.24;
+      models.place(bramble, at(u + 0.11 * Math.sin(y * 4), y, depth), rand() * 6.28, tint, [
+        size,
+        size * 1.55,
+        size,
+      ]);
+    }
+    if (trellis || top > height)
+      models.place(runner, at(u, height - 0.08, depth), rand() * 6.28, 0xfaff94, [0.83, 1.3, 0.83]);
+    if (!trellis)
+      models.place(
+        rand() < 0.25 ? flowers : sedge,
+        at(u, 0, depth + 0.18),
+        rand() * 6.28,
+        0xf5fbb7,
+        [0.66, 0.83, 0.66],
+      );
+  }
+}
+
+const meadow = [bent, sedge, runner, frond, goldenrod];
 const leafTints = [0x976331, 0x886042, 0xaf8047, 0x705339, 0x735833, 0x9b8a4b];
 
 // Compile only the tile being loaded. The ground atlas owns the woodland
@@ -327,7 +670,7 @@ const leafTints = [0x976331, 0x886042, 0xaf8047, 0x705339, 0x735833, 0x9b8a4b];
 export function understory(
   models: Instances,
   batch: Batch,
-  terrain: ReturnType<typeof relief>,
+  terrain: Field,
   cx: number,
   cz: number,
 ) {
@@ -338,34 +681,54 @@ export function understory(
     for (let j = -half; j < half; j += 2) {
       const x = cx + i + 0.18 + 1.64 * jitter(),
         z = cz + j + 0.18 + 1.64 * jitter();
-      if (!terrain.woodland(x, z)) continue;
-      const rand = random("litter:" + (cx + i) + "," + (cz + j));
+      const woodland = terrain.woodland(x, z);
+      const wet = terrain.shoreline(x, z) > 0.035;
+      const bank = !woodland && wet;
       const patch = noise(x * 0.21, z * 0.21);
-      // Colonies share a dominant plant and taper to smaller shoots.
-      const count = patch > 0.65 ? 9 : patch > 0.51 ? 4 : 0;
-      const colony = rand();
-      const reach = 0.52 + 0.52 * rand();
+      if (!woodland && !bank) {
+        // Habitat codes above 128 carry lawn care. Avoid bare yards, playing
+        // fields and maintained lawns, and leave open meadow between drifts.
+        const care = terrain.habitat(x, z);
+        if (care <= 128 || care > 168 || patch < 0.73) continue;
+      }
+      const palette = woodland ? woods : bank ? margin : meadow;
+      // Keep gaps between colonies and denser growth in sheltered patches.
+      let count = 4;
+      if (woodland) count = wet ? 0 : Math.max(0, Math.min(20, Math.round((patch - 0.2) * 38)));
+      else if (bank) count = patch > 0.58 ? 12 : patch > 0.32 ? 7 : 2;
+      if (!woodland && !count) continue;
+      const scatter = random("wild:" + (cx + i) + "," + (cz + j));
+      const colony = scatter(),
+        reach = 0.75 + 0.61 * scatter();
       for (let n = 0; n < count; n++) {
-        const radius = Math.sqrt(n / count);
-        const angle = n * 2.4 + colony * 6.28 + rand() * 0.5;
+        const radius = Math.sqrt(n / count),
+          angle = n * 2.4 + colony * 6.28 + scatter() * 0.5;
         const u = x + reach * radius * Math.cos(angle),
           v = z + reach * radius * Math.sin(angle);
-        if (
-          !terrain.woodland(u, v) ||
-          !terrain.woodland(u - 0.37, v - 0.37) ||
-          !terrain.woodland(u + 0.37, v + 0.37)
-        )
-          continue;
-        const scale = (0.85 + 0.55 * rand()) * (1 - 0.58 * radius),
-          kind = rand() < 0.78 ? colony : rand();
+        if (woodland) {
+          if (
+            !terrain.woodland(u, v) ||
+            !terrain.woodland(u - 0.37, v - 0.37) ||
+            !terrain.woodland(u + 0.37, v + 0.37)
+          )
+            continue;
+        } else {
+          if (bank && (terrain.shoreline(u, v) < 0.035 || terrain.woodland(u, v))) continue;
+          if (!space(terrain, u, v)) continue;
+        }
+        const kind = scatter() < 0.72 ? colony : scatter();
+        const design = palette[Math.floor(kind * palette.length)];
+        const scale = (bank ? 1.52 : 1.14) * (0.85 + 0.54 * scatter()) * (1 - 0.49 * radius);
         models.place(
-          kind < 0.64 ? fern : kind < 0.92 ? grass : hosta,
-          root(u, v, -0.02),
-          rand() * 6.28,
-          rand() < 0.4 ? 0xd9dd91 : 0xe0faba,
-          [scale, scale * (0.48 + rand() * 0.49), scale],
+          design,
+          root(u, v, -0.018),
+          scatter() * 6.28,
+          scatter() < 0.33 ? 0xf1e0a2 : 0xdaf6c4,
+          [scale, scale * (0.68 + 0.44 * scatter()), scale],
         );
       }
+      if (!woodland) continue;
+      const rand = random("litter:" + (cx + i) + "," + (cz + j));
       // Raised folds catch grazing light above the photographed litter.
       for (let n = 0; n < 3; n++) {
         const u = x + rand() - 0.5,

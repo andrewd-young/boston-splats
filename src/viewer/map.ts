@@ -1,3 +1,5 @@
+import { hasClearance } from "./motion.ts";
+import { bodyRadius } from "../generation/contacts.ts";
 import type { TransitRoute } from "../generation/neighborhood.ts";
 import { viewport } from "./viewport.ts";
 import type { District } from "../generation/district.ts";
@@ -85,7 +87,15 @@ export function streetMap(
     for (const p of map.parking ?? []) polygon(p, "#b9b7ae");
     for (const p of map.roads) polygon(p, "#ffffff");
     for (const p of map.walkways ?? []) polygon(p, "#fff8eb");
-    for (const p of map.turf ?? []) polygon(p, "#94b998");
+    for (const field of map.pitches ?? [])
+      polygon(
+        [field.ring],
+        field.sport === "basketball"
+          ? "#64a4bf"
+          : field.sport === "baseball"
+            ? "#d8ad81"
+            : "#94b998",
+      );
     for (const p of map.grass) polygon(p, "#adc7a2");
     for (const p of map.water) polygon(p, "#a4cddb");
     for (const place of map.profile.landmarks ?? [])
@@ -268,9 +278,10 @@ export function streetMap(
         const a = (j * Math.PI) / 8,
           u = x + r * Math.sin(a),
           v = z + r * Math.cos(a);
-        const y = map.walkFloor(u, v);
+        const y = map.walkFloor(u, v, undefined, bodyRadius);
         if (
           y !== undefined &&
+          hasClearance(map, u, v, y) &&
           map.walkFloor(u + 1, v, y) !== undefined &&
           map.walkFloor(u - 1, v, y) !== undefined &&
           map.walkFloor(u, v + 1, y) !== undefined &&

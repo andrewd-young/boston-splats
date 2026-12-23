@@ -1,15 +1,24 @@
+import { noise } from "./relief.ts";
 import { Color } from "three";
-import { grade, xyz, random, type Point } from "../generation/geography.ts";
+import { grade, xyz, random, type Site, type Point } from "../generation/geography.ts";
 import { finish, type Batch } from "../render/geometry.ts";
 
 type Detail = (x: number, z: number, draw: (b: Batch) => void) => void;
-const dry = new Color(0x83705a),
-  wet = new Color(0x36352b);
+const dry = new Color(0x806d56),
+  moss = new Color(0x515733),
+  wet = new Color(0x353127);
 const stone = [0x766f63, 0x61574e, 0x858079, 0x544e45, 0x988770, 0x5a5854].map((c) => new Color(c));
 
 // Clip rings have water on their left, including around islands. Keep the
 // surveyed edge at grade and extend a continuous apron down into the river.
-export function bank(batch: Batch, ring: Point[], level: number, detail: Detail) {
+export function bank(
+  batch: Batch,
+  ring: Point[],
+  level: number,
+  detail: Detail,
+  density: (x: number, z: number) => number,
+  fringe: Site[],
+) {
   const nodes: Point[] = [];
   for (let i = 1; i < ring.length; i++) {
     const [x, z] = ring[i - 1],
@@ -36,11 +45,16 @@ export function bank(batch: Batch, ring: Point[], level: number, detail: Detail)
       dx: (-dz / len) * reach,
       dz: (dx / len) * reach,
       drop: grade(x, z) - level + 0.15,
+      growth: noise(x * 0.18, z * 0.18),
+      lip: 0.38 + 0.33 * noise(x * 1.4, z * 1.4),
     };
   });
+  const tint = new Color();
   for (const [i, a] of sections.entries()) {
     const b = sections[(i + 1) % sections.length];
-    function point(t: number, d: number, h: number) {
+    function point(t: number, d: number) {
+      const lip = a.lip + (b.lip - a.lip) * t;
+      const h = -0.075 * Math.min(d / lip, (1 - d) / (1 - lip));
       const x = a.x + (b.x - a.x) * t,
         z = a.z + (b.z - a.z) * t;
       return xyz(
@@ -49,29 +63,62 @@ export function bank(batch: Batch, ring: Point[], level: number, detail: Detail)
         z + d * (a.dz + (b.dz - a.dz) * t),
       );
     }
-    // A continuous wetness gradient follows the sloping apron.
+    // A broken shelf between the surveyed crest and the submerged toe.
+    // Share section heights and moss patches even across detail tile seams.
     const base = batch.positions.length / 3;
-    batch.vertex(point(0, 0, 0), dry, 0, 0, finish.granite);
-    batch.vertex(point(1, 0, 0), dry, 0, 0, finish.granite);
-    batch.vertex(point(1, 1, 0), wet, 0, 0, finish.granite);
-    batch.vertex(point(0, 1, 0), wet, 0, 0, finish.granite);
-    batch.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    for (let t = 0; t <= 1; t++) {
+      const section = t ? b : a;
+      batch.vertex(point(t, 0), dry, 0, 0, finish.granite);
+      batch.vertex(
+        point(t, section.lip),
+        tint.copy(dry).lerp(moss, section.growth).multiplyScalar(0.76),
+        0,
+        0,
+        finish.granite,
+      );
+      batch.vertex(point(t, 1), wet, 0, 0, finish.granite);
+    }
+    for (let j = base; j < base + 2; j++) batch.indices.push(j, j + 3, j + 4, j, j + 4, j + 1);
+    // Let planted ground spill over the lip in drifts, leaving hard quays
+    // and exposed reaches open. Use the same slope as the stones.
+    if (a.growth > 0.55 && density(a.x - a.dx * 0.48, a.z - a.dz * 0.48) > 0.04) {
+      const scatter = random("fringe:" + a.x + "," + a.z);
+      const count = a.growth > 0.74 ? 4 : 2;
+      for (let j = 0; j < count; j++) {
+        const [x, y, z] = point((j + scatter()) / count, 0.31 + 0.47 * scatter());
+        if (y < level - 0.1) continue;
+        fringe.push({
+          kind: scatter() < 0.42 ? "reeds" : "sedge",
+          x,
+          z: -z,
+          level: y - grade(x, -z) - 0.04,
+          angle: scatter() * Math.PI * 2,
+          radius: 1.04 + 0.77 * scatter(),
+        });
+      }
+    }
     detail(a.x, a.z, (batch) => {
       const rand = random("riprap:" + a.x + "," + a.z);
-      const n = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) * 7);
+      const n = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) * (6 + 5 * a.growth));
+      const rock = new Color(),
+        foot = new Color();
       for (let j = 0; j < n; j++) {
         const t = (j + rand()) / n;
-        const d = j % 3 === 0 ? rand() * 0.22 : rand() * 0.82 + 0.13;
-        const [x, y, z] = point(t, d, 0);
-        const size = 0.105 + 0.41 * rand() ** 1.5;
-        const rise = size * (0.32 + rand() * 0.54);
-        const color = stone[Math.floor(rand() * stone.length)];
+        const d = j % 4 === 0 ? 0.72 + 0.24 * rand() : rand() * 0.82;
+        const [x, y, z] = point(t, d);
+        const size = 0.09 + (0.42 + 0.18 * a.growth) * rand() ** 1.38;
+        const rise = size * (0.19 + rand() * 0.36);
+        const color = rock
+          .copy(stone[Math.floor(rand() * stone.length)])
+          .lerp(moss, a.growth ** 3 * 0.72);
+        color.multiplyScalar(0.51 + 0.49 * Math.min(1, Math.max(0, (y + rise - level) * 4)));
         const base = batch.positions.length / 3;
         batch.vertex([x, y + rise, z], color, 0, 0, finish.granite);
         const angle = rand() * Math.PI;
+        foot.copy(color).multiplyScalar(0.49);
         for (let k = 0; k < 7; k++) {
           const u = angle + (k * 2 * Math.PI) / 7;
-          const r = size * (0.74 + rand() * 0.52);
+          const r = size * (0.76 + rand() * 0.48);
           const dx = Math.sin(u) * r,
             dz = Math.cos(u) * r * 0.85;
           batch.vertex(
@@ -81,7 +128,7 @@ export function bank(batch: Batch, ring: Point[], level: number, detail: Detail)
             0,
             finish.granite,
           );
-          batch.vertex([x + dx, y - size * 0.83, z + dz], color, 0, 0, finish.granite);
+          batch.vertex([x + dx, y - size * 0.62, z + dz], foot, 0, 0, finish.granite);
           const l = base + 1 + k * 2,
             rgt = base + 1 + ((k + 1) % 7) * 2;
           batch.indices.push(base, l, rgt, l, l + 1, rgt, rgt, l + 1, rgt + 1);

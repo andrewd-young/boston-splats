@@ -1,3 +1,6 @@
+import { playground, outfield } from "./playground.ts";
+import { basilica } from "./basilica.ts";
+import { fitzgerald, summit } from "./fitzgerald.ts";
 import { circle, shoppingCenter } from "./brigham.ts";
 import { streetTracks } from "./huntington.ts";
 import rail from "../../../data/mission-hill/rail.json" with { type: "json" };
@@ -44,8 +47,9 @@ export const profile: LocalProfile = {
   frontage: { ...fenway.frontage, courts: undefined, levelFloors: true },
   labels: [
     ["McLaughlin Playground", 1492, -2820],
-    ["Fitzgerald Park", 1030, -2730],
-    ["Mission Hill Playground", 1091, -2383],
+    ["Fitzgerald Park", 1074, -2704],
+    ["Mission Church", 1098, -2468],
+    ["Mission Hill Playground", 1093, -2397],
     ["Wentworth", 869, -2031],
     ["Brigham Circle", 849, -2764],
     ["Tremont St", 1080, -2516],
@@ -61,8 +65,12 @@ export const profile: LocalProfile = {
     ["M c L A U G H L I N", "#383734", "#eee6cd", "bold 24px Georgia"],
     ["P L A Y G R O U N D", "#383734", "#eee6cd", "bold 24px Georgia"],
     ["STOP & SHOP", "#923f34", "#ffffff"],
+    ["ROXBURY PUDDINGSTONE", "#e4dfc5", "#363633", "bold 22px Georgia"],
+    ["Kevin W. Fitzgerald Park", "#202528", "#f1d298", "italic bold 24px Georgia"],
   ],
   sections: [
+    summit,
+    outfield,
     {
       id: "brigham-hospital",
       area: [
@@ -102,6 +110,9 @@ export const profile: LocalProfile = {
   ],
   landmarks: [
     circle,
+    basilica,
+    playground,
+    fitzgerald(fenway.panels!.length + stops.length + 4),
     ...streetTracks,
     ...stops.map(([name, platform, crossings], i) =>
       lightRail({

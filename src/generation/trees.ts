@@ -149,3 +149,12 @@ export function planTrees(sites: Site[], spans: Span[], blocked: Check, mixAt: M
       s.habit = treeHabit(s, mix, nearby.length > 0);
     }
 }
+
+export function trunkRadius(site: Site) {
+  return (
+    site.trunkRadius ??
+    ((site.habit ?? treeHabit(site)) === "fastigiate" ? 0.73 : 1) *
+      site.radius *
+      (site.lawn ? 0.081 : site.garden ? 0.049 : 0.069)
+  );
+}

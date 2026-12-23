@@ -1,3 +1,4 @@
+import { footsteps } from "./vegetation/footsteps.ts";
 import { timeControl } from "./viewer/time.ts";
 import { presentation } from "./render/presentation.ts";
 import { meadow } from "./vegetation/grass.ts";
@@ -41,7 +42,7 @@ async function boot() {
   const blades = meadow(map, scene);
 
   const { prepare, update } = tiles(
-    terrain.details,
+    terrain,
     map,
     start,
     scene,
@@ -74,12 +75,13 @@ async function boot() {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }
-    const dt = Math.min(0.08, (time - previous) * 0.001);
+    const dt = previous ? Math.min(0.25, (time - previous) * 0.001) : 0;
     const p = move(dt);
     previous = time;
     seconds.value = time * 0.001;
     if (light.update(clock())) recapture = true;
     const { refresh, streamed, jumped } = update(camera, seconds.value);
+    footsteps(p.x, p.z, p.level, seconds.value);
     blades(p.x, p.z, seconds.value);
     illuminate(p.x, p.z);
     const movedSun = light.follow(p.x, p.z);
@@ -96,7 +98,7 @@ async function boot() {
       water.visible = profile.waterfront.visible(p.x, p.z);
       water.material.uniforms.time.value = seconds.value;
     }
-    display(time, dt, jumped);
+    display(time, Math.min(0.08, dt), jumped);
     status.hidden = true;
   });
 }

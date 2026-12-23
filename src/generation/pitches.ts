@@ -1,12 +1,14 @@
 import type { Point } from "./geography.ts";
 
+export const hoopPost = 14.7;
 export type Track = { lanes: number; outer: Point[] };
 export function pitch(
   id: string,
   sport: string,
   [a, b, c, ...infield]: Point[],
   track?: Track,
-  fenced = true,
+  enclosure: "closed" | "open" | "sideline" = "closed",
+  ripple = false,
 ) {
   const ring = track?.outer ?? infield;
   if (track && (infield.length !== ring.length || track.lanes < 1))
@@ -23,7 +25,8 @@ export function pitch(
   // Keep a clear gate on long sidelines. Use exactly the same spans for
   // walking and rendering, including short returns on irregular pitches.
   const runs: { a: Point; b: Point; length: number; ux: number; uz: number }[] = [];
-  for (let i = 1; fenced && i <= ring.length; i++) {
+  const edges = enclosure === "closed" ? ring.length : enclosure === "sideline" ? 1 : 0;
+  for (let i = 1; i <= edges; i++) {
     const [x, z] = ring[i - 1],
       [u, v] = ring[i % ring.length];
     const d = Math.hypot(u - x, v - z);
@@ -38,13 +41,34 @@ export function pitch(
         ux,
         uz,
       });
-    if (d > (sport === "basketball" ? 16 : 35) && Math.abs(ux * dx + uz * dz) > 0.85) {
+    if (
+      enclosure === "closed" &&
+      d > (sport === "basketball" ? 16 : 35) &&
+      Math.abs(ux * dx + uz * dz) > 0.85
+    ) {
       run(0, d / 2 - 1.6);
       run(d / 2 + 1.6, d);
     } else run(0, d);
   }
+  const count = sport !== "basketball" ? 0 : width > 26 ? 2 : 1;
+  const courts = Array.from({ length: count }, (_, i) => {
+    const offset = width * ((i + 0.5) / count - 0.5);
+    const x = center[0] + dz * offset,
+      z = center[1] - dx * offset;
+    const scale = Math.min(1, (length - 0.32) / 30, (width / count - 0.25) / 17);
+    return { x, z, scale };
+  });
   function fence(x: number, z: number) {
     if (Math.abs(x - center[0]) > length || Math.abs(z - center[1]) > length) return false;
+    for (const court of courts) {
+      const u = x - court.x,
+        v = z - court.z;
+      if (
+        Math.abs(u * dz - v * dx) < 0.14 &&
+        Math.abs(Math.abs(u * dx + v * dz) - hoopPost * court.scale) < 0.14
+      )
+        return true;
+    }
     for (const { a, ux, uz, length } of runs) {
       const s = (x - a[0]) * ux + (z - a[1]) * uz;
       if (s > -0.12 && s < length + 0.12 && Math.abs((z - a[1]) * ux - (x - a[0]) * uz) < 0.14)
@@ -52,6 +76,22 @@ export function pitch(
     }
     return false;
   }
-  return { id, sport, ring, infield, track, center, length, width, dx, dz, local, runs, fence };
+  return {
+    id,
+    sport,
+    ripple,
+    courts,
+    ring,
+    infield,
+    track,
+    center,
+    length,
+    width,
+    dx,
+    dz,
+    local,
+    runs,
+    fence,
+  };
 }
 export type Pitch = ReturnType<typeof pitch>;

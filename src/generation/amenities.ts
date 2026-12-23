@@ -12,8 +12,7 @@ export function amenities(
   clear: (x: number, z: number) => boolean,
   road: (x: number, z: number) => boolean,
 ) {
-  const cells = new Map<string, Site[]>(),
-    solids = new Map<string, Site[]>();
+  const cells = new Map<string, Site[]>();
   for (const s of sites) indexSite(cells, s);
   function inside(s: Site, x: number, z: number, margin: number) {
     const [w, h] = s.footprint!,
@@ -69,9 +68,6 @@ export function amenities(
       }
     sites.push(site);
     indexSite(cells, site);
-    const r = Math.hypot(w, h) + 0.1;
-    for (let i = x - r; i <= x + r + tileSize; i += tileSize)
-      for (let j = z - r; j <= z + r + tileSize; j += tileSize) indexSite(solids, site, i, j);
     return true;
   }
   // Search along the nominated curb only. Do not migrate a stop across the road.
@@ -177,5 +173,4 @@ export function amenities(
         break;
     }
   }
-  return (x: number, z: number) => solids.get(tileKey(x, z))?.some((s) => inside(s, x, z, 0.03));
 }
