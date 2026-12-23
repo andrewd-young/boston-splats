@@ -21,7 +21,7 @@ vec3 streetLight(vec3 world,vec3 n){
   uv.y*=.5;
   vec4 field=textureLod(skyField,uv,0.);
   vec4 moment=(textureLod(skyField,uv+vec2(0.,.5),0.)*255.-128.)/127.;
-  float h=max(0.,world.y-clamp(.003*world.z,-.36,.36));
+  float h=max(0.,world.y-vGrade);
   float belowRoof=1.-smoothstep(0.,max(2.,field.a*40.),h);
   // Cosine response of vertical surfaces to the lateral sky and canopy.
   // Upward receivers retain the full overhead contribution.
@@ -258,7 +258,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    vec3 mineral=layerFinish(castStone,uv/1.15,1.45,.9);
    // Splash line breaks up along the base. Vertical grime follows the grain
    // on risers and jambs, while horizontal treads keep their lighter finish.
-   float elevation=world.y-clamp(world.z*.003,-.36,.36);
+   float elevation=world.y-vGrade;
    float mottling=noiseAt(uv*3.);
    float wet=1.-smoothstep(.01,.56,elevation+.37*(mottling-.5)+.16*age);
    float vertical=1.-n.y/max(1.e-9,length(n));
@@ -305,7 +305,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return base*(1.+.44*patina)+vec3(.083,.075,.063)*chip;
  }
  if(kind==1.||kind==2.||kind==33.||kind==41.||kind==42.||kind==46.){
-   float splash=smoothstep(.0,.94,world.y-clamp(world.z*.003,-.36,.36)+.24*patchiness);
+   float splash=smoothstep(.0,.94,world.y-vGrade+.24*patchiness);
    vec3 wall;
    if(kind==2.||kind==33.) wall=masonry(course.xy,base);
    else if(kind==1.||kind==46.){
@@ -320,14 +320,14 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
      vec3 body=base*(.21+brick*(worn?vec3(3.8,5.,7.):vec3(4.,5.5,6.)));
      wall=mix(body,brick.g*vec3(1.06,.92,.79),.74*mortar);
      // Salts collect along damp joints, especially on older clay near grade.
-     float damp=1.-smoothstep(.15,1.85,world.y-clamp(world.z*.003,-.36,.36));
+     float damp=1.-smoothstep(.15,1.85,world.y-vGrade);
      float salt=damp*smoothstep(.12,.48,patchiness-.54*age+.19*mortar);
      wall=mix(wall,vec3(.55,.49,.41),salt*(worn?.26:.12));
      finishRough=mix(finishRough,.97,salt);
    }
    if(kind==46.){
      // Alternate two and three courses. Keep the same datum around every return.
-     float cycle=(world.y-clamp(world.z*.003,-.36,.36))/.335;
+     float cycle=(world.y-vGrade)/.335;
      float aa=min(.19,fwidth(cycle)*.5);
      float band=1.-smoothstep(.2-aa,.201+aa,abs(fract(cycle)-.5));
      wall*=mix(vec3(1.14,1.16,1.09),vec3(.72,.59,.66),mix(band,.4,smoothstep(.2,.8,fwidth(cycle))));
@@ -348,7 +348,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return wall*mix(.48,1.,splash)*(.93+.28*runoff+.18*age);
  }
  float contact=1., verge=0.;
- if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==15.||kind==29.||kind==39.||(kind>=47.&&kind<=51.)){
+ if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==15.||kind==29.||kind==39.||(kind>=47.&&kind<=51.)||kind==53.||kind==54.){
    vec2 uv=(p-shadeOrigin)/128.;
    // The 64 m half extent still covers 33 m after a 30 m walk.
    float weight=1.-smoothstep(22.,33.,length(world.xz-cameraPosition.xz));
@@ -361,7 +361,12 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
      contact*=1.-.32*verge;
    }
  }
- if(kind==50.||kind==51.)return contact*pitchColour(course.xy,kind==51.);
+ if(kind==54.){
+   // Fine rubber granules, without the road crack or concrete slab patterns.
+   vec3 granules=layerFinish(tar,p/.82,.72,.98);
+   return contact*base*(.67+.76*granules.g+.08*patchiness);
+ }
+ if(kind==50.||kind==51.||kind==53.)return contact*pitchColour(course.xy,kind==51.,kind==53.);
  if(kind==29.){
    vec2 q=p/vec2(.24,.64);
    vec2 pixel=max(fwidth(q),vec2(.0001));
@@ -451,7 +456,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    if(abs(normal.y)<.5){
      vec2 uv=vec2(abs(normal.x)>abs(normal.z)?world.z:world.x,world.y);
      vec3 castSlab=layerFinish(castStone,uv/1.65,1.32,.94);
-     float h=world.y-clamp(world.z*.003,-.36,.36);
+     float h=world.y-vGrade;
      float damp=1.-smoothstep(.0,.28+.19*patchiness,h);
      return base*(.61+castSlab*1.28+.08*noiseAt(uv*1.2))*(1.-damp*vec3(.39,.32,.28));
    }
@@ -489,15 +494,18 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
 vec3 roomLight(vec2 packedUV,vec3 ray,vec3 n){
   float id=floor((packedUV.x+.5)*.5);
   vec2 uv=packedUV-vec2(id*2.,0.);
-  vec2 key=vec2(id,17.);
+  bool office=id>=512.;
+  bool home=id>=256.&&!office;
+  vec2 key=vec2(mod(id,256.),17.);
   vec2 origin=(uv-.5)*vec2(1.45,2.);
   vec2 dir=vec2(dot(ray,cross(vec3(0.,1.,0.),n)),ray.y)/max(.12,-dot(ray,n));
   vec2 hit=(vec2(2.05,1.55)-sign(dir)*origin)/max(abs(dir),vec2(.001));
   float depth=min(4.1,min(hit.x,hit.y));
   vec2 q=origin+dir*depth;
-  float lit=night*step(.53,grain(key));
+  float lit=night*step(office?.79:.53,grain(key));
   vec3 paint=mix(vec3(.84,.69,.5),vec3(.49,.62,.67),grain(key+4.));
   vec3 light=vec3(.126,.142,.16)*(1.-night)+mix(vec3(.014,.018,.025),vec3(.94,.62,.31),lit)*night;
+  if(office)light=mix(vec3(.22,.24,.26),mix(vec3(.012,.019,.032),vec3(.78,.84,.88),lit),night);
   // Daylight varies with the drawn blinds behind each sash.
   light*=mix(.62,1.42,grain(key+12.));
   vec3 room=paint*(.38+.38*smoothstep(-1.5,1.5,q.y));
@@ -506,21 +514,72 @@ vec3 roomLight(vec2 packedUV,vec3 ray,vec3 n){
     vec2 art=abs(q-vec2(grain(key+5.)-.5,.19));
     if(art.x<.65&&art.y<.46)room=art.x<.58&&art.y<.39?vec3(.23,.32,.33):vec3(.08,.062,.05);
   }
+  // A bookcase sits against the rear wall. Filter the spines as they recede.
+  vec2 shelf=origin+dir*3.72;
+  float mirror=grain(key+19.)>.5?1.:-1.;
+  shelf.x=shelf.x*mirror-1.02;
+  float detail=1.-smoothstep(.035,.13,fwidth(shelf.x));
+  if(home&&depth>3.72&&abs(shelf.x)<.68&&shelf.y<.84&&grain(key+6.)>.32){
+    float row=(shelf.y+1.55)*2.5;
+    vec2 book=vec2(floor(shelf.x*12.),floor(row));
+    float tone=grain(key+book);
+    vec3 spine=mix(vec3(.42,.14,.07),vec3(.09,.23,.25),tone);
+    if(fract(row)>.51+.4*grain(book+7.))spine=vec3(.064,.041,.032);
+    room=mix(vec3(.2,.125,.095),spine,detail);
+    if(fract(row)<.09||abs(shelf.x)>.63)room=vec3(.35,.18,.09);
+  }
+  // Looking up from the pavement, the ceiling occupies most of the pane.
+  if(home){
+    vec2 pendant=origin+dir*1.7-vec2(.48*mirror,.83);
+    if(q.y>=1.54)room*=.44+.7*lit*exp(-.81*dot(vec2(q.x-.48*mirror,depth-1.7),vec2(q.x-.48*mirror,depth-1.7)));
+    if(depth>1.7&&grain(key+18.)>.31){
+      if(abs(pendant.x)<.015&&pendant.y>0.)room=vec3(.035);
+      if(abs(pendant.y)<.14&&abs(pendant.x)<.28-.42*pendant.y)
+        room=vec3(.85,.66,.43)*(1.+2.*lit);
+    }
+  }
   vec2 table=origin+dir*2.7;
   if(depth>2.7&&abs(table.x+.45)<1.04&&table.y<-.64)room=vec3(.14,.085,.05);
   vec2 lamp=table-vec2(-.86,-.32);
-  if(depth>2.7&&grain(key+9.)>.47){
+  if(office){
+    // Ceiling panels, monitor, stand and low desk at separate depths.
+    if(hit.y<min(hit.x,4.1)&&q.y>0.&&abs(q.x)<.62&&abs(depth-2.35)<.32)
+      room=vec3(1.45,1.51,1.58)*(1.+lit);
+    if(depth>2.7&&table.y<-.61&&table.y>-.7)room=vec3(.55,.52,.44);
+    vec2 screen=origin+dir*2.54-vec2(-.42*mirror,-.27);
+    if(depth>2.54&&abs(screen.x)<.39&&abs(screen.y)<.235)
+      room=abs(screen.x)<.36&&abs(screen.y)<.21?vec3(.09,.18,.26):vec3(.025);
+    if(depth>2.54&&abs(screen.x)<.04&&screen.y<-.22&&screen.y>-.38)room=vec3(.09);
+  }else if(depth>2.7&&grain(key+9.)>.47){
     if(abs(lamp.y)<.155&&abs(lamp.x)<.24-.24*lamp.y)room=vec3(.91,.73,.46)*(1.+lit);
     if(abs(lamp.x)<.018&&lamp.y<0.)room=vec3(.21,.16,.09);
+  }
+  // A plant close to the sill crosses the distant furniture in parallax.
+  vec2 plant=origin+dir*.39;
+  plant.x=plant.x*mirror-.32;
+  if(home&&depth>.39&&grain(key+23.)>.68){
+    if(plant.y<-.78&&abs(plant.x)<.23+.14*plant.y)room=vec3(.47,.17,.085);
+    vec2 leaf=plant-vec2(0.,-.65);
+    if(abs(leaf.x)<.009&&abs(leaf.y)<.15)room=vec3(.055,.1,.035);
+    leaf.x=abs(leaf.x);
+    leaf.y-=leaf.x*.84;
+    leaf.y=abs(leaf.y)-.065;
+    if(length((leaf-vec2(.075,0.))*vec2(10.,23.))<1.)room=vec3(.09,.23,.056);
   }
   vec2 cloth=origin+dir*.22;
   float edge=.38+.44*grain(key+3.)+.034*cos(cloth.y*3.);
   float pleat=.68+.25*sin(cloth.x*38.)+.07*sin(cloth.x*75.);
-  if(grain(key+16.)>.29&&abs(cloth.x)>edge)room=mix(paint,vec3(.92,.87,.78),.62)*pleat;
-  float blind=grain(key+7.);
+  if(!office&&grain(key+16.)>.29&&abs(cloth.x)>edge)room=mix(paint,vec3(.92,.87,.78),.62)*pleat;
+  float blind=office?.59+.33*grain(key+7.):grain(key+7.);
   if(blind>.51&&origin.y+dir.y*.09>2.8-3.8*blind){
     float slat=(origin.y+dir.y*.09)*17.;
     room=mix(vec3(.32,.26,.21),vec3(1.15,1.1,1.),grain(key+11.))*(.85+.15*cos(6.283*slat)*(1.-smoothstep(.18,.55,fwidth(slat))));
+  }
+  if(home){
+    // Less transmission at the edges of the reveals, and varied bulb temperatures.
+    vec2 border=min(uv,1.-uv);
+    light*=.66+.34*smoothstep(.0,.15,min(border.x,border.y));
+    light*=mix(vec3(1.),mix(vec3(.49,.36,.29),vec3(.76,.84,1.05),grain(key+21.)),lit);
   }
   return room*light;
 }

@@ -13,12 +13,25 @@ export function streetGrid(
   onRoad: Check,
   onSurface: Check,
   blocked: (x: number, z: number) => boolean | undefined,
+  landings: [number, number, number][] = [],
 ) {
   const axes = fixtureRows.map(([type, u, w, name]) => ({ type, u: +u, w: +w, name }));
   const avenues = axes.filter((a) => a.type === "avenue"),
     crosses = axes.filter((a) => a.type === "cross");
   const corners: Point[] = [];
   const panels: Site[] = [];
+  function panel(px: number, pz: number, angle: number) {
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    for (const u of [-0.86, 0, 0.86]) {
+      const a = px + c * u,
+        b = pz + s * u;
+      if (!onRoad(a + s * 0.62, b - c * 0.62)) return;
+      for (const v of [-0.31, 0.31])
+        if (onSurface(a + s * v, b - c * v) || blocked(a + s * v, b - c * v)) return;
+    }
+    panels.push({ kind: "warning", x: px, z: pz, angle, radius: 0 });
+  }
   // Trace each crossing back to the actual road polygon. The surveyed
   // gutter can be several decimetres either side of the nominal width.
   for (const a of avenues)
@@ -44,21 +57,22 @@ export function streetGrid(
           const x = X + i * (dx ?? 0),
             z = Z + j * (dz ?? 0);
           corners.push([x + i * 1.6, z + j * 1.6]);
-          function panel(px: number, pz: number, angle: number) {
-            const c = Math.cos(angle),
-              s = Math.sin(angle);
-            for (const u of [-0.86, 0, 0.86]) {
-              const a = px + c * u,
-                b = pz + s * u;
-              if (!onRoad(a + s * 0.62, b - c * 0.62)) return;
-              for (const v of [-0.31, 0.31])
-                if (onSurface(a + s * v, b - c * v) || blocked(a + s * v, b - c * v)) return;
-            }
-            panels.push({ kind: "warning", x: px, z: pz, angle, radius: 0 });
-          }
           if (dx !== undefined) panel(x + i * 0.48, z + j * crossingOffset, (-i * Math.PI) / 2);
           if (dz !== undefined) panel(x + i * crossingOffset, z + j * 0.48, j > 0 ? 0 : Math.PI);
         }
+  // Surveyed crossing ends fill gaps outside the regular grid. Do not
+  // overlap existing flares, planted sites or authored approaches.
+  for (const [x, z, angle] of landings) {
+    if (corners.some(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - z)) < 2 * flare)) continue;
+    if (sites.some((s) => Math.abs(s.x - x) < flare && Math.abs(s.z - z) < flare)) continue;
+    const s = Math.sin(angle),
+      c = Math.cos(angle);
+    const forward = onRoad(x + s * 0.35, z - c * 0.35);
+    if (forward === onRoad(x - s * 0.35, z + c * 0.35) || blocked(x, z)) continue;
+    const sign = forward ? 1 : -1;
+    panel(x - sign * s * 0.48, z + sign * c * 0.48, forward ? angle : angle + Math.PI);
+    corners.push([x, z]);
+  }
   function ramp(x: number, z: number) {
     for (const [a, b] of corners) {
       const d = Math.max(Math.abs(x - a), Math.abs(z - b));

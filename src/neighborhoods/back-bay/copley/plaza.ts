@@ -55,7 +55,7 @@ export const plaza: Landmark = {
     // Local coordinates in outlet spacings keep ripple centres attached
     // to the impacts when moving or resizing the fountain.
     for (let i = first; i < b.positions.length; i += 3) {
-      b.positions[i + 1] = height - drop + grade(z + ((count - 1) * spacing) / 2);
+      b.positions[i + 1] = height - drop + grade(x, z + ((count - 1) * spacing) / 2);
       b.courses[i] = (b.positions[i] - x - reach) / spacing;
       b.courses[i + 1] = (-b.positions[i + 2] - z) / spacing;
     }

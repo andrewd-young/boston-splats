@@ -1,18 +1,20 @@
+import { sidewalkInventory } from "./sidewalks.ts";
 import { amenities } from "./amenities.ts";
-import { pitch, type Pitch } from "./pitches.ts";
+import { pitch, type Pitch, type Track } from "./pitches.ts";
 import { joinApproaches, lanePlan } from "../streets/lanes.ts";
-import { courtyardTrees, planTrees } from "./trees.ts";
+import { courtyardTrees, inventoryTrees, planTrees } from "./trees.ts";
 import { planCrosswalks } from "./crosswalks.ts";
 import { crossings, type Run } from "./crossings.ts";
 import { places } from "./places.ts";
 import { forecourts } from "./forecourt.ts";
+import { identifyBuildings } from "./identity.ts";
 import { planFrontages } from "./architecture.ts";
 import { streetGrid } from "./grid.ts";
 import { pathField } from "../terrain/path.ts";
 import { populateStreets } from "./streets.ts";
 import { populateParks } from "./parks.ts";
 import { relief } from "../terrain/relief.ts";
-import { furnish } from "./sites.ts";
+import { furnish, mappedFurniture } from "./sites.ts";
 import type { DistrictData, Neighborhood } from "./neighborhood.ts";
 import clip, { type MultiPolygon, type Polygon } from "polygon-clipping";
 import {
@@ -41,6 +43,9 @@ export function district(
   {
     blocks,
     lots,
+    details = "",
+    identities,
+    sidewalks: survey = "",
     skyline = "",
     core = "",
     streets,
@@ -54,6 +59,7 @@ export function district(
   const { bounds } = profile;
   const fixtureRows = rows(fixtures);
   const pitches: Pitch[] = [];
+  const tracks = new Map<string, Track>();
   const walls: Wall[] = [],
     sites: Site[] = [],
     roofs: Lot[] = [],
@@ -118,6 +124,9 @@ export function district(
     const solid = openings.length
       ? clip.difference([ring], ...openings.map((p) => [p.ring])).map(([outer]) => outer)
       : [ring];
+    indexObstacle(ring, solid);
+  }
+  function indexObstacle(ring: Point[], solid = [ring]) {
     const xs = ring.map((p) => p[0]),
       zs = ring.map((p) => p[1]);
     for (let x = Math.min(...xs); x <= Math.max(...xs) + tileSize; x += tileSize)
@@ -141,8 +150,21 @@ export function district(
       sites.push({ kind: type, x: +x, z: +z, radius: +radius, angle: +angle });
       continue;
     }
+    if (kind === "track") {
+      tracks.set(args[0], { lanes: +args[1], outer: points(args.slice(2).map(Number)) });
+      continue;
+    }
     if (kind === "turf") {
-      pitches.push(pitch(args[0], args[1], points(args.slice(2).map(Number))));
+      const open = args[2] === "open";
+      pitches.push(
+        pitch(
+          args[0],
+          args[1],
+          points(args.slice(open ? 3 : 2).map(Number)),
+          tracks.get(args[0]),
+          !open,
+        ),
+      );
       continue;
     }
     const v = args.map(Number);
@@ -189,6 +211,12 @@ export function district(
         "cutpath",
         "walkway",
         "cutwalkway",
+        "walkAsphalt",
+        "cutwalkAsphalt",
+        "walkConcrete",
+        "cutwalkConcrete",
+        "walkBlocks",
+        "cutwalkBlocks",
         "cutlawn",
         "cutbasin",
         "cutgrass",
@@ -215,6 +243,10 @@ export function district(
   for (const line of lines) (layers.road ??= []).push(line.median);
   const turf: MultiPolygon = pitches.map((p) => [p.ring]);
   const onTurf = surfaceTest(turf);
+  for (const landmark of profile.landmarks ?? [])
+    if (landmark.walkways) (layers.walkway ??= []).push(...landmark.walkways);
+  const inventory = sidewalkInventory(rows(survey));
+  (layers.cutroad ??= []).push(...inventory.cuts);
   const roads = merge("road"),
     water = merge("basin"),
     paths = clip.difference(merge("path"), water, roads, turf),
@@ -290,6 +322,8 @@ export function district(
     )
       sites.push({ kind: "tree", x, z, radius: Math.min(5, 2 + Number(d) * 0.11) });
   }
+  const evidence = rows(details);
+  const vacant = inventoryTrees(sites, evidence);
   const clearGround = (x: number, z: number) =>
     x >= bounds[0] &&
     x <= bounds[2] &&
@@ -299,6 +333,28 @@ export function district(
     !onTurf(x, z) &&
     !onRoad(x, z) &&
     deck(spans, x, z) === undefined;
+  identifyBuildings(
+    local.facades,
+    identities ?? "",
+    evidence,
+    (x, z) => clearGround(x, z) && !inWater(x, z),
+  );
+  const doors = local.facades.flatMap(({ a, b, entryAt: t }) =>
+    t === undefined ? [] : [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]],
+  );
+  const buildingLabels: [string, number, number][] = [];
+  const names = new Set(profile.labels.map(([name]) => name.toLowerCase()));
+  for (const [kind, x, z, value] of evidence) {
+    if (kind !== "label") continue;
+    const name = decodeURIComponent(value);
+    if (
+      !names.has(name.toLowerCase()) &&
+      !profile.labels.some(([, a, b]) => Math.hypot(+x - a, +z - b) < 25)
+    ) {
+      buildingLabels.push([name, +x, +z]);
+      names.add(name.toLowerCase());
+    }
+  }
   planFrontages(
     local.facades,
     profile.frontage,
@@ -308,7 +364,7 @@ export function district(
   const access = (x: number, z: number) =>
     clearGround(x, z) &&
     (onPath(x, z) || (onPlaza(x, z) && !onGrass(x, z) && !inWater(x, z) && !onDeck(x, z)));
-  furnish(sites, roads, grass, paths, water, spans, fixtureRows, blocked, clearGround, access);
+  furnish(sites, roads, grass, paths, water, spans, fixtureRows, blocked);
 
   const { avenues, crosses, corners, ramp, roadLevel } = streetGrid(
     fixtureRows,
@@ -316,6 +372,25 @@ export function district(
     onRoad,
     onSurface,
     blocked,
+    inventory.landings,
+  );
+  mappedFurniture(
+    sites,
+    evidence,
+    paths,
+    (x, z) =>
+      clearGround(x, z) &&
+      (!profile.walkable || profile.walkable(x, z)) &&
+      !inWater(x, z) &&
+      !onDeck(x, z) &&
+      !ramp(x, z) &&
+      !doors.some(([a, b]) => Math.hypot(x - a, z - b) < 2.2) &&
+      !local.landmarks.some((l) => l.support?.(x, z) !== undefined || l.overhead?.(x, z)),
+    access,
+    onRoad,
+    onGrass,
+    onPath,
+    fixtureRows,
   );
   if (parks.length)
     populateParks(
@@ -337,9 +412,10 @@ export function district(
     onGrass,
     onSurface,
     blocked,
-    crosswalks.blocksParking,
+    (x, z) => crosswalks.blocksParking(x, z) || ramp(x, z) < 0,
     reserved,
     local.facades,
+    inventory.cuts.length ? onRoad : undefined,
   );
   for (const road of corridors) road.furnish(onRoad, place);
   const stops = crosswalks.approaches(place);
@@ -356,6 +432,7 @@ export function district(
   for (let i = sites.length - 1; i >= 0; i--) {
     const { kind, x, z } = sites[i];
     if (
+      vacant.has(sites[i]) ||
       onTurf(x, z) ||
       ((kind === "tree" || kind === "globe" || kind === "lamp" || kind === "rack") &&
         ramp(x, z) < 0) ||
@@ -398,7 +475,19 @@ export function district(
     onRoad,
   );
   planTrees(sites, spans, blocked, local.mixAt);
-  const partitions = sites.filter((s) => s.kind === "stockade");
+  // Stockades are centred on their pivot. Iron panels start at a post.
+  for (const { kind, x, z, angle = 0, radius } of sites) {
+    if (kind !== "stockade" && kind !== "fence" && kind !== "wirepanel") continue;
+    const u = Math.sin(angle),
+      v = Math.cos(angle);
+    const a = kind === "stockade" ? -1.17 : -0.05,
+      b = kind === "stockade" ? 1.17 : radius + 0.05;
+    const corner = (along: number, across: number): Point => [
+      x + along * u + across * v,
+      z + along * v - across * u,
+    ];
+    indexObstacle([corner(a, -0.2), corner(b, -0.2), corner(b, 0.2), corner(a, 0.2)]);
+  }
   const terrain = relief(grass, sites, spans, paths, water, profile.lawnCare, local.lawns);
   const pavement = pathField(trails);
   function floor(x: number, z: number, previous?: number) {
@@ -413,14 +502,6 @@ export function district(
       const y = landmark.support?.(x, z, previous);
       if (y !== undefined) return y ?? undefined;
     }
-    for (const s of partitions) {
-      const dx = x - s.x,
-        dz = z - s.z;
-      if (Math.abs(dx) > 1.3 || Math.abs(dz) > 1.3) continue;
-      const u = Math.sin(s.angle!),
-        v = Math.cos(s.angle!);
-      if (Math.abs(dx * u + dz * v) < 1.17 && Math.abs(dx * v - dz * u) < 0.2) return;
-    }
     const court = courts.level(x, z);
     if (court !== 0) return court;
     return onRoad(x, z)
@@ -429,6 +510,13 @@ export function district(
   }
   return {
     ...local,
+    buildingLabels,
+    inventory,
+    walkMaterials: {
+      asphalt: merge("walkAsphalt"),
+      concrete: merge("walkConcrete"),
+      blocks: merge("walkBlocks"),
+    },
     crosswalks: crosswalks.lines,
     stops,
     laneRuns,

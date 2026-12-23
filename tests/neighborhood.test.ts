@@ -99,7 +99,11 @@ test("sections resolve frontage and paving independently and reject stale landma
   const { batch } = ground({ ...map, corners: [[0, 4]], ramp: () => -0.08 });
   const materials = new Set<number>();
   for (let i = 0; i < batch.positions.length; i += 3) {
-    if (Math.abs(batch.positions[i + 1] - grade(-batch.positions[i + 2]) + 0.08) > 0.001) continue;
+    if (
+      Math.abs(batch.positions[i + 1] - grade(batch.positions[i], -batch.positions[i + 2]) + 0.08) >
+      0.001
+    )
+      continue;
     const kind = batch.courses[i + 2];
     materials.add(kind);
     if (batch.positions[i] !== 0)
@@ -121,5 +125,61 @@ test("sections resolve frontage and paving independently and reject stale landma
   assert.throws(
     () => district(data, { ...profile, sections: [{ id: "bad", area: { plazaAt: [1, 2] } }] }),
     /Unresolved/,
+  );
+});
+
+test("mapped pedestrian surfaces replace court finishes without stacking triangles", () => {
+  const area: MultiPolygon = [
+    [
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [0, 10],
+      ],
+    ],
+  ];
+  const map = district(
+    {
+      fixtures: "",
+      blocks: "",
+      lots: "",
+      streets: [
+        "walkway 0 0 10 0 10 10 0 10",
+        "walkAsphalt 0 0 4 0 4 10 0 10",
+        "cutwalkAsphalt 1 1 3 1 3 3 1 3",
+        "walkConcrete 4 0 7 0 7 10 4 10",
+        "walkBlocks 7 0 10 0 10 10 7 10",
+      ].join("\n"),
+    },
+    {
+      name: "Campus",
+      start: { x: 1, z: 5, yaw: 0, pitch: 0 },
+      bounds: [0, 0, 10, 10],
+      extent: [0, 0, 10, 10],
+      labels: [],
+      frontage: { bricks: [0x987654], bayWidth: 3, stoneBayWidth: 4, floorHeight: 3 },
+      sections: [{ id: "quad", area, paving: "brick" }],
+    },
+  );
+  const { batch } = ground(map);
+  const areas = new Map<number, number>();
+  const { positions: p, indices, courses } = batch;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = indices.slice(i, i + 3).map((v) => v * 3);
+    const kind = courses[a + 2];
+    if (kind === finish.path) assert.equal(courses[a], 1);
+    const size =
+      Math.abs((p[a] - p[b]) * (p[a + 2] - p[c + 2]) - (p[a] - p[c]) * (p[a + 2] - p[b + 2])) / 2;
+    if (size) areas.set(kind, (areas.get(kind) ?? 0) + size);
+  }
+  assert.deepEqual(
+    areas,
+    new Map([
+      [finish.path, 36],
+      [finish.concrete, 30],
+      [finish.paving, 30],
+      [finish.pavers, 4],
+    ]),
   );
 });

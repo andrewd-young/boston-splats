@@ -64,7 +64,7 @@ export function groundSkin(field: Field, x: number, z: number, mask: Uint8Clampe
         const base = field.elevation(px, pz);
         const tint = hash(a, b, salt + 8);
         const moss = bank * hash(a, b, salt + 9);
-        data.push(px, base + grade(pz) - 0.18 * ry, -pz, power, rx, ry, rz, co, si, tint, moss);
+        data.push(px, base + grade(px, pz) - 0.18 * ry, -pz, power, rx, ry, rz, co, si, tint, moss);
       }
   }
   return new Float32Array(data);

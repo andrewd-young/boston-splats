@@ -10,15 +10,24 @@ import {
 import type { FrontageStyle } from "./neighborhood.ts";
 import type { Polygon } from "polygon-clipping";
 
+export function floorCount(w: Wall, style: FrontageStyle) {
+  const levels = w.identity?.levels,
+    h = w.top - w.base;
+  if (levels && !w.base && h / levels >= 2.6 && h / levels <= 5.5) return levels;
+  return Math.max(1, Math.round(h / style.floorHeight));
+}
+
 // The same bay divisions drive the facade, its entry clearance and walking.
 export function baysFor(w: Wall, style: FrontageStyle, length: number) {
   const target =
     w.kind === "stone" ? style.stoneBayWidth : style.bayWidth + (seed(w.id) % 5) * 0.16;
   const bays = Math.max(1, Math.round(length / target));
   const entry = w.entry
-    ? seed(w.id) % 2
-      ? 0
-      : bays - 1
+    ? w.entryAt !== undefined
+      ? Math.min(bays - 1, Math.floor(w.entryAt * bays))
+      : seed(w.id) % 2
+        ? 0
+        : bays - 1
     : w.shop?.independentEntry
       ? bays - 1
       : -1;
@@ -142,13 +151,15 @@ export function forecourts(
       !w.shop &&
       entry >= 0 &&
       width >= 2.55 &&
-      w.top / Math.max(1, Math.round(w.top / style.floorHeight)) >= 3.88 &&
+      w.top / floorCount(w, style) >= 3.88 &&
       draw("stoop") < (rules.highStoopChance ?? 0)
     ) {
       const m = (entry + 0.5) * width;
       fit({ kind: "stoop", l: m - 1.13, r: m + 1.13, back: 0, front: stoopRun, fenced: true });
     }
 
+    // Full-width beds would block a mapped central door.
+    if (entry > 0 && entry < bays - 1) continue;
     const l = entry === 0 ? width + 0.18 : 0.28,
       r = entry === bays - 1 ? length - width - 0.18 : length - 0.28;
     if (w.shop && r - l > 2.1 && w.top >= 7 && draw("project") < (style.displayBayChance ?? 0)) {

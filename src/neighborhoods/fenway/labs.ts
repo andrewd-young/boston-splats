@@ -1,3 +1,5 @@
+import { corridor } from "../../streets/corridor.ts";
+import survey from "../../../data/fenway/science-grade.json" with { type: "json" };
 import { finish, frame, type Batch } from "../../render/geometry.ts";
 import type { Landmark } from "../../generation/neighborhood.ts";
 import { xyz, type Point } from "../../generation/geography.ts";
@@ -22,12 +24,21 @@ function envelope(batch: Batch, ring: Point[], height: number, bronze: boolean) 
   const floors = bronze ? 6 : 8;
   const roof = height - (bronze ? 0 : 6);
   const pitch = roof / floors;
+  const [x, z] = bronze ? survey.isec : survey.exp;
   let run = 0;
   for (let i = 0; i < ring.length; i++) {
     const j = (i + 1) % ring.length,
       a = ring[i],
       b = ring[j];
     const { face, box, room, length, at } = frame(batch, a, b);
+    // Project the mapped entrance onto the simplified building perimeter.
+    const door = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / length;
+    const upper =
+      door > 1 &&
+      door < length - 1 &&
+      Math.abs((x - a[0]) * normals[i][0] + (z - a[1]) * normals[i][1]) < 0.45;
+    const facingPlaza = bronze && a[1] < -1272 && a[0] < 953;
+    const lobby = upper || facingPlaza ? survey.rise + 3.5 : pitch;
     const point = (k: number, y: number, d: number): [number, number, number] =>
       xyz(ring[k][0] + offsets[k][0] * d, y, ring[k][1] + offsets[k][1] * d);
     const ribbon = (y: number, h: number, depth: number, color: number, endHeight = h) => {
@@ -76,13 +87,14 @@ function envelope(batch: Batch, ring: Point[], height: number, bronze: boolean) 
       for (let y = 2 * pitch; y < height - 0.2; y += pitch)
         face(0, length, y, y + 0.085, 0.115, steel, finish.metal);
     } else if (bronze) {
-      for (let k = 1; k < floors; k++) ribbon(k * pitch, 0.44, 0.56, charcoal);
+      for (let k = 1; k < floors; k++)
+        if (k * pitch >= lobby) ribbon(k * pitch, 0.44, 0.56, charcoal);
       // Fold the fins out at mid-height and lift the skirt over the entrance.
       const n = Math.ceil(length / 0.39);
       for (let k = 0; k < n; k++) {
         const u = (length * (k + 0.5)) / n;
         const wave = Math.sin((run + u) * 0.076);
-        const hem = pitch * (1 + 0.67 * Math.max(0, wave));
+        const hem = Math.max(lobby, pitch * (1 + 0.67 * Math.max(0, wave)));
         const middle = height * 0.56;
         const d = 0.79 + 0.37 * wave;
         const copper = wave > 0.1 ? 0x8e7555 : 0x69543f;
@@ -111,6 +123,7 @@ function envelope(batch: Batch, ring: Point[], height: number, bronze: boolean) 
     } else {
       for (let k = 0; k < 7 * 8; k++) {
         const y = pitch * (1 + k / 8);
+        if (y < lobby) continue;
         const swell = (u: number) => 0.5 + 0.5 * Math.cos(u * 0.115 + y * 0.23 + (k * Math.PI) / 4);
         const l = 0.035 + 0.24 * swell(run),
           r = 0.035 + 0.24 * swell(run + length);
@@ -123,13 +136,14 @@ function envelope(batch: Batch, ring: Point[], height: number, bronze: boolean) 
     for (let k = 0; k < bays; k++) {
       const l = (length * k) / bays,
         r = (length * (k + 1)) / bays;
-      room(l, r, 0.14, pitch - 0.24, 0.026, 0x466675, Math.floor(run) + k);
-      face(l, l + 0.067, 0, pitch, 0.086, charcoal, finish.metal);
+      room(l, r, 0.14, lobby - 0.24, 0.026, 0x466675, Math.floor(run) + k);
+      face(l, l + 0.067, 0, lobby, 0.086, charcoal, finish.metal);
     }
-    for (const y of [0.055, 2.8, pitch - 0.24])
+    for (const y of [0.055, 2.8, lobby - 0.24])
       face(0, length, y, y + 0.088, 0.086, charcoal, finish.metal);
-    ribbon(pitch - 0.18, 0.17, 0.32, charcoal);
+    ribbon(lobby - 0.18, 0.17, 0.32, charcoal);
     if (
+      !upper &&
       length > 7 &&
       (bronze
         ? normals[i][0] > 0.8 && a[1] < -1255
@@ -142,10 +156,80 @@ function envelope(batch: Batch, ring: Point[], height: number, bronze: boolean) 
       face(m - 1.65, m + 1.65, 2.72, 2.81, 0.2, steel, finish.metal);
       face(m - 2, m + 2, 3.19, 3.26, 0.15, 0xffe5ad, finish.illuminated);
     }
+    if (upper && bronze) {
+      const y = survey.rise;
+      const w = Math.min(1.55, door - 0.12, length - door - 0.12);
+      face(door - w, door + w, y, y + 2.95, 0.69, 0x284756, finish.window);
+      for (const t of [-w, 0, w])
+        box(door + t - 0.045, door + t + 0.045, y, y + 2.97, 0.69, 0.79, charcoal, finish.metal);
+      for (const t of [-0.15, 0.15])
+        box(
+          door + t - 0.018,
+          door + t + 0.018,
+          y + 0.78,
+          y + 1.55,
+          0.79,
+          0.86,
+          steel,
+          finish.metal,
+        );
+      box(door - w, door + w, y + 2.82, y + 2.97, 0.69, 0.79, charcoal, finish.metal);
+      box(door - w - 0.24, door + w + 0.24, y + 3.12, y + 3.29, 0, 1.75, charcoal, finish.metal);
+      face(door - w, door + w, y + 3.14, y + 3.18, 1.76, 0xffe3b1, finish.illuminated);
+    }
     run += length;
   }
   batch.cap([ring], roof, 0xdddeda, finish.concrete);
 }
+// The EXP doors turn toward the bridge under a rounded projecting canopy.
+const entrance = corridor({ start: survey.exp as Point, end: [961.32, -1316.91], crossings: [] });
+const vestibuleStart = -3.8,
+  vestibuleEnd = 0.38,
+  vestibuleWidth = 3.65;
+function vestibule(b: Batch) {
+  const { point: p } = entrance;
+  const f = frame(b, p(0, 0), p(1, 0));
+  const y = survey.rise,
+    l = vestibuleStart,
+    r = vestibuleEnd,
+    w = vestibuleWidth;
+  f.face(l, r, y, y + 3.2, w, 0x395464, finish.window);
+  for (const u of [l, l / 2, r])
+    f.box(u - 0.045, u + 0.045, y, y + 3.2, w - 0.055, w + 0.055, charcoal, finish.metal);
+  for (const end of [r, l]) {
+    const door = frame(b, p(end, 0), p(end, w));
+    door.face(0, w, y, y + 3.22, 0, 0x213345, finish.window);
+    for (const t of [0.08, 0.55, w / 2, w - 0.55, w - 0.08])
+      door.box(t - 0.04, t + 0.04, y, y + 3.22, -0.045, 0.045, charcoal, finish.metal);
+    door.box(0, w, y + 2.57, y + 2.65, -0.06, 0.06, charcoal, finish.metal);
+    for (const t of [w / 2 - 0.12, w / 2 + 0.12])
+      door.box(t - 0.023, t + 0.023, y + 0.63, y + 1.64, -0.13, 0.13, steel, finish.metal);
+  }
+  const canopy = [p(-10, 0), p(2, 0), p(2, 3.6)];
+  for (let i = 1; i <= 16; i++) {
+    const t = (i * Math.PI) / 32;
+    canopy.push(p(0.4 + 1.6 * Math.cos(t), 3.6 + 1.6 * Math.sin(t)));
+  }
+  canopy.push(p(-4, 5.2), p(-5.3, 4.9), p(-6.6, 4.1), p(-8, 3.45), p(-10, 3.4));
+  b.cap([canopy], y + 3.69, 0x738089, finish.metal);
+  b.cap([canopy], y + 3.22, 0xcaba9d, finish.concrete);
+  for (let i = 1; i < canopy.length; i++) {
+    const edge = frame(b, canopy[i - 1], canopy[i]);
+    edge.face(0, edge.length, y + 3.22, y + 3.69, 0, 0x69737b, finish.metal);
+  }
+  for (let u = -9.95; u < 1.8; u += 0.14)
+    f.box(
+      u,
+      u + 0.045,
+      y + 3.18,
+      y + 3.22,
+      0,
+      u < -6.5 ? 3.32 : u < -5 ? 4 : 4.15,
+      0xa69274,
+      finish.metal,
+    );
+}
+
 function plantRoom(b: Batch, ring: Point[], y: number, h: number) {
   b.cap([ring], h, 0xe7e7df, finish.concrete);
   ring.forEach((p, i) => {
@@ -161,6 +245,9 @@ export const labs: Landmark[] = [
   {
     id: "isec",
     name: "Interdisciplinary Science and Engineering Complex",
+    support(x, z) {
+      if (Math.hypot(x - survey.isec[0], z - survey.isec[1]) < 0.94) return null;
+    },
     anchor: [955, -1254],
     replace: ["NW604056696"],
     sites: [
@@ -199,6 +286,11 @@ export const labs: Landmark[] = [
   {
     id: "exp",
     name: "EXP",
+    support(x, z) {
+      const u = entrance.along(x, z),
+        d = entrance.across(x, z);
+      if (u > vestibuleStart && u < vestibuleEnd && d >= -0.25 && d < vestibuleWidth) return null;
+    },
     anchor: [1001, -1332],
     replace: ["NW997766227"],
     sites: [
@@ -208,6 +300,7 @@ export const labs: Landmark[] = [
     ],
     asset(b, { lots }) {
       envelope(b, lots[0].ring, lots[0].top, false);
+      vestibule(b);
       const y = lots[0].top - 6;
       plantRoom(
         b,

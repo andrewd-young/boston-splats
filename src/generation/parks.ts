@@ -9,7 +9,7 @@ export function fitsEdge(
   x: number,
   z: number,
   angle: number,
-  lawn: MultiPolygon,
+  onLawn: Check,
   clear: Check,
   access: Check,
 ) {
@@ -19,7 +19,7 @@ export function fitsEdge(
     for (const v of [-0.82, 0, 0.82]) {
       const a = x + u * s + v * c,
         b = z + u * c - v * s;
-      if (!contains(lawn, a, b) || !clear(a, b)) return false;
+      if (!onLawn(a, b) || !clear(a, b)) return false;
     }
     for (const v of [1.55, 2.25]) {
       if (!access(x + u * 0.7 * s + v * c, z + u * 0.7 * c - v * s)) return false;
@@ -72,6 +72,7 @@ export function populateParks(
   for (const polygon of lawns) {
     const shape = [polygon],
       ring = polygon[0];
+    const onLawn = (x: number, z: number) => contains(shape, x, z);
     const xs = ring.map((p) => p[0]),
       zs = ring.map((p) => p[1]);
     const step = 8.5,
@@ -108,7 +109,7 @@ export function populateParks(
           if (
             !contains(publicParks, x, z) ||
             !room(x, z, false) ||
-            !fitsEdge(x, z, angle, shape, clear, access)
+            !fitsEdge(x, z, angle, onLawn, clear, access)
           )
             continue;
           const kind =
@@ -118,7 +119,7 @@ export function populateParks(
             const a = x + dx * 1.96,
               b = z + dz * 1.96;
             if (
-              fitsEdge(a, b, angle, shape, clear, access) &&
+              fitsEdge(a, b, angle, onLawn, clear, access) &&
               sites.every(
                 (s) =>
                   Math.hypot(a - s.x, b - s.z) >

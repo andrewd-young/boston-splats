@@ -26,6 +26,7 @@ export function populateStreets(
   crossing?: (x: number, z: number) => boolean,
   reserved?: Set<string>,
   walls: Wall[] = [],
+  onRoad?: Check,
 ) {
   const records = (key: string) =>
     rules.filter(([k]) => k === key).map(([, ...args]) => args.map(Number));
@@ -128,9 +129,22 @@ export function populateStreets(
       const reverse = count === 2 && random("reverse:" + id)() < 0.61;
       park(id, x, z, angle + (reverse ? Math.PI : 0), true);
     } else if (kind === "curb") {
-      const [yaw, side, flow, depth, x, z] = fields.map(Number);
+      const [yaw, side, flow, clearance, px, pz] = fields.map(Number);
       const nx = -side * Math.cos(yaw),
         nz = -side * Math.sin(yaw);
+      // Shift the slot with the trimmed curb, preserving its building-side limit.
+      let shift = 0;
+      if (onRoad && !onRoad(px, pz) && onRoad(px - nx * 1.1, pz - nz * 1.1)) {
+        let far = 1.1;
+        for (let k = 0; k < 8; k++) {
+          const d = (shift + far) * 0.5;
+          if (onRoad(px - nx * d, pz - nz * d)) far = d;
+          else shift = d;
+        }
+      }
+      const x = px - nx * shift,
+        z = pz - nz * shift,
+        depth = clearance + shift;
       const segment = id.slice(0, id.indexOf(":")).replace(/^fw/, "");
       const payable = !reserved?.has(segment + ":" + side);
       if (payable)
@@ -173,16 +187,19 @@ export function populateStreets(
       else if (depth >= 2.8 && rand() < chance * (commercial ? 1.95 : 1)) {
         const a = x + nx * 0.84,
           b = z + nz * 0.84;
-        if (!onSurface(a, b) && !onGrass(a, b) && clear(a, b, 1.8))
-          add({
-            kind: (commercial && payable
+        if (!onSurface(a, b) && !onGrass(a, b) && clear(a, b, 1.8)) {
+          const kind = (
+            commercial && payable
               ? ["meter", "hydrant", "meter", "rack"]
-              : ["post", "hydrant", "post", "rack"])[Math.floor(rand() * 4)],
-            x: a,
-            z: b,
-            radius: 0,
-            angle: Math.PI / 2 - angle,
-          });
+              : ["post", "hydrant", "post", "rack"]
+          )[Math.floor(rand() * 4)];
+          if (
+            (kind === "hydrant" || kind === "rack") &&
+            !clear(a, b, kind === "hydrant" ? 12 : 5, kind)
+          )
+            continue;
+          add({ kind, x: a, z: b, radius: 0, angle: Math.PI / 2 - angle });
+        }
       }
     }
   }

@@ -8,6 +8,10 @@ import { frontage } from "../src/buildings/frontage.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
 import { Instances } from "../src/render/model.ts";
 
+// Compare architectural dimensions relative to the local support surface.
+function aboveGround(p: number[], i: number) {
+  return Math.round((p[i + 1] - grade(p[i], -p[i + 2])) * 1e6) / 1e6;
+}
 const style: FrontageStyle = {
   bricks: [0x804239],
   bayWidth: 3.1,
@@ -127,7 +131,10 @@ test("residential stairs match the high sill only where the front walk fits", ()
   assert.ok(
     batch.positions.some(
       (x, i) =>
-        i % 3 === 0 && x < 4 && batch.positions[i + 1] < 1 && batch.courses[i + 2] === finish.room,
+        i % 3 === 0 &&
+        x < 4 &&
+        aboveGround(batch.positions, i) < 1 &&
+        batch.courses[i + 2] === finish.room,
     ),
   );
   const z = home.a[1] + (runUp.l + runUp.r) / 2;
@@ -181,12 +188,16 @@ test("recessed glazing retains the same room and full pane coordinates at both d
         b.courses.slice(i, i + 12).filter((_, j) => j % 3 !== 2),
         [u, 0, u + 1, 0, u + 1, 1, u, 1],
       );
-      openings.push(u);
+      // Depth changes at the proxy wall, but the clear opening must not grow.
+      openings.push({
+        u,
+        corners: [0, 3, 6, 9].map((j) => [aboveGround(b.positions, i + j), b.positions[i + j + 2]]),
+      });
     }
     return openings;
   };
   const close = rooms(true);
-  assert.ok(new Set(close).size > 4);
+  assert.ok(new Set(close.map(({ u }) => u)).size > 4);
   assert.deepEqual(close, rooms(false));
 });
 
@@ -204,9 +215,13 @@ test("rowhouse dormers retain their ridge and room positions through detail chan
     assert.ok(b.positions.every(Number.isFinite));
     const windows = [];
     for (let i = 0; i < b.courses.length; i += 12)
-      if (b.courses[i + 2] === finish.room && b.positions[i + 1] > 12 && b.positions[i] > 4.5)
+      if (
+        b.courses[i + 2] === finish.room &&
+        aboveGround(b.positions, i) > 12 &&
+        b.positions[i] > 4.5
+      )
         windows.push(...b.positions.slice(i, i + 12));
-    assert.ok(b.positions.every((v, i) => i % 3 !== 1 || v < 16.15));
+    assert.ok(b.positions.every((_, i) => i % 3 !== 0 || aboveGround(b.positions, i) < 16.15));
     return windows;
   };
   const near = panes(true, true);
@@ -240,7 +255,7 @@ test("pale apartment piers have a single uninterrupted stone across each interna
       Math.abs(batch.positions[k + 3] - 4.08) > 0.001
     )
       continue;
-    if (Math.abs(batch.positions[k + 1] - 0.35) > 0.04) continue;
+    if (Math.abs(aboveGround(batch.positions, k) - 0.35) > 0.04) continue;
     widths.push(Math.abs(batch.positions[k + 2] - batch.positions[k + 5]));
   }
   assert.equal(widths.filter((v) => Math.abs(v - 0.29) < 0.001).length, 2);
@@ -306,8 +321,8 @@ test("window families keep their room identities and clear the top belt at both 
       const panes = [];
       for (let i = 0; i < b.positions.length; i += 12) {
         if (b.courses[i + 2] % 64 !== finish.room) continue;
-        const sill = b.positions[i + 1] - grade(-b.positions[i + 2]),
-          head = b.positions[i + 7] - grade(-b.positions[i + 8]);
+        const sill = aboveGround(b.positions, i),
+          head = aboveGround(b.positions, i + 6);
         assert.ok(head > sill + 0.75 && head < w.top - 1.05);
         panes.push([b.courses[i], Math.round(sill * 1000), Math.round(head * 1000)]);
       }
@@ -315,5 +330,29 @@ test("window families keep their room identities and clear the top belt at both 
       return panes;
     };
     assert.deepEqual(rooms(true), rooms(false));
+  }
+});
+
+test("shop transoms stop at the jamb without coplanar overlap", () => {
+  const w = { ...store(), kind: "commercial" };
+  for (const near of [false, true]) {
+    const batch = new Batch();
+    frontage(batch, w, style, near ? new Instances() : undefined);
+    const faces = [];
+    for (let i = 0; i < batch.positions.length; i += 12) {
+      const p = batch.positions.slice(i, i + 12);
+      if (batch.courses[i + 2] !== finish.metal || p[5] >= p[2]) continue;
+      if (![0, 3, 6, 9].every((j) => p[j] === w.a[0] + 0.15)) continue;
+      faces.push({
+        left: -p[2],
+        right: -p[5],
+        bottom: p[1] - grade(p[0], -p[2]),
+        top: p[7] - grade(p[6], -p[8]),
+      });
+    }
+    const posts = faces.filter((f) => f.top - f.bottom > 1);
+    const rails = faces.filter((f) => f.right - f.left > 0.2);
+    assert.ok(posts.length && rails.length);
+    for (const rail of rails) assert.ok(posts.some((post) => post.right === rail.left));
   }
 });

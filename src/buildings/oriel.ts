@@ -12,6 +12,7 @@ export function oriel(
   trim: number,
   sash: number,
   near: boolean,
+  use?: "home" | "office",
   masonry?: number,
   material: number = finish.brick,
   bow = false,
@@ -65,7 +66,7 @@ export function oriel(
     if (2 * i + 1 === facets) {
       const left = mid + a + post * span,
         right = mid + b - post * span;
-      f.room(left, right, y, t, depth, pane, roomId);
+      f.room(left, right, y, t, depth, pane, roomId, use);
       if (near && !bow) f.face(mid - 0.028, mid + 0.028, y, t, depth + 0.029, sash, finish.wood);
     } else panel(post, 1 - post, y, t, pane, finish.glass);
     if (near) for (const u of [0, 1 - post]) panel(u, u + post, y, t, sash, finish.wood);

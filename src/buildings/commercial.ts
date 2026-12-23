@@ -117,7 +117,7 @@ export function commercial(
         entry = i === door;
       const depth = entry && near ? -0.46 : 0.045;
       box(a, a + 0.065, 0, head, -0.52, 0.15, metal, finish.metal);
-      box(a, c, bar - 0.038, bar + 0.04, -0.52, 0.15, metal, finish.metal);
+      box(a + 0.065, c, bar - 0.038, bar + 0.04, -0.52, 0.15, metal, finish.metal);
       if (tiled) {
         face(a, c, bar, head, 0, metal);
         for (let k = 0; k < 5; k++)

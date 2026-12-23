@@ -1,3 +1,6 @@
+import { Vector3 } from "three";
+import { Batch } from "../src/render/geometry.ts";
+import { trunkMesh } from "../src/vegetation/wood.ts";
 import { courtyardTrees, treeHabit } from "../src/generation/trees.ts";
 import { skeleton } from "../src/vegetation/skeleton.ts";
 import assert from "node:assert/strict";
@@ -86,4 +89,32 @@ test("court trees leave entry walls and narrow passages open", () => {
     },
   );
   assert.deepEqual(positions, [5]);
+});
+
+test("bent trunks meet edge for edge at the knee and fork across diameter thresholds", () => {
+  for (const radius of [0.065, 0.09, 0.12, 0.2, 0.54]) {
+    const batch = new Batch();
+    trunkMesh(
+      batch,
+      new Vector3(0, 0, 0),
+      new Vector3(-0.1, 1, 0.15),
+      new Vector3(-0.15, 2.6, 0.3),
+      new Vector3(0.4, 6, 0.2),
+      radius,
+    );
+    const vertices = batch.positions;
+    const band = vertices.length / 3;
+    assert.ok(band >= 5 * 12);
+    for (let i = 0; i < vertices.length; i += 12) {
+      const local = i % band;
+      const next = i - local + ((local + 12) % band);
+      const at = (k: number) => vertices.slice(k, k + 3);
+      assert.deepEqual(at(i + 3), at(next));
+      assert.deepEqual(at(i + 6), at(next + 9));
+      if (i < 2 * band) {
+        assert.deepEqual(at(i + 9), at(i + band));
+        assert.deepEqual(at(i + 6), at(i + band + 3));
+      }
+    }
+  }
 });

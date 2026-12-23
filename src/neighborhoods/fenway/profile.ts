@@ -1,3 +1,6 @@
+import { clemente } from "./clemente.ts";
+import { gatehouses } from "./gatehouses.ts";
+import { fensLandmarks } from "./fens.ts";
 import { museum } from "./museum.ts";
 import { precast } from "../../buildings/precast.ts";
 import approaches from "../../../data/fenway/approaches.json" with { type: "json" };
@@ -16,6 +19,22 @@ import type { LocalProfile } from "../../generation/neighborhood.ts";
 
 import { sciencePlaza } from "./plaza.ts";
 
+export const fensWalk: Point[] = [
+  [-160, -1250],
+  [-40, -1200],
+  [220, -1215],
+  [455, -1410],
+  [555, -1550],
+  [564, -2080],
+  [375, -2230],
+  [280, -2325],
+  [-60, -2325],
+  [-65, -2140],
+  [203, -2100],
+  [204, -1710],
+  [90, -1650],
+  [-140, -1520],
+];
 export const campusWalk: Point[] = [
   [540, -1500],
   [615, -1835],
@@ -182,8 +201,20 @@ export const profile = {
     ["DELI & GRILL", "#642628", "#ffeecc"],
     ["Studio 18", "#252321", "#f8efdd", "24px Georgia"],
     ["BOSTON BAGELS", "#263e52", "#fceccb"],
+    ["SHATTUCK VISITOR CENTER", "#25463b", "#f1eacf", "23px Georgia"],
+    ["ROBERTO CLEMENTE FIELD", "#1d3348", "#eeeeea"],
+    ["VIETNAM   1962 – 1975", "#c7bdae", "#433e36", "23px Georgia"],
+    ["KOREA   1950 – 1953", "#c7bdae", "#433e36", "23px Georgia"],
   ],
   labels: [
+    ["Back Bay Fens", 197, -1580],
+    ["Victory Gardens", 0, -1450],
+    ["Kelleher Rose Garden", 309, -1710],
+    ["Japanese Temple Bell", 386, -1679],
+    ["Veterans Memorial", 290, -1633],
+    ["Muddy River", 396, -1800, "water"],
+    ["Clemente Field", 350, -1950],
+    ["Shattuck Visitor Center", 404, -1539],
     ["Mass Ave", 88, -952],
     ["East Fenway", 269, -1190],
     ["Westland Ave", 338, -1058],
@@ -205,6 +236,9 @@ export const profile = {
   ],
   crosswalks: approaches as [Point, Point][],
   landmarks: [
+    ...fensLandmarks,
+    ...gatehouses,
+    clemente,
     museum,
     sciencePlaza,
     ...westland,

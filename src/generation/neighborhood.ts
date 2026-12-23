@@ -6,6 +6,9 @@ import type { Lot, Point, Site, Span, Wall } from "./geography.ts";
 export type DistrictData = {
   blocks: string;
   lots: string;
+  details?: string;
+  identities?: string;
+  sidewalks?: string;
   streets: string;
   lanes?: string;
   fixtures: string;
@@ -72,6 +75,7 @@ export type Landmark = {
   viewDistance?: number;
   excavation?: Polygon;
   excavations?: MultiPolygon;
+  walkways?: MultiPolygon;
   inlays?: MultiPolygon;
   replacesPiers?: (span: Span) => boolean;
   omitPart?: (lot: Lot) => boolean;

@@ -1,3 +1,6 @@
+import details from "../../data/details.txt?raw";
+import sidewalks from "../../data/sidewalks.txt?raw";
+import identities from "../../data/identity.txt?raw";
 import lanes from "../../data/lanes.txt?raw";
 import { backBay } from "./back-bay/index.ts";
 import { fenway } from "./fenway/index.ts";
@@ -9,7 +12,10 @@ export const city = {
   profile,
   lamps: backBay.lamps,
   data: {
+    details,
     lanes,
+    identities,
+    sidewalks,
     streets: joined("streets"),
     blocks: joined("blocks"),
     lots: joined("lots"),

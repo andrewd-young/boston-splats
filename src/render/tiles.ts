@@ -14,7 +14,7 @@ import type { lampKit } from "../streets/lamps.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
-import { garden, bankPlants } from "../vegetation/garden.ts";
+import { garden, bankPlants, cultivars } from "../vegetation/garden.ts";
 import { Batch, finish, frame } from "./geometry.ts";
 import { xyz, tileKey, tileSize, type Wall, type Lot, type Site } from "../generation/geography.ts";
 import { frontage } from "../buildings/frontage.ts";
@@ -163,13 +163,14 @@ export function tiles(
         const models = new Instances();
         for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage, models, panes);
         for (const site of t.sites) {
-          const plant = bankPlants.get(site.kind);
+          const plant =
+            site.kind === "rose" ? cultivars[site.variant ?? 0] : bankPlants.get(site.kind);
           if (plant) {
             const r = site.radius;
             models.place(
               plant,
               xyz(site.x, site.level ?? 0, site.z),
-              site.x,
+              site.angle ?? site.x,
               site.kind === "tuft" ? 0xffe7ad : 0xe1f3d1,
               [r, r, r],
             );

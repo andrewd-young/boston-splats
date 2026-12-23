@@ -69,7 +69,7 @@ float fieldBox(vec2 p,vec2 halfSize){
   vec2 q=abs(p)-halfSize;
   return max(q.x,q.y);
 }
-vec3 pitchColour(vec2 uv,bool football){
+vec3 pitchColour(vec2 uv,bool football,bool softball){
   vec2 size=football?vec2(109.73,48.77):vec2(105.,68.);
   vec2 p=uv*size;
   vec2 q=abs(p), halfSize=size*.5;
@@ -95,6 +95,18 @@ vec3 pitchColour(vec2 uv,bool football){
     float arc=abs(length(goal-vec2(11.,0.))-9.15);
     float d=min(min(circle,q.x),min(boxLine,max(arc,16.5-goal.x)));
     paint=max(paint,fieldLine(d,aa)*(1.-smoothstep(0.,aa,edge)));
+  }
+  if(softball){
+    // Both home plates sit on the same touchline. Mirror along the long axis only.
+    vec2 diamond=vec2(halfSize.x-q.x,p.y+halfSize.y);
+    float dirt=max(-min(diamond.x,diamond.y),length(diamond-vec2(12.9))-16.6);
+    turf=mix(turf,turf.g*vec3(.76,.27,.17),1.-smoothstep(-aa,aa,dirt));
+    float basePath=fieldBox(diamond-vec2(9.14),vec2(9.14));
+    float circle=abs(length(diamond-vec2(9.14))-2.44);
+    paint=max(paint,.71*fieldLine(min(abs(basePath),circle),aa));
+    float yard=abs(mod(p.x+2.286,4.572)-2.286);
+    float grid=max(yard,max(q.y-24.38,q.x-46.));
+    turf=mix(turf,vec3(.53,.46,.14),.34*fieldLine(grid,aa));
   }
   return mix(turf,vec3(.8,.81,.72),paint*.91);
 }

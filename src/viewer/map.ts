@@ -13,6 +13,7 @@ export function streetMap(
     labels,
     name,
   } = map.profile;
+  const closeLabels = [...labels, ...(map.buildingLabels ?? [])];
   const width = east - west,
     height = south - north;
   const dialog = document.querySelector("dialog")!,
@@ -83,6 +84,7 @@ export function streetMap(
     }
     for (const p of map.roads) polygon(p, "#ffffff");
     for (const p of map.walkways ?? []) polygon(p, "#fff8eb");
+    for (const p of map.turf ?? []) polygon(p, "#94b998");
     for (const p of map.grass) polygon(p, "#adc7a2");
     for (const p of map.water) polygon(p, "#a4cddb");
     for (const place of map.profile.landmarks ?? [])
@@ -138,18 +140,25 @@ export function streetMap(
           ctx.strokeText(name, labelZ, labelX);
           ctx.fillText(name, labelZ, labelX);
         }
-    } else
-      for (const [name, x, z, kind] of labels) {
+    } else {
+      // Keep the first label at a crowded junction. Zooming separates nearby landmarks.
+      const placed: { x: number; z: number; half: number }[] = [];
+      for (const [name, x, z, kind] of scale > 0.85 ? closeLabels : labels) {
         const river = kind === "water";
         ctx.font = river
           ? "italic " + Math.min(54, 17 / scale) + "px Georgia"
           : "500 " + Math.min(43, 12 / scale) + "px system-ui";
+        const half = ctx.measureText(name).width / 2 + 3 / scale;
+        if (placed.some((p) => Math.abs(x - p.x) * scale < 16 && Math.abs(z - p.z) < half + p.half))
+          continue;
+        placed.push({ x, z, half });
         ctx.fillStyle = river ? "#27576a" : "#263838";
         ctx.strokeStyle = river ? "#a4cddb" : "#f6f7efed";
         ctx.lineWidth = (river ? 1 : 3) / scale;
         ctx.strokeText(name, z, x);
         ctx.fillText(name, z, x);
       }
+    }
     const { x, z, yaw } = position();
     ctx.translate(z, x);
     ctx.rotate(yaw);

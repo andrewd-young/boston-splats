@@ -5,10 +5,13 @@ const read = (...names: string[]) =>
   names.map((name) => readFileSync("data/" + name + ".txt", "utf8")).join("\n");
 export const map = district(
   {
-    blocks: read("blocks", "fenway/blocks"),
-    lots: read("lots", "back-bay/air-rights", "fenway/lots"),
+    details: read("details"),
+    sidewalks: read("sidewalks"),
+    identities: read("identity"),
+    blocks: read("blocks", "fenway/blocks", "fenway/fens-blocks"),
+    lots: read("lots", "back-bay/air-rights", "fenway/lots", "fenway/fens-lots"),
     lanes: read("lanes"),
-    streets: read("district", "fenway/streets"),
+    streets: read("district", "fenway/streets", "fenway/fens"),
     fixtures: read("back-bay/fixtures", "back-bay/crosswalks", "fenway/plaza", "fenway/crosswalks"),
     trees: read("trees"),
     core: read("square-ids"),

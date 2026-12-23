@@ -1,3 +1,4 @@
+import { SurfaceBatch } from "./surfaceBatch.ts";
 import { flat, flare } from "../generation/grid.ts";
 import { drawPitch } from "./pitch.ts";
 import { laneMarkings } from "../streets/lanes.ts";
@@ -8,12 +9,13 @@ import { pebble } from "./grit.ts";
 import { drawPath } from "./pathMesh.ts";
 import { sidewalk, wires } from "../streets/service.ts";
 import clip, { type MultiPolygon, type Polygon } from "polygon-clipping";
-import { Batch, finish, frame } from "../render/geometry.ts";
+import { type Batch, finish, frame } from "../render/geometry.ts";
 import type { District } from "../generation/district.ts";
-import { surfaceTest, contains, grade, random } from "../generation/geography.ts";
+import { surfaceTest, grade, random } from "../generation/geography.ts";
 
 export function ground({
   courts,
+  inventory,
   pitches,
   turf,
   roads,
@@ -29,7 +31,9 @@ export function ground({
   terrain,
   pavement,
   trails: paths,
+  publicParks,
   walkways,
+  walkMaterials,
   paving,
   profile,
   reflectiveWater,
@@ -40,7 +44,7 @@ export function ground({
   ramp,
   roadLevel,
 }: District) {
-  const batch = new Batch();
+  const batch = new SurfaceBatch();
   const [x, z, X, Z] = profile.extent;
   const strip = (a: number, b: number): Polygon => [
     [
@@ -51,20 +55,30 @@ export function ground({
     ],
   ];
   function surface(shape: MultiPolygon, y: number, color: number, kind: number) {
-    const breaks = [z, ...[-120, 120].filter((v) => v > z && v < Z), Z];
-    for (let i = 1; i < breaks.length; i++)
-      for (const rings of clip.intersection(shape, strip(breaks[i - 1], breaks[i])))
-        batch.cap(rings, y, color, kind);
+    for (const rings of shape) batch.cap(rings, y, color, kind);
   }
   for (const rings of water)
     if (!reflectiveWater.includes(rings)) batch.cap(rings, -0.01, 0x455c59);
   for (const { height, ring } of passages) batch.cap([ring], height, 0x484741, finish.metal);
   const walk = clip.difference(strip(z, Z), roads, water, grass, paths, turf, ...excavations);
-  // Use contrasting paving inside brick courts. Split the slab once so
-  // intersections and junctions never stack coplanar path meshes.
-  const paved = clip.difference(walkways, paving.pavers);
-  const brick = clip.xor(paving.brick, paved);
-  const pavers = clip.union(paving.pavers, clip.intersection(paved, paving.brick));
+  // Tagged paths take precedence over city sidewalk records and inferred
+  // court patterns. A paving-stone tag describes the unit, not its colour.
+  const { asphalt: tar, concrete: slab, blocks } = walkMaterials;
+  const tagged = clip.union(tar, slab, blocks);
+  const clay = clip.intersection(blocks, paving.brick);
+  const stone = clip.difference(blocks, paving.brick);
+  const paved = clip.difference(walkways, paving.pavers, publicParks);
+  const pavers = clip.union(
+    paving.pavers,
+    clip.intersection(paved, paving.brick),
+    inventory.blocks,
+  );
+  const brick = clip.difference(
+    clip.union(clip.difference(clip.xor(paving.brick, paved), inventory.known), inventory.brick),
+    pavers,
+  );
+  const bitumen = clip.difference(inventory.asphalt, pavers);
+  const jointless = surfaceTest([...brick, ...tar, ...blocks]);
   // Split the paved mesh at the crown and landing breaks so interpolation
   // cannot carry a depressed corner across a full block.
   const inlays = profile.landmarks?.flatMap((l) => l.inlays ?? []) ?? [];
@@ -81,21 +95,49 @@ export function ground({
       [a - flare, b + flare],
     ],
   ]);
+  function pavingCap(rings: Polygon, color: number, kind: number) {
+    const first = batch.courses.length;
+    batch.cap(rings, 0, color, kind);
+    // The path shader expects distance from a soft shoulder. Hard-edged
+    // pedestrian asphalt has no soil margin or raised park-path overlay.
+    if (kind === finish.path)
+      for (let i = first; i < batch.courses.length; i += 3) batch.courses[i] = 1;
+  }
   function finishes(
     area: MultiPolygon,
     draw: (shape: MultiPolygon, color: number, kind: number) => void,
   ) {
-    draw(clip.intersection(area, brick), 0xb06c51, finish.paving);
-    draw(clip.intersection(area, pavers), 0xc4beb6, finish.pavers);
-    draw(clip.difference(area, brick, pavers), 0xcabfb2, finish.concrete);
+    if (tagged.length) {
+      draw(clip.intersection(area, tar), 0xffffff, finish.path);
+      draw(clip.intersection(area, clay), 0xb06c51, finish.paving);
+      draw(clip.intersection(area, stone), 0xc4beb6, finish.pavers);
+      draw(clip.intersection(area, slab), 0xcabfb2, finish.concrete);
+    }
+    const fallback = (shape: MultiPolygon) =>
+      tagged.length ? clip.difference(shape, tagged) : shape;
+    draw(fallback(clip.intersection(area, brick)), 0xb06c51, finish.paving);
+    draw(fallback(clip.intersection(area, pavers)), 0xc4beb6, finish.pavers);
+    draw(fallback(clip.intersection(area, bitumen)), 0x63605b, finish.road);
+    draw(fallback(clip.difference(area, brick, pavers, bitumen)), 0xcabfb2, finish.concrete);
   }
   if (inlays.length) surface(clip.intersection(walk, inlays), 0, 0xebdbc1, finish.concrete);
-  finishes(clip.difference(walk, inlays, ...pads, ...courts.holes), (shape, color, kind) =>
-    surface(shape, 0, color, kind),
-  );
-  for (const [i, pad] of pads.entries()) {
-    const [a, b] = corners[i],
-      landing = clip.intersection(walk, pad);
+  finishes(clip.difference(walk, inlays, ...pads, ...courts.holes), (shape, color, kind) => {
+    for (const rings of shape) pavingCap(rings, color, kind);
+  });
+  // Clip the inventory only once for all landings. The pads never overlap.
+  const landings = corners.map((): { shape: Polygon; color: number; kind: number }[] => []);
+  if (pads.length)
+    finishes(clip.intersection(walk, pads), (parts, color, kind) => {
+      for (const shape of parts) {
+        const [u, v] = shape[0][0];
+        const index = corners.findIndex(
+          ([a, b]) => Math.abs(a - u) <= flare + 0.001 && Math.abs(b - v) <= flare + 0.001,
+        );
+        if (index >= 0) landings[index].push({ shape, color, kind });
+      }
+    });
+  for (const [i, landing] of landings.entries()) {
+    const [a, b] = corners[i];
     if (!landing.length) continue;
     const start = batch.positions.length;
     const steps = [-flare, -flat, 0, flat, flare];
@@ -104,8 +146,7 @@ export function ground({
       .map((v) => a + v)
       .concat(cuts.filter((v) => Math.abs(v - a) < flare))
       .sort((a, b) => a - b);
-    finishes(landing, (shape, color, kind) => {
-      if (!shape.length) return;
+    for (const { shape, color, kind } of landing) {
       for (let j = 1; j < columns.length; j++)
         for (let k = 1; k < steps.length; k++) {
           const l = columns[j - 1],
@@ -126,9 +167,9 @@ export function ground({
                 flat + 0.001
             )
               batch.cap(rings, 0, 0xbeb6a9, finish.concrete);
-            else batch.cap(rings, 0, color, kind);
+            else pavingCap(rings, color, kind);
         }
-    });
+    }
     for (let j = start; j < batch.positions.length; j += 3)
       batch.positions[j + 1] += ramp(batch.positions[j], -batch.positions[j + 2]);
   }
@@ -177,16 +218,12 @@ export function ground({
     let depth = Math.min(strip.depth, 4.1);
     while (
       depth > 0.2 &&
-      contains(
-        brick,
-        strip.x + Math.sin(strip.angle) * depth,
-        strip.z - Math.cos(strip.angle) * depth,
-      )
+      jointless(strip.x + Math.sin(strip.angle) * depth, strip.z - Math.cos(strip.angle) * depth)
     )
       depth -= 0.1;
     if (depth > 0.4) detail(strip.x, strip.z, (batch) => sidewalk(batch, { ...strip, depth }));
   }
-  // The original polygon fills the exact, flat edge. Only raised triangles
+  // The original polygon follows the surveyed grade. Only raised triangles
   // are emitted above it. Tile boundaries share the same field samples.
   const { left, lo, width, height, cell, elevation } = terrain;
   for (let x = left; x < left + width * cell; x += 32)
@@ -201,7 +238,7 @@ export function ground({
             ids[k] = b.positions.length / 3;
             const a = x + i * cell,
               c = z + j * cell;
-            b.positions.push(a, h + grade(c), -c);
+            b.positions.push(a, h + grade(a, c), -c);
             b.colors.push(0.16, 0.21, 0.07);
             b.courses.push(a, c, finish.grass);
           }
@@ -271,6 +308,20 @@ export function ground({
           return ramp(x, -z);
         };
 
+        // Miter the adjoining granite caps so the outside of a turn
+        // doesn't expose a wedge of underlying pavement.
+        const [ax, az] = ring[i - 1],
+          [bx, bz] = ring[i];
+        const dx = (bx - ax) / length,
+          dz = (bz - az) / length;
+        function miter(u: number, v: number) {
+          const norm = Math.hypot(u, v) + dx * u + dz * v;
+          return norm > 1e-5 ? Math.max(-1, Math.min(1, (dx * v - dz * u) / norm)) : 0;
+        }
+        const prev = ring[i === 1 ? ring.length - 2 : i - 2],
+          next = ring[i === ring.length - 1 ? 1 : i + 1];
+        const left = miter(ax - prev[0], az - prev[1]),
+          right = miter(next[0] - bx, next[1] - bz);
         const n = Math.ceil(length / 1.65);
         for (let k = 0; k < n; k++) {
           const u = (k * length) / n,
@@ -295,6 +346,24 @@ export function ground({
               at(u, t, -0.026),
               c,
             );
+            if (k === 0 || k === n - 1) {
+              const p = batch.positions;
+              for (let j = first; j < p.length; j += 3) {
+                const x = p[j] - ax,
+                  z = -p[j + 2] - az,
+                  along = x * dx + z * dz;
+                const shift = along < 0.01 ? left : along > length - 0.01 ? right : 0;
+                if (!shift) continue;
+                const move = Math.max(
+                  -length * 0.38,
+                  Math.min(length * 0.38, shift * (x * dz - z * dx)),
+                );
+                const base = grade(p[j], -p[j + 2]);
+                p[j] += dx * move;
+                p[j + 2] -= dz * move;
+                p[j + 1] += grade(p[j], -p[j + 2]) - base;
+              }
+            }
             // Slope the entire granite nosing through the flare, including
             // its bevel. Do not leave a step across the warning strip.
             if (cut)

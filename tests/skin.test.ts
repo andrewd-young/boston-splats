@@ -50,7 +50,7 @@ test("stone classes respect cleared patches, grade and deterministic tile owners
       z = -rocks[i + 2];
     assert.ok(x >= -8 && x < 0 && z >= 0 && z < 8);
     assert.ok(
-      Math.abs(rocks[i + 1] + 0.18 * rocks[i + 5] - grade(z) - field.elevation(x, z)) < 1e-5,
+      Math.abs(rocks[i + 1] + 0.18 * rocks[i + 5] - grade(x, z) - field.elevation(x, z)) < 1e-5,
     );
     if (z < 2) bank++;
     if (z > 6) inland++;

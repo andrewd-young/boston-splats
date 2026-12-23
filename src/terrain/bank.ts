@@ -29,8 +29,14 @@ export function bank(batch: Batch, ring: Point[], level: number, detail: Detail)
         0.35 * Math.sin(x * 0.29 + z * 0.39) +
         0.17 * Math.cos(z * 0.98 - x * 0.56) +
         random("bank:" + x + "," + z)() * 0.38) *
-      (0.76 + grade(z) - level);
-    return { x, z, dx: (-dz / len) * reach, dz: (dx / len) * reach, drop: grade(z) - level + 0.15 };
+      (0.76 + grade(x, z) - level);
+    return {
+      x,
+      z,
+      dx: (-dz / len) * reach,
+      dz: (dx / len) * reach,
+      drop: grade(x, z) - level + 0.15,
+    };
   });
   for (const [i, a] of sections.entries()) {
     const b = sections[(i + 1) % sections.length];

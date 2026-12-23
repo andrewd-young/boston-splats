@@ -1,5 +1,25 @@
 [
   {
+    "id": "fens-bridge",
+    "x": 406,
+    "z": -1668.6,
+    "yaw": -2.06,
+    "address": "Muddy River footbridge",
+    "date": "Jul 2020",
+    "pano": "CIHM0ogKEICAgIC866r9iQE",
+    "note": "Compare the railings and the fork in the path on the far bank."
+  },
+  {
+    "id": "fens-memorial",
+    "x": 297,
+    "z": -1634,
+    "yaw": 1.95,
+    "address": "Veterans Memorial Park",
+    "date": "Jul 2020",
+    "pano": "CIHM0ogKEICAgID86YjRlgE",
+    "note": "Check the open lawn and stepped granite plinth. The sculpture and inscriptions are simplified."
+  },
+  {
     "id": "newbury",
     "x": -167.2,
     "z": -103,

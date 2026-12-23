@@ -22,8 +22,8 @@ const map = district(
   profile,
 );
 test("positive map z is forward, with right-facing returns and shared grade", () => {
-  assert.deepEqual(xyz(-2, 1.8, 100), [-2, 1.5, -100]);
-  assert.equal(grade(150), -0.36);
+  assert.deepEqual(xyz(-2, 1.8, 100), [-2, 1.8 + grade(-2, 100), -100]);
+  assert.notEqual(grade(-500, 150), grade(150, 150));
   const { at } = frame(new Batch(), [0, 0], [0, 10]);
   assert.deepEqual(at(5, 0, 1), xyz(1, 0, 5));
   assert.equal(tileKey(-32, -96), "-1,-3");
@@ -164,7 +164,7 @@ test("Esplanade pavement meets the soil and shares walking height across tile se
     const heights = new Map<number, number>();
     for (let i = 0; i < b.positions.length; i += 3) {
       const x = b.positions[i],
-        y = b.positions[i + 1] - grade(edge);
+        y = b.positions[i + 1] - grade(x, edge);
       if (b.positions[i + 2] !== -edge || Math.abs(x + 612.3) > 2.25) continue;
       assert.ok(Math.abs(map.floor(x, edge)! - y) < 0.0001);
       heights.set(x, y);

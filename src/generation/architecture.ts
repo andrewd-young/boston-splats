@@ -34,6 +34,15 @@ export function continuesWall(a: Wall, b: Wall) {
 }
 
 function facadeForm(w: Wall, span: number): Elevation["form"] {
+  const identity = w.identity;
+  if (identity?.finish === "stone") return "stone";
+  if (identity?.row === "middle") return "sash";
+  if (identity?.row === "end") return "paired";
+  if (identity?.year && identity.year < 1900 && identity.finish === "masonry") return "arched";
+  if (identity?.year && identity.year >= 2005 && identity.finish !== "brick") return "loft";
+  if (identity?.mansard && span >= 21) return "sash";
+  if (identity?.era === "later" && identity.use === "office") return "loft";
+  if (identity?.era === "later" && identity.use === "home") return "paired";
   if ((w.kind === "shop" && span >= 21) || (w.kind === "commercial" && w.top > 26)) return "loft";
   const roll = seed("elevation:" + w.id) % 10;
   if (roll < 3) return "paired";
@@ -118,7 +127,19 @@ export function planFrontages(
       fits(0.85)
     )
       w.oriel = true;
-    if (w.kind !== "shop" || length < 1.65 || w.top < 2.4) continue;
+    // A parcel use alone cannot locate a storefront. Require a clear,
+    // primary street frontage, leaving side walls and custom shops intact.
+    const trade = w.identity?.trade;
+    const store =
+      trade &&
+      w.kind === "brick" &&
+      w.entry &&
+      length >= 6 &&
+      w.top >= 6 &&
+      !w.tight &&
+      !w.store &&
+      (trade === "retail" || (w.elevation?.count ?? 0) >= 3);
+    if ((!store && w.kind !== "shop") || length < 1.65 || w.top < 2.4) continue;
     const id = w.id + ":" + w.a.join(",");
     const draw = (key: string) => seed(key + id) / 2 ** 32;
     const depth = 1.08 + 0.48 * draw("depth");

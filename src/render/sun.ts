@@ -1,3 +1,4 @@
+import { grade } from "../terrain/grade.ts";
 import * as T from "three";
 
 export const shadowWidth = 84,
@@ -39,7 +40,7 @@ export function sunFollower(sun: T.DirectionalLight) {
     lastDir.copy(dir);
     right.crossVectors(sun.shadow.camera.up, dir).normalize();
     up.crossVectors(dir, right).normalize();
-    center.set(x, 0, -z);
+    center.set(x, grade(x, z), -z);
     const u = center.dot(right),
       v = center.dot(up);
     sun.target.position

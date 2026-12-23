@@ -1,3 +1,4 @@
+import * as terrain from "../terrain/grade.ts";
 import { crownLighting } from "./crown.ts";
 import penumbra from "../shaders/penumbra.glsl?raw";
 import { shadowNear, shadowFar } from "./sun.ts";
@@ -57,8 +58,17 @@ async function surfaceMaps(data: boolean) {
 }
 export async function streetscape(map: District, light: Daylight) {
   const seconds = { value: 0 };
+  const gradeMap = new T.DataTexture(
+    terrain.heights,
+    terrain.width,
+    terrain.rows,
+    T.RedFormat,
+    T.FloatType,
+  );
+  gradeMap.needsUpdate = true;
   const maps: Record<string, T.IUniform> = {
     seconds,
+    gradeMap: { value: gradeMap },
     sunDepthSteps: { value: new T.Vector2(2.5, 8).divideScalar(shadowFar - shadowNear) },
     skyLow: light.uniforms.horizon,
     streetSun: light.uniforms.sun,
@@ -156,9 +166,22 @@ export async function streetscape(map: District, light: Daylight) {
     shader.uniforms.groundShade = { value: shade.texture };
     shader.uniforms.shadeOrigin = { value: shade.center };
     shader.uniforms.captureOrigin = { value: probe.position };
-    const vary = "varying vec3 vCourse; varying vec3 vWorld;\n";
+    const vary = "varying vec3 vCourse; varying vec3 vWorld; varying float vGrade;\n";
     shader.vertexShader =
-      "attribute vec3 course;\n" +
+      `attribute vec3 course;
+      uniform highp sampler2D gradeMap;
+      float terrainHeight(vec2 mapPoint){
+        vec2 limit=vec2(textureSize(gradeMap,0)-1);
+        vec2 p=clamp((mapPoint-vec2(${terrain.left},${terrain.bottom}))/${terrain.step}.0,vec2(0.),limit);
+        ivec2 cell=ivec2(min(floor(p),limit-1.));
+        vec2 f=p-vec2(cell);
+        bool upper=f.x+f.y>1.;
+        if(upper)f=1.-f.yx;
+        return (1.-f.x-f.y)*texelFetch(gradeMap,cell+(upper?ivec2(1):ivec2(0)),0).r
+          +f.x*texelFetch(gradeMap,cell+ivec2(1,0),0).r
+          +f.y*texelFetch(gradeMap,cell+ivec2(0,1),0).r;
+      }
+      ` +
       vary +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
@@ -179,6 +202,7 @@ export async function streetscape(map: District, light: Daylight) {
             vCourse.xy=vec2(0.,7./12.)+(course.xy+cell)*vec2(.25,1./48.);
           }
         #endif
+        vGrade=terrainHeight(vec2(vWorld.x,-vWorld.z));
         #ifdef USE_INSTANCING_COLOR
           if(course.z!=16.&&course.z!=40.&&course.z!=0.)vColor.rgb=color;
         #endif`,

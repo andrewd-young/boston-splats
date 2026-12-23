@@ -1,4 +1,6 @@
-import type { Habit } from "./trees.ts";
+import { grade } from "../terrain/grade.ts";
+import type { BuildingIdentity } from "./identity.ts";
+import type { Habit, Species } from "./trees.ts";
 import type { FrontageStyle, StoreDesign } from "./neighborhood.ts";
 import type { Run } from "./crossings.ts";
 import type { Court } from "./forecourt.ts";
@@ -6,6 +8,7 @@ import type { Pair, MultiPolygon } from "polygon-clipping";
 import type { Elevation, Shop } from "./architecture.ts";
 export type Point = Pair;
 export type Wall = {
+  identity?: BuildingIdentity;
   style?: FrontageStyle;
   id: string;
   kind: string;
@@ -21,6 +24,7 @@ export type Wall = {
   store?: StoreDesign;
   oriel?: boolean;
   entry?: boolean;
+  entryAt?: number;
   tight?: boolean;
   rear?: boolean;
   loadingBay?: number;
@@ -38,6 +42,9 @@ export type Site = {
   lawn?: boolean;
   garden?: boolean;
   habit?: Habit;
+  species?: Species;
+  trunkRadius?: number;
+  mapped?: boolean;
   treeRun?: number;
   stripWidth?: number;
   crownSpace?: number[];
@@ -49,6 +56,7 @@ export type Site = {
 export type Lot = { id: string; top: number; ring: Point[] };
 export type Span = Run & {
   treads?: number;
+  screenTop?: boolean;
   customPiers?: boolean;
   dividerStart?: number;
   dividerEnd?: number;
@@ -63,11 +71,11 @@ export type Span = Run & {
   length: number;
   last: boolean;
 };
-export const grade = (z: number) => Math.max(-0.36, Math.min(0.36, -0.003 * z));
+export { grade };
 // Map +z is forward at yaw zero. Reflect z once into Three's right-handed Y-up space.
 export const xyz = (x: number, y: number, z: number): [number, number, number] => [
   x,
-  y + grade(z),
+  y + grade(x, z),
   -z,
 ];
 export const tileSize = 32;

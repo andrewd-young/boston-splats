@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Group, InstancedMesh, MeshStandardMaterial } from "three";
-import { garden, bankPlants } from "../src/vegetation/garden.ts";
+import { garden, bankPlants, cultivars } from "../src/vegetation/garden.ts";
 import { Instances } from "../src/render/model.ts";
 import { frame, Batch } from "../src/render/geometry.ts";
 
@@ -31,7 +31,8 @@ test("garden geometry uses cutout foliage with complete UVs and no solid shrub s
   const group = new Group(),
     foliage = new MeshStandardMaterial();
   models.attach(group, new MeshStandardMaterial(), foliage);
-  assert.equal(group.children.length, 3);
+  assert.ok(bankPlants.has("rose"));
+  assert.equal(group.children.length, bankPlants.size);
   for (const m of group.children) {
     assert.ok(m instanceof InstancedMesh);
     assert.equal(m.material, foliage);
@@ -40,4 +41,19 @@ test("garden geometry uses cutout foliage with complete UVs and no solid shrub s
     assert.ok(uv.array.every((x: number) => x >= 0 && x <= 1));
     assert.ok(m.geometry.index!.count / 3 < 800);
   }
+});
+
+test("rose cultivars change cane and blossom geometry reproducibly within the planting budget", () => {
+  const shapes = new Set<string>();
+  for (const design of cultivars) {
+    const g = design(),
+      other = design();
+    assert.deepEqual(g.attributes.position.array, other.attributes.position.array);
+    assert.ok(g.index!.count / 3 < 800);
+    assert.ok(g.attributes.position.array.every(Number.isFinite));
+    shapes.add(g.attributes.position.array.slice(0, 24).join());
+    g.dispose();
+    other.dispose();
+  }
+  assert.equal(shapes.size, cultivars.length);
 });

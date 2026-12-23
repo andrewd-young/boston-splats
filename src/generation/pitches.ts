@@ -1,6 +1,16 @@
 import type { Point } from "./geography.ts";
 
-export function pitch(id: string, sport: string, [a, b, c, ...ring]: Point[]) {
+export type Track = { lanes: number; outer: Point[] };
+export function pitch(
+  id: string,
+  sport: string,
+  [a, b, c, ...infield]: Point[],
+  track?: Track,
+  fenced = true,
+) {
+  const ring = track?.outer ?? infield;
+  if (track && (infield.length !== ring.length || track.lanes < 1))
+    throw Error("Invalid running track " + id);
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]),
     width = Math.hypot(c[0] - b[0], c[1] - b[1]);
   const dx = (b[0] - a[0]) / length,
@@ -13,10 +23,9 @@ export function pitch(id: string, sport: string, [a, b, c, ...ring]: Point[]) {
   // Keep a clear gate on long sidelines. Use exactly the same spans for
   // walking and rendering, including short returns on irregular pitches.
   const runs: { a: Point; b: Point; length: number; ux: number; uz: number }[] = [];
-  ring.push(ring[0]);
-  for (let i = 1; i < ring.length; i++) {
+  for (let i = 1; fenced && i <= ring.length; i++) {
     const [x, z] = ring[i - 1],
-      [u, v] = ring[i];
+      [u, v] = ring[i % ring.length];
     const d = Math.hypot(u - x, v - z);
     if (d < 0.1) continue;
     const ux = (u - x) / d,
@@ -43,6 +52,6 @@ export function pitch(id: string, sport: string, [a, b, c, ...ring]: Point[]) {
     }
     return false;
   }
-  return { id, sport, ring, center, length, width, dx, dz, local, runs, fence };
+  return { id, sport, ring, infield, track, center, length, width, dx, dz, local, runs, fence };
 }
 export type Pitch = ReturnType<typeof pitch>;

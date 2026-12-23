@@ -3,7 +3,7 @@ import { printUV, plaque } from "../render/signs.ts";
 import { mansard, lintel, fanlight } from "./rowhouse.ts";
 import { commercial } from "./commercial.ts";
 import { court, railing } from "./court.ts";
-import { baysFor, highSteps, rise, steps } from "../generation/forecourt.ts";
+import { baysFor, floorCount, highSteps, rise, steps } from "../generation/forecourt.ts";
 import { oriel } from "./oriel.ts";
 import { shopfront } from "./storefront.ts";
 import { landing, flight, serviceBox } from "../streets/service.ts";
@@ -76,6 +76,7 @@ export function frontage(
   const { base, top, kind, id } = w,
     h = top - base,
     n = seed(id);
+  const facing = kind === "brick" || kind === "shop" ? w.identity?.finish : undefined;
   const stone = kind === "stone",
     glass = kind === "glass";
   const elevation = w.elevation,
@@ -85,13 +86,17 @@ export function frontage(
   const wall =
       w.store?.form === "tiles"
         ? 0xcbb89b
-        : stone
+        : stone || facing === "stone"
           ? 0xcbb092
-          : glass
-            ? 0x667684
-            : loft
-              ? [0xbaab92, 0x97765c, 0xb1a18b][n % 3]
-              : style.bricks[seed("kiln:" + id) % style.bricks.length],
+          : facing === "precast"
+            ? 0xc9c4b9
+            : facing === "concrete"
+              ? 0xb6b2a8
+              : glass
+                ? 0x667684
+                : loft
+                  ? [0xbaab92, 0x97765c, 0xb1a18b][n % 3]
+                  : style.bricks[seed("kiln:" + id) % style.bricks.length],
     pale = style.apartment && !stone && wall >> 16 >= 205,
     trim = loft
       ? 0x424546
@@ -110,15 +115,26 @@ export function frontage(
       : paints[seed("sash" + id) % paints.length];
   const tenant = seed(id + ":" + w.a.join(","));
   const brick = seed("brick:" + id) % 10;
-  const bond = pale || loft ? finish.brick : brick < 2 ? finish.wornBrick : finish.redBrick;
+  const bond =
+    facing === "brick" && w.identity?.era === "early"
+      ? brick < 4
+        ? finish.wornBrick
+        : finish.redBrick
+      : pale || loft
+        ? finish.brick
+        : brick < 2
+          ? finish.wornBrick
+          : finish.redBrick;
   const material =
     w.store?.form === "tiles"
       ? finish.litStone
-      : stone
+      : stone || facing === "stone"
         ? finish.stone
-        : glass
-          ? finish.plain
-          : bond;
+        : facing === "concrete" || facing === "precast"
+          ? finish.concrete
+          : glass
+            ? finish.plain
+            : bond;
   if (kind === "mass") {
     face(0, length, base, top, 0, 0x847f76, 12);
     return;
@@ -128,7 +144,7 @@ export function frontage(
     return;
   }
   const { bays, entry } = baysFor(w, style, length),
-    floors = Math.max(1, Math.round(h / style.floorHeight));
+    floors = floorCount(w, style);
   const row =
     w.street && !w.rear && !base && !stone && !glass && top <= 24 && length >= 4.5
       ? style.rowhouse
@@ -141,13 +157,17 @@ export function frontage(
         box(0.09, 0.45, 2.1 + 0.052 * i, 2.12 + 0.052 * i, 0.065, 0.118, 0x737473, finish.metal);
     }
   }
-  const attic = !loft && row && floors >= 3 && random("roof:" + id)() < row.mansardChance;
+  const attic =
+    !loft &&
+    row &&
+    floors >= 3 &&
+    (w.identity?.mansard ?? random("roof:" + id)() < row.mansardChance);
   const dressed =
     w.street &&
     !glass &&
     !w.rear &&
     (row || (style.apartment && top <= 26)) &&
-    (form ? ashlar : n % 4 !== 0);
+    (w.identity?.row || (form ? ashlar : n % 4 !== 0));
   const width = length / bays,
     height = h / floors;
   if (near && w.rear && !w.tight && length > 4.1 && floors >= 2 && floors <= 7 && tenant % 5 < 2) {
@@ -192,7 +212,7 @@ export function frontage(
   }
   // A continuous upper curtain wall avoids rebuilding hundreds of individual
   // window recesses. Keep the ground-floor entry and shop at both distances.
-  const curtain = top > (style.curtainAbove ?? Infinity);
+  const curtain = facing === "glazing" || top > (style.curtainAbove ?? Infinity);
   if (curtain && floors > 1) {
     const sill = base + height;
     const panels = Math.max(1, Math.round(length / 1.52));
@@ -318,7 +338,7 @@ export function frontage(
     const low = base + j * height,
       high = low + height;
     if (attic && j === floors - 1) {
-      mansard(batch, f, low, top, bays, tenant, row.copper, !!near);
+      mansard(batch, f, low, top, bays, tenant, row.copper, !!near, w.identity?.use);
       continue;
     }
     const upper = j > 0 && !!elevation;
@@ -381,7 +401,7 @@ export function frontage(
         i === bays - 1
       ) {
         if (near) face(left, right, low, high, 0, wall, material);
-        oriel(batch, f, mid, width, low, high, pane, 0x69857c, 0x4e675f, !!near);
+        oriel(batch, f, mid, width, low, high, pane, 0x69857c, 0x4e675f, !!near, w.identity?.use);
         continue;
       }
       if (j === 1 && w.shop && row && w.oriel && i === entry && tenant % 3 !== 0) {
@@ -414,6 +434,7 @@ export function frontage(
           trim,
           sash,
           !!near,
+          w.identity?.use,
           style.apartment || ashlar ? wall : undefined,
           material,
           form === "arched" || ashlar,
@@ -436,13 +457,35 @@ export function frontage(
       if (dressed && width > 2.25 && !door) lintel(batch, f, l, r, t, row?.stone ?? trim, !!near);
       const roomId = tenant + i * 37 + j * 71;
       const divider = twin ? 0.084 : form === "sash" && width < 3.6 ? 0 : 0.029;
+      const bar = b + (t - b) * (loft ? 0.735 : ashlar ? 0.61 : 0.5);
+      const jamb = glass ? iron : trim;
+      const jambFinish = glass ? finish.metal : finish.granite;
+      const inset =
+        door && w.street && !w.tight && !glass
+          ? 0.36
+          : door || glass
+            ? 0.195
+            : (style.windowInset ?? 0.295) + 0.025 * (n % 3);
+      // The distant wall is continuous, so only the pane depth changes.
+      const paneDepth = near ? -inset : 0.055;
+      if (door || glass)
+        face(l + 0.09, r - 0.09, b, t, paneDepth, door ? 0x372521 : pane, door ? 0 : finish.glass);
+      else f.room(l + 0.09, r - 0.09, b, t, paneDepth, pane, roomId, w.identity?.use);
       if (!near) {
-        if (door || glass) face(l, r, b, t, 0.055, pane, finish.glass);
-        else f.room(l, r, b, t, 0.055, pane, roomId);
-        if (!glass) {
-          face(l - 0.12, r + 0.12, t, t + 0.16, 0.12, trim, finish.granite);
-          face(l - 0.1, r + 0.1, b - 0.095, b + 0.025, 0.16, trim, finish.granite);
-          if (divider) face(mid - divider, mid + divider, b, t, 0.09, sash, finish.wood);
+        face(l - 0.12, r + 0.12, t, t + 0.16, 0.12, jamb, jambFinish);
+        face(l - 0.1, r + 0.1, b - 0.095, b + 0.025, 0.16, jamb, jambFinish);
+        if (!door) {
+          if (divider)
+            face(
+              mid - divider,
+              mid + divider,
+              b,
+              t,
+              0.09,
+              twin && !loft ? trim : sash,
+              twin ? (loft ? finish.metal : finish.granite) : finish.wood,
+            );
+          face(l, r, bar - 0.036, bar + 0.036, 0.115, sash, finish.wood);
         }
         continue;
       }
@@ -476,22 +519,11 @@ export function frontage(
         }
       }
       pier(l, r, t, high);
-      const jamb = glass ? iron : trim;
-      const jambFinish = glass ? finish.metal : finish.granite;
-      const inset =
-        door && w.street && !w.tight && !glass
-          ? 0.36
-          : door || glass
-            ? 0.195
-            : (style.windowInset ?? 0.295) + 0.025 * (n % 3);
       const back = -inset - 0.025;
       box(l, l + 0.09, b, t, back, 0.025, jamb, jambFinish);
       box(r - 0.09, r, b, t, back, 0.025, jamb, jambFinish);
       box(l - 0.12, r + 0.12, t, t + 0.16, back, 0.12, jamb, jambFinish);
       box(l - 0.1, r + 0.1, b - 0.095, b + 0.025, back, 0.16, jamb, jambFinish);
-      if (door || glass)
-        face(l + 0.09, r - 0.09, b, t, -inset, door ? 0x372521 : pane, door ? 0 : finish.glass);
-      else f.room(l + 0.09, r - 0.09, b, t, -inset, pane, roomId);
       if (!door) {
         if (raised && !j) {
           box(left, right, 1.13, 1.27, 0, 0.155, trim, finish.granite);
@@ -506,7 +538,6 @@ export function frontage(
           for (let y = b + 0.09; y < b + 0.39; y += 0.055)
             face(l + 0.18, Math.min(l + 0.79, r - 0.14), y, y + 0.021, 0.45, iron);
         }
-        const bar = b + (t - b) * (loft ? 0.735 : ashlar ? 0.61 : 0.5);
         if (twin) {
           box(
             mid - divider,
@@ -559,8 +590,8 @@ export function frontage(
         ) {
           near.place(lantern, at(i === 0 ? r + 0.42 : l - 0.42, b + 1.78, 0), yaw);
         }
-        if (row && width > 2.55)
-          plaque(batch, f, i === 0 ? l - 0.41 : r + 0.41, b + 1.52, 10 + (n % 480));
+        if (w.identity?.number && width > 2.55)
+          plaque(batch, f, i === 0 ? l - 0.41 : r + 0.41, b + 1.52, w.identity.number);
         if (row && width > 2.55 && tenant % 4 !== 0) {
           const x = i === 0 ? r + 0.424 : l - 0.424,
             y = b + 1.17;

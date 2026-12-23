@@ -4,10 +4,10 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 
 // The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
-const panelHeight = 28,
+const panelHeight = 24,
   shopHeight = 24;
 const panelStart = 16 * shopHeight,
-  artStart = panelStart + 16 * panelHeight;
+  artStart = panelStart + 448;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -19,7 +19,8 @@ export function lettering(map: District) {
   ctx.scale(1, shopHeight / 64);
   shopLetters(ctx);
   ctx.restore();
-  if ((map.profile.panels?.length ?? 0) > 32) throw Error("Too many sign panels");
+  if ((map.profile.panels?.length ?? 0) > 2 * Math.floor((artStart - panelStart) / panelHeight))
+    throw Error("Too many sign panels");
   map.profile.panels?.forEach(([name, bg, ink, font], i) => {
     ctx.save();
     ctx.translate((i % 2) * 256, panelStart + Math.floor(i / 2) * panelHeight);
@@ -28,7 +29,10 @@ export function lettering(map: District) {
     ctx.fillStyle = ink;
     ctx.font = font ?? "bold 25px Arial";
     ctx.translate(128, 1 + panelHeight / 2);
-    ctx.scale((name.length === 1 ? 16 : 224) / Math.max(1, ctx.measureText(name).width), 1);
+    ctx.scale(
+      (name.length === 1 ? 16 : 224) / Math.max(1, ctx.measureText(name).width),
+      panelHeight / 28,
+    );
     ctx.fillText(name, 0, 0);
     ctx.restore();
   });
@@ -323,8 +327,9 @@ export function plaque(
   y: number,
   number: number,
 ) {
-  f.box(x - 0.135, x + 0.135, y - 0.073, y + 0.073, 0, 0.036, 0x9f8256, finish.metal);
-  f.face(x - 0.124, x + 0.124, y - 0.061, y + 0.061, 0.037, 0x252729);
+  const half = number >= 1000 ? 0.17 : 0.135;
+  f.box(x - half, x + half, y - 0.073, y + 0.073, 0, 0.036, 0x9f8256, finish.metal);
+  f.face(x - half + 0.011, x + half - 0.011, y - 0.061, y + 0.061, 0.037, 0x252729);
   const digits = String(number);
   for (let i = 0; i < digits.length; i++) {
     const left = x + (i - digits.length / 2) * 0.068;

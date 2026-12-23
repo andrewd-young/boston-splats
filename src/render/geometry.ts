@@ -65,6 +65,8 @@ export const finish = {
   soccer: 50,
   football: 51,
   tactile: 52,
+  soccerSoftball: 53,
+  runningTrack: 54,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;
@@ -212,11 +214,14 @@ export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point, facade = fal
     d: number,
     tint: number,
     variant: number,
+    use?: "home" | "office",
   ) {
     const start = batch.courses.length;
     face(l, r, b, t, d, tint, finish.room);
+    // Three banks of 256 variants share the same pane-local UV space.
+    const id = (variant & 255) + (use === "office" ? 512 : use === "home" ? 256 : 0);
     for (let i = 0; i < 4; i++) {
-      batch.courses[start + i * 3] = (variant & 255) * 2 + (i === 1 || i === 2 ? 1 : 0);
+      batch.courses[start + i * 3] = id * 2 + (i === 1 || i === 2 ? 1 : 0);
       batch.courses[start + i * 3 + 1] = i < 2 ? 0 : 1;
     }
   }

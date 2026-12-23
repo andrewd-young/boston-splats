@@ -9,11 +9,30 @@ export function drawPitch(
 ) {
   const { ring, center, dx, dz, length, sport } = field;
   const first = batch.positions.length;
-  batch.cap([ring], 0, 0xffffff, sport === "soccer" ? finish.soccer : finish.football);
+  batch.cap(
+    [field.infield],
+    0,
+    0xffffff,
+    sport === "soccer_softball"
+      ? finish.soccerSoftball
+      : sport === "soccer"
+        ? finish.soccer
+        : finish.football,
+  );
   for (let i = first; i < batch.positions.length; i += 3) {
     const [s, t] = field.local(batch.positions[i], -batch.positions[i + 2]);
     batch.courses[i] = s;
     batch.courses[i + 1] = t;
+  }
+  if (field.track) {
+    batch.cap([ring, field.infield], 0, 0xa9acae, finish.runningTrack);
+    const lanes = field.track.lanes;
+    const offset = (t: number): Point[] =>
+      field.infield.map(([x, z], i) => [x + (ring[i][0] - x) * t, z + (ring[i][1] - z) * t]);
+    for (let i = 0; i <= lanes; i++) {
+      const t = 0.014 + (0.972 * i) / lanes;
+      batch.cap([offset(t + 0.008), offset(t - 0.008)], 0.007, 0xeee7cd, finish.paint);
+    }
   }
   const iron = 0x263631;
   for (const run of field.runs) {
@@ -46,7 +65,7 @@ export function drawPitch(
     const end: Point = [center[0] + (side * dx * length) / 2, center[1] + (side * dz * length) / 2];
     const goal = frame(batch, end, [end[0] - side * dz, end[1] + side * dx]);
     const white = 0xeeeade;
-    if (sport === "soccer") {
+    if (sport === "soccer" || sport === "soccer_softball") {
       detail(end[0], end[1], (b) => {
         const net = frame(b, end, [end[0] - side * dz, end[1] + side * dx]);
         // Raked backs and side returns, streamed with the perimeter wire.
@@ -87,5 +106,50 @@ export function drawPitch(
       for (const s of [-2.82, 2.82])
         goal.box(s - 0.05, s + 0.05, 3.1, 9, -0.05, 0.05, 0xf7d23e, finish.paint);
     }
+  }
+}
+
+// Paint and hardware share the long axis of the court.
+export function basketball(batch: Batch, center: Point, axis: Point) {
+  const { at, box } = frame(batch, center, axis);
+  const white = 0xeee9df;
+  function line(l: number, r: number, a: number, b: number) {
+    batch.quad(
+      at(l, 0.019, a),
+      at(l, 0.019, b),
+      at(r, 0.019, b),
+      at(r, 0.019, a),
+      white,
+      finish.paint,
+    );
+  }
+  function circle(x: number, y: number, r: number, w: number, color: number) {
+    const p = (i: number, d: number) =>
+      at(x + Math.cos((i * Math.PI) / 16) * d, y, Math.sin((i * Math.PI) / 16) * d);
+    for (let i = 0; i < 32; i++)
+      batch.quad(p(i, r), p(i + 1, r), p(i + 1, r + w), p(i, r + w), color, finish.paint);
+  }
+  batch.quad(
+    at(-15, 0.012, -8.5),
+    at(-15, 0.012, 8.5),
+    at(15, 0.012, 8.5),
+    at(15, 0.012, -8.5),
+    0x657f77,
+    finish.coloredAsphalt,
+  );
+  line(-0.04, 0.04, -7.5, 7.5);
+  circle(0, 0.019, 1.8, 0.075, white);
+  for (const side of [-1, 1]) {
+    const x = side * 14;
+    line(-14, 14, side * 7.5 - 0.04, side * 7.5 + 0.04);
+    line(x - 0.04, x + 0.04, -7.5, 7.5);
+    line(side * 8.2 - 0.04, side * 8.2 + 0.04, -2.45, 2.45);
+    circle(side * 8.2, 0.019, 1.8, 0.075, white);
+    for (const d of [-2.45, 2.45]) line(side * 11.1 - 2.9, side * 11.1 + 2.9, d - 0.04, d + 0.04);
+    box(x * 1.05 - 0.075, x * 1.05 + 0.075, 0, 3.4, -0.075, 0.075, 0x474d50, finish.metal);
+    box(x - 1.27, x + 1.27, 3.31, 3.43, -0.065, 0.065, 0x474d50, finish.metal);
+    const board = x - side * 1.2;
+    box(board - 0.045, board + 0.045, 2.92, 4.02, -0.91, 0.91, white, finish.paint);
+    circle(board - side * 0.27, 3.05, 0.21, 0.045, 0xc3481a);
   }
 }

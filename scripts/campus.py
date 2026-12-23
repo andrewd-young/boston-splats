@@ -1,7 +1,9 @@
 """Extend East Fenway with surveyed campus parcels beyond the inferred blocks."""
+import json
+from pathlib import Path
 from math import atan2
 from pitches import write_pitch
-from shapely import Point, Polygon, get_parts, union_all, line_merge, LineString
+from shapely import set_precision, Point, Polygon, get_parts, union_all, line_merge, LineString
 from shapely.geometry.polygon import orient
 from shapely.ops import substring
 from district import emit, multipolygon, path_surface, rules, streetscape, write_buildings
@@ -18,9 +20,27 @@ courts = Polygon([(600,-1550),(660,-1785),(858,-1810),(1000,-1620),(991,-1410),
 science = Polygon([(917,-1304),(977,-1360),(1042,-1296),(1010,-1220),(942,-1210)])
 
 
+def walk_surfaces(paving, routes):
+    # Keep the connected footprint for planting and clearance. Assign the
+    # pavement separately so a junction cannot erase the incoming surfaces.
+    remaining = set_precision(paving, .01)
+    for kind, materials in [('walkAsphalt', {'asphalt'}),
+                            ('walkConcrete', {'concrete', 'concrete:plates'}),
+                            ('walkBlocks', {'paving_stones'})]:
+        shapes = [path for path, surface in routes if surface in materials]
+        if not shapes:
+            continue
+        # Absorb small deviations between the simplified outer walk and
+        # each source route. Snap shared edges to the exported centimetres.
+        mask = set_precision(union_all(shapes).buffer(.15, quad_segs=2).simplify(.06), .01)
+        surface = remaining.intersection(mask)
+        remaining = remaining.difference(mask)
+        yield kind, surface
+
+
 def paved_walks(terrain, routes, obstacles, lawns, posts):
     """Fit furnishing strips to the outside edges of unobstructed public paths."""
-    paving = union_all(routes).intersection(courts.union(science)).difference(obstacles)
+    paving = union_all([path for path, _ in routes]).intersection(courts.union(science)).difference(obstacles)
     paving = paving.simplify(.12)
     for patch in get_parts(paving):
         if patch.area < 1:
@@ -28,6 +48,14 @@ def paved_walks(terrain, routes, obstacles, lawns, posts):
         emit(terrain,'walkway',patch.exterior.coords[:-1])
         for hole in patch.interiors:
             emit(terrain,'cutwalkway',hole.coords[:-1])
+
+    for kind, surface in walk_surfaces(paving, routes):
+        for patch in get_parts(surface):
+            if patch.area < .15:
+                continue
+            emit(terrain, kind, patch.exterior.coords[:-1])
+            for hole in patch.interiors:
+                emit(terrain, 'cut'+kind, hole.coords[:-1])
 
     clear = courts.difference(union_all([obstacles.buffer(1.8),paving.buffer(.25),lawns]))
     for edge in get_parts(paving.boundary):
@@ -61,6 +89,38 @@ def surface_tracks(ways, lines):
                         if ways[key][1].get('railway')=='light_rail' and not ways[key][1].get('tunnel')])
 
 
+def science_crossing(lines, terrain):
+    # End the steel screens at the fork. The raised garden connects both
+    # lab entrances to the separate flight down to the lower plaza.
+    west = lines['667495958']
+    east = lines['693356996']
+    main = lines['667495959']
+    fork = lines['1134062606']
+    deck = substring(main, 0, main.project(fork.interpolate(0))).simplify(1)
+    screened = [*deck.coords, fork.coords[-1]]
+    rise = json.loads(Path("data/fenway/science-grade.json").read_text())["rise"]
+    def approach(a, b, descending):
+        line = LineString([a,b])
+        # Two flights and a landing. Keep both bends on the level deck.
+        breaks = [0,5.4,7.6,13,line.length]
+        heights = [0,rise/2,rise/2,rise,rise]
+        if descending:
+            breaks = [line.length-t for t in reversed(breaks)]
+            heights.reverse()
+        for l,r,y,h in zip(breaks,breaks[1:],heights,heights[1:]):
+            if descending and y == h == rise:
+                continue
+            emit(terrain,'screened',substring(line,l,r).coords,2.4,y,h)
+
+    approach(west.coords[0], screened[0], False)
+    emit(terrain,'screened',screened,2.4,rise,rise)
+    approach(east.coords[-1], east.coords[0], True)
+    # The first 16 m of the downhill walk are on the common upper terrace.
+    ramp = substring(lines['667495960'], 15.7, lines['667495960'].length)
+    emit(terrain, 'ramp', ramp.simplify(.15).coords, 1.55, rise, 0)
+    return LineString([west.coords[0], *screened, *reversed(east.coords)])
+
+
 def extend_campus(source, survey, target, old, terrain, streets, buildings, extend_streets):
     ways, lines, relations = survey
     area = coverage.difference(old)
@@ -72,28 +132,7 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
     emit(terrain,'road',list(service.exterior.coords)[:-1])
     extra.append(service)
     roads = union_all([streets, *extra])
-    # Mapped stairs at Snell and in the science plaza. Follow the direct
-    # stair route at the fork rather than descending along the switchback.
-    west = lines['667495958']
-    east = lines['693356996']
-    main = lines['667495959']
-    fork = lines['1134062606']
-    deck = substring(main, 0, main.project(fork.interpolate(0))).simplify(1)
-    bridge = LineString([west.coords[0], *deck.coords, fork.coords[-1], *reversed(east.coords)])
-    def approach(a, b, descending):
-        line = LineString([a,b])
-        # Two flights and a landing. Keep both bends on the level deck.
-        breaks = [0,5.4,7.6,13,line.length]
-        heights = [0,1.9,1.9,3.8,3.8]
-        if descending:
-            breaks = [line.length-t for t in reversed(breaks)]
-            heights.reverse()
-        for l,r,y,h in zip(breaks,breaks[1:],heights,heights[1:]):
-            emit(terrain,'screened',substring(line,l,r).coords,2.4,y,h)
-
-    approach(*bridge.coords[:2], False)
-    emit(terrain,'screened',bridge.coords[1:-1],2.4,3.8,3.8)
-    approach(*bridge.coords[-2:], True)
+    bridge = science_crossing(lines, terrain)
 
     turf = []
     field_setback = 4.6
@@ -115,7 +154,7 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
                 sidewalks.append(line)
             paths.append(path)
             if tags['highway'] != 'cycleway' and tags.get('footway') != 'crossing':
-                campus_paths.append(path)
+                campus_paths.append((path, tags.get('surface')))
         elif line.is_ring:
             if tags.get('leisure')=='pitch':
                 field = Polygon(line).buffer(0)

@@ -1,0 +1,146 @@
+"""Attach public inventory evidence to existing streets, trees and buildings."""
+import csv
+import json
+import sys
+import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+from pathlib import Path
+from district import local
+from identity import footprints
+from shapely import STRtree, Point, Polygon
+from urllib.parse import quote
+
+
+def tree_records(source, report):
+    coords = set()
+    for layer in ['blocks', 'fenway/blocks', 'trees']:
+        for line in Path('data', layer + '.txt').read_text().splitlines():
+            if layer == 'trees' or line.startswith('tree '):
+                fields = line.split()
+                x, z = fields[1:3] if layer == 'trees' else fields[2:4]
+                coords.add((float(x), float(z)))
+    families = {'gleditsia': 'locust', 'zelkova': 'zelkova', 'tilia': 'linden', 'pyrus': 'pear',
+                'acer': 'maple', 'ulmus': 'elm', 'ginkgo': 'ginkgo', 'quercus': 'oak',
+                'platanus': 'plane', 'liquidambar': 'sweetgum', 'fraxinus': 'ash'}
+    with (source / 'bbtrees.csv').open(encoding='utf-8-sig') as file:
+        for row in csv.DictReader(file):
+            if not row['x_longitude']:
+                continue
+            x, z = (round(v, 2) for v in local(row['x_longitude'], row['y_latitude']))
+            if (x, z) not in coords:
+                continue
+            coords.remove((x, z))
+            name = row['spp_com'].lower()
+            genus = row['spp_bot'].lower().partition(' ')[0]
+            empty = any(t in name for t in ['vacant', 'empty pit', 'scheduled planting', 'stump'])
+            group = 'empty' if empty else families.get(genus, 'other')
+            report['trees'][group] += 1
+            yield 'tree', x, z, group, float(row['dbh'] or 0)
+
+
+def osm_records(source, report):
+    nodes, buildings = {}, {}
+    for name in ['bbw', 'bbe', 'bbm', 'park-source', 'nu-boston', 'fens', 'west', 'east']:
+        coords = {}
+        for obj in ET.parse(source / (name + '.osm')).getroot():
+            tags = {t.get('k'): t.get('v') for t in obj.findall('tag')}
+            if obj.tag == 'node':
+                x, z = local(obj.get('lon'), obj.get('lat'))
+                coords[obj.get('id')] = (x, z)
+                if tags and -1308 <= x <= 1240 and -2330 <= z <= 594:
+                    nodes[obj.get('id')] = (round(x, 2), round(z, 2), tags)
+            elif obj.tag == 'way' and 'building' in tags:
+                ring = [coords.get(n.get('ref')) for n in obj.findall('nd')]
+                if len(ring) >= 4 and ring[0] == ring[-1] and None not in ring:
+                    buildings[obj.get('id')] = (tags, Polygon(ring).buffer(0))
+
+    yield from building_records(nodes, buildings, report['buildings'])
+    fixtures = {('amenity', 'bench'): 'bench', ('amenity', 'waste_basket'): 'bin',
+                ('amenity', 'bicycle_parking'): 'rack', ('emergency', 'fire_hydrant'): 'hydrant',
+                ('highway', 'street_lamp'): 'globe'}
+    for key, (x, z, tags) in nodes.items():
+        if tags.get('access') in ('private', 'no') or tags.get('indoor') == 'yes' or tags.get('level', '0') != '0':
+            continue
+        for (tag, value), kind in fixtures.items():
+            if tags.get(tag) == value:
+                report['fixtures'][kind] += 1
+                yield 'fixture', x, z, kind, key
+
+
+def building_records(nodes, buildings, counts):
+    lots = dict(footprints())
+    keys = list(lots)
+    index = STRtree(list(lots.values()))
+    doors, numbers = defaultdict(list), defaultdict(set)
+
+    def address(key, tags):
+        n = tags.get('addr:housenumber', '')
+        if n.isdecimal() and 0 < int(n) <= 9999:
+            numbers[key].add(int(n))
+
+    for x, z, tags in nodes.values():
+        entrance = tags.get('entrance')
+        public = (entrance in ('main', 'yes', 'residential', 'shop', 'staircase')
+                  and tags.get('access') not in ('private', 'no')
+                  and tags.get('level', '0') == '0' and tags.get('indoor') != 'yes')
+        if not public and 'addr:housenumber' not in tags:
+            continue
+        pt = Point(x, z)
+        nearby = [keys[i] for i in index.query(pt.buffer(1.5))]
+        if 'addr:housenumber' in tags:
+            matches = [key for key in nearby if lots[key].distance(pt) <= .5]
+            if len(matches) == 1:
+                address(matches[0], tags)
+        if public:
+            hits = sorted((lots[k].boundary.distance(pt), k) for k in nearby)
+            if not hits or hits[0][0] > 1.5 or (len(hits) > 1 and hits[1][0] - hits[0][0] < .45):
+                counts['unmatched_or_ambiguous_doors'] += 1
+                continue
+            distance, key = hits[0]
+            doors[key].append((entrance != 'main', distance, x, z))
+
+    # The City roof IDs differ from OSM. Require substantial overlap in
+    # both directions so a single rowhouse cannot describe an entire block.
+    matches = defaultdict(list)
+    for osm_id, (tags, shape) in buildings.items():
+        direct = next((prefix + osm_id for prefix in ('NW', 'Fens') if prefix + osm_id in lots), None)
+        if direct:
+            matches[direct].append(tags)
+            continue
+        if shape.area < 10:
+            continue
+        for i in index.query(shape):
+            key = keys[i]
+            lot = lots[key]
+            if not key.startswith(('NW', 'Fens')) and lot.intersection(shape).area >= .8 * max(lot.area, shape.area):
+                matches[key].append(tags)
+    for key, lot in lots.items():
+        tags = matches[key][0] if len(matches[key]) == 1 else {}
+        address(key, tags)
+        levels = tags.get('building:levels', '')
+        levels = int(levels) if levels.isdecimal() else 0
+        number = next(iter(numbers[key])) if len(numbers[key]) == 1 else 0
+        if levels or number or doors[key]:
+            x, z = min(doors[key])[2:] if doors[key] else ('-', '-')
+            counts['levels'] += bool(levels)
+            counts['numbers'] += bool(number)
+            counts['doors'] += bool(doors[key])
+            yield 'building', key, levels, number, x, z
+        name = tags.get('name', '').strip()
+        if name and len(name) <= 60 and not lot.is_empty:
+            pt = lot.representative_point()
+            counts['labels'] += 1
+            yield 'label', round(pt.x, 2), round(pt.y, 2), quote(name)
+
+
+def compile_details(source):
+    report = {'buildings': Counter(), 'trees': Counter(), 'fixtures': Counter()}
+    records = list(tree_records(source, report))
+    records.extend(osm_records(source, report))
+    Path('data/details.txt').write_text(''.join(' '.join(map(str, row)) + '\n' for row in sorted(records)))
+    Path('target').mkdir(exist_ok=True)
+    Path('target/details-audit.json').write_text(json.dumps(report, indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    compile_details(Path(sys.argv[1]))

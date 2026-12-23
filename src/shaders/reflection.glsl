@@ -23,7 +23,7 @@ if(finishId==3.||finishId==43.){
     vec3 inside=roomLight(vCourse.xy,ray,n);
     outgoingLight=mix(inside,.52*outgoingLight,smoothstep(32.,72.,length(offset)));
   }else{
-    float height=vWorld.y-clamp(.003*vWorld.z,-.36,.36);
+    float height=vWorld.y-vGrade;
     float blinds=smoothstep(.65,.98,fract(vCourse.y*10.))*step(4.,height);
     float slatLight=1.-smoothstep(.009,.042,fwidth(vCourse.y));
     float shade=step(.48,grain(floor(vWorld.xz*.06)+floor(height*.25)));

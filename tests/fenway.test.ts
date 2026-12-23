@@ -2,7 +2,7 @@ import { drawPitch } from "../src/terrain/pitch.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { profile } from "../src/neighborhoods/profile.ts";
-import { contains, surfaceTest } from "../src/generation/geography.ts";
+import { contains, grade, surfaceTest } from "../src/generation/geography.ts";
 import { tactile } from "../src/streets/tactile.ts";
 import { Batch, finish, frame } from "../src/render/geometry.ts";
 import { map } from "./city.ts";
@@ -21,7 +21,8 @@ test("Mass Ave sidewalks, campus streets and the shared map seam remain open", (
     assert.ok(contains(map.roads, x, z), [x, z].join());
     assert.notEqual(map.floor(x, z), undefined);
   }
-  assert.equal(map.floor(-100, -1490), undefined);
+  assert.notEqual(map.floor(-100, -1490), undefined);
+  assert.equal(map.floor(-300, -1490), undefined);
   assert.ok(map.facades.some((w) => !w.shop && w.kind === "commercial"));
   assert.ok(map.facades.some((w) => w.kind === "stone" && w.id.startsWith("F")));
   const lots = map.roofs.filter((l) => l.id.startsWith("F"));
@@ -101,7 +102,11 @@ test("the median reserves both tracks, opens the crossings and ramps to each pla
   const batch = new Batch();
   rail.asset(batch, { anchor: rail.anchor, lots: [], water: [] });
   assert.ok(batch.positions.every(Number.isFinite));
-  assert.ok(batch.positions.some((y, i) => i % 3 === 1 && y < -5));
+  assert.ok(
+    batch.positions.some(
+      (y, i) => i % 3 === 1 && y - grade(batch.positions[i - 1], -batch.positions[i + 1]) < -5,
+    ),
+  );
   assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.railHead));
 });
 test("Mass Ave commercial fronts do not request boutique assets", () => {
@@ -722,5 +727,210 @@ test("fixtures leave sloped returns and dropped landings free", () => {
   for (const s of map.sites) {
     if (["lamp", "globe", "rack", "tree", "junction"].includes(s.kind))
       assert.equal(map.ramp(s.x, s.z), 0, [s.kind, s.x, s.z].join());
+  }
+});
+
+test("Fens paths cross the Muddy River only on the two supported footbridges", () => {
+  for (const [x, z, bank] of [
+    [402, -1671, -1678],
+    [414, -1867, -1860],
+  ]) {
+    assert.ok(contains(map.reflectiveWater, x, z));
+    assert.equal(map.walkFloor(x, z), 0.14);
+    assert.ok(contains(map.reflectiveWater, x, bank));
+    assert.equal(map.walkFloor(x, bank), undefined);
+  }
+  for (const span of map.spans.filter((s) => s.a[1] < -1600 && s.a[0] > 390 && s.a[0] < 425)) {
+    for (let i = 0; i <= 20; i++) {
+      const x = span.a[0] + ((span.b[0] - span.a[0]) * i) / 20;
+      const z = span.a[1] + ((span.b[1] - span.a[1]) * i) / 20;
+      assert.notEqual(map.walkFloor(x, z), undefined);
+    }
+  }
+  for (const [ring] of map.publicParks)
+    if (ring[0][1] < -1200) for (const point of ring) assert.ok(profile.walkable!(...point));
+});
+
+test("garden entrances remain open between solid iron panels and raised flower beds", () => {
+  for (let x = 294; x < 351; x += 0.25)
+    assert.notEqual(map.walkFloor(x, -1709 - 0.05 * (x - 289)), undefined, String(x));
+  for (const [x, z] of [
+    [289, -1709],
+    [386, -1679],
+    [307, -1638],
+    [305, -1720.88],
+    [323, -1714],
+  ])
+    assert.equal(map.floor(x, z), undefined);
+  assert.ok(map.sites.some((s) => s.kind === "rose" && s.x > 320 && s.level === 0.1));
+  assert.ok(contains(map.walkways, 311, -1852));
+  assert.equal(map.floor(311, -1852), 0);
+  assert.ok(contains(map.turf, 348, -1952));
+});
+
+test("Clemente has an open three-lane track and continuous access to the stone seats", () => {
+  const field = map.pitches.find((f) => f.id === "327880251")!;
+  assert.equal(field.track?.lanes, 3);
+  assert.equal(field.runs.length, 0);
+  const batch = new Batch();
+  drawPitch(batch, field, () => {});
+  assert.equal(batch.courses[2], finish.soccerSoftball);
+  assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.runningTrack));
+  // Cross the straight from the turf to the back row at two different bays.
+  for (const u of [30, 92]) {
+    let previous = 0;
+    for (let i = -80; i < 50; i++) {
+      const d = i / 10;
+      const level = map.walkFloor(
+        286.04 + u * 0.4668 - d * 0.8844,
+        -1925.34 - u * 0.8844 - d * 0.4668,
+        previous,
+      );
+      assert.ok(level !== undefined && Math.abs(level - previous) < 0.55);
+      previous = level;
+    }
+    assert.ok(previous > 1.5);
+  }
+  for (let i = 0; i < field.infield.length; i++) {
+    const [a, b] = field.infield[i],
+      [c, d] = field.ring[i];
+    const x = (a + c) / 2,
+      z = (b + d) / 2;
+    assert.equal(map.walkFloor(x, z), 0);
+    assert.ok(!contains([[field.infield]], x, z));
+  }
+});
+test("the memorials clear the turf and the gatehouses replace only their surveyed shells", () => {
+  for (const [x, z] of [
+    [285, -1615],
+    [273, -1631],
+    [305, -1637],
+  ]) {
+    assert.ok(!contains(map.grass, x, z));
+    assert.ok(contains(map.walkways, x, z));
+  }
+  for (const id of ["29619230", "29650820", "87484522"]) {
+    const place = map.landmarks.find((l) => l.id === "lodge-" + id)!;
+    assert.equal(place.lots.length, 1);
+    assert.ok(map.replaced(place.lots[0]));
+    assert.equal(map.floor(...place.anchor), undefined);
+  }
+  const roses = map.sites.filter((s) => s.kind === "rose");
+  assert.ok(new Set(roses.map((s) => s.variant)).size >= 6);
+  const plot = map.sites.find((s) => s.kind === "allotment")!;
+  const gate = plot.x + 3 * Math.sign(plot.angle!);
+  assert.notEqual(map.walkFloor(gate, plot.z), undefined);
+  assert.equal(map.walkFloor(gate, plot.z + 1), undefined);
+});
+
+test("surveyed curb landings and science stairs meet the terrain without counting the rise twice", () => {
+  const landed = map.corners.filter(([x, z]) =>
+    map.inventory.landings.some(([u, v]) => x === u && z === v),
+  );
+  assert.ok(landed.length > 100);
+  for (const [x, z] of landed) assert.equal(map.ramp(x, z), map.roadLevel(x));
+  const foot = grade(971.43, -1289.8);
+  const top = grade(964.05, -1300.5) + map.walkFloor(964.05, -1300.5, 3.47)!;
+  assert.ok(Math.abs(top - foot - 3.47) < 0.01);
+  assert.ok(foot - grade(297, -1634) > 1);
+  assert.ok(map.spans.some((s) => s.screenTop));
+});
+
+test("the open bridge fork connects both lab doors, the stairs and the downhill ramp", () => {
+  const angle = Math.atan2(-10.7, -7.38),
+    c = Math.cos(angle),
+    s = Math.sin(angle);
+  function trace(path: number[][]) {
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = path[i - 1],
+        [h, k] = path[i];
+      const n = Math.ceil(Math.hypot(h - a, k - b) * 5);
+      for (let j = 0; j <= n; j++) {
+        const u = a + ((h - a) * j) / n,
+          v = b + ((k - b) * j) / n;
+        const x = 971.43 + c * u - s * v,
+          z = -1289.8 + s * u + c * v;
+        const y = map.walkFloor(x, z, 3.47);
+        assert.ok(y !== undefined && Math.abs(y - 3.47) < 0.05, [u, v, x, z, y].join());
+      }
+    }
+  }
+  trace([
+    [29, 1.8],
+    [23, 0],
+    [13, 0],
+  ]);
+  trace([
+    [23, 0],
+    [16, -7],
+    [16, -14],
+    [18, -19],
+    [22, -25],
+    [24, -31],
+    [21, -38],
+    [16, -42],
+    [12, -42],
+    [7.4, -40],
+  ]);
+  trace([
+    [27.7, 2.21],
+    [23, 6],
+    [17.6, 10.8],
+  ]);
+  trace([
+    [23, 6],
+    [14, 6],
+    [12.55, 6.25],
+  ]);
+  const ramp = map.spans.filter(
+    (s) => !s.screened && s.a[0] > 969 && s.a[0] < 1032 && s.a[1] < -1289 && s.a[1] > -1305,
+  );
+  assert.ok(ramp.length > 5);
+  let y = 3.47;
+  for (const { a, b, length } of ramp) {
+    const n = Math.ceil(length * 4);
+    for (let i = 0; i <= n; i++) {
+      const x = a[0] + ((b[0] - a[0]) * i) / n,
+        z = a[1] + ((b[1] - a[1]) * i) / n;
+      const h = map.walkFloor(x, z, y);
+      assert.ok(h !== undefined && Math.abs(h - y) < 0.05, [x, z, h, y].join());
+      y = h;
+    }
+  }
+  assert.equal(y, 0);
+});
+
+test("all five tracks follow the same smooth rail bed beneath the science crossing", () => {
+  const cut = map.landmarks.find((l) => l.id === "ruggles-cut")!;
+  const b = new Batch();
+  cut.asset(b, { lots: [], anchor: cut.anchor, water: map.water });
+  const stations = new Map<number, number>();
+  for (let i = 0; i < b.positions.length; i += 3) {
+    if (b.courses[i + 2] !== finish.railHead) continue;
+    const x = b.positions[i],
+      z = -b.positions[i + 2],
+      y = b.positions[i + 1];
+    const u = Math.round(((x - 750) * 240 - (z + 990) * 456) / Math.hypot(240, 456));
+    assert.ok(y < grade(x, z) - 1);
+    assert.ok(Math.abs((stations.get(u) ?? y) - y) < 0.001);
+    stations.set(u, y);
+  }
+  assert.ok(stations.size > 20);
+  const profile = [...stations.values()];
+  for (let i = 1; i < profile.length; i++) assert.ok(Math.abs(profile[i] - profile[i - 1]) < 0.16);
+});
+
+test("Northeastern keeps distinct materials through the campus walk network", () => {
+  for (const [material, x, z] of [
+    ["asphalt", 931.65, -1531.24],
+    ["asphalt", 863.23, -1671.73],
+    ["asphalt", 877.09, -1422.99],
+    ["concrete", 995.81, -1262.6],
+    ["blocks", 814.11, -1632.28],
+  ] as const) {
+    assert.ok(contains(map.walkways, x, z));
+    for (const [name, polygons] of Object.entries(map.walkMaterials)) {
+      assert.equal(contains(polygons, x, z), name === material, [x, z, name].join());
+    }
   }
 });

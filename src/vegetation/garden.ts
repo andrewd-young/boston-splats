@@ -5,8 +5,8 @@ import type { Instances, Point3 } from "../render/model.ts";
 
 // The atlas holds a single leaf, two branching sprays and a sedge fan.
 // Bend each along its length and fold across the midrib for side views.
-function plant(id: string) {
-  const rand = random(id);
+function plant(id: string, blossom?: number) {
+  const rand = random(blossom ? id + blossom : id);
   const points: number[] = [],
     colors: number[] = [],
     indices: number[] = [],
@@ -32,7 +32,7 @@ function plant(id: string) {
   ) {
     const dx = Math.cos(a),
       dz = Math.sin(a);
-    const steps = tile === 0 ? 5 : 2;
+    const steps = tile === 0 ? (blossom ? 3 : 5) : 2;
     const twist = (rand() - 0.5) * 0.74;
     for (let j = 0; j <= steps; j++) {
       const t = j / steps,
@@ -86,7 +86,7 @@ function plant(id: string) {
   } else {
     const grass = id === "grass",
       bloom = id !== "hosta" && !grass;
-    const count = grass ? 7 : bloom ? 23 : 26;
+    const count = grass ? 7 : blossom ? 18 : bloom ? 23 : 26;
     for (let i = 0; i < count; i++) {
       const f = i / count,
         a = i * 2.4 + 0.54 * rand();
@@ -106,22 +106,60 @@ function plant(id: string) {
       );
     }
     if (bloom) {
-      const color = id === "blue" ? 0x9dacf5 : id === "rose" ? 0xef9da6 : 0xfff2d0;
+      const color = id === "blue" ? 0x9dacf5 : (blossom ?? 0xfff2d0);
       // Opaque patch of the atlas for flower stems and small cupped florets.
       const petal = (x: number, y: number, z: number, l: number) =>
         vertex(x, y, z, 544 / 1024, 1 - 556 / 1024, l);
-      for (let j = 0; j < 5; j++) {
-        const a = j * 2.4,
-          r = j * 0.061,
+      const stems = blossom ? 5 + Math.floor(4 * rand()) : 5;
+      for (let j = 0; j < stems; j++) {
+        const a = j * 2.4 + (blossom ? rand() * 0.8 : 0),
+          r = blossom ? 0.33 * Math.sqrt(j / stems) : j * 0.061,
           x = r * Math.cos(a),
           z = r * Math.sin(a),
-          y = 0.63 - 0.039 * j + 0.09 * rand();
+          y = blossom ? 0.51 + rand() * 0.34 - 0.35 * r : 0.63 - 0.039 * j + 0.09 * rand();
         tint.setHex(0x637338);
         const base = petal(-0.006, 0, 0, 0.4);
         petal(0.006, 0, 0, 0.4);
         petal(x + 0.005, y, z, 1);
         petal(x - 0.005, y, z, 1);
         indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        if (blossom) {
+          // Two sprays of leaflets per cane and a cupped spiral of petals.
+          for (const side of [-1, 1]) {
+            const fraction = side === 1 ? 0.48 : 0.73;
+            spray(
+              1,
+              x * fraction,
+              y * fraction,
+              z * fraction,
+              a + side * 1.1,
+              0.16,
+              0.09,
+              0.05,
+              0.095,
+              1.3,
+            );
+          }
+          tint.setHex(color);
+          const size = 0.036 + rand() * 0.054,
+            tilt = rand() * 0.58;
+          for (let i = 0; i < 15; i++) {
+            const t = a + i * 2.4,
+              f = Math.sqrt((i + 1) / 15);
+            function edge(angle: number, d: number, h: number, light: number) {
+              const u = d * size * Math.cos(angle),
+                v = d * size * Math.sin(angle);
+              return petal(x + u, y + h * size + tilt * u, z + v, light);
+            }
+            const k = edge(t, 0, -0.42, 0.32);
+            edge(t - 0.83, f, 0.38 - 0.3 * f, 0.78);
+            edge(t - 0.32, f, 0.65 - 0.39 * f, 1.2);
+            edge(t + 0.32, f, 0.68 - 0.39 * f, 1.35);
+            edge(t + 0.83, f, 0.38 - 0.3 * f, 1);
+            indices.push(k, k + 2, k + 1, k, k + 3, k + 2, k, k + 4, k + 3);
+          }
+          continue;
+        }
         tint.setHex(color);
         for (let i = 0; i < 23; i++) {
           const v = (i + 0.5) / 17 - 0.36,
@@ -154,13 +192,20 @@ function plant(id: string) {
 const hosta = () => plant("hosta"),
   grass = () => plant("grass"),
   blue = () => plant("blue"),
-  rose = () => plant("rose"),
+  rose = () => plant("rose", 0xf092a6),
   cream = () => plant("cream");
 const shrub = () => plant("round"),
   hedge = () => plant("square"),
   yew = () => plant("spire");
+export const cultivars = [
+  rose,
+  ...[0xb31836, 0xffceb1, 0xf7b12e, 0xec4261, 0xfff5e5, 0xcb446c].map(
+    (color) => () => plant("rose", color),
+  ),
+];
 export const bankPlants = new Map([
   ["tuft", grass],
+  ["rose", rose],
   ["yew", yew],
   ["shrub", shrub],
 ]);

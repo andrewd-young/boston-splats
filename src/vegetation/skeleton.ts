@@ -11,12 +11,15 @@ export function skeleton(site: Site, level: number) {
   const fastigiate = habit === "fastigiate";
   const broad = habit === "round" || habit === "vase";
   const width = fastigiate ? 0.43 : habit === "column" ? 0.71 : 1;
+  const traits = fastigiate ? undefined : site.species;
   const spread = fastigiate
     ? Math.min(5.5, radius * (1.42 + rand() * 0.29))
     : radius *
+      (traits?.spread ?? 1) *
       (garden ? 1.16 : lawn ? 1.47 + rand() * 0.62 : (broad ? 1.59 : 1.31) + rand() * 0.45);
   const height =
     spread *
+    (traits?.height ?? 1) *
     (fastigiate ? 2.26 : habit === "column" ? 1.32 : habit === "vase" ? 0.96 : broad ? 0.84 : 1.14);
   const root = new T.Vector3(...xyz(x, site.level ?? level, z));
   const fork = root
@@ -24,7 +27,7 @@ export function skeleton(site: Site, level: number) {
     .add(
       new T.Vector3(
         (rand() - 0.5) * 0.67,
-        (garden ? 1.15 : 2.15) + rand() * 0.7,
+        (garden ? 1.15 : 2.15) + (traits?.lift ?? 0) + rand() * 0.7,
         (rand() - 0.5) * 0.67,
       ),
     );

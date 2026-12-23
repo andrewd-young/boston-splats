@@ -138,7 +138,7 @@ export function drawCrossings(
         continue;
       }
       if (s.screened) {
-        if (Math.min(start, end) < 3.8) {
+        if (!s.screenTop) {
           const steel = 0xaaa9a1;
           beam(d, 0.025, 0.94, 0.99, steel, finish.metal);
           beam(d, 0.02, 0.62, 0.66, steel, finish.metal);

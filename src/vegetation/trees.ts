@@ -6,36 +6,14 @@ import type { Daylight } from "../render/daylight.ts";
 import * as T from "three";
 import { limbs, skeleton } from "./skeleton.ts";
 import { random, type Site } from "../generation/geography.ts";
-import { Batch, finish, frame } from "../render/geometry.ts";
+import { limb, trunkMesh } from "./wood.ts";
+import { Batch, frame } from "../render/geometry.ts";
 import { windField } from "../render/wind.ts";
 const field = windField(128);
 const forks = 4,
   sprays = 4;
 function taperAt(i: number) {
   return 1 - 0.54 * (i / (limbs - 1)) ** 5;
-}
-function limb(batch: Batch, a: T.Vector3, b: T.Vector3, r: number, s: number) {
-  const axis = b.clone().sub(a).normalize();
-  const u = new T.Vector3(0, 0, 1).cross(axis).normalize(),
-    v = axis.clone().cross(u);
-  const sides = r > 0.1 ? 14 : 5;
-  function point(i: number, p: T.Vector3, w: number) {
-    const t = (i * Math.PI * 2) / sides;
-    return p
-      .clone()
-      .addScaledVector(u, w * Math.cos(t))
-      .addScaledVector(v, w * Math.sin(t))
-      .toArray();
-  }
-  for (let i = 0; i < sides; i++)
-    batch.quad(
-      point(i, a, r),
-      point(i + 1, a, r),
-      point(i + 1, b, s),
-      point(i, b, s),
-      0x584637,
-      finish.bark,
-    );
 }
 export function planting(
   sites: Site[],
@@ -58,6 +36,8 @@ export function planting(
     scale = new T.Vector3(),
     tint = new T.Color();
   let index = 0;
+  const axis = new T.Vector3(),
+    forward = new T.Vector3(1, 0, 0);
   const q = new T.Quaternion(),
     e = new T.Euler();
   for (const site of sites) {
@@ -65,12 +45,14 @@ export function planting(
     const level = map.terrain.elevation(x, z);
     const { height, root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
     const upright = habit === "fastigiate";
-    const trunk = (upright ? 0.73 : 1) * radius * (lawn ? 0.081 : site.garden ? 0.049 : 0.069);
+    const trunk =
+      site.trunkRadius ??
+      (upright ? 0.73 : 1) * radius * (lawn ? 0.081 : site.garden ? 0.049 : 0.069);
     const leaf = random("leaf:" + x + "," + z);
     const branching = random("branches:" + x + "," + z);
     const warmth = upright ? 0.39 : habit === "column" ? 0.52 : habit === "vase" ? 0.78 : 1;
-    const shade = leaf() * warmth;
-    const density = 0.79 + 0.25 * leaf();
+    const shade = leaf() * (site.species?.warmth ?? warmth);
+    const density = (0.79 + 0.25 * leaf()) * (site.species?.fill ?? 1);
     function cluster(center: T.Vector3, size: number, lit: number) {
       // Fill the gaps between ascending branches with overlapping sprays.
       // Keep their bases close to the leader as the crown tapers.
@@ -166,8 +148,6 @@ export function planting(
     }
     const knee = root.clone().lerp(fork, 0.38);
     knee.x += 0.1 * rand() - 0.05;
-    limb(wood, root, knee.clone().lerp(fork, 0.032), trunk * 1.33, trunk * 0.92);
-    limb(wood, knee.clone().lerp(root, 0.053), fork, trunk * 0.94, trunk * 0.72);
     const crown = fork
       .clone()
       .add(
@@ -179,7 +159,7 @@ export function planting(
           rand() - 0.5,
         ),
       );
-    limb(wood, fork, crown, trunk * 0.72, 0.042);
+    trunkMesh(wood, root, knee, fork, crown, trunk);
     const hue = rand() * warmth;
     for (const [i, tip] of tips.entries()) {
       const exposure = upright ? i / limbs : (tip.y - fork.y) / spread - 0.45;
@@ -208,7 +188,7 @@ export function planting(
               width * spread * 0.53 * taper,
             ),
           );
-        end.y = Math.max(end.y, level + (site.garden ? 1.12 : lawn ? 1.8 : 2.48) + 0.25 * spread);
+        end.y = Math.max(end.y, root.y + (site.garden ? 1.12 : lawn ? 1.8 : 2.48) + 0.25 * spread);
         limb(
           wood,
           j % 2 ? tip : joint.clone().lerp(tip, 0.32 + 0.38 * branching()),
@@ -221,8 +201,8 @@ export function planting(
           const a = k * 2.4 + rand(),
             v = upright ? 0.24 + 0.74 * rand() : rand() * 1.65 - 0.7,
             h = Math.sqrt(1 - v * v);
-          const axis = new T.Vector3(h * Math.cos(a), v, h * Math.sin(a));
-          q.setFromUnitVectors(new T.Vector3(1, 0, 0), axis);
+          axis.set(h * Math.cos(a), v, h * Math.sin(a));
+          q.setFromUnitVectors(forward, axis);
           const w =
             (upright ? 0.95 * taper : lawn ? 1 : 1.17) *
             Math.min(1.08, 0.21 * spread) *
@@ -287,10 +267,12 @@ export function distantTree(
 ) {
   const { root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
   root.y -= level + 0.03;
-  limb(batch, root, fork, site.radius * 0.064, site.radius * 0.044);
+  const trunk = site.trunkRadius ?? site.radius * 0.064;
+  limb(batch, root, fork, trunk, trunk * 0.69);
   for (const [i, tip] of tips.entries()) {
-    limb(batch, fork, tip, site.radius * 0.029, 0.018);
+    limb(batch, fork, tip, trunk * 0.45, 0.018);
     const w =
+      (site.species?.fill ?? 1) *
       (0.33 + width * spread * (0.48 + rand() * 0.11)) *
       (habit === "fastigiate" ? 1.22 * taperAt(i) : 1);
     const a = rand() * Math.PI;

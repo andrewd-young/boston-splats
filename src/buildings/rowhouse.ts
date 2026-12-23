@@ -12,6 +12,7 @@ export function mansard(
   key: number,
   copper: number,
   near: boolean,
+  use?: "home" | "office",
 ) {
   const { length, at, box, face, room } = f;
   const pitch = length / bays,
@@ -45,7 +46,7 @@ export function mansard(
       if (near) box(u - 0.075, u + 0.075, b, t, 0.56, 0.72, copper, finish.metal);
       else face(u - 0.075, u + 0.075, b, t, 0.72, copper, finish.metal);
     }
-    room(l, r, b, t, 0.575, 0x354048, key + i);
+    room(l, r, b, t, 0.575, 0x354048, key + i, use);
     face(x - 0.035, x + 0.035, b, t, 0.64, edge, finish.wood);
     face(l, r, (b + t) * 0.5 - 0.038, (b + t) * 0.5 + 0.038, 0.64, edge, finish.wood);
     box(l - 0.13, r + 0.13, b - 0.09, b, 0, 0.77, copper, finish.metal);

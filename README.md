@@ -1,6 +1,6 @@
 # Boston Unbuilt
 
-Explore Boston’s Back Bay, East Fenway and the Charles River Esplanade on foot in a browser. Start on Newbury Street near Dartmouth, cross the Commonwealth Avenue Mall, or jump straight to a dock overlooking the Charles. Start at 16:55 on a summer afternoon. Press **T** to change the time without moving.
+Explore Boston’s Back Bay, East Fenway, the Back Bay Fens and the Charles River Esplanade on foot in a browser. Start on Newbury Street near Dartmouth, cross the Commonwealth Avenue Mall, or jump straight to a dock overlooking the Charles. Start at 16:55 on a summer afternoon. Press **T** to change the time without moving.
 
 Boston Unbuilt uses Three.js and WebGL2 to turn geographic records into a walkable city. Mapped streets, roof outlines and tree locations anchor the scene. Procedural rules fill in details such as window spacing, storefronts and park furniture.
 
@@ -35,13 +35,15 @@ Open the local URL printed by the development server.
 
 **Explore East Fenway.** Press **M** and click the pale walk beside the long pool at **Science Plaza**. Follow the pool toward the dome, then cross Massachusetts Avenue to Westland Avenue. Hemenway Street continues past Gainsborough to Forsyth, near the Northeastern label.
 
-**Explore Northeastern.** Zoom into the lower left of the map. Start in West Village, walk toward Snell Library and take the curved pedestrian bridge across the tracks to ISEC and EXP. From Columbus Avenue, look back at the two buildings together.
+**Explore Northeastern.** Zoom into the lower left of the map. Start in West Village, walk toward Snell Library and take the curved pedestrian bridge across the tracks. Follow the steel panels around ISEC or take the upper walk to EXP’s glass doors. The stairs beside the bridge and the long ramp along EXP lead down to the plaza. From Columbus Avenue, look back at the two buildings together.
 
 **Use the T map.** Open **M**, then press **T** or select **T map**. Solid lines show open tracks and dashed lines show tunnels. Station markers take you to nearby walkable ground. The overlay covers selected local segments. The crosshair picks a location and changes to a hand while panning.
 
 **Find the Green Line.** Zoom in near Northeastern and click the green stop marker to land beside the tracks. The E branch climbs from a portal into the Huntington Avenue median. Walk up either platform ramp or cross at Opera Place or Forsyth. There are no moving trains. The Commonwealth Avenue Mall stays clear of surface tracks.
 
 **Walk Huntington.** From the Northeastern platforms, cross toward the brick walks of Krentzman Quad. Follow the shared red bus and bike lanes toward the tunnel mouth. Farther along, the middle lanes drop below Mass Ave at Symphony. Enter on a ramp to stay below the intersection. Selecting the intersection from the map lands you on the upper street.
+
+**Walk the Back Bay Fens.** Press **M** and zoom in on the green area west of Hemenway Street. Start on the path by the Japanese Temple Bell, cross the Muddy River and look back at the bell from the bridge. Return to the park and follow the paths toward Veterans Memorial Park and the Kelleher Rose Garden. Look for the two stone gatehouses beside the river near the Shattuck Visitor Center. At opposite ends of the park, walk the fenced aisles of the Victory Gardens or follow the three running lanes past the stands at Clemente Field. See the [park sources and rebuild steps](data/SOURCES.md#back-bay-fens).
 
 **Visit the Museum of Fine Arts.** Follow Huntington beyond the Northeastern platforms to the diagonal crossing at Forsyth Way and Parker Street. Follow the museum side of the avenue to the brick approach and climb the steps below the four columns.
 
@@ -66,12 +68,36 @@ Run `npm run survey` with Chrome installed or set `CHROME_PATH` to a Chromium ex
 
 Run `npm run audit:city` alone to regenerate `target/survey/audit.json` without Chrome. It compares the highest roof over each northern Fenway survey sample with its source ID and height, flagging missing or different IDs and height errors of 2 m or more. It checks exposed street wall midpoints for asphalt within 1.75 m and keeps the tightest sample per building. These setbacks do not measure accessible walking width. It also ranks wide crossings lacking a signal within 10 m of either end by width, open asphalt by sampled radius and large roof parts outside landmark replacements by area. The road scan samples a 4 m grid and keeps local peaks at least 40 m apart. Coordinates mark crossing centres, asphalt samples or a roof corner. Inspect the candidates before editing. Medians, bridge decks and ordinary large buildings can all trigger flags.
 
+### Building records, sidewalks and terrain
+
+[Building identity](data/SOURCES.md#building-identity-and-terrain-checks) covers the offline refresh of the included FY25 records. Rebuild them after changing footprint IDs. Refresh the [tree and street inventory](data/SOURCES.md#inventory-details) after changing footprints or tree positions. The runtime uses local data only.
+
+```sh
+python3 -B scripts/identity.py
+python3 -B scripts/details.py /path/to/snapshots
+node tests/coverage.ts
+```
+
+The last command runs independently on the checked-in data and writes `target/coverage.json`. It compares candidate records with generated objects, including rejected planting sites and doors that could be aligned with a street wall. Counts describe generation. A close-up plaque still needs room beside a door, and a map label can be hidden by another label.
+
+After changing district roads, campus infill, Fens or crossings, refresh [sidewalks and terrain](data/SOURCES.md#sidewalks-and-terrain) from the repository root with Shapely 2, NumPy and Pillow installed. The first run downloads public records into `target/`.
+
+```sh
+python3 -B scripts/sidewalks.py
+python3 -B scripts/elevation.py
+npx prettier --write data/grade.json data/fenway/rail-grade.json
+```
+
+For Northeastern, the infill pass preserves a single `walkway` footprint for planting and clearance. Its `walkAsphalt`, `walkConcrete` and `walkBlocks` records and matching hole rings specify the top finish. The ground builder cuts these areas out of the default paving. A brick section selects red units for mapped paving stones. Keep explicit surface changes in the map inputs so they survive neighborhood restyling.
+
+The [sidewalk inventory](src/generation/sidewalks.ts) supplies paving boundaries, narrow curb corrections and candidate ramp landings. Streets retain their existing widths and finishes where the inventory is missing or conflicts with the road layout. [Grade](src/terrain/grade.ts) interpolates a 32 m grid. [Ground triangles](src/terrain/surfaceBatch.ts) split at grid edges and diagonals so walking and paving follow the same slopes. Curbs, park relief, highway cuts and raised decks add local detail.
+
 ## What the map represents
 
 The walkable district includes East Fenway and the Northeastern campus through Ruggles and International Village, Back Bay, Copley Square, the Commonwealth Avenue Mall, and Esplanade paths and crossings. Across the river, simplified building shapes represent Cambridge.
 
-- **Buildings.** City roof outlines approximate street-level footprints. East Fenway uses [City roof sections](data/SOURCES.md#east-fenway-and-christian-science-plaza) along Mass Ave and at Symphony. Other blocks combine inferred street frontage with OpenStreetMap outlines around West Village, Ruggles and Columbus Avenue. The [Fenway profile](src/neighborhoods/fenway/profile.ts) assigns masonry halls to whole footprints around Krentzman Quad and the residence halls. West Village has its own residence facades and passages. ISEC and EXP use custom geometry. Individual building identities and the campus boundary are approximate. Storefronts, shop names and window spacing are inferred. Copley landmarks, the Prudential Tower and the two Prudential Center entrances use custom geometry registered in the [Back Bay profile](src/neighborhoods/back-bay/profile.ts).
-- **Land and water.** The street grade, small variations in park elevation and water depth near the banks are estimates. The river surface is level.
+- **Buildings.** City roof outlines approximate street-level footprints. East Fenway uses [City roof sections](data/SOURCES.md#east-fenway-and-christian-science-plaza) along Mass Ave and at Symphony. Other blocks combine inferred street frontage with OpenStreetMap outlines around West Village, Ruggles and Columbus Avenue. The [Fenway profile](src/neighborhoods/fenway/profile.ts) assigns masonry halls to whole footprints around Krentzman Quad and the residence halls. West Village has its own residence facades and passages. ISEC and EXP use custom geometry. Where parcel matches are strong, FY25 assessment records inform roof treatment, exterior finish, facade family and the rooms seen through windows. The campus boundary and building matches remain approximate. Storefronts, shop names and window spacing are inferred. Copley landmarks, the Prudential Tower and the two Prudential Center entrances use custom geometry registered in the [Back Bay profile](src/neighborhoods/back-bay/profile.ts).
+- **Land and water.** Filtered USGS elevations drive the street grade across the playable map, including the Fens. Small variations in park elevation and water depth near the banks are estimates. The river surface is level.
 - **Street and park details.** Cars, benches, boats, signs, street equipment, dock profiles and planting beyond the tree inventory are illustrative. Café seating and fountain effects are omitted.
 - **Movement.** Collision checks account for buildings, water and changes in deck height. You can pass through small props and railings.
 - **Rendering.** Glass reflects an approximate view of the surrounding block. Changes in detail can be visible along long streets.
@@ -109,7 +135,7 @@ The selected district's input files are bundled together. Geometry loads and unl
 <details>
 <summary>Coordinate conventions for contributors</summary>
 
-[Coordinate conversion](src/generation/geography.ts) maps Boylston-aligned coordinates in meters to Three.js as `(x, elevation + grade(z), -z)`. At zero yaw the camera faces positive map z. Eye height is 1.8 m above the current walking surface.
+[Coordinate conversion](src/generation/geography.ts) maps Boylston-aligned coordinates in meters to Three.js as `(x, elevation + grade(x, z), -z)`. At zero yaw the camera faces positive map z. Eye height is 1.8 m above the current walking surface.
 
 Counterclockwise map triangles face up after conversion. For a directed lot edge, the outward normal points to the right along map `(dz, -dx)`. Indexed geometry derives its normals from this winding.
 
@@ -131,11 +157,11 @@ Set `frontage.planting` with `hedgeChance` and `spireChance` for garden beds and
 
 Set `lawnCare` between 0 and 1 on a neighborhood or section to blend rough grass with short, dense lawn. The last matching section with a value wins. The [terrain field](src/terrain/relief.ts) keeps cover independent of fixture leveling, preserves root wear and reserves loose stones for shorelines. [Contact shading](src/render/contact.ts) follows lawn outlines, fences and planting walls onto the surrounding paving.
 
-The [pitch compiler](scripts/pitches.py) runs during campus infill. It emits `turf` records for artificial soccer and American football pitches with a usable playing area. Each record holds the OSM ID, sport, three oriented playing corners and the site perimeter. The [field planner](src/generation/pitches.ts) shares fence spans and gates with walking. The [renderer](src/terrain/pitch.ts) uses the fitted axes for goals and paint. Mesh wire streams with nearby ground. Other sports retain their existing ground treatment.
+The [pitch compiler](scripts/pitches.py) runs during campus infill. It emits `turf` records for artificial soccer and American football pitches with a usable playing area. Each record holds the OSM ID, sport, optional `open` flag, three oriented playing corners and the site perimeter. At Clemente Field, `soccer_softball open` overlays two diamonds and leaves the perimeter clear. A preceding `track` record supplies the lane count and outer boundary. The [field planner](src/generation/pitches.ts) shares fence spans and gates with walking. The [renderer](src/terrain/pitch.ts) uses the fitted axes for goals and paint. Mesh wire streams with nearby ground. Other sports retain their existing ground treatment.
 
 ### Buildings and level of detail
 
-[Frontages](src/buildings/frontage.ts) use exposed wall intervals, building IDs and inferred bay spacing. [Tiles](src/render/tiles.ts) group walls by midpoint and objects by site position in 32 m cells. Nearby groups add window openings, solid trim and street furniture. [Complementary dither masks](src/shaders/lod.glsl) blend overlapping detail levels based on horizontal distance from the viewer.
+[Frontages](src/buildings/frontage.ts) use exposed wall intervals, building IDs and inferred bay spacing. [Tiles](src/render/tiles.ts) group walls by midpoint and objects by site position in 32 m cells. Nearby groups add window openings, solid trim and street furniture. [Complementary dither masks](src/shaders/lod.glsl) blend opaque facades from 52 to 82 m based on horizontal distance. Transparent glazing fades continuously. Walking starts a new tile scan after 3 m. Scans yield between walls, trees and cells when the 2 ms budget runs out and finish synchronously near the culling limit. Map jumps load the entire view immediately.
 
 [Architecture placement](src/generation/architecture.ts) checks exposed edges and samples the outward setback before adding upper bays, canopies or hanging signs. Set the probability of projecting bays in the neighborhood profile. The first two values of the optional `retail` fixture control awning and sign probability on qualifying shops. The profile’s `displayBayChance` controls one- and two-story shop projections where the door and through walk fit. [Forecourts](src/generation/forecourt.ts) reserve their angled footprint for walking. Commercial sections can use `joinFronts` to reunite split roof edges and `shopSigns` to associate a design with a tenant or address. Shop displays, transoms and doors are inferred. [Window displays](src/buildings/display.ts) use a stable seed per storefront and bay. They have physical depth and share the street reflection. Interiors are closed to walking.
 

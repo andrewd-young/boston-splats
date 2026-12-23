@@ -91,7 +91,7 @@ export function planCrosswalks(
         z + nx * back - nz * out,
       ];
       stops.push([point(3, half - 1.5), point(3, 0)]);
-      for (const back of [5, 6.5, 8]) {
+      for (const back of [5, 5.75, 6.5, 7.25, 8, 8.75, 9.5]) {
         let edge = half - 1.5;
         if (!onRoad(...point(back, edge))) continue;
         while (edge < half + 3 && onRoad(...point(back, edge))) edge += 0.2;

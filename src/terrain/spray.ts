@@ -25,7 +25,7 @@ export function spray(
       positions.push(
         ...xyz(
           x,
-          height + grade(z + ((count - 1) * spacing) / 2) - grade(z + i * spacing),
+          height + grade(x, z + ((count - 1) * spacing) / 2) - grade(x, z + i * spacing),
           z + i * spacing,
         ),
       );

@@ -166,6 +166,7 @@ export function crossings(input: Run[], bendRadius = 3.3) {
         end.y = 0;
       }
     }
+    const summit = head.screened ? Math.max(...sections.map((s) => s.y)) : undefined;
     let distance = 0;
     for (let i = 1; i < sections.length; i++) {
       const { point: a, y: start, normal: na } = sections[i - 1],
@@ -183,6 +184,7 @@ export function crossings(input: Run[], bendRadius = 3.3) {
         distance,
         dock: head.dock,
         screened: head.screened,
+        screenTop: start === summit && end === summit,
         treads:
           head.screened && start !== end ? Math.ceil(Math.abs(end - start) / 0.16) : undefined,
         opening: sections[i - 1].opening,

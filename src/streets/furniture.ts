@@ -106,6 +106,45 @@ export function furniture(
         batch.quad(p(j), p(j + 1), at(0, y, 0.346), at(0, y, 0.346), i === 0 ? 0x28b474 : 0x41241a);
       }
     }
+  } else if (kind === "wirepanel") {
+    const n = Math.ceil(radius / 2.2),
+      h = 0.97 + 0.22 * rand();
+    const wood = rand() < 0.5 ? 0x897057 : 0x66584a;
+    for (let i = 0; i <= n; i++) {
+      const u = (radius * i) / n;
+      box(u - 0.038, u + 0.038, -0.1, h + 0.08 + rand() * 0.13, -0.04, 0.04, wood, finish.timber);
+    }
+    for (let j = 1; j <= 7; j++) {
+      const y = (h * j) / 7;
+      batch.quad(
+        at(0, y, 0),
+        at(radius, y, 0),
+        at(radius, y + 0.012, 0),
+        at(0, y + 0.012, 0),
+        iron,
+      );
+    }
+    for (let i = 0.16; i < radius; i += 0.17)
+      batch.quad(at(i, 0.1, 0), at(i + 0.009, 0.1, 0), at(i + 0.009, h, 0), at(i, h, 0), iron);
+  } else if (kind === "allotment") {
+    // Work area at the gate, with a trellis along one of the two planting rows.
+    const side = rand() < 0.5 ? 1 : -1,
+      wood = rand() < 0.5 ? 0x94714d : 0xb49975;
+    const d = side * 1.78;
+    const h = 1.32 + rand() * 0.83;
+    if (rand() < 0.74) {
+      for (const u of [-2.42, -1.37, -0.32])
+        box(u - 0.035, u + 0.035, -0.04, h, d - 0.034, d + 0.034, wood, finish.timber);
+      for (let y = 0.55; y < h; y += 0.26)
+        box(-2.55, -0.19, y, y + 0.042, d - 0.024, d + 0.024, wood, finish.timber);
+    }
+    if (rand() < 0.47) {
+      post(-2.43, -side * 1.52, 0, 0.85, 0.32, rand() < 0.6 ? 0x29493c : 0x41688a);
+      for (const y of [0.19, 0.68, 0.85]) post(-2.43, -side * 1.52, y, y + 0.035, 0.335, iron);
+    }
+    for (const v of [-0.68, 0.68])
+      box(2.94, 3.06, 0, 1.37, v - 0.052, v + 0.052, wood, finish.timber);
+    box(2.94, 3.08, 1.12, 1.35, 0.55, 0.83, 0xe7d9b7);
   } else if (kind === "stockade") {
     for (const u of [-1, 1])
       box(u - 0.055, u + 0.055, -0.06, 1.84, -0.07, 0.07, 0x716154, finish.timber);
@@ -152,7 +191,7 @@ export function furniture(
       );
     }
   } else if (kind === "boat" && waterLevel !== undefined) {
-    const y = waterLevel - grade(z);
+    const y = waterLevel - grade(x, z);
     for (const sign of [-1, 1]) {
       for (let i = 0; i < 12; i++) {
         const side = (k: number, h: number) =>

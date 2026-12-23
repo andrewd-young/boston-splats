@@ -6,6 +6,59 @@ export type TreeMix = {
   lawn: readonly [Habit, ...Habit[]];
   courtSpacing?: number;
 };
+// Relative crown spread, vertical reach, foliage fill and fork lift in metres.
+// Both draw distances consume the same inventory traits and branch skeleton.
+export type Species = {
+  habit: Habit;
+  spread: number;
+  height: number;
+  fill: number;
+  lift: number;
+  warmth: number;
+};
+function form(
+  habit: Habit,
+  spread: number,
+  height: number,
+  fill: number,
+  lift: number,
+  warmth: number,
+): Species {
+  return { habit, spread, height, fill, lift, warmth };
+}
+const species: Record<string, Species> = {
+  locust: form("round", 1.03, 0.95, 0.82, 0.32, 1.14),
+  elm: form("vase", 1.06, 1.1, 0.94, 0.78, 0.73),
+  zelkova: form("vase", 0.94, 1, 1, 0.2, 0.62),
+  oak: form("round", 1.08, 1.02, 1.03, 0.08, 0.53),
+  linden: form("oval", 1, 0.94, 1.05, -0.11, 0.88),
+  maple: form("round", 0.94, 1.07, 1.04, 0, 0.67),
+  ginkgo: form("column", 0.95, 1.06, 0.91, 0.18, 1.1),
+  pear: form("column", 0.91, 0.87, 1.06, -0.14, 0.55),
+  sweetgum: form("oval", 0.92, 1.1, 1, 0.2, 0.73),
+  plane: form("round", 1.07, 1.1, 0.98, 0.55, 0.91),
+  ash: form("oval", 1, 1, 0.91, 0.27, 0.68),
+};
+export function inventoryTrees(sites: Site[], records: string[][]) {
+  const trees = new Map<string, Site>();
+  for (const site of sites)
+    if (site.kind === "tree" && !site.garden) trees.set(site.x + "," + site.z, site);
+  const vacant = new Set<Site>();
+  for (const [kind, x, z, name, diameter] of records) {
+    if (kind !== "tree") continue;
+    const tree = trees.get(+x + "," + +z);
+    if (!tree) continue;
+    if (name === "empty") {
+      vacant.add(tree);
+      continue;
+    }
+    tree.species = species[name];
+    tree.mapped = true;
+    // DBH is a diameter in inches. Bound unreliable measurements and saplings.
+    if (+diameter > 0) tree.trunkRadius = Math.max(0.065, Math.min(0.54, +diameter * 0.0127));
+  }
+  return vacant;
+}
 type MixAt = (x: number, z: number) => TreeMix | undefined;
 type Check = (x: number, z: number) => boolean | undefined;
 
@@ -48,6 +101,7 @@ export function treeHabit(s: Site, mix?: TreeMix, underDeck = false): Habit {
   const id = s.x + "," + s.z;
   if (!underDeck && s.radius >= 2) {
     if (s.stripWidth !== undefined && s.stripWidth < 3) return "fastigiate";
+    if (s.species) return s.species.habit;
     if (mix) {
       const choices = s.lawn ? mix.lawn : mix.street;
       const row = s.treeRun;
