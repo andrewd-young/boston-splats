@@ -1,6 +1,6 @@
 import * as T from "three";
 import { finish as f } from "../render/geometry.ts";
-import { seed, xyz, type Site } from "../generation/geography.ts";
+import { seed, grade, type Site } from "../generation/geography.ts";
 import { Model, steel, rubber, type Instances, type Point3 } from "../render/model.ts";
 
 const paint = 0xffffff,
@@ -93,12 +93,48 @@ function vehicle(id: string) {
 export function carDimensions(x: number, z: number) {
   return vehicle(x + "," + z).body;
 }
-export function parkedCar(models: Instances, { x, z, angle = 0 }: Site, road: number) {
+// Fit a rigid plane to the four tire contacts. Map z points opposite world Z.
+// Average each axle and each side so a grade break doesn't twist the chassis.
+const axleOffset = 0.045,
+  tireInset = 0.128;
+export function carPose(
+  x: number,
+  z: number,
+  angle: number,
+  level: (x: number, z: number) => number,
+) {
+  const { width, wheelbase } = carDimensions(x, z);
+  const w = width / 2 - tireInset,
+    l = wheelbase / 2;
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  const height = (u: number, v: number) =>
+    level(x + c * u + s * (v + axleOffset), z + s * u - c * (v + axleOffset));
+  const a = height(-w, -l),
+    b = height(w, -l),
+    d = height(-w, l),
+    e = height(w, l);
+  const across = (b + e - a - d) / (4 * w),
+    along = (d + e - a - b) / (4 * l);
+  const forward = new T.Vector3(s, along, c).normalize();
+  const up = forward
+    .clone()
+    .cross(new T.Vector3(c, across, -s))
+    .normalize();
+  const right = up.clone().cross(forward);
+  return new T.Matrix4()
+    .makeBasis(right, up, forward)
+    .setPosition(x, (a + b + d + e) / 4 - along * axleOffset, -z);
+}
+export function parkedCar(
+  models: Instances,
+  { x, z, angle = 0, level }: Site,
+  road: (x: number) => number,
+) {
   const id = x + "," + z;
-  models.place(
+  models.placeMatrix(
     vehicle(id),
-    xyz(x, road, z),
-    angle,
+    carPose(x, z, angle, (u, v) => grade(u, v) + (level ?? road(u))),
     colors[(seed("finish:" + id) >>> 8) % colors.length],
   );
 }
@@ -112,7 +148,7 @@ function wheel(
   far: boolean,
 ) {
   const axis: Point3 = [0, 0, (-s * Math.PI) / 2],
-    x = w - 0.128;
+    x = w - tireInset;
   const at = (d: number): Point3 => [s * (x + d), r, z];
   const rim = r * 0.646;
   m.turn(
@@ -191,7 +227,7 @@ function car(body: Body, far: boolean) {
     w = width / 2,
     tall = height > 1.6,
     longRoof = roof < -1.6;
-  const axles = [0.045 - wheelbase / 2, 0.045 + wheelbase / 2],
+  const axles = [axleOffset - wheelbase / 2, axleOffset + wheelbase / 2],
     arch = r + (tall ? 0.068 : 0.041),
     sill = tall ? 0.225 : 0.164;
   const shoulder = (z: number) => belt - 0.041 * z - 0.088 * (z / L) ** 8;

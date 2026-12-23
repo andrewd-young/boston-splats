@@ -1,3 +1,4 @@
+import type { Home } from "../buildings/decker.ts";
 import type { TreeMix } from "./trees.ts";
 import type { MultiPolygon, Polygon } from "polygon-clipping";
 import type { Batch } from "../render/geometry.ts";
@@ -27,6 +28,7 @@ export type StoreDesign = {
   billboard?: number;
 };
 export type FrontageStyle = {
+  levelFloors?: boolean;
   draw?: FrontageBuilder;
   planting?: { hedgeChance: number; spireChance: number };
   lanternChance?: number;
@@ -120,6 +122,7 @@ export type TransitRoute = {
   stops: [name: string, location: Point][];
 };
 export type Neighborhood = {
+  homes?: Record<string, Home>;
   routes?: TransitRoute[];
   stationNames?: string[];
   railStops?: string[];
@@ -135,6 +138,7 @@ export type Neighborhood = {
     designs?: Record<number, StoreDesign>;
     addresses: { at: Point; panel: number; design?: StoreDesign }[];
   };
+  stairSigns?: Record<string, number>;
   panels?: [text: string, background: string, ink: string, font?: string][];
   crosswalks?: [Point, Point][];
   sections?: Section[];
@@ -162,6 +166,7 @@ export type LocalProfile = Pick<
   | "lawnCare"
   | "frontage"
   | "labels"
+  | "stairSigns"
   | "panels"
   | "railStops"
   | "shopSigns"

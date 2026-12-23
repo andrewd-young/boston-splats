@@ -7,7 +7,7 @@ import { test } from "node:test";
 import * as T from "three";
 import { Batch, finish, frame, limitToRange } from "../src/render/geometry.ts";
 import { Instances, shadowLayer, updateModel } from "../src/render/model.ts";
-import { parkedCar } from "../src/streets/parking.ts";
+import { carPose, parkedCar } from "../src/streets/parking.ts";
 
 test("static vertices preserve sRGB, finish IDs, metre coordinates and normals after staging is released", () => {
   const b = new Batch();
@@ -35,10 +35,23 @@ test("static vertices preserve sRGB, finish IDs, metre coordinates and normals a
   assert.equal(mesh.geometry.index!.count, 256 * 6);
 });
 
+test("all four tire contacts follow uphill, downhill and side slopes without stretching", () => {
+  const height = (x: number, z: number) => 12 + 0.19 * x - 0.084 * z;
+  for (const angle of [0, 0.63, Math.PI, Math.PI + 0.63]) {
+    const pose = carPose(11, -18, angle, height);
+    assert.ok(Math.abs(pose.determinant() - 1) < 1e-8);
+    for (const u of [-0.8, 0.8])
+      for (const v of [-1.4, 1.4]) {
+        const p = new T.Vector3(u, 0, v).applyMatrix4(pose);
+        assert.ok(Math.abs(p.y - height(p.x, -p.z)) < 1e-8);
+      }
+  }
+});
+
 test("parked cars keep their pose and shadow through distance changes", () => {
   const models = new Instances(),
     group = new T.Group();
-  parkedCar(models, { kind: "car", x: 12, z: 25, radius: 0 }, -0.1);
+  parkedCar(models, { kind: "car", x: 12, z: 25, radius: 0 }, () => -0.1);
   models.attach(group, new T.MeshStandardMaterial());
   const car = group.children[0] as T.InstancedMesh,
     caster = car.children[0] as T.InstancedMesh;
@@ -60,7 +73,7 @@ test("parked cars keep their pose and shadow through distance changes", () => {
 test("all five car bodies have finite bounds, grounded wheels and inexpensive shadow meshes", () => {
   const models = new Instances(),
     group = new T.Group();
-  for (let x = 0; x < 100; x++) parkedCar(models, { kind: "car", x, z: 1, radius: 0 }, 0);
+  for (let x = 0; x < 100; x++) parkedCar(models, { kind: "car", x, z: 1, radius: 0 }, () => 0);
   models.attach(group, new T.MeshStandardMaterial());
   assert.equal(group.children.length, 5);
   for (const child of group.children) {
@@ -265,5 +278,22 @@ test("sliding sky probes match a full bake across turns, reversals and jumps", (
     skylight(walls, sites, x, z, full);
     assert.deepEqual(field, full);
     previous = { field, left, bottom };
+  }
+});
+
+test("siding and painted wood wrap onto box returns and the back face", () => {
+  for (const kind of [
+    finish.clapboard,
+    finish.vinyl,
+    finish.panel,
+    finish.shakes,
+    finish.paintedWood,
+  ]) {
+    const batch = new Batch();
+    frame(batch, [0, 0], [5, 0]).box(0, 4, 0, 3, -1, 0, 0xffffff, kind);
+    assert.deepEqual(
+      batch.courses.filter((_, i) => i % 3 === 2),
+      Array(24).fill(kind),
+    );
   }
 });

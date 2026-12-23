@@ -172,6 +172,9 @@ export class Instances {
       .makeRotationY(yaw)
       .scale(new T.Vector3(...scale))
       .setPosition(...at);
+    this.placeMatrix(design, matrix, color);
+  }
+  placeMatrix(design: Design, matrix: T.Matrix4, color: number) {
     if (!this.placements.has(design)) this.placements.set(design, []);
     this.placements.get(design)!.push({ matrix, color });
   }

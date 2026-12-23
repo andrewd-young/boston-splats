@@ -12,12 +12,14 @@ export function drawPitch(
   batch.cap(
     [field.infield],
     0,
-    0xffffff,
-    sport === "soccer_softball"
-      ? finish.soccerSoftball
-      : sport === "soccer"
-        ? finish.soccer
-        : finish.football,
+    sport === "basketball" ? 0x7e857a : 0xffffff,
+    sport === "basketball"
+      ? finish.coloredAsphalt
+      : sport === "soccer_softball"
+        ? finish.soccerSoftball
+        : sport === "soccer"
+          ? finish.soccer
+          : finish.football,
   );
   for (let i = first; i < batch.positions.length; i += 3) {
     const [s, t] = field.local(batch.positions[i], -batch.positions[i + 2]);
@@ -60,6 +62,21 @@ export function drawPitch(
         for (let y = 0.27; y < high; y += 0.175) mesh.face(start, end, y, y + 0.008, 0.004, iron);
       });
     }
+  }
+  if (sport === "basketball") {
+    const count = field.width > 26 ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const offset = field.width * ((i + 0.5) / count - 0.5);
+      const x = center[0] + dz * offset,
+        z = center[1] - dx * offset;
+      basketball(
+        batch,
+        [x, z],
+        [x + dx, z + dz],
+        Math.min(1, (length - 0.32) / 30, (field.width / count - 0.25) / 17),
+      );
+    }
+    return;
   }
   for (const side of [-1, 1]) {
     const end: Point = [center[0] + (side * dx * length) / 2, center[1] + (side * dz * length) / 2];
@@ -110,8 +127,19 @@ export function drawPitch(
 }
 
 // Paint and hardware share the long axis of the court.
-export function basketball(batch: Batch, center: Point, axis: Point) {
-  const { at, box } = frame(batch, center, axis);
+export function basketball(batch: Batch, center: Point, axis: Point, scale = 1) {
+  const court = frame(batch, center, axis);
+  const at = (u: number, y: number, d: number) => court.at(u * scale, y, d * scale);
+  const box = (
+    l: number,
+    r: number,
+    b: number,
+    t: number,
+    a: number,
+    d: number,
+    color: number,
+    kind: number,
+  ) => court.box(l * scale, r * scale, b, t, a * scale, d * scale, color, kind);
   const white = 0xeee9df;
   function line(l: number, r: number, a: number, b: number) {
     batch.quad(
@@ -147,9 +175,48 @@ export function basketball(batch: Batch, center: Point, axis: Point) {
     circle(side * 8.2, 0.019, 1.8, 0.075, white);
     for (const d of [-2.45, 2.45]) line(side * 11.1 - 2.9, side * 11.1 + 2.9, d - 0.04, d + 0.04);
     box(x * 1.05 - 0.075, x * 1.05 + 0.075, 0, 3.4, -0.075, 0.075, 0x474d50, finish.metal);
-    box(x - 1.27, x + 1.27, 3.31, 3.43, -0.065, 0.065, 0x474d50, finish.metal);
+    box(x - 1.2, x + 1.2, 3.31, 3.43, -0.065, 0.065, 0x474d50, finish.metal);
     const board = x - side * 1.2;
     box(board - 0.045, board + 0.045, 2.92, 4.02, -0.91, 0.91, white, finish.paint);
-    circle(board - side * 0.27, 3.05, 0.21, 0.045, 0xc3481a);
+    const face = board - side * 0.055;
+    for (const y of [3.05, 3.49])
+      box(face - 0.009, face + 0.009, y, y + 0.05, -0.32, 0.32, 0x2e3635, finish.paint);
+    for (const d of [-0.295, 0.295])
+      box(face - 0.009, face + 0.009, 3.05, 3.54, d - 0.025, d + 0.025, 0x2e3635, finish.paint);
+    const hoop = board - side * 0.365;
+    const rim = 0xcf4318;
+    box(
+      Math.min(board, hoop),
+      Math.max(board, hoop),
+      2.987,
+      3.05,
+      -0.065,
+      0.065,
+      rim,
+      finish.metal,
+    );
+    circle(hoop, 3.05, 0.245, 0.041, rim);
+    const cord = (i: number, y: number, r: number) =>
+      at(hoop + Math.cos((i * Math.PI) / 8) * r, y, Math.sin((i * Math.PI) / 8) * r);
+    for (let i = 0; i < 16; i++) {
+      batch.quad(
+        cord(i, 3.05, 0.28),
+        cord(i + 1, 3.05, 0.28),
+        cord(i + 1, 3, 0.28),
+        cord(i, 3, 0.28),
+        rim,
+        finish.metal,
+      );
+      for (const sign of [-1, 1]) {
+        const j = i + sign * 2;
+        batch.quad(
+          cord(i, 3, 0.25),
+          cord(i + 0.16, 3, 0.25),
+          cord(j + 0.16, 2.61, 0.17),
+          cord(j, 2.61, 0.17),
+          white,
+        );
+      }
+    }
   }
 }

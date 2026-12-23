@@ -1,0 +1,792 @@
+import { garden as plantBorder } from "../vegetation/garden.ts";
+import { serviceBox } from "../streets/service.ts";
+import type { Instances } from "../render/model.ts";
+import { grade, seed, type Lot, type Point } from "../generation/geography.ts";
+import { type Batch, finish, frame } from "../render/geometry.ts";
+
+export type Home = {
+  setback: number;
+  left: boolean;
+  floors: number;
+  roof: string;
+  finish: string;
+  leftWall?: number[];
+  rightWall?: number[];
+  chimney?: boolean;
+  cover?: string;
+  weathered?: boolean;
+  updated?: boolean;
+  porch?: string;
+  paint?: number;
+  shutters?: boolean;
+  garage?: boolean;
+};
+const paint = [
+  0x9daeb3, 0xc8c4ad, 0xd9d5c9, 0xa4ab92, 0xc8b48a, 0x778d9d, 0xc7c7c1, 0x9baba4, 0xb6a08c,
+  0x899298, 0x596f84, 0x944f40, 0x6b847a, 0xb4946e,
+];
+
+const roofColors: Record<string, number> = { S: 0x464e58, R: 0x393839, C: 0x6a6159 };
+const finishes: Record<string, number> = {
+  W: finish.shakes,
+  M: finish.vinyl,
+  "10": finish.vinyl,
+  A: finish.panel,
+  P: finish.panel,
+};
+
+function porchStyle(home: Home, style: number, hash: number) {
+  if (home.porch) return home.porch;
+  if (home.garage) return "plain";
+  if (home.updated && home.finish === "C") return "recessed";
+  if (home.floors === 3) {
+    if (style % 7 === 0) return "enclosed";
+    if (home.roof === "F" || hash % 3 === 0) return "open";
+  }
+  return style % 4 === 0 ? "plain" : "single";
+}
+
+export function housePlan({ id, ring, top }: Lot, home: Home) {
+  const [a, b, c] = ring;
+  const width = Math.hypot(b[0] - a[0], b[1] - a[1]),
+    depth = Math.hypot(c[0] - b[0], c[1] - b[1]);
+  const dx = (b[0] - a[0]) / width,
+    dz = (b[1] - a[1]) / width;
+  const point = (u: number, d: number): Point => [a[0] + dx * u + dz * d, a[1] + dz * u - dx * d];
+  const hash = seed("porch:" + id);
+  const trim = home.weathered
+    ? 0xc3b9a6
+    : home.updated
+      ? 0xf3f1e9
+      : [0xeee9d9, 0xe9dfc5, 0xdddeda, 0xddd7ca][hash % 4];
+  const slate = roofColors[home.cover ?? ""] ?? 0x524d49;
+  const siding = finishes[home.finish] ?? finish.clapboard;
+  const style = seed("elevation:" + id);
+  const porch = porchStyle(home, style, hash);
+  const square = porch === "recessed" || (!home.garage && style % 5 === 1);
+  const flat = porch === "plain" && !home.garage;
+  const shutters = home.shutters ?? (flat || style % 9 === 0);
+  const left = home.left,
+    span = Math.min(width * 0.44, 4.5);
+  const l = left ? 0.12 : width - span,
+    r = left ? span : width - 0.12;
+  const door = (l + r) / 2;
+  const foot = Math.min(2.15, home.setback);
+  const ground = grade(...point(door, foot));
+  const corners = ring.map((p) => grade(...p));
+  const high = Math.max(...corners);
+  const rise = home.garage
+    ? 2.62
+    : Math.min(
+        1.46 + (foot - 1.12) * 0.54,
+        Math.max(0.72 + (hash % 4) * 0.11, high - ground + 0.32),
+      );
+  const datum = ground + rise;
+  const steps = Math.ceil(rise / 0.18),
+    tread = 0.286,
+    landing = foot - steps * tread;
+  const wall = Math.min(landing - 1.38, -1.14) - (porch === "recessed" ? 0.93 : 0);
+  // Share side returns between both draw distances and walking collisions.
+  function outline(u: number, sign: number, profile: number[] = []) {
+    const points = [point(u, wall)];
+    for (let i = 0; i < profile.length; i += 2) {
+      const t = profile[i];
+      if (t > -wall + 0.25 && t < depth - 0.2) points.push(point(u + sign * profile[i + 1], -t));
+    }
+    points.push(point(u, -depth));
+    return points;
+  }
+  const rightSide = outline(width, -1, home.rightWall),
+    leftSide = outline(0, 1, home.leftWall);
+  const footprint = [a, b, ...rightSide, ...leftSide.slice().reverse()];
+  const ledge = home.setback;
+  const garden = ledge > 1.55 && (high - ground > 0.52 || hash % 3 !== 0);
+  const wings = [
+    [0.05, door - 1.04],
+    [door + 1.04, width - 0.05],
+  ].filter(([l, r]) => r - l > 0.38);
+  const storey = Math.min(
+    3.36,
+    Math.max(2.86, (top - rise - (home.roof === "F" ? 0 : 1.5)) / home.floors),
+  );
+  const eave = storey * home.floors;
+  function support(x: number, z: number) {
+    const u = (x - a[0]) * dx + (z - a[1]) * dz,
+      d = (x - a[0]) * dz - (z - a[1]) * dx;
+    if (garden && Math.abs(d - ledge) < 0.16 && wings.some(([l, r]) => u >= l && u <= r))
+      return null;
+    if (d <= foot && d >= landing && Math.abs(Math.abs(u - door) - 0.94) < 0.1) return null;
+    if (d > foot || d < wall + 0.05 || Math.abs(u - door) > 0.82) return;
+    return datum - grade(x, z) - (Math.max(0, Math.floor((d - landing) / tread)) * rise) / steps;
+  }
+  const color = home.paint ?? paint[seed("siding:" + id) % paint.length];
+  const accent = [0x344f55, 0x583831, 0x374456, 0x494536][hash % 4];
+  const bottom = Math.min(...corners) - datum - 0.6;
+  const stacked = porch === "enclosed" || porch === "open";
+  function draw(batch: Batch, near: boolean, models?: Instances) {
+    const { box, face, at, room } = frame(batch, a, b, false, datum);
+    if (garden && !near) {
+      for (const [a, b] of wings) {
+        const f = frame(batch, point(a, ledge), point(b, ledge));
+        const h = Math.min(0.93, 0.34 + Math.max(0, high - ground) * 0.27);
+        f.box(0, b - a, -0.15, h, -0.15, 0.13, 0x887d70, finish.stone);
+        f.box(-0.025, b - a + 0.025, h, h + 0.095, -0.18, 0.16, 0xbfb6a6, finish.granite);
+      }
+    }
+    function windowAt(
+      f: ReturnType<typeof frame>,
+      u: number,
+      y: number,
+      d: number,
+      w = 1.03,
+      shade = false,
+    ) {
+      const lo = y + 0.68,
+        hi = y + 2.35,
+        x = u - w / 2,
+        X = u + w / 2;
+      if (!near) {
+        f.face(x - 0.1, X + 0.1, lo - 0.1, hi + 0.12, d + 0.025, trim, finish.paintedWood);
+        f.room(x, X, lo, hi, d + 0.04, 0x465059, hash + Math.round(u * 57 + y * 13), "home");
+        return;
+      }
+      if (shade)
+        for (const edge of [x - 0.47, X + 0.14]) {
+          f.box(edge, edge + 0.33, lo, hi, d, d + 0.055, accent, finish.paintedWood);
+          for (const h of [lo, lo + 0.78, hi - 0.075])
+            f.box(
+              edge,
+              edge + 0.33,
+              h,
+              h + 0.075,
+              d + 0.054,
+              d + 0.076,
+              accent,
+              finish.paintedWood,
+            );
+        }
+      for (const j of [x - 0.066, X + 0.066])
+        f.box(j - 0.066, j + 0.066, lo - 0.06, hi + 0.08, d, d + 0.092, trim, finish.paintedWood);
+      f.box(x - 0.17, X + 0.17, hi, hi + 0.15, d, d + 0.135, trim, finish.paintedWood);
+      f.box(x - 0.18, X + 0.18, lo - 0.11, lo, d, d + 0.17, trim, finish.paintedWood);
+      f.box(x, X, y + 1.46, y + 1.52, d + 0.034, d + 0.074, trim, finish.paintedWood);
+      f.face(u - 0.018, u + 0.018, y + 1.5, hi, d + 0.058, trim, finish.paintedWood);
+    }
+    const bay = home.garage
+      ? left
+        ? r + 1.86
+        : l - 1.86
+      : left
+        ? (width + span) / 2
+        : (width - span) / 2;
+    const bayBack = home.garage ? -1.18 : wall;
+    const half = Math.min(
+      home.garage ? 1.66 : porch === "recessed" ? 1.58 : 1.88 + 0.16 * (hash % 4),
+      (width - span) / 2 - 0.22,
+    );
+    const projection = flat ? wall : home.garage ? -0.15 : wall + (square ? 1.27 : 1.02);
+    // A shallow bed can fit inside a recessed frontage even when the
+    // pavement abuts the original roof envelope. Keep the stoop clear.
+    const bedFront = Math.min(foot - 0.14, garden ? ledge - 0.25 : 1.2);
+    if (!home.garage && !flat && bedFront - projection > 0.76) {
+      const start = left ? r + 0.2 : 0.12,
+        end = left ? width - 0.12 : l - 0.2;
+      const front = frame(batch, point(start, bedFront), point(end, bedFront));
+      const w = end - start,
+        back = projection - bedFront + 0.09;
+      const h = garden ? 0.33 : 0.13;
+      if (!near) {
+        front.box(0, w, -0.16, h, back, 0, 0x61503c, finish.soil);
+        front.box(-0.025, w + 0.025, -0.1, h + 0.03, -0.09, 0.03, 0x938975, finish.granite);
+      } else if (models)
+        plantBorder(models, front.at, "border:" + id, 0, w, back, -0.08, h, 0, true);
+    }
+    const fascia = Math.max(projection, landing) + 0.27;
+    const wrap = home.roof === "G" && !flat && !home.garage;
+    const roofFront = wrap ? fascia : wall + 0.35;
+    if (!near && !flat) {
+      const top = (u: number, d: number) => at(u, eave, d);
+      batch.quad(
+        top(bay - half + (square ? 0 : 0.83), projection),
+        top(bay + half - (square ? 0 : 0.83), projection),
+        top(bay + half, bayBack),
+        top(bay - half, bayBack),
+        slate,
+      );
+      if (home.roof === "F") {
+        box(
+          -0.15,
+          width + 0.15,
+          eave - 0.48,
+          eave - 0.42,
+          wall,
+          wall + 0.15,
+          trim,
+          finish.paintedWood,
+        );
+        for (let u = 0.18; u < width; u += 0.68)
+          box(
+            u - 0.07,
+            u + 0.07,
+            eave - 0.44,
+            eave - 0.25,
+            wall,
+            wall + 0.18,
+            trim,
+            finish.paintedWood,
+          );
+      }
+    }
+    const fronts = [
+      [bay - half, bayBack],
+      [bay - half + (square ? 0 : 0.83), projection],
+      [bay + half - (square ? 0 : 0.83), projection],
+      [bay + half, bayBack],
+    ];
+    if (!near) {
+      face(0, width, bottom, 0, wall, 0x807970, finish.stone);
+      face(0, width, 0, eave, wall, color, siding);
+      box(
+        -0.22,
+        width + 0.22,
+        eave - 0.24,
+        eave,
+        -depth - 0.2,
+        roofFront - 0.07,
+        trim,
+        finish.paintedWood,
+      );
+      box(
+        -0.28,
+        width + 0.28,
+        eave - 0.08,
+        eave + 0.025,
+        -depth - 0.27,
+        roofFront,
+        trim,
+        finish.paintedWood,
+      );
+      for (const u of [0, width - 0.13])
+        box(u, u + 0.13, 0, eave, wall, wall + 0.065, trim, finish.paintedWood);
+      box(-0.06, width + 0.06, -0.08, 0.112, wall, wall + 0.08, trim, finish.paintedWood);
+      if (home.chimney) {
+        const u = width * 0.58,
+          d = -depth * 0.57;
+        const crown = eave + (home.roof === "F" ? 1.32 : Math.min(3.5, width * 0.31) + 0.66);
+        box(u, u + 0.6, eave - 0.1, crown, d, d + 0.66, 0x96563e, finish.redBrick);
+        box(
+          u - 0.06,
+          u + 0.66,
+          crown,
+          crown + 0.115,
+          d - 0.06,
+          d + 0.72,
+          0xab9e8e,
+          finish.concrete,
+        );
+      }
+      if (home.roof === "F") {
+        box(-0.3, width + 0.3, eave, eave + 0.16, -depth - 0.26, wall + 0.36, slate);
+      } else {
+        const hip = home.roof === "H",
+          mansard = home.roof === "M";
+        const peak = eave + (mansard ? 1.85 : Math.min(3.5, width * 0.31));
+        const ridge = hip ? Math.min(width * 0.45, (depth + wall) * 0.42) : mansard ? 0.86 : 0;
+        const w = mansard ? width / 2 - 0.86 : 0;
+        const roof = (u: number, d: number) => at(u, eave, d);
+        const A = roof(-0.3, roofFront),
+          B = roof(width + 0.3, roofFront),
+          C = roof(width + 0.3, -depth - 0.32),
+          D = roof(-0.3, -depth - 0.32);
+        const E = at(width / 2 - w, peak, roofFront - ridge),
+          F = at(width / 2 + w, peak, roofFront - ridge),
+          G = at(width / 2 + w, peak, -depth - 0.32 + ridge),
+          H = at(width / 2 - w, peak, -depth - 0.32 + ridge);
+        batch.quad(A, E, H, D, slate, finish.shingle);
+        batch.quad(B, C, G, F, slate, finish.shingle);
+        const gable = !hip && !mansard;
+        batch.quad(A, B, F, E, gable ? color : slate, gable ? siding : finish.shingle);
+        batch.quad(C, D, H, G, gable ? color : slate, gable ? siding : finish.shingle);
+        if (mansard) batch.quad(E, F, G, H, slate);
+        if (gable) {
+          for (const u of [-0.3, width + 0.3]) {
+            batch.quad(
+              at(u, eave, roofFront + 0.02),
+              at(width / 2, peak, roofFront + 0.02),
+              at(width / 2, peak - 0.17, roofFront + 0.02),
+              at(u, eave - 0.17, roofFront + 0.02),
+              trim,
+              finish.paintedWood,
+            );
+          }
+          face(
+            width / 2 - 0.42,
+            width / 2 + 0.42,
+            eave + 0.36,
+            eave + 1.36,
+            roofFront + 0.03,
+            trim,
+            finish.paintedWood,
+          );
+          face(
+            width / 2 - 0.32,
+            width / 2 + 0.32,
+            eave + 0.45,
+            eave + 1.27,
+            roofFront + 0.05,
+            accent,
+          );
+        }
+      }
+      box(l, r, bottom, -0.13, wall, landing, 0x716b63, finish.stone);
+      if (home.garage) {
+        const start = left ? r + 0.16 : 0.16,
+          end = left ? width - 0.16 : l - 0.16;
+        const bays = Math.max(1, Math.floor((end - start) / 2.52));
+        box(start, end, bottom, 0, wall, bayBack, 0x8d8475, finish.stone);
+        box(start, end, 0, eave, wall, bayBack, color, siding);
+        box(
+          start - 0.12,
+          end + 0.12,
+          eave - 0.17,
+          eave,
+          wall,
+          bayBack + 0.19,
+          trim,
+          finish.paintedWood,
+        );
+        box(
+          start - 0.05,
+          start + 0.09,
+          0,
+          eave,
+          bayBack - 0.14,
+          bayBack + 0.04,
+          trim,
+          finish.paintedWood,
+        );
+        for (let i = 0; i < bays; i++) {
+          const dx = (end - start) / bays;
+          const a = start + i * dx + 0.1,
+            b = a + dx - 0.2;
+          box(
+            a - 0.075,
+            b + 0.075,
+            -2.74,
+            -0.12,
+            bayBack,
+            bayBack + 0.065,
+            trim,
+            finish.paintedWood,
+          );
+          face(a, b, -2.71, -0.18, bayBack + 0.07, 0x79746b);
+          for (let j = 0; j < 5; j++) {
+            const y = -2.69 + j * 0.5;
+            face(a, b, y, y + 0.49, bayBack + 0.08, trim, finish.paintedWood);
+            if (j === 4)
+              for (let k = 0; k < 4; k++)
+                face(
+                  a + ((b - a) * (k + 0.1)) / 4,
+                  a + ((b - a) * (k + 0.9)) / 4,
+                  y + 0.13,
+                  y + 0.37,
+                  bayBack + 0.085,
+                  0x494946,
+                  finish.glass,
+                );
+          }
+        }
+      }
+      if (stacked) {
+        for (const [u, v] of [
+          [l, door - 1.03],
+          [door + 1.03, r],
+        ]) {
+          if (v - u < 0.18) continue;
+          face(u, v, bottom, -0.17, landing + 0.012, trim, finish.lattice);
+        }
+        for (const u of [l, r]) {
+          const side = frame(batch, point(u, wall), point(u, landing), false, datum);
+          side.face(0, side.length, bottom, -0.17, u === l ? 0.014 : -0.014, trim, finish.lattice);
+        }
+      }
+      const timber = stacked || porch === "recessed";
+      for (let i = 0; i < steps; i++) {
+        const d = landing + i * tread,
+          y = (-rise * i) / steps;
+        box(
+          door - 0.86,
+          door + 0.86,
+          bottom,
+          y,
+          d,
+          d + tread,
+          timber ? trim : 0x938c80,
+          timber ? finish.paintedWood : finish.concrete,
+        );
+        if (timber)
+          box(
+            door - 0.9,
+            door + 0.9,
+            y - 0.042,
+            y + 0.003,
+            d,
+            d + tread + 0.027,
+            0x87634c,
+            finish.wood,
+          );
+      }
+      for (const u of [door - 0.94, door + 0.94]) {
+        for (let i = 0; i < steps; i++) {
+          const d = landing + i * tread,
+            h = 0.115 - (rise * i) / steps;
+          box(
+            u - 0.09,
+            u + 0.09,
+            bottom,
+            h,
+            d,
+            d + tread,
+            timber ? trim : 0x817b73,
+            timber ? finish.paintedWood : finish.stone,
+          );
+        }
+        for (let i = 0; i <= steps; i++) {
+          const d = landing + i * tread;
+          box(
+            u - 0.026,
+            u + 0.026,
+            -0.04 - (rise * i) / steps,
+            0.84 - (rise * i) / steps,
+            d - 0.025,
+            d + 0.025,
+            accent,
+          );
+        }
+        if (timber)
+          box(
+            u - 0.064,
+            u + 0.064,
+            -rise,
+            0.93 - rise,
+            foot - 0.068,
+            foot + 0.068,
+            trim,
+            finish.paintedWood,
+          );
+        const rail = timber ? 0x78523c : hash % 3 ? accent : trim;
+        batch.quad(
+          at(u - 0.04, 0.9 - rise, foot),
+          at(u + 0.04, 0.9 - rise, foot),
+          at(u + 0.04, 0.9, landing),
+          at(u - 0.04, 0.9, landing),
+          rail,
+        );
+        for (const side of [-0.04, 0.04]) {
+          const x = u + side;
+          batch.quad(
+            at(x, 0.825 - rise, foot),
+            at(x, 0.825, landing),
+            at(x, 0.9, landing),
+            at(x, 0.9 - rise, foot),
+            rail,
+          );
+        }
+      }
+    }
+    if (home.garage) {
+      const front = frame(batch, a, b, false, datum);
+      const center = left ? width - 1.73 : 1.73;
+      for (let j = 0; j < home.floors; j++)
+        for (const offset of [-0.55, 0.55])
+          windowAt(front, center + offset, j * storey, bayBack, 0.86);
+      const side = left ? width - 0.16 : 0.16;
+      const f = left
+        ? frame(batch, point(side, bayBack), point(side, wall), false, datum)
+        : frame(batch, point(side, wall), point(side, bayBack), false, datum);
+      for (let j = 0; j < home.floors; j++) windowAt(f, f.length * 0.5, j * storey, 0, 0.82);
+      if (near && models) {
+        f.box(0.32, 0.41, -rise, eave - 0.12, 0, 0.14, trim, finish.metal);
+        f.box(0.39, 2.42, -0.36, -0.32, 0, 0.075, 0x5f625d, finish.metal);
+        for (let j = 0; j < home.floors; j++)
+          models.place(
+            serviceBox,
+            f.at(1.4 + j * 0.45, -1.9, 0),
+            Math.atan2(-dx, dz) + (left ? Math.PI : 0),
+          );
+      }
+    }
+    if (flat) {
+      const front = frame(batch, a, b, false, datum);
+      for (let j = 0; j < home.floors; j++)
+        for (const offset of [-0.68, 0.68]) windowAt(front, bay + offset, j * storey, wall, 1);
+    } else
+      for (let i = 0; i < 3; i++) {
+        const [x, d] = fronts[i],
+          [X, D] = fronts[i + 1];
+        const side = frame(batch, point(x, d), point(X, D), false, datum);
+        if (!near) {
+          if (!home.garage) side.face(0, side.length, bottom, 0, 0, 0x837d72, finish.stone);
+          side.face(0, side.length, 0, eave, 0, color, siding);
+          side.box(0, side.length, eave - 0.22, eave, 0, 0.14, trim, finish.paintedWood);
+          side.box(0, 0.105, 0, eave, 0, 0.06, trim, finish.paintedWood);
+          for (let j = 0; j < home.floors; j++)
+            side.box(
+              0,
+              side.length,
+              j * storey - 0.07,
+              j * storey + 0.09,
+              0,
+              0.075,
+              trim,
+              finish.paintedWood,
+            );
+        }
+        for (let j = 0; j < home.floors; j++) {
+          const y = j * storey;
+          if (square && i !== 1) continue;
+          if (!near && porch === "recessed" && home.updated) {
+            side.face(0, side.length, y + 0.09, y + 0.57, 0.02, trim, finish.paintedWood);
+            for (const u of [0.13, side.length - 0.13])
+              side.box(u - 0.055, u + 0.055, y, y + storey, 0, 0.092, trim, finish.paintedWood);
+          }
+          if (side.length > 2.18)
+            for (const s of [-0.55, 0.55]) windowAt(side, side.length / 2 + s, y, 0, 0.88);
+          else windowAt(side, side.length / 2, y, 0, Math.min(1.2, side.length - 0.34));
+        }
+      }
+    // Join each surveyed return to its neighbours. Openings fit a single
+    // plane, so their sills cannot bridge an inside corner.
+    let service = false;
+    function elevation(start: Point, end: Point) {
+      const f = frame(batch, start, end, false, datum);
+      const w = f.length;
+      if (!near) {
+        f.face(0, w, bottom, 0, 0, 0x8a7f71, finish.stone);
+        f.face(0, w, 0, eave, 0, color, siding);
+        f.box(0, w, -0.075, 0.085, 0, 0.045, trim, finish.paintedWood);
+        f.box(0, Math.min(w, 0.115), 0, eave, 0, 0.048, trim, finish.paintedWood);
+      }
+      if (w < 1.18) return;
+      const count = Math.max(1, Math.floor(w / 3.05));
+      const spacing = w / count;
+      for (let i = 0; i < count; i++) {
+        const u = (i + 0.5) * spacing;
+        const paired = spacing > 3.45 && (style + i) % 3 === 0;
+        for (let j = 0; j < home.floors; j++) {
+          if (paired)
+            for (const offset of [-0.54, 0.54]) windowAt(f, u + offset, j * storey, 0, 0.85);
+          else windowAt(f, u, j * storey, 0, Math.min(0.98, w - 0.38), shutters && spacing > 2.5);
+          if (near && j > 0 && !paired && spacing > 2 && (style + i * 7 + j * 13) % 19 === 0) {
+            const y = j * storey + 0.7;
+            f.box(u - 0.32, u + 0.32, y, y + 0.36, 0.02, 0.38, 0xc7c3b7, finish.metal);
+            f.face(u - 0.285, u + 0.285, y + 0.037, y + 0.32, 0.386, 0x424743);
+            for (let k = 1; k < 7; k++)
+              f.face(u - 0.28, u + 0.28, y + k * 0.046, y + k * 0.046 + 0.015, 0.391, 0xaaa79d);
+          }
+        }
+        if (!near) {
+          const [x, , z] = f.at(u, 0, 0);
+          if (grade(x, -z) > datum - 1.02) continue;
+          f.face(u - 0.57, u + 0.57, -0.86, -0.24, 0.02, trim);
+          f.face(u - 0.48, u + 0.48, -0.79, -0.32, 0.035, 0x363936);
+          f.face(u - 0.02, u + 0.02, -0.79, -0.32, 0.048, trim);
+        }
+      }
+      if (near && models && service && w > 2.55) {
+        service = false;
+        const yaw = Math.atan2(end[1] - start[1], end[0] - start[0]);
+        const u = 0.21;
+        const [x, , z] = f.at(u, 0, 0);
+        const base = grade(x, -z) - datum;
+        f.box(u - 0.045, u + 0.045, base + 0.15, eave - 0.12, 0, 0.123, trim, finish.metal);
+        for (let h = base + 0.4; h < eave - 0.25; h += 2.35)
+          f.box(u - 0.067, u + 0.067, h, h + 0.038, 0, 0.14, 0x88857d, finish.metal);
+        if (w > 3.4) {
+          f.box(0.31, 0.34, base + 1.6, storey * 1.68, 0, 0.056, 0x575756, finish.metal);
+          f.box(0.31, 0.99, base + 1.6, base + 1.64, 0, 0.08, 0x575756, finish.metal);
+          for (let j = 0; j < Math.min(2, home.floors); j++)
+            models.place(serviceBox, f.at(0.55 + j * 0.395, Math.min(base, 0.62 - 1.8), 0), yaw);
+        }
+      }
+    }
+    for (const edge of [rightSide, leftSide]) {
+      service = true;
+      for (let i = 1; i < edge.length; i++) {
+        if (edge === rightSide) elevation(edge[i - 1], edge[i]);
+        else elevation(edge[i], edge[i - 1]);
+      }
+    }
+    service = false;
+    elevation(point(width, -depth), point(0, -depth));
+    for (let j = 0; j < home.floors; j++) {
+      const y = j * storey;
+      if (!stacked && j) {
+        windowAt(frame(batch, a, b, false, datum), door, y, wall, 1.3, shutters);
+        continue;
+      }
+      if (j && porch === "enclosed") {
+        if (!near) {
+          box(l, r, y - 0.18, y + 0.62, wall, landing + 0.07, trim, finish.paintedWood);
+          box(l, r, y + 0.62, y + storey - 0.05, wall, landing, color, siding);
+          box(
+            l - 0.1,
+            r + 0.1,
+            y + storey - 0.23,
+            y + storey,
+            wall,
+            landing + 0.19,
+            trim,
+            finish.paintedWood,
+          );
+        }
+        const front = frame(batch, a, b, false, datum);
+        const step = (r - l - 0.3) / 3;
+        for (let n = 0; n < 3; n++)
+          windowAt(front, l + 0.15 + (n + 0.5) * step, y, landing, step - 0.18);
+        continue;
+      }
+      if (!near) {
+        box(l - 0.1, r + 0.1, y - 0.19, y, wall, landing + 0.11, 0x91877b, finish.wood);
+        box(
+          l - 0.16,
+          r + 0.16,
+          y + storey - 0.27,
+          y + storey - 0.08,
+          wall,
+          landing + 0.18,
+          trim,
+          finish.paintedWood,
+        );
+        for (const u of [l + 0.12, r - 0.12])
+          box(
+            u - 0.096,
+            u + 0.096,
+            y,
+            y + storey - 0.25,
+            landing - 0.21,
+            landing - 0.02,
+            trim,
+            finish.paintedWood,
+          );
+        face(door - 0.68, door + 0.68, y, y + 2.41, wall + 0.03, trim, finish.paintedWood);
+        box(door - 0.55, door + 0.55, y, y + 2.27, wall + 0.036, wall + 0.095, accent);
+        room(door - 0.39, door + 0.39, y + 0.94, y + 2.08, wall + 0.1, 0x485660, hash + j, "home");
+      } else {
+        const lamp = landing - 0.65;
+        box(
+          door - 0.14,
+          door + 0.14,
+          y + storey - 0.34,
+          y + storey - 0.255,
+          lamp - 0.14,
+          lamp + 0.14,
+          0x353633,
+          finish.metal,
+        );
+        box(
+          door - 0.105,
+          door + 0.105,
+          y + storey - 0.44,
+          y + storey - 0.34,
+          lamp - 0.105,
+          lamp + 0.105,
+          0xe0d6b7,
+          finish.litTrim,
+        );
+        for (const v of [-0.21, 0.21])
+          box(
+            door + v - 0.16,
+            door + v + 0.16,
+            y + 0.19,
+            y + 0.8,
+            wall + 0.094,
+            wall + 0.124,
+            accent,
+            finish.wood,
+          );
+        box(
+          door + 0.4,
+          door + 0.48,
+          y + 0.88,
+          y + 0.98,
+          wall + 0.104,
+          wall + 0.19,
+          0xc19d65,
+          finish.metal,
+        );
+        if (!j)
+          for (let i = 0; i < home.floors; i++) {
+            const h = 1.12 + i * 0.21;
+            box(door - 0.98, door - 0.7, h, h + 0.175, wall, wall + 0.15, 0x393a39, finish.metal);
+            face(door - 0.92, door - 0.76, h + 0.04, h + 0.092, wall + 0.16, 0xdfd7b8);
+          }
+        for (const [u, v] of j
+          ? [[l, r]]
+          : [
+              [l, door - 0.82],
+              [door + 0.82, r],
+            ]) {
+          for (const h of [0.12, 0.92])
+            box(
+              u,
+              v,
+              y + h,
+              y + h + 0.084,
+              landing - 0.16,
+              landing - 0.035,
+              trim,
+              finish.paintedWood,
+            );
+          for (let s = u + 0.09; s < v; s += 0.145)
+            box(
+              s - 0.022,
+              s + 0.022,
+              y + 0.16,
+              y + 0.94,
+              landing - 0.12,
+              landing - 0.075,
+              trim,
+              finish.paintedWood,
+            );
+        }
+        for (const u of [l + 0.12, r - 0.12]) {
+          for (const h of [0, storey - 0.4])
+            box(
+              u - 0.145,
+              u + 0.145,
+              y + h,
+              y + h + 0.14,
+              landing - 0.26,
+              landing + 0.025,
+              trim,
+              finish.paintedWood,
+            );
+          for (let d = wall + 0.11; d < landing - 0.19; d += 0.15)
+            box(
+              u - 0.02,
+              u + 0.02,
+              y + 0.16,
+              y + 0.95,
+              d - 0.018,
+              d + 0.018,
+              trim,
+              finish.paintedWood,
+            );
+          for (const h of [0.13, 0.94])
+            box(
+              u - 0.04,
+              u + 0.04,
+              y + h,
+              y + h + 0.08,
+              wall,
+              landing - 0.15,
+              trim,
+              finish.paintedWood,
+            );
+        }
+      }
+    }
+  }
+  return { draw, support, footprint };
+}

@@ -32,7 +32,71 @@ export function furniture(
       panelUV(batch, banner, false, true);
     }
   }
-  if (kind === "pedestrianSignal") {
+  if (kind === "stall") {
+    // Car angles use world Z. The stall shares the car's grade and heading.
+    const bay = frame(batch, [x, z], [x + Math.sin(angle), z - Math.cos(angle)]);
+    for (const d of [-1.38, 1.38]) {
+      for (let i = 0; i < 10; i++) {
+        const u = -2.5 + i * 0.5;
+        bayFrame(u, d);
+      }
+    }
+    function bayFrame(u: number, d: number) {
+      batch.quad(
+        bay.at(u, 0.014, d - 0.04),
+        bay.at(u, 0.014, d + 0.04),
+        bay.at(u + 0.5, 0.014, d + 0.04),
+        bay.at(u + 0.5, 0.014, d - 0.04),
+        0xdad5bf,
+        finish.paint,
+      );
+    }
+    bay.box(1.8, 1.96, 0, 0.105, -0.82, 0.82, 0xaba394, finish.concrete);
+  } else if (kind === "carts") {
+    for (const u of [-0.36, 0.36]) {
+      const color = u < 0 ? 0x354047 : 0x245385;
+      box(u - 0.27, u + 0.27, 0.095, 0.94, -0.3, 0.3, color);
+      box(u - 0.31, u + 0.31, 0.92, 1.01, -0.34, 0.35, color);
+      box(u - 0.23, u + 0.23, 1, 1.04, -0.32, -0.275, iron);
+      box(u - 0.115, u + 0.115, 0.65, 0.76, 0.3, 0.305, 0xc9ccc2);
+      for (const s of [-1, 1]) {
+        const a = u + s * 0.24;
+        box(a - 0.04, a + 0.04, 0, 0.19, -0.36, -0.17, 0x262524);
+        box(a - 0.016, a + 0.016, 0.15, 0.9, 0.3, 0.324, color);
+      }
+    }
+  } else if (kind === "yardFence") {
+    const n = Math.ceil(radius / 2.3);
+    for (let i = 0; i <= n; i++) {
+      const u = (i * radius) / n;
+      box(u - 0.045, u + 0.045, -0.13, 1.53, -0.045, 0.045, 0x655746, finish.timber);
+    }
+    for (const y of [0.23, 1.24]) box(0, radius, y, y + 0.08, -0.05, 0.01, 0x726454, finish.timber);
+    const boards = Math.ceil(radius / 0.153);
+    for (let i = 0; i < boards; i++) {
+      const u = (i * radius) / boards,
+        v = ((i + 1) * radius) / boards - 0.011;
+      const wood = [0x9d896f, 0x92806a, 0x887761, 0x8f7860][Math.floor(rand() * 4)];
+      const top = 1.45 + rand() * 0.036;
+      for (const d of [0.01, 0.048])
+        batch.quad(
+          at(u, -0.048, d),
+          at(v, -0.048, d),
+          at(v, top, d),
+          at(u, top, d),
+          wood,
+          finish.timber,
+        );
+      batch.quad(
+        at(u, top, 0.01),
+        at(u, top, 0.048),
+        at(v, top, 0.048),
+        at(v, top, 0.01),
+        wood,
+        finish.timber,
+      );
+    }
+  } else if (kind === "pedestrianSignal") {
     post(0, 0, 0, 2.79, 0.065);
     post(0, 0, 0, 0.24, 0.13, iron, 0.092);
     box(0.068, 0.28, 2.38, 2.46, -0.041, 0.041, iron, finish.metal);

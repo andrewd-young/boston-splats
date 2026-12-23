@@ -1,29 +1,62 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-import views from "./views.json" with { type: "json" };
+import hillViews from "./mission-views.json" with { type: "json" };
+import cityViews from "./views.json" with { type: "json" };
 // Separate from the georeferenced panorama set. These expose ground contact,
 // glass transmission and clearance that road-mounted cameras cannot show.
-const details = [
-  { id: "curb", x: -390, z: -31.8, yaw: 1.59, pitch: -0.7, address: "Dartmouth curb landing" },
-  { id: "edge", x: 642, z: -1388, yaw: 4.55, pitch: -0.7, address: "Northeastern platform edge" },
-  { id: "brown", x: -394, z: -356, yaw: -1.54, pitch: 0.39, address: "Marlborough rowhouses" },
-  { id: "loft", x: -154, z: -86, yaw: -1.32, pitch: 0.39, address: "Newbury upper storeys" },
-  { id: "apt", x: 331, z: -1307, yaw: 1.4, pitch: 0.39, address: "Hemenway window bays" },
-  { id: "bluebikes", x: -171.5, z: -90, yaw: 0.32, address: "Newbury bike docks" },
-  { id: "across", x: -154, z: -86, yaw: -1.32, address: "Opposite curb" },
-  { id: "crossing", x: -391, z: -35, yaw: 0.3, address: "Marlborough at Dartmouth" },
-  { id: "alley", x: -198, z: -148, yaw: 0.8, address: "Rear service court" },
-  { id: "copley", x: -54, z: -65, yaw: -0.2, address: "Copley entrance" },
-  { id: "bus", x: 252, z: -944, yaw: 0.99, address: "Mass Ave shelter" },
-  { id: "platform", x: 642, z: -1388, yaw: 3.86, address: "Northeastern platform" },
-];
+const hill = process.argv.includes("--mission");
+const views = hill ? hillViews : cityViews;
+const details = hill
+  ? [
+      { id: "sidewalk", x: 1159, z: -2894, yaw: -1.34, pitch: 0.1, address: "Hillside sidewalk" },
+      {
+        id: "woodland",
+        x: 1499.3,
+        z: -2948.5,
+        yaw: -1.1474,
+        pitch: 0.23,
+        address: "McLaughlin entrance",
+      },
+      { id: "newbury", x: -154, z: -86, yaw: -1.32, pitch: 0.06, address: "Newbury control" },
+    ]
+  : [
+      { id: "hillside", x: 1162, z: -2892, yaw: -2.5, pitch: 0.14, address: "Hillside Street" },
+      { id: "porch", x: 1159, z: -2894, yaw: -1.34, pitch: 0.18, address: "Hillside porch steps" },
+      {
+        id: "parker-hill",
+        x: 1430,
+        z: -2800,
+        yaw: 0.69,
+        pitch: 0.05,
+        address: "Parker Hill Avenue",
+      },
+      { id: "curb", x: -390, z: -31.8, yaw: 1.59, pitch: -0.7, address: "Dartmouth curb landing" },
+      {
+        id: "edge",
+        x: 642,
+        z: -1388,
+        yaw: 4.55,
+        pitch: -0.7,
+        address: "Northeastern platform edge",
+      },
+      { id: "brown", x: -394, z: -356, yaw: -1.54, pitch: 0.39, address: "Marlborough rowhouses" },
+      { id: "loft", x: -154, z: -86, yaw: -1.32, pitch: 0.39, address: "Newbury upper storeys" },
+      { id: "apt", x: 331, z: -1307, yaw: 1.4, pitch: 0.39, address: "Hemenway window bays" },
+      { id: "bluebikes", x: -171.5, z: -90, yaw: 0.32, address: "Newbury bike docks" },
+      { id: "across", x: -154, z: -86, yaw: -1.32, address: "Opposite curb" },
+      { id: "crossing", x: -391, z: -35, yaw: 0.3, address: "Marlborough at Dartmouth" },
+      { id: "alley", x: -198, z: -148, yaw: 0.8, address: "Rear service court" },
+      { id: "copley", x: -54, z: -65, yaw: -0.2, address: "Copley entrance" },
+      { id: "bus", x: 252, z: -944, yaw: 0.99, address: "Mass Ave shelter" },
+      { id: "platform", x: 642, z: -1388, yaw: 3.86, address: "Northeastern platform" },
+    ];
 declare global {
   interface Window {
     visit(view: (typeof details)[number]): void;
   }
 }
-const dir = "target/survey";
+const dir = hill ? "target/mission-survey" : "target/survey";
 mkdirSync(dir, { recursive: true });
 const server = await createServer({
   logLevel: "error",
@@ -78,7 +111,9 @@ try {
     if (process.argv.includes("--walk")) {
       await page.evaluate(
         (v) => window.visit(v),
-        views.find((v) => v.id === "mass-ave")!,
+        hill
+          ? hillViews.find((v) => v.id === "hillside7")!
+          : cityViews.find((v) => v.id === "mass-ave")!,
       );
       await page.keyboard.down("w");
       await page.evaluate(async () => {
@@ -89,14 +124,16 @@ try {
     }
     if (errors.length) throw errors[0];
     const cards = views
-      .map(({ x, z, yaw, id, date, address, pano, note }) => {
+      .map((view) => {
+        const { x, z, yaw, id, address } = view;
+        const pitch = "pitch" in view ? Math.round((view.pitch * 180) / Math.PI) : 2;
         const lat = 42.34965 + (-0.9397 * x + 0.342 * z) / 111100;
         const lon = -71.0766 + (0.342 * x + 0.9397 * z) / 82390;
         const bearing = Math.round((430 + (yaw * 180) / Math.PI) % 360);
-        const url = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(7)},${lon.toFixed(7)}&heading=${bearing}&pitch=2&fov=90`;
+        const url = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(7)},${lon.toFixed(7)}&heading=${bearing}&pitch=${pitch}&fov=90`;
         return `<article><a href="${id}.jpg"><img width="432" height="243" src="${id}.jpg" alt="${address}"></a>
- <h3>${address}</h3><a href="${url}&pano=${pano}">${date} panorama</a> · <a href="${url}">Nearest at ${bearing}°</a>
- <p>${note}</p></article>`;
+ <h3>${address}</h3>${"pano" in view ? `<a href="${url}&pano=${view.pano}">${view.date} panorama</a> · ` : ""}<a href="${url}">Nearest at ${bearing}°</a>
+ <p>${"note" in view ? view.note : ""}</p></article>`;
       })
       .join("");
     const gallery = details
@@ -105,11 +142,12 @@ try {
           `<article><a href="${id}.jpg"><img width="432" height="243" src="${id}.jpg" alt="${address}"></a><h3>${address}</h3></article>`,
       )
       .join("");
+    const title = hill ? "Mission Hill street survey" : "Boston summer survey";
     writeFileSync(
       dir + "/index.html",
-      `<!doctype html><meta charset="utf-8"><title>Boston summer survey</title>
+      `<!doctype html><meta charset="utf-8"><title>${title}</title>
 <style>body{font:16px system-ui;margin:24px auto;max-width:888px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:24px}h3{margin:6px 0}img{max-width:100%;height:auto}</style>
-<h2>Boston summer survey</h2><p>16:55 · <a href="audit.json">Geographic audit</a> · Street View may snap to a nearby lane. Compare the street edges and skyline.</p><main>${cards}</main><h2>Street details</h2><main>${gallery}</main>`,
+<h2>${title}</h2><p>16:55${hill ? "" : ' · <a href="audit.json">Geographic audit</a>'} · Street View may snap to a nearby lane. Compare the street edges and skyline.</p><main>${cards}</main><h2>Street details</h2><main>${gallery}</main>`,
     );
   } finally {
     await browser.close();

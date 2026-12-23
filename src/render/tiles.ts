@@ -14,7 +14,7 @@ import type { lampKit } from "../streets/lamps.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import type { District } from "../generation/district.ts";
-import { garden, bankPlants, cultivars } from "../vegetation/garden.ts";
+import { understory, garden, bankPlants, cultivars } from "../vegetation/garden.ts";
 import { Batch, finish, frame } from "./geometry.ts";
 import { xyz, tileKey, tileSize, type Wall, type Lot, type Site } from "../generation/geography.ts";
 import { frontage } from "../buildings/frontage.ts";
@@ -162,6 +162,13 @@ export function tiles(
         const b = new Batch();
         const panes = new Batch();
         const models = new Instances();
+        understory(models, b, map.terrain, t.x, t.z);
+        for (const lot of t.roofs) {
+          const house = map.houses.get(lot);
+          if (!house) continue;
+          house.draw(b, true, models);
+          yield;
+        }
         for (const w of t.walls) {
           frontage(b, w, w.style ?? map.profile.frontage, models, panes);
           yield;
@@ -173,7 +180,7 @@ export function tiles(
             const r = site.radius;
             models.place(
               plant,
-              xyz(site.x, site.level ?? 0, site.z),
+              xyz(site.x, site.level ?? map.terrain.elevation(site.x, site.z), site.z),
               site.angle ?? site.x,
               site.kind === "tuft" ? 0xffe7ad : 0xe1f3d1,
               [r, r, r],
@@ -244,7 +251,7 @@ export function tiles(
               true,
               map.borderAt(x, z),
             );
-          } else if (site.kind === "car") parkedCar(models, site, map.roadLevel(site.x));
+          } else if (site.kind === "car") parkedCar(models, site, map.roadLevel);
           else if (site.kind === "planter") plantBed(b, site, map, models);
           else if (site.kind !== "boat") furniture(b, site);
         }
@@ -333,7 +340,11 @@ export function tiles(
             scene.add(points);
           }
         }
-        for (const { ring, top } of t.roofs) fixed.cap([ring], top, 0x665e56);
+        for (const lot of t.roofs) {
+          const house = map.houses.get(lot);
+          if (house) house.draw(fixed, false);
+          else fixed.cap([lot.ring], lot.top, 0x665e56, 0, lot.datum);
+        }
         for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage);
         for (const site of t.sites) {
           if (site.kind === "tree")

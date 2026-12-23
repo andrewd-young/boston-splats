@@ -92,8 +92,7 @@ test("care profiles keep holes and never extend lawns across the pavement", () =
     ],
   ];
   const f = relief(lawn, [], [], [], [], 0, [{ shape: region, care: 1 }]);
-  const value = (x: number, z: number) =>
-    f.zones[2 * ((x - f.left) / f.cell + ((z - f.lo) / f.cell) * f.width) + 1];
+  const value = f.habitat;
   assert.equal(value(0, 4), 128);
   assert.equal(value(-3, 4), 255);
   assert.equal(f.density(-8.5, 4), 0);
@@ -112,5 +111,80 @@ test("inland path margins scatter small embedded stones and keep the cleared tre
   for (let i = 0; i < rocks.length; i += stride) {
     assert.ok(rocks[i] >= 0 && rocks[i] < 0.5);
     assert.ok(rocks[i + 4] < 0.075 && rocks[i + 5] < 0.05);
+  }
+});
+
+test("isolated lawns only allocate occupied pages and preserve filtered samples at seams", () => {
+  const field = relief(
+    [
+      [
+        [
+          [0, 0],
+          [72, 0],
+          [72, 72],
+          [0, 72],
+          [0, 0],
+        ],
+      ],
+      [
+        [
+          [3000, 3000],
+          [3010, 3000],
+          [3010, 3010],
+          [3000, 3010],
+          [3000, 3000],
+        ],
+      ],
+    ],
+    [],
+    [],
+  );
+  assert.ok(field.bytes < 1024 * 1024);
+  assert.equal(field.density(1500, 1500), 0);
+  assert.ok(field.density(3005, 3005) > 0.2);
+  const seam = field.left + field.cell * field.size;
+  for (const x of [seam - 0.25, seam, seam + 0.25]) {
+    assert.ok(field.density(x, 15) > 0.2);
+    assert.ok(field.elevation(x, 15) > 0.01);
+  }
+  const first = field.pages[0],
+    next = field.pages[1],
+    stride = field.size + 1;
+  function pixel(page: number, i: number) {
+    const across = field.side / stride;
+    const offset =
+      2 * ((Math.floor(page / across) * stride + 24) * field.side + (page % across) * stride + i);
+    return field.zones.slice(offset, offset + 2);
+  }
+  assert.deepEqual(pixel(first, field.size), pixel(next, 0));
+});
+
+test("woodland and worn yards thin grass without changing support or painting openings", () => {
+  const trees: MultiPolygon = [
+    [
+      [
+        [-12, 0],
+        [0, 0],
+        [0, 9],
+        [-12, 9],
+        [-12, 0],
+      ],
+      [
+        [-6, 2],
+        [-3, 2],
+        [-3, 5],
+        [-6, 5],
+        [-6, 2],
+      ],
+    ],
+  ];
+  const dry = relief(lawn, [], []);
+  const shaded = relief(lawn, [], [], [], [], 0.5, [], lawn, trees);
+  assert.equal(shaded.bytes, dry.bytes);
+  assert.ok(shaded.woodland(-2, 4));
+  assert.ok(!shaded.woodland(-4, 4) && !shaded.woodland(-10, 4) && !shaded.woodland(4, 4));
+  for (const x of [-2, 3]) {
+    assert.equal(shaded.elevation(x, 4), dry.elevation(x, 4));
+    assert.ok(shaded.density(x, 4) < dry.density(x, 4));
   }
 });

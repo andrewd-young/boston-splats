@@ -185,8 +185,8 @@ export function populateStreets(
       )
         add({ kind: "tree", x: u, z: v, radius });
       else if (depth >= 2.8 && rand() < chance * (commercial ? 1.95 : 1)) {
-        const a = x + nx * 0.84,
-          b = z + nz * 0.84;
+        const a = x + nx * 0.52,
+          b = z + nz * 0.52;
         if (!onSurface(a, b) && !onGrass(a, b) && clear(a, b, 1.8)) {
           const kind = (
             commercial && payable

@@ -111,8 +111,8 @@ export function planFrontages(
       }
       return true;
     };
-    // Standard stoops project 2.2 m, fire escape landings 1.4 m.
-    if (w.rear || w.entry) w.tight = !fits(w.rear ? 1.5 : 2.35);
+    // Reserve a 2.25 m sidewalk beyond the 2.2 m stoop. Rear landings project 1.4 m.
+    if (w.rear || w.entry) w.tight = !fits(w.rear ? 1.5 : 4.45);
     if (
       w.rear ||
       (w.kind !== "brick" && w.kind !== "shop" && !(w.kind === "commercial" && w.style?.apartment))

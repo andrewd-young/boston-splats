@@ -11,7 +11,7 @@ import type { Instances } from "../render/model.ts";
 import { stoop, highStoop, entrance, lantern } from "./stoop.ts";
 import type { Batch } from "../render/geometry.ts";
 import { finish, frame } from "../render/geometry.ts";
-import { random, seed, type Wall } from "../generation/geography.ts";
+import { grade, random, seed, type Wall } from "../generation/geography.ts";
 import type { FrontageStyle } from "../generation/neighborhood.ts";
 const iron = 0x282724;
 // Resolve the window family once per floor. The belt over the top
@@ -70,9 +70,13 @@ export function frontage(
   panes?: Batch,
 ) {
   if (style.draw) return style.draw(batch, w, !!near);
-  const f = frame(batch, w.a, w.b, true);
+  const f = frame(batch, w.a, w.b, true, w.datum);
   const { face, box, length, at } = f;
   if (length < 0.01) return;
+  if (w.datum !== undefined && !w.base) {
+    const low = Math.min(grade(...w.a), grade(...w.b)) - w.datum;
+    if (low < 0.4) face(0, length, low - 0.45, 0, 0, 0x817972, finish.stone);
+  }
   const { base, top, kind, id } = w,
     h = top - base,
     n = seed(id);

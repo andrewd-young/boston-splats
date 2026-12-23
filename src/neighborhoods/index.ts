@@ -6,15 +6,22 @@ import { backBay } from "./back-bay/index.ts";
 import { fenway } from "./fenway/index.ts";
 import { profile } from "./profile.ts";
 
-const layers = [backBay.data, fenway.data];
+import extraIdentities from "../../data/mission-hill/identity.txt?raw";
+import extraLanes from "../../data/mission-hill/lanes.txt?raw";
+import fixtures from "../../data/mission-hill/crosswalks.txt?raw";
+import streets from "../../data/mission-hill/streets.txt?raw";
+import lots from "../../data/mission-hill/lots.txt?raw";
+import blocks from "../../data/mission-hill/blocks.txt?raw";
+
+const layers = [backBay.data, fenway.data, { streets, lots, blocks, fixtures }];
 const joined = (key: keyof typeof fenway.data) => layers.map((layer) => layer[key]).join("\n");
 export const city = {
   profile,
   lamps: backBay.lamps,
   data: {
     details,
-    lanes,
-    identities,
+    lanes: lanes + "\n" + extraLanes,
+    identities: identities + "\n" + extraIdentities,
     sidewalks,
     streets: joined("streets"),
     blocks: joined("blocks"),

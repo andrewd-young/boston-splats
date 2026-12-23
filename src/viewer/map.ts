@@ -82,6 +82,7 @@ export function streetMap(
       ctx.fillStyle = color;
       ctx.fill("evenodd");
     }
+    for (const p of map.parking ?? []) polygon(p, "#b9b7ae");
     for (const p of map.roads) polygon(p, "#ffffff");
     for (const p of map.walkways ?? []) polygon(p, "#fff8eb");
     for (const p of map.turf ?? []) polygon(p, "#94b998");
@@ -124,6 +125,12 @@ export function streetMap(
       }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    const placed: { x: number; z: number; half: number }[] = [];
+    function fits(x: number, z: number, half: number) {
+      return !placed.some(
+        (p) => Math.abs(x - p.x) * scale < 16 && Math.abs(z - p.z) < half + p.half,
+      );
+    }
     if (showTransit) {
       ctx.font = "600 " + 12 / scale + "px system-ui";
       ctx.strokeStyle = "#fffef4";
@@ -136,21 +143,29 @@ export function streetMap(
             right = origin.z + width / view.zoom - half;
           const labelZ = Math.max(left, Math.min(right, z));
           if (z < origin.z || z > origin.z + width / view.zoom) continue;
-          const labelX = x + (x < origin.x + 25 / scale ? 16 : -16) / scale;
+          // Label successive stops on opposite sides of a crowded line.
+          const labelX = [-16, 16, -34, 34, -52, 52]
+            .map((d) => x + d / scale)
+            .find(
+              (u) =>
+                u > origin.x + 7 / scale &&
+                u < origin.x + height / view.zoom - 7 / scale &&
+                fits(u, labelZ, half),
+            );
+          if (labelX === undefined) continue;
+          placed.push({ x: labelX, z: labelZ, half });
           ctx.strokeText(name, labelZ, labelX);
           ctx.fillText(name, labelZ, labelX);
         }
     } else {
       // Keep the first label at a crowded junction. Zooming separates nearby landmarks.
-      const placed: { x: number; z: number; half: number }[] = [];
       for (const [name, x, z, kind] of scale > 0.85 ? closeLabels : labels) {
         const river = kind === "water";
         ctx.font = river
           ? "italic " + Math.min(54, 17 / scale) + "px Georgia"
           : "500 " + Math.min(43, 12 / scale) + "px system-ui";
         const half = ctx.measureText(name).width / 2 + 3 / scale;
-        if (placed.some((p) => Math.abs(x - p.x) * scale < 16 && Math.abs(z - p.z) < half + p.half))
-          continue;
+        if (!fits(x, z, half)) continue;
         placed.push({ x, z, half });
         ctx.fillStyle = river ? "#27576a" : "#263838";
         ctx.strokeStyle = river ? "#a4cddb" : "#f6f7efed";

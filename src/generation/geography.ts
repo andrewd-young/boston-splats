@@ -8,6 +8,7 @@ import type { Pair, MultiPolygon } from "polygon-clipping";
 import type { Elevation, Shop } from "./architecture.ts";
 export type Point = Pair;
 export type Wall = {
+  datum?: number;
   identity?: BuildingIdentity;
   style?: FrontageStyle;
   id: string;
@@ -53,7 +54,7 @@ export type Site = {
   banner?: number;
   labels?: [number, number];
 };
-export type Lot = { id: string; top: number; ring: Point[] };
+export type Lot = { datum?: number; id: string; top: number; ring: Point[] };
 export type Span = Run & {
   treads?: number;
   screenTop?: boolean;

@@ -1,7 +1,7 @@
 import { Color } from "three";
 import { Batch } from "../render/geometry.ts";
 import { xyz, type Point } from "../generation/geography.ts";
-import { step } from "./grade.ts";
+import { step, coarse, refined } from "./grade.ts";
 
 // A single ear of a street polygon can reach across several blocks. Split
 // the convex triangle at the grid planes before adding local crowns/ramps.
@@ -19,7 +19,7 @@ export class SurfaceBatch extends Batch {
           ? -point[3 * i + 2]
           : point[3 * i] - point[3 * i + 2];
     }
-    const split = (poly: number[], axis: number) => {
+    const split = (poly: number[], axis: number, size = coarse) => {
       for (; axis < 3; axis++) {
         let lo = Infinity,
           hi = -Infinity;
@@ -28,7 +28,7 @@ export class SurfaceBatch extends Batch {
           lo = Math.min(lo, s);
           hi = Math.max(hi, s);
         }
-        const cut = step * Math.ceil((lo + 1e-6) / step);
+        const cut = size * Math.ceil((lo + 1e-6) / size);
         if (cut >= hi - 1e-6) continue;
         const lower: number[] = [],
           upper: number[] = [];
@@ -49,8 +49,12 @@ export class SurfaceBatch extends Batch {
           if (db >= 0) upper.push(b);
           a = b;
         }
-        split(lower, axis + 1);
-        split(upper, axis);
+        split(lower, axis + 1, size);
+        split(upper, axis, size);
+        return;
+      }
+      if (size === coarse && poly.some((i) => refined(coord(i, 0), coord(i, 1)))) {
+        split(poly, 0, step);
         return;
       }
       for (let j = 2; j < poly.length; j++) this.indices.push(poly[0], poly[j - 1], poly[j]);

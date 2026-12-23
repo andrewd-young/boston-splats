@@ -1,6 +1,6 @@
 import { assignSigns, continuesWall } from "./architecture.ts";
 import clip, { type MultiPolygon } from "polygon-clipping";
-import { surfaceTest, contains, type Lot, type Wall } from "./geography.ts";
+import { grade, surfaceTest, contains, type Lot, type Wall } from "./geography.ts";
 import type { Neighborhood } from "./neighborhood.ts";
 
 // Resolve once, before planting or meshing. Keep source footprints for the map
@@ -76,6 +76,17 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
             : contains(shape, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2)
         )
           w.style = { ...(defaults ?? w.style ?? profile.frontage), ...frontage };
+  }
+  // Keep every fragment and the roof on one horizontal plane. Use the
+  // street entrance as the floor reference, including on steep returns.
+  const levelWalls = walls.filter((w) => w.style?.levelFloors);
+  if (levelWalls.length) {
+    const levels = new Map<string, number>();
+    for (const w of levelWalls)
+      if (w.entry || !levels.has(w.id))
+        levels.set(w.id, grade((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2));
+    for (const lot of roofs) if (levels.has(lot.id)) lot.datum = levels.get(lot.id);
+    for (const w of walls) if (levels.has(w.id)) w.datum = levels.get(w.id);
   }
   for (const { podium } of landmarks) {
     if (!podium) continue;

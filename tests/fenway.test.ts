@@ -1,3 +1,4 @@
+import { ground } from "../src/terrain/ground.ts";
 import { drawPitch } from "../src/terrain/pitch.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -956,5 +957,123 @@ test("park asphalt has a rolled shoulder while unbound paths and campus courts s
     [931.65, -1531.24],
   ]) {
     assert.equal(map.pavement.elevation(x, z), 0);
+  }
+});
+
+test("the E branch connects to Brigham Circle and the residential climb stays walkable", () => {
+  const lines = map.landmarks.filter((l) => l.transit).map((l) => l.transit!);
+  for (let i = 1; i < lines.length; i++) assert.deepEqual(lines[i].a, lines[i - 1].b);
+  assert.deepEqual(lines.at(-1)?.b, [821, -2778]);
+  for (const { a, b } of lines.slice(1)) {
+    const n = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]));
+    for (let i = 1; i < n; i++) {
+      const x = a[0] + ((b[0] - a[0]) * i) / n,
+        z = a[1] + ((b[1] - a[1]) * i) / n;
+      for (const side of [-1, 1]) {
+        const u = x + (side * 16 * (a[1] - b[1])) / n,
+          v = z + (side * 16 * (b[0] - a[0])) / n;
+        assert.notEqual(map.floor(u, v), undefined, [u, v].join());
+      }
+    }
+  }
+  for (const [x, z] of [
+    [861, -2735],
+    [957, -2634],
+    [1046, -2548],
+    [1219, -2753],
+    [1251, -2776],
+    [1142, -2918],
+    [1199, -3061],
+    [1447, -2781],
+    [1575, -2636],
+  ]) {
+    assert.notEqual(map.floor(x, z), undefined, [x, z].join());
+  }
+  assert.ok(grade(1199, -3061) > grade(1575, -2636) + 20);
+  assert.ok(map.houses.size > 450);
+  for (const [lot] of map.houses) assert.equal(lot.ring.length, 4);
+});
+
+test("the joined street, lawn and park rings triangulate across district seams", () => {
+  const { batch } = ground(map);
+  assert.ok(batch.indices.length > 0);
+  assert.ok(batch.positions.every(Number.isFinite));
+  batch.clear();
+});
+
+test("museum and hospital parking keep cars and stalls on walkable asphalt", () => {
+  const parking = surfaceTest(map.parking),
+    grass = surfaceTest(map.grass);
+  for (const [x, z] of [
+    [544, -1901],
+    [1133, -3076],
+  ]) {
+    assert.ok(parking(x, z));
+    assert.equal(map.walkFloor(x, z), 0);
+    assert.ok(
+      map.sites.some((s) => s.kind === "car" && s.level === 0 && Math.hypot(s.x - x, s.z - z) < 16),
+    );
+  }
+  for (const site of map.sites) {
+    if (site.kind !== "stall" && !(site.kind === "car" && site.level === 0)) continue;
+    assert.ok(parking(site.x, site.z) && !grass(site.x, site.z) && !map.onRoad(site.x, site.z));
+  }
+});
+
+test("McLaughlin keeps a level gated court, a field and a wooded slope", () => {
+  const field = map.pitches.find((p) => p.id === "417078947")!;
+  assert.equal(field.sport, "basketball");
+  assert.equal(map.walkFloor(...field.center), 0);
+  assert.ok(field.runs.length > 4);
+  for (const point of field.ring)
+    assert.ok(Math.abs(grade(...point) - grade(...field.center)) < 0.015);
+  assert.ok(map.pitches.some((p) => p.id === "417078964" && p.sport === "soccer"));
+  for (const [x, z] of [
+    [1508, -2886],
+    [1030, -2746],
+  ]) {
+    assert.ok(contains(map.grass, x, z));
+    assert.ok(
+      map.sites.filter((s) => s.kind === "tree" && s.lawn && Math.hypot(s.x - x, s.z - z) < 32)
+        .length > 10,
+    );
+  }
+  assert.ok(map.sites.some((s) => s.kind === "carts"));
+  const fence = map.sites.find((s) => s.kind === "yardFence")!;
+  assert.equal(map.walkFloor(fence.x, fence.z), undefined);
+});
+
+test("park stair landings connect walkable paths, with railings on both sides", () => {
+  const entrance = map.stairways.find((s) => s.id === "469231857")!;
+  assert.ok(entrance.flights.length >= 3);
+  assert.ok(map.stairways.some((s) => s.id === "972947321"));
+  const paved = surfaceTest(map.trails);
+  for (const stair of map.stairways) {
+    for (const edge of [0, stair.span]) {
+      for (const side of [-1, 0, 1]) {
+        const height = (u: number) => {
+          const [x, z] = stair.at(u, side * (stair.width - 0.16));
+          const floor = map.walkFloor(x, z);
+          assert.ok(floor !== undefined, stair.id);
+          return grade(x, z) + floor;
+        };
+        assert.ok(Math.abs(height(edge - 0.008) - height(edge + 0.008)) < 0.06, stair.id);
+      }
+    }
+    let previous: number | undefined;
+    for (let u = -0.1; u < stair.span + 0.1; u += 0.08) {
+      const [x, z] = stair.at(u);
+      const floor = map.walkFloor(x, z);
+      assert.ok(floor !== undefined, stair.id);
+      const y = grade(x, z) + floor;
+      if (previous !== undefined) assert.ok(Math.abs(y - previous) < 0.21, stair.id);
+      if (u > 0 && u < stair.span) assert.ok(!paved(x, z));
+      previous = y;
+    }
+    for (const side of [-1, 1])
+      assert.equal(
+        map.walkFloor(...stair.at(stair.span / 2, side * (stair.width - 0.08))),
+        undefined,
+      );
   }
 });

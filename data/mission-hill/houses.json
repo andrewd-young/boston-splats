@@ -1,0 +1,4878 @@
+{
+  "B030556": { "floors": 3, "roof": "F", "finish": "09", "setback": 0.3, "left": true },
+  "B030557": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "C",
+    "setback": 0.87,
+    "left": false
+  },
+  "B030558": { "floors": 3, "roof": "F", "finish": "10", "setback": 0.95, "left": true },
+  "B030579": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [20.56, 0.0, 20.87, 1.75],
+    "setback": 0,
+    "left": false
+  },
+  "B030580": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [3.62, 0.05, 4.84, 0.49],
+    "rightWall": [18.56, 0.55],
+    "setback": 0.27,
+    "left": true
+  },
+  "B030582": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 0.98, 8.06, 0.98, 8.36, 0.0, 13.13, 0.0, 13.43, 0.98, 17.6, 0.98],
+    "cover": "A",
+    "setback": 5.28,
+    "left": true
+  },
+  "B030583": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "rightWall": [2.4, 0.88, 8.37, 0.88, 8.67, 0.0, 12.84, 0.0, 13.14, 0.88, 17.62, 0.88],
+    "cover": "A",
+    "setback": 5.13,
+    "left": false
+  },
+  "B030584": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 5.38,
+    "left": true
+  },
+  "B030585": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.35, 9.34, 0.72, 9.65, 0.01, 14.78, 0.28, 15.08, 0.81, 18.1, 0.97],
+    "rightWall": [2.4, 0.82, 3.61, 0.76, 3.91, 0.0, 9.34, 0.0, 9.65, 0.44, 17.8, 0.01, 18.1, 1.0],
+    "cover": "S",
+    "setback": 4.71,
+    "left": false
+  },
+  "B030586": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [
+      3.01, 0.11, 4.54, 1.08, 9.11, 1.09, 9.72, 0.5, 14.91, 0.51, 15.22, 1.04, 18.27, 1.04
+    ],
+    "rightWall": [2.4, 0.61, 4.23, 0.61, 4.54, 0.0, 9.72, 0.0, 10.03, 0.62, 18.27, 0.62],
+    "cover": "S",
+    "setback": 4.11,
+    "left": true
+  },
+  "B030589": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.79, 10.05, 0.79, 11.27, 0.0, 13.72, 0.0, 14.94, 0.78, 18.61, 0.78],
+    "cover": "A",
+    "setback": 2.06,
+    "left": false
+  },
+  "B030590": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.85, 9.72, 0.85, 11.56, 0.0, 13.69, 0.0, 15.22, 0.68, 19.18, 0.68],
+    "cover": "A",
+    "setback": 2.16,
+    "left": true
+  },
+  "B030591": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [2.4, 0.75, 10.28, 0.75, 11.5, 0.0, 14.23, 0.0, 15.13, 0.71, 19.08, 0.71],
+    "cover": "A",
+    "setback": 2.38,
+    "left": false
+  },
+  "B030619": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [2.4, 0.72, 5.47, 0.62, 6.69, 0.05, 8.22, 0.04, 9.14, 0.49],
+    "rightWall": [
+      2.4, 0.36, 3.01, 0.01, 4.55, 0.06, 5.47, 0.64, 11.29, 0.83, 12.52, 0.39, 14.05, 0.42, 14.97,
+      0.94, 16.81, 1.01, 17.11, 0.0
+    ],
+    "setback": 1.22,
+    "left": false
+  },
+  "B030625": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "leftWall": [2.4, 0.56, 11.02, 1.03],
+    "cover": "R",
+    "setback": 1.23,
+    "left": false
+  },
+  "B030673": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [
+      3.61, 0.05, 5.12, 1.11, 9.35, 1.11, 11.17, 0.0, 12.68, 0.0, 14.49, 1.11, 17.82, 1.11
+    ],
+    "setback": 0.85,
+    "left": false
+  },
+  "B030677": { "floors": 3, "roof": "F", "finish": "W", "cover": "R", "setback": 0, "left": false },
+  "B030679": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "P",
+    "cover": "C",
+    "weathered": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030680": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 0.39, 12.2, 0.85],
+    "rightWall": [9.4, 0.01, 9.68, 1.64, 12.2, 1.57],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B030686": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [6.96, 0.0, 7.23, 1.75, 10.71, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B030687": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "P",
+    "leftWall": [4.51, 0.31, 4.81, 1.75, 12.02, 1.75, 12.32, 0.0],
+    "cover": "R",
+    "weathered": true,
+    "setback": 3.35,
+    "left": false
+  },
+  "B030696": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "cover": "R",
+    "weathered": true,
+    "setback": 0,
+    "left": true
+  },
+  "B030699": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [13.26, 0.0, 13.56, 0.36, 15.67, 0.47, 18.99, 0.43],
+    "rightWall": [18.99, 0.47],
+    "cover": "R",
+    "chimney": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030700": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [13.5, 0.07, 13.8, 1.75, 14.96, 1.75],
+    "rightWall": [13.5, 0.0, 13.8, 0.48, 14.96, 0.47],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B030702": { "floors": 3, "roof": "F", "finish": "M", "cover": "C", "setback": 0, "left": true },
+  "B030703": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [5.91, 0.0, 6.2, 1.75, 15.55, 1.75],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030704": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.3, 13.6, 0.0, 13.9, 1.75, 16.55, 1.75],
+    "rightWall": [2.4, 1.09, 5.35, 1.17, 5.94, 0.0, 13.9, 0.21, 14.19, 1.11, 16.55, 1.17],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B030706": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [16.09, 0.0, 16.39, 1.75, 18.52, 1.75],
+    "rightWall": [2.4, 1.01, 12.44, 1.01, 13.35, 0.1, 15.18, 0.01, 16.39, 1.75, 18.52, 1.75],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B030707": { "floors": 3, "roof": "F", "finish": "10", "setback": 0, "left": false },
+  "B030708": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "rightWall": [
+      2.4, 0.64, 6.08, 0.69, 7.0, 0.0, 8.54, 0.04, 9.46, 0.8, 16.82, 0.96, 17.13, 1.42, 18.97, 1.46
+    ],
+    "cover": "C",
+    "setback": 0.26,
+    "left": true
+  },
+  "B030710": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "chimney": true,
+    "setback": 6,
+    "left": true
+  },
+  "B030718": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 1.75, 7.05, 1.75, 7.36, 0.0, 12.95, 0.0, 13.26, 1.75, 21.32, 1.75],
+    "rightWall": [2.4, 1.75, 7.05, 1.75, 7.36, 0.59, 12.01, 0.59, 12.32, 0.0],
+    "cover": "A",
+    "chimney": true,
+    "setback": 0.25,
+    "left": true
+  },
+  "B030719": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [10.73, 0.0, 11.04, 1.75, 21.21, 1.75],
+    "rightWall": [11.04, 0.16, 11.34, 0.48, 15.35, 0.54, 15.97, 0.86, 16.28, 0.0],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.28,
+    "left": false
+  },
+  "B030720": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "rightWall": [2.4, 1.49, 9.11, 1.73, 9.7, 1.32, 13.78, 1.47, 14.08, 0.0],
+    "cover": "S",
+    "setback": 0.87,
+    "left": true
+  },
+  "B030722": { "floors": 3, "roof": "M", "finish": "M", "cover": "A", "setback": 0, "left": true },
+  "B030723": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "W",
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030725": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "cover": "R",
+    "updated": true,
+    "setback": 1.3,
+    "left": false
+  },
+  "B030726": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "leftWall": [2.4, 1.21, 7.83, 1.36, 8.13, 0.0],
+    "rightWall": [2.4, 0.32, 14.17, 0.0, 14.47, 1.75, 18.99, 1.75],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": false,
+    "porch": "recessed",
+    "paint": 5990005
+  },
+  "B030727": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [10.95, 0.0, 11.24, 0.94, 12.42, 0.95, 12.72, 1.46, 16.55, 1.48],
+    "rightWall": [10.65, 0.0, 10.95, 1.06, 12.72, 1.2, 16.55, 1.18],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B030737": { "floors": 3, "roof": "F", "finish": "10", "setback": 0, "left": false },
+  "B030744": { "floors": 3, "roof": "F", "finish": "M", "cover": "R", "setback": 0, "left": true },
+  "B030745": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "10",
+    "leftWall": [2.4, 0.48, 12.82, 0.41],
+    "setback": 0,
+    "left": false
+  },
+  "B030746": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "09",
+    "rightWall": [2.4, 1.75, 3.24, 1.75, 3.52, 0.01],
+    "setback": 6,
+    "left": true
+  },
+  "B030747": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.3, 13.72, 0.36, 14.01, 1.75, 15.17, 1.75],
+    "rightWall": [13.72, 0.11, 14.01, 1.75, 15.17, 1.75],
+    "cover": "C",
+    "setback": 0,
+    "left": false
+  },
+  "B030799": { "floors": 2, "roof": "F", "finish": "C", "cover": "R", "setback": 0, "left": false },
+  "B030800": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.37, 9.17, 0.69, 10.64, 0.0, 11.82, 0.0, 12.7, 0.86, 15.65, 1.09],
+    "rightWall": [2.4, 0.58, 10.05, 0.01, 10.35, 0.98, 15.65, 0.82],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B030802": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "P",
+    "rightWall": [2.4, 0.64, 10.33, 0.64, 11.51, 0.0],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B030803": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [
+      3.24, 0.18, 4.64, 0.83, 5.2, 0.25, 9.11, 0.4, 10.23, 0.0, 12.19, 0.07, 12.75, 0.66
+    ],
+    "cover": "C",
+    "setback": 0,
+    "left": false
+  },
+  "B030804": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "R",
+    "setback": 0.03,
+    "left": true
+  },
+  "B030806": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [
+      2.4, 0.0, 4.54, 1.14, 11.59, 1.14, 12.81, 0.0, 14.96, 0.0, 16.49, 1.14, 20.16, 1.14
+    ],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B030807": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [12.23, 0.0, 12.51, 1.22],
+    "rightWall": [12.23, 0.04, 12.51, 0.99],
+    "cover": "A",
+    "setback": 0.58,
+    "left": false
+  },
+  "B030808": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [12.23, 0.0, 12.51, 1.22],
+    "rightWall": [12.23, 0.04, 12.51, 0.99],
+    "cover": "A",
+    "setback": 0.53,
+    "left": true
+  },
+  "B030809": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "setback": 0.13,
+    "left": false
+  },
+  "B030810": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "leftWall": [2.4, 1.75, 12.52, 1.75, 13.41, 0.32, 15.2, 0.03, 16.09, 0.75],
+    "rightWall": [15.2, 0.0, 15.5, 1.75, 16.09, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B030817": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.89, 9.03, 0.89, 10.83, 0.0, 12.04, 0.0, 13.24, 0.89, 16.86, 0.89],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030818": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.73, 9.97, 0.73, 11.49, 0.06, 13.61, 0.0, 14.82, 0.73, 18.76, 0.73],
+    "cover": "C",
+    "setback": 0.39,
+    "left": true
+  },
+  "B030820": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [10.28, 0.0, 10.56, 0.59, 11.97, 0.59],
+    "rightWall": [10.28, 0.0, 10.56, 0.65, 11.97, 0.65],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B030823": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030824": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [11.09, 0.47, 11.39, 1.42, 17.09, 1.68],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B030825": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [11.46, 0.0, 11.76, 0.9, 17.2, 0.9],
+    "rightWall": [10.86, 0.0, 11.16, 1.0, 17.2, 1.01],
+    "cover": "R",
+    "setback": 0.11,
+    "left": false
+  },
+  "B030826": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "F",
+    "leftWall": [11.15, 0.0, 11.45, 1.28, 17.18, 1.28],
+    "cover": "S",
+    "setback": 0,
+    "left": true
+  },
+  "B030827": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "A",
+    "leftWall": [11.18, 0.0, 11.49, 1.75, 19.06, 1.75],
+    "rightWall": [11.18, 0.0, 11.49, 0.47, 16.94, 0.47, 17.24, 1.12, 19.06, 1.12],
+    "cover": "A",
+    "setback": 0.21,
+    "left": false
+  },
+  "B030828": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [10.71, 0.0, 11.01, 1.39, 15.46, 1.39],
+    "rightWall": [2.4, 1.0, 5.37, 1.0, 5.67, 0.0, 10.41, 0.0, 10.71, 1.69, 15.46, 1.69],
+    "cover": "A",
+    "chimney": true,
+    "updated": true,
+    "setback": 0.96,
+    "left": true
+  },
+  "B030829": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "P",
+    "leftWall": [11.3, 0.0, 11.6, 1.22, 18.96, 1.04, 19.27, 1.38, 20.81, 1.34],
+    "rightWall": [
+      2.4, 0.69, 6.39, 0.95, 6.69, 0.0, 11.6, 0.12, 11.91, 1.11, 13.75, 1.16, 14.06, 0.0, 19.27,
+      0.13, 19.58, 1.75, 20.81, 1.75
+    ],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030831": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [
+      2.4, 0.45, 6.28, 0.45, 6.57, 0.03, 8.66, 0.0, 9.26, 0.43, 10.45, 0.43, 10.75, 1.75, 16.42,
+      1.75
+    ],
+    "rightWall": [2.4, 1.37, 5.08, 1.38, 5.38, 0.2, 10.15, 0.0, 10.45, 1.51, 16.42, 1.51],
+    "cover": "S",
+    "setback": 0.88,
+    "left": false
+  },
+  "B030832": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "rightWall": [16.03, 0.0, 16.33, 1.75, 18.45, 1.75],
+    "cover": "C",
+    "updated": true,
+    "setback": 0.47,
+    "left": true
+  },
+  "B030833": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "cover": "R",
+    "updated": true,
+    "setback": 0.58,
+    "left": false
+  },
+  "B030834": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "F",
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.9,
+    "left": true
+  },
+  "B030844": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [20.67, 0.0, 20.98, 1.75],
+    "rightWall": [20.67, 0.0, 20.98, 1.75],
+    "setback": 0,
+    "left": true
+  },
+  "B030845": { "floors": 3, "roof": "F", "finish": "09", "setback": 0, "left": false },
+  "B030846": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "10",
+    "rightWall": [20.31, 0.65],
+    "setback": 6,
+    "left": true
+  },
+  "B030850": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [13.92, 0.0, 14.22, 1.75, 15.11, 1.75],
+    "cover": "A",
+    "setback": 6,
+    "left": true
+  },
+  "B030851": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [
+      2.4, 1.08, 6.37, 0.87, 7.89, 0.0, 10.03, 0.0, 11.55, 0.5, 19.48, 0.09, 19.79, 0.98
+    ],
+    "rightWall": [12.16, 0.61, 13.69, 0.0, 15.52, 0.0, 16.74, 0.85, 19.79, 1.01],
+    "cover": "S",
+    "chimney": true,
+    "setback": 5.77,
+    "left": false
+  },
+  "B030852": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [2.4, 1.15, 12.91, 1.15, 13.22, 0.0, 17.85, 0.0, 18.16, 1.04, 20.02, 1.04],
+    "cover": "A",
+    "setback": 4.9,
+    "left": true
+  },
+  "B030857": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [18.34, 0.0, 18.65, 0.69, 19.88, 0.69],
+    "rightWall": [
+      2.4, 0.77, 13.13, 0.77, 13.44, 0.0, 18.04, 0.0, 18.34, 1.21, 18.65, 1.29, 19.88, 1.29
+    ],
+    "cover": "A",
+    "setback": 3.84,
+    "left": false
+  },
+  "B030858": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "P",
+    "leftWall": [18.18, 0.0, 18.48, 0.76, 19.69, 0.76],
+    "rightWall": [2.4, 0.79, 12.72, 0.79, 13.02, 0.0, 18.18, 0.0, 18.48, 1.35, 19.69, 1.35],
+    "cover": "A",
+    "setback": 3.75,
+    "left": true
+  },
+  "B030859": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [17.52, 0.0, 17.82, 0.7, 19.34, 0.7],
+    "rightWall": [2.4, 0.77, 12.68, 0.77, 12.98, 0.0, 17.82, 0.0, 18.13, 1.2, 19.34, 1.2],
+    "cover": "A",
+    "setback": 3.72,
+    "left": false
+  },
+  "B030860": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "C",
+    "leftWall": [17.6, 0.0, 17.9, 0.95, 19.11, 0.95],
+    "rightWall": [2.4, 0.94, 12.73, 0.94, 13.04, 0.0, 17.6, 0.0, 17.9, 1.56, 19.11, 1.56],
+    "cover": "A",
+    "updated": true,
+    "setback": 4.07,
+    "left": true
+  },
+  "B030861": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.94, 5.98, 0.87, 7.17, 0.0, 10.45, 0.04, 11.35, 0.74, 17.61, 0.63],
+    "cover": "A",
+    "setback": 3.44,
+    "left": false
+  },
+  "B030862": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "rightWall": [2.4, 0.78, 9.61, 0.78, 11.11, 0.0, 13.22, 0.0, 14.42, 0.84, 16.52, 0.84],
+    "cover": "A",
+    "setback": 4.35,
+    "left": true
+  },
+  "B030863": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.6, 9.78, 0.6, 11.26, 0.0, 13.03, 0.05, 14.21, 0.57, 16.58, 0.57],
+    "cover": "A",
+    "setback": 4.22,
+    "left": false
+  },
+  "B030864": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.52, 9.84, 0.52, 11.03, 0.04, 12.81, 0.0, 14.3, 0.64, 15.49, 0.64, 16.68, 0.64
+    ],
+    "cover": "A",
+    "setback": 4.15,
+    "left": true
+  },
+  "B030865": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.62, 10.14, 0.61, 11.34, 0.0, 13.42, 0.0, 14.32, 0.65, 16.7, 0.65],
+    "cover": "A",
+    "updated": true,
+    "setback": 4.09,
+    "left": false
+  },
+  "B030866": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "A",
+    "cover": "S",
+    "weathered": true,
+    "setback": 3.96,
+    "left": true
+  },
+  "B030867": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [
+      18.03, 1.02, 18.34, 0.0, 21.15, 0.17, 21.47, 0.7, 22.4, 0.76, 22.72, 1.75, 23.65, 1.75
+    ],
+    "rightWall": [
+      2.4, 1.75, 8.34, 1.45, 8.65, 0.61, 10.21, 0.52, 10.53, 0.1, 13.65, 0.26, 13.96, 1.05, 17.72,
+      0.82, 18.03, 1.33, 23.65, 0.98
+    ],
+    "cover": "A",
+    "setback": 3.51,
+    "left": false
+  },
+  "B030868": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 0.8, 8.74, 0.8, 9.95, 0.0, 11.76, 0.0, 12.97, 0.79, 17.2, 0.79],
+    "cover": "A",
+    "setback": 4.0,
+    "left": true
+  },
+  "B030869": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [2.4, 0.89, 8.66, 0.89, 8.95, 0.0, 13.72, 0.0, 14.02, 0.84, 17.29, 0.84],
+    "cover": "R",
+    "setback": 4.11,
+    "left": false
+  },
+  "B030870": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [2.4, 0.86, 5.72, 0.86, 6.93, 0.0, 9.05, 0.01, 9.95, 0.91, 17.2, 0.91],
+    "cover": "A",
+    "setback": 4.12,
+    "left": true
+  },
+  "B030871": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.54, 4.48, 0.54, 4.78, 0.0, 9.23, 0.0, 9.53, 0.54, 16.66, 0.54],
+    "cover": "A",
+    "updated": true,
+    "setback": 3.68,
+    "left": false
+  },
+  "B030873": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [15.44, 0.46, 15.74, 1.75, 16.63, 1.75],
+    "rightWall": [2.99, 0.0, 4.18, 1.13, 7.74, 1.03, 8.03, 0.27],
+    "updated": true,
+    "setback": 1.03,
+    "left": false
+  },
+  "B030874": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [17.85, 0.0, 18.15, 1.75, 18.45, 1.75],
+    "rightWall": [
+      2.4, 0.8, 5.13, 0.77, 6.34, 0.01, 7.85, 0.0, 9.37, 0.85, 11.18, 0.06, 12.7, 0.06, 14.21, 0.89,
+      17.85, 0.89, 18.15, 1.75, 18.45, 1.75
+    ],
+    "cover": "A",
+    "setback": 1.91,
+    "left": true
+  },
+  "B030875": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [14.87, 0.0, 15.17, 1.75, 16.36, 1.75],
+    "rightWall": [14.87, 0.0, 15.17, 1.75, 16.36, 1.75],
+    "cover": "A",
+    "weathered": true,
+    "setback": 1.93,
+    "left": false
+  },
+  "B030876": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.66, 0.09, 3.43, 0.92, 9.37, 1.07],
+    "cover": "R",
+    "chimney": true,
+    "updated": true,
+    "setback": 2.28,
+    "left": true
+  },
+  "B030877": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "W",
+    "leftWall": [2.4, 0.35, 4.36, 0.35, 4.64, 0.0, 11.64, 0.0, 12.48, 0.84],
+    "rightWall": [11.64, 0.0, 11.92, 1.75, 12.48, 1.75],
+    "cover": "R",
+    "setback": 6,
+    "left": false
+  },
+  "B030878": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "rightWall": [4.47, 0.0, 4.77, 0.51, 8.62, 0.51, 8.91, 0.0],
+    "cover": "A",
+    "chimney": true,
+    "setback": 6,
+    "left": true
+  },
+  "B030885": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "rightWall": [10.9, 0.0, 11.19, 1.75, 15.01, 1.75],
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030887": { "floors": 3, "roof": "H", "finish": "M", "cover": "S", "setback": 0, "left": false },
+  "B030889": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [13.5, 0.0, 13.79, 1.75, 14.66, 1.75],
+    "rightWall": [13.5, 0.0, 13.79, 1.55, 14.66, 1.59],
+    "cover": "C",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030890": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "cover": "S",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B030893": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [10.93, 0.03, 11.23, 1.1, 16.23, 0.96],
+    "setback": 0,
+    "left": false
+  },
+  "B030894": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "leftWall": [2.4, 0.79, 5.81, 0.79, 6.1, 0.0],
+    "cover": "S",
+    "weathered": true,
+    "setback": 0,
+    "left": true
+  },
+  "B030895": { "floors": 3, "roof": "H", "finish": "M", "cover": "A", "setback": 0, "left": false },
+  "B030896": { "floors": 3, "roof": "F", "finish": "09", "setback": 0, "left": true },
+  "B030897": { "floors": 3, "roof": "H", "finish": "M", "cover": "A", "setback": 0, "left": false },
+  "B030898": { "floors": 3, "roof": "F", "finish": "M", "cover": "R", "setback": 0, "left": true },
+  "B030899": { "floors": 3, "roof": "F", "finish": "M", "cover": "R", "setback": 0, "left": false },
+  "B030901": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [7.98, 0.08, 8.27, 1.75, 15.61, 1.59],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030902": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "A",
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B030903": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [9.81, 0.0, 10.1, 1.75, 15.44, 1.75],
+    "cover": "C",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030904": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "10",
+    "leftWall": [10.63, 0.0, 10.93, 1.75, 15.92, 1.75],
+    "setback": 0,
+    "left": true
+  },
+  "B030905": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030906": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [
+      2.4, 1.44, 4.48, 1.44, 4.78, 0.6, 8.95, 0.6, 10.44, 0.0, 11.63, 0.0, 13.12, 0.63, 13.41, 1.75,
+      16.09, 1.75
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.33,
+    "left": true
+  },
+  "B030907": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [
+      2.4, 0.91, 9.46, 0.91, 9.76, 0.0, 14.37, 0.0, 14.67, 0.94, 18.36, 0.94, 18.66, 1.75, 20.2,
+      1.75
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.19,
+    "left": false
+  },
+  "B030908": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [
+      2.4, 0.65, 3.02, 0.01, 4.55, 1.35, 9.78, 1.4, 10.09, 0.6, 15.01, 0.65, 15.32, 1.45, 19.01,
+      1.49, 19.31, 1.75, 20.85, 1.75
+    ],
+    "cover": "A",
+    "setback": 1.75,
+    "left": true
+  },
+  "B030909": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.96, 4.84, 0.96, 5.15, 0.0, 10.03, 0.0, 10.34, 0.94, 14.91, 0.94, 15.22, 0.0
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.83,
+    "left": false
+  },
+  "B030910": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "10",
+    "leftWall": [17.73, 0.0, 18.04, 1.75, 22.73, 1.75],
+    "setback": 1.09,
+    "left": true
+  },
+  "B030912": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "F",
+    "rightWall": [
+      2.4, 0.61, 6.78, 0.75, 8.24, 0.02, 9.99, 0.0, 11.74, 0.91, 12.03, 1.75, 14.66, 1.75
+    ],
+    "cover": "S",
+    "updated": true,
+    "setback": 0.63,
+    "left": true
+  },
+  "B030913": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 1.75, 5.99, 1.75, 6.26, 0.0],
+    "cover": "A",
+    "setback": 6,
+    "left": false
+  },
+  "B030914": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "rightWall": [
+      2.4, 0.81, 7.87, 0.82, 8.17, 0.0, 13.33, 0.02, 13.63, 0.75, 15.76, 0.76, 16.06, 1.75, 19.4,
+      1.75
+    ],
+    "cover": "A",
+    "setback": 0.95,
+    "left": true
+  },
+  "B030915": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "P",
+    "leftWall": [20.02, 0.0, 20.33, 1.75, 21.57, 1.75],
+    "rightWall": [
+      2.4, 0.63, 4.56, 0.63, 4.87, 0.0, 8.89, 0.0, 9.2, 0.63, 12.6, 0.63, 12.91, 0.0, 17.24, 0.0,
+      17.55, 0.58, 20.02, 0.58, 20.33, 1.27, 21.57, 1.27
+    ],
+    "cover": "A",
+    "setback": 1.16,
+    "left": false
+  },
+  "B030919": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.12,
+    "left": false
+  },
+  "B030920": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [
+      2.4, 0.68, 3.32, 0.68, 3.63, 0.0, 8.84, 0.0, 9.15, 0.72, 10.68, 0.72, 10.99, 0.02, 15.9, 0.02,
+      16.21, 0.84, 17.43, 0.84, 17.74, 1.75, 19.58, 1.75
+    ],
+    "rightWall": [17.43, 0.0, 17.74, 1.54, 19.58, 1.54],
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.76,
+    "left": true
+  },
+  "B030921": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [2.4, 0.86, 12.56, 0.86, 12.86, 0.0],
+    "cover": "A",
+    "setback": 1.16,
+    "left": false
+  },
+  "B030922": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "P",
+    "leftWall": [2.4, 0.78, 12.96, 0.78, 13.26, 0.0],
+    "cover": "A",
+    "setback": 2.11,
+    "left": true
+  },
+  "B030923": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 0.82, 12.8, 0.82, 13.11, 0.0, 17.7, 0.0, 18.0, 1.19, 19.23, 1.19],
+    "rightWall": [17.7, 0.0, 18.0, 0.62, 19.23, 0.62],
+    "cover": "A",
+    "setback": 2.44,
+    "left": false
+  },
+  "B030925": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.67, 12.88, 0.86, 13.18, 0.0, 17.81, 0.08, 18.11, 1.75, 19.96, 1.75],
+    "cover": "A",
+    "setback": 2.59,
+    "left": false
+  },
+  "B030931": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [2.4, 0.72, 9.02, 0.72, 9.32, 0.0, 13.83, 0.0, 14.13, 0.72, 17.44, 0.73],
+    "cover": "A",
+    "setback": 0.19,
+    "left": false
+  },
+  "B030932": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "A",
+    "rightWall": [2.4, 0.76, 9.02, 0.76, 10.53, 0.0, 12.34, 0.0, 13.84, 0.59, 17.45, 0.59],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.1,
+    "left": true
+  },
+  "B030933": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "A",
+    "rightWall": [2.4, 0.97, 9.36, 0.95, 10.87, 0.01, 12.69, 0.0, 13.9, 0.86, 18.74, 0.87],
+    "cover": "A",
+    "setback": 1.48,
+    "left": true,
+    "porch": "enclosed",
+    "paint": 10859704
+  },
+  "B030935": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "C",
+    "rightWall": [2.4, 1.75, 10.98, 1.75, 11.29, 0.0, 18.34, 0.0, 18.65, 1.75, 19.57, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "updated": true,
+    "setback": 4.23,
+    "left": false
+  },
+  "B030937": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "F",
+    "leftWall": [9.79, 0.0, 10.1, 1.64, 10.4, 1.21, 12.87, 1.21, 13.18, 1.75, 19.64, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 4.38,
+    "left": false
+  },
+  "B030939": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.8, 7.3, 0.8, 8.16, 0.01, 10.76, 0.0, 11.62, 0.8, 11.91, 1.75, 14.22, 1.75],
+    "rightWall": [11.33, 0.0, 11.62, 1.66, 14.22, 1.66],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.2,
+    "left": false
+  },
+  "B030940": { "floors": 3, "roof": "G", "finish": "P", "cover": "A", "setback": 0, "left": true },
+  "B030942": { "floors": 2, "roof": "H", "finish": "F", "cover": "A", "setback": 6, "left": true },
+  "B030944": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [2.4, 0.81, 4.71, 0.81, 4.99, 0.0, 9.89, 0.0, 10.18, 0.87, 13.35, 0.87],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B030945": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "rightWall": [2.4, 0.78, 4.42, 0.78, 4.71, 0.0, 8.76, 0.0, 9.05, 0.8, 14.25, 0.79],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B030946": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [20.67, 0.01, 20.98, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.99,
+    "left": true
+  },
+  "B030947": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [9.83, 0.0, 10.11, 0.91, 11.48, 0.91],
+    "rightWall": [9.83, 0.0, 10.11, 0.96, 11.48, 0.96],
+    "cover": "A",
+    "updated": true,
+    "setback": 6,
+    "left": false
+  },
+  "B030948": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [12.98, 0.0, 13.27, 1.75, 13.55, 1.75],
+    "rightWall": [12.7, 0.0, 12.98, 1.75, 13.55, 1.75],
+    "cover": "A",
+    "setback": 3.04,
+    "left": true
+  },
+  "B030949": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [8.33, 0.0, 8.62, 1.13, 11.59, 1.13, 11.88, 1.39, 16.03, 1.39],
+    "rightWall": [8.33, 0.0, 8.62, 1.18, 13.36, 1.37, 13.66, 1.75, 16.03, 1.75],
+    "cover": "A",
+    "setback": 3.16,
+    "left": false
+  },
+  "B030950": {
+    "floors": 2,
+    "roof": "L",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.96, 5.03, 0.96, 6.2, 0.0, 8.53, 0.0, 9.99, 1.12, 13.79, 1.12, 14.08, 1.75, 15.25, 1.75
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 3.27,
+    "left": true
+  },
+  "B030952": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [12.84, 0.0, 13.12, 1.75, 13.4, 1.75],
+    "rightWall": [12.84, 0.0, 13.12, 1.75, 13.4, 1.75],
+    "cover": "A",
+    "setback": 2.7,
+    "left": true
+  },
+  "B030953": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [12.83, 0.0, 13.11, 1.75, 13.39, 1.75],
+    "rightWall": [12.83, 0.0, 13.11, 1.75, 13.39, 1.75],
+    "cover": "A",
+    "setback": 2.7,
+    "left": false
+  },
+  "B030954": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [2.7, 0.27, 2.99, 0.0, 14.57, 0.0, 14.87, 1.67, 16.95, 1.67],
+    "cover": "A",
+    "setback": 0.99,
+    "left": true
+  },
+  "B030955": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [12.96, 0.0, 13.25, 1.75, 13.53, 1.75],
+    "rightWall": [12.68, 0.0, 12.96, 1.75, 13.53, 1.75],
+    "cover": "A",
+    "setback": 2.11,
+    "left": false
+  },
+  "B030956": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "F",
+    "leftWall": [
+      2.4, 0.75, 6.98, 0.63, 7.9, 0.07, 10.04, 0.0, 11.56, 0.44, 11.87, 1.75, 20.12, 1.75
+    ],
+    "rightWall": [2.4, 0.56, 8.2, 0.71, 9.12, 0.0, 12.48, 0.0, 13.4, 0.84, 20.12, 1.24],
+    "cover": "S",
+    "updated": true,
+    "setback": 2.43,
+    "left": true
+  },
+  "B030957": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [2.4, 1.26, 4.87, 1.26, 5.18, 0.0, 12.28, 0.0, 12.59, 1.75, 22.17, 1.75],
+    "rightWall": [12.28, 0.0, 12.59, 1.02, 22.17, 1.03],
+    "cover": "S",
+    "chimney": true,
+    "setback": 2.27,
+    "left": false
+  },
+  "B030958": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [
+      2.4, 0.51, 6.29, 0.6, 7.48, 0.0, 9.57, 0.0, 11.07, 0.6, 11.37, 1.63, 13.46, 1.75, 16.75, 1.75
+    ],
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.21,
+    "left": true
+  },
+  "B030959": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.3, 10.95, 0.01, 11.26, 0.8, 12.84, 0.75, 13.16, 1.75, 25.82, 1.75],
+    "rightWall": [
+      7.78, 0.26, 8.1, 0.0, 11.58, 0.03, 12.21, 0.72, 17.28, 0.9, 17.59, 0.01, 25.82, 0.29
+    ],
+    "cover": "A",
+    "setback": 2.85,
+    "left": false
+  },
+  "B030960": {
+    "floors": 2,
+    "roof": "M",
+    "finish": "F",
+    "leftWall": [11.46, 0.0, 11.77, 1.75, 17.51, 1.75],
+    "rightWall": [11.46, 0.0, 11.77, 1.75, 12.37, 1.33, 14.18, 1.38, 14.48, 1.75, 17.51, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.57,
+    "left": true
+  },
+  "B030961": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "C",
+    "rightWall": [10.55, 0.0, 10.85, 1.75, 18.09, 1.75],
+    "cover": "A",
+    "setback": 3.1,
+    "left": false
+  },
+  "B030962": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "C",
+    "leftWall": [10.53, 0.0, 10.84, 1.75, 18.07, 1.75],
+    "cover": "A",
+    "setback": 2.95,
+    "left": true
+  },
+  "B030966": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [10.84, 0.0, 11.14, 1.75, 18.98, 1.75],
+    "rightWall": [2.4, 0.3, 8.73, 0.0, 9.63, 0.66, 11.14, 0.66, 11.44, 1.75, 18.98, 1.75],
+    "cover": "A",
+    "setback": 1.52,
+    "left": true
+  },
+  "B030972": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.69, 0.17, 3.85, 1.15, 10.53, 0.85, 11.4, 0.0, 12.85, 0.0, 14.01, 0.66],
+    "rightWall": [2.4, 1.39, 10.53, 1.75, 11.4, 1.75, 11.69, 0.01],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B030973": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "09",
+    "rightWall": [8.57, 0.0, 8.87, 0.57, 15.63, 0.57],
+    "setback": 1.0,
+    "left": false
+  },
+  "B030974": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.66, 9.09, 0.66, 10.3, 0.0, 11.82, 0.0, 13.34, 0.66, 19.12, 0.66],
+    "cover": "A",
+    "setback": 1.15,
+    "left": true
+  },
+  "B030975": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "rightWall": [2.4, 0.47, 12.13, 0.67, 12.43, 0.0, 17.0, 0.1, 17.3, 0.97, 18.82, 1.0],
+    "cover": "C",
+    "setback": 1.09,
+    "left": false
+  },
+  "B030976": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [2.4, 0.71, 9.37, 0.71, 10.59, 0.0, 12.41, 0.0, 13.92, 0.84, 17.56, 0.84],
+    "cover": "A",
+    "setback": 1.44,
+    "left": true
+  },
+  "B030977": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.78, 9.57, 0.79, 9.87, 0.0, 14.65, 0.0, 14.95, 0.85, 17.34, 0.85],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.72,
+    "left": false
+  },
+  "B030978": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [
+      2.4, 0.94, 12.93, 0.94, 14.17, 0.0, 16.33, 0.0, 17.57, 0.89, 17.88, 1.75, 20.36, 1.75
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.1,
+    "left": true
+  },
+  "B030979": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 1.94,
+    "left": false
+  },
+  "B030980": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "rightWall": [2.4, 0.85, 9.17, 0.85, 9.48, 0.0, 14.41, 0.0, 14.71, 0.84, 20.26, 0.84],
+    "cover": "A",
+    "setback": 1.93,
+    "left": true
+  },
+  "B030981": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "setback": 0.24,
+    "left": false
+  },
+  "B030982": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.97, 9.15, 0.97, 9.45, 0.0, 14.67, 0.0, 14.97, 1.03, 20.49, 1.03],
+    "cover": "A",
+    "weathered": true,
+    "setback": 1.69,
+    "left": true
+  },
+  "B030983": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "leftWall": [
+      2.4, 0.39, 2.69, 0.03, 5.26, 0.03, 5.83, 0.78, 8.4, 0.75, 9.26, 0.03, 11.83, 0.0, 13.26, 0.71
+    ],
+    "rightWall": [4.97, 0.0, 6.12, 0.73, 8.4, 0.76, 9.55, 0.0, 11.83, 0.03, 13.26, 0.84],
+    "cover": "R",
+    "setback": 0.13,
+    "left": false
+  },
+  "B030984": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "leftWall": [7.96, 0.0, 8.46, 1.31],
+    "rightWall": [7.96, 0.0, 8.46, 1.32],
+    "cover": "R",
+    "setback": 0.31,
+    "left": true
+  },
+  "B030985": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "rightWall": [14.27, 0.0, 14.56, 1.75, 15.45, 1.75],
+    "cover": "A",
+    "setback": 1.12,
+    "left": false
+  },
+  "B030986": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [14.24, 0.0, 14.54, 0.46, 15.43, 0.46],
+    "rightWall": [14.24, 0.0, 14.54, 1.75, 15.43, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.17,
+    "left": true
+  },
+  "B030987": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "rightWall": [14.23, 0.0, 14.53, 1.75, 15.41, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B030988": { "floors": 3, "roof": "G", "finish": "P", "cover": "A", "setback": 0, "left": true },
+  "B030989": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "P",
+    "leftWall": [2.4, 0.67, 11.9, 0.67, 12.2, 0.0, 17.1, 0.0, 17.41, 0.81, 19.25, 0.81],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B030990": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.81, 12.36, 0.81, 12.66, 0.0, 16.58, 0.0, 16.88, 1.75, 18.69, 1.75],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B030991": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [2.4, 0.83, 12.12, 0.83, 12.42, 0.0, 17.59, 0.0, 17.89, 1.34, 19.1, 1.34],
+    "rightWall": [17.59, 0.0, 17.89, 1.75, 19.1, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030992": { "floors": 2, "roof": "G", "finish": "F", "cover": "A", "setback": 0, "left": true },
+  "B030993": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.73, 9.09, 0.73, 9.97, 0.0, 11.71, 0.0, 12.58, 0.69, 14.33, 0.7],
+    "cover": "S",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B030994": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 0.73, 9.33, 0.73, 10.2, 0.0, 11.93, 0.0, 12.8, 0.66, 14.82, 0.66],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B030995": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "A",
+    "rightWall": [7.42, 0.34, 10.38, 0.0, 11.56, 0.34, 11.86, 1.75, 15.4, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B030996": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [11.73, 0.0, 12.03, 1.75, 14.65, 1.43, 15.23, 1.75],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0.19,
+    "left": true
+  },
+  "B030997": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "rightWall": [
+      4.26, 0.04, 5.5, 0.81, 13.86, 0.81, 14.17, 0.0, 18.82, 0.0, 19.13, 1.75, 20.68, 1.75
+    ],
+    "cover": "S",
+    "updated": true,
+    "setback": 1.02,
+    "left": false
+  },
+  "B030998": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "R",
+    "setback": 2.25,
+    "left": true
+  },
+  "B030999": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "R",
+    "setback": 2.26,
+    "left": false
+  },
+  "B031000": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 0.6, 14.86, 0.6, 16.42, 0.0, 18.29, 0.0, 19.84, 0.63, 22.02, 0.63],
+    "rightWall": [19.84, 0.0, 20.15, 1.64, 22.02, 1.64],
+    "cover": "A",
+    "weathered": true,
+    "setback": 2.1,
+    "left": true
+  },
+  "B031001": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "rightWall": [
+      2.4, 0.6, 10.48, 0.78, 10.79, 0.0, 15.77, 0.11, 16.08, 0.95, 20.12, 1.04, 20.43, 1.75, 21.98,
+      1.75
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.87,
+    "left": false
+  },
+  "B031002": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "leftWall": [10.68, 0.02, 10.95, 0.83],
+    "cover": "A",
+    "updated": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031003": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "cover": "A",
+    "setback": 2.07,
+    "left": false
+  },
+  "B031004": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "cover": "A",
+    "updated": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031005": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "rightWall": [19.67, 0.01, 19.98, 1.75, 21.52, 1.75],
+    "cover": "R",
+    "weathered": true,
+    "updated": true,
+    "setback": 2.09,
+    "left": false
+  },
+  "B031007": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [2.4, 0.59, 9.2, 0.59, 9.49, 0.0, 13.93, 0.0, 14.22, 0.59, 16.59, 0.59],
+    "cover": "A",
+    "weathered": true,
+    "setback": 2.0,
+    "left": false
+  },
+  "B031008": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [
+      3.3, 0.0, 4.51, 1.05, 6.01, 0.84, 6.91, 0.27, 8.72, 0.26, 9.92, 1.0, 11.42, 0.99, 12.33, 0.29,
+      14.43, 0.27, 15.63, 1.0, 15.93, 1.75, 18.64, 1.75
+    ],
+    "rightWall": [
+      2.4, 0.64, 6.61, 0.68, 7.51, 0.0, 9.62, 0.02, 10.52, 0.72, 11.42, 0.72, 12.33, 0.01, 14.43,
+      0.02, 15.63, 0.64, 15.93, 1.43, 18.64, 1.46
+    ],
+    "cover": "R",
+    "setback": 0.11,
+    "left": true
+  },
+  "B031009": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [2.4, 0.69, 9.13, 0.69, 9.43, 0.0, 14.33, 0.0, 14.63, 0.65, 20.14, 0.65],
+    "cover": "A",
+    "setback": 0.91,
+    "left": false
+  },
+  "B031010": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [2.4, 0.69, 9.1, 0.69, 9.4, 0.0, 14.27, 0.0, 14.57, 0.64, 20.05, 0.64],
+    "cover": "A",
+    "setback": 0.65,
+    "left": true
+  },
+  "B031011": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "setback": 0.36,
+    "left": false
+  },
+  "B031012": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [
+      2.4, 0.7, 13.55, 0.7, 13.86, 0.0, 18.5, 0.0, 18.81, 0.78, 20.67, 0.78, 20.98, 1.75, 22.84,
+      1.75
+    ],
+    "rightWall": [20.36, 0.0, 20.67, 1.75, 22.84, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 0.2,
+    "left": true
+  },
+  "B031013": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "rightWall": [2.4, 0.9, 4.55, 0.9, 5.9, 0.0],
+    "cover": "A",
+    "setback": 2.7,
+    "left": false
+  },
+  "B031014": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [18.85, 0.0, 19.16, 1.33, 21.33, 1.33],
+    "rightWall": [2.4, 0.94, 14.19, 0.94, 15.74, 0.0, 17.6, 0.05, 18.54, 0.81, 21.33, 0.83],
+    "cover": "R",
+    "updated": true,
+    "setback": 1.0,
+    "left": true
+  },
+  "B031015": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031016": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [2.4, 1.33, 6.9, 1.33, 7.18, 0.0, 8.03, 0.0, 8.31, 0.61, 13.09, 0.61],
+    "cover": "R",
+    "weathered": true,
+    "updated": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031017": { "floors": 3, "roof": "H", "finish": "M", "cover": "A", "setback": 6, "left": false },
+  "B031018": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "cover": "A",
+    "setback": 1.24,
+    "left": true
+  },
+  "B031019": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.66, 9.07, 0.66, 9.38, 0.0, 12.41, 0.0, 13.02, 0.0, 13.32, 0.66, 17.87, 0.66
+    ],
+    "cover": "A",
+    "setback": 3.24,
+    "left": false
+  },
+  "B031020": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "rightWall": [2.4, 0.4, 2.7, 0.09, 4.52, 0.01, 6.64, 1.75, 18.44, 1.75],
+    "setback": 0,
+    "left": true
+  },
+  "B031021": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "P",
+    "leftWall": [
+      2.4, 0.63, 5.54, 0.68, 7.11, 0.0, 8.99, 0.08, 10.25, 0.8, 15.9, 0.92, 17.47, 0.35, 19.35,
+      0.37, 21.23, 1.27, 23.12, 1.31
+    ],
+    "cover": "A",
+    "setback": 2.22,
+    "left": false
+  },
+  "B031022": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [3.63, 0.98, 11.28, 0.8, 12.51, 0.0, 14.34, 0.0, 15.88, 0.65, 19.55, 0.56],
+    "cover": "A",
+    "setback": 0.2,
+    "left": true
+  },
+  "B031023": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "weathered": true,
+    "setback": 0.32,
+    "left": false
+  },
+  "B031024": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [2.4, 0.7, 10.63, 0.7, 10.93, 0.0, 15.81, 0.0, 16.11, 0.92, 19.16, 0.92],
+    "cover": "A",
+    "setback": 0.25,
+    "left": true
+  },
+  "B031026": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "P",
+    "leftWall": [2.4, 0.48, 8.99, 0.48, 9.29, 0.0, 13.18, 0.0, 13.48, 0.54, 17.67, 0.54],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0.58,
+    "left": true
+  },
+  "B031027": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [10.33, 0.0, 10.61, 1.65, 12.31, 1.75, 13.16, 1.75],
+    "rightWall": [
+      2.4, 0.8, 3.53, 0.77, 3.82, 0.0, 8.06, 0.0, 8.34, 0.82, 12.31, 0.73, 12.87, 1.75, 13.16, 1.75
+    ],
+    "cover": "A",
+    "chimney": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031028": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 1.34, 2.67, 0.0],
+    "rightWall": [2.4, 0.47, 7.53, 0.01, 7.8, 0.83, 10.5, 0.83, 10.77, 1.75, 11.04, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 0,
+    "left": true
+  },
+  "B031029": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "rightWall": [2.4, 0.74, 5.31, 0.74, 6.77, 0.0, 8.22, 0.0, 9.68, 0.8, 14.92, 0.8],
+    "cover": "R",
+    "setback": 0.64,
+    "left": false
+  },
+  "B031030": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 0.97, 4.49, 0.93, 4.79, 0.09, 9.26, 0.0, 9.56, 0.95, 16.72, 0.81],
+    "cover": "A",
+    "setback": 1.58,
+    "left": true
+  },
+  "B031031": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.66, 7.32, 0.66, 7.61, 0.0, 12.25, 0.0, 12.54, 0.66, 15.15, 0.66],
+    "cover": "A",
+    "setback": 1.53,
+    "left": false
+  },
+  "B031032": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [16.99, 0.0, 17.29, 1.75, 18.81, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.49,
+    "left": true
+  },
+  "B031033": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "S",
+    "setback": 2.25,
+    "left": false
+  },
+  "B031034": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "A",
+    "rightWall": [2.4, 0.69, 8.78, 0.69, 9.08, 0.0, 13.03, 0.0, 13.34, 0.68, 17.9, 0.68],
+    "cover": "A",
+    "setback": 1.7,
+    "left": true
+  },
+  "B031035": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "09",
+    "rightWall": [2.4, 0.75, 9.06, 0.75, 9.36, 0.0, 12.99, 0.0, 13.29, 0.73, 17.83, 0.73],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.63,
+    "left": false
+  },
+  "B031036": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.82, 10.6, 0.82, 10.9, 0.0, 15.15, 0.0, 15.45, 0.85, 18.79, 0.85],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.79,
+    "left": true
+  },
+  "B031037": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [
+      3.0, 0.08, 4.21, 0.59, 8.13, 0.57, 9.64, 0.05, 11.15, 0.0, 12.66, 0.67, 17.18, 0.66
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.08,
+    "left": false
+  },
+  "B031038": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [
+      2.4, 0.83, 3.95, 0.23, 5.19, 0.76, 12.93, 0.6, 13.24, 0.91, 15.41, 0.86, 16.65, 0.08, 18.2,
+      0.0, 19.75, 0.38, 20.06, 0.83, 21.91, 0.79
+    ],
+    "cover": "A",
+    "setback": 0.49,
+    "left": true
+  },
+  "B031039": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [2.4, 1.28, 2.7, 0.0, 16.91, 0.0, 17.21, 1.31, 18.42, 1.31],
+    "cover": "A",
+    "setback": 0.56,
+    "left": false
+  },
+  "B031040": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.69, 1.31, 5.62, 1.31, 5.91, 0.0],
+    "rightWall": [2.4, 0.68, 5.62, 0.68, 5.91, 0.0],
+    "cover": "S",
+    "chimney": true,
+    "setback": 0,
+    "left": true
+  },
+  "B031041": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [14.22, 0.0, 14.51, 0.75, 15.69, 0.75],
+    "rightWall": [13.92, 0.0, 14.22, 0.56, 14.81, 0.56, 15.69, 0.56],
+    "cover": "R",
+    "setback": 0,
+    "left": false
+  },
+  "B031042": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [13.4, 0.19, 13.69, 0.77, 15.14, 0.79],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031043": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [13.53, 0.45, 13.82, 1.75, 15.28, 1.75],
+    "cover": "C",
+    "setback": 0,
+    "left": false
+  },
+  "B031044": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.5, 13.1, 0.77],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B031047": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "P",
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031048": { "floors": 3, "roof": "F", "finish": "F", "cover": "C", "setback": 0, "left": true },
+  "B031049": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [
+      2.4, 0.83, 8.63, 0.83, 8.93, 0.0, 13.09, 0.0, 13.38, 1.11, 16.06, 1.11, 16.65, 0.86
+    ],
+    "cover": "A",
+    "setback": 1.26,
+    "left": false
+  },
+  "B031051": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 1.31,
+    "left": false
+  },
+  "B031052": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 1.16, 11.84, 1.16, 12.14, 0.0],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031053": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 0.76, 11.89, 0.76, 13.11, 0.0, 14.64, 0.0, 15.87, 0.71, 18.93, 0.7],
+    "cover": "S",
+    "weathered": true,
+    "setback": 0.46,
+    "left": false
+  },
+  "B031054": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [19.06, 0.0, 19.37, 1.39, 20.91, 1.39],
+    "rightWall": [18.75, 0.0, 19.06, 1.03, 20.91, 1.03],
+    "cover": "A",
+    "setback": 0.58,
+    "left": true
+  },
+  "B031055": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [
+      2.4, 1.36, 4.23, 0.2, 6.07, 0.85, 10.96, 0.8, 12.8, 0.0, 14.63, 0.0, 16.16, 0.7, 20.14, 0.67
+    ],
+    "cover": "S",
+    "setback": 0.79,
+    "left": false
+  },
+  "B031056": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.95, 11.56, 0.95, 11.86, 0.0],
+    "cover": "A",
+    "updated": true,
+    "setback": 0.32,
+    "left": true
+  },
+  "B031057": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [16.75, 0.0, 17.06, 1.48, 18.89, 1.48],
+    "rightWall": [16.75, 0.0, 17.06, 1.01, 18.89, 1.01],
+    "cover": "A",
+    "updated": true,
+    "setback": 0.07,
+    "left": false
+  },
+  "B031058": { "floors": 3, "roof": "F", "finish": "M", "cover": "R", "setback": 0, "left": true },
+  "B031059": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [9.62, 0.38, 9.91, 0.0, 13.66, 0.0, 14.24, 0.57, 14.53, 1.75],
+    "rightWall": [2.4, 0.51, 13.66, 0.01, 13.95, 1.71, 14.53, 1.68],
+    "cover": "C",
+    "setback": 0,
+    "left": false
+  },
+  "B031060": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [2.4, 1.75, 2.71, 0.19, 4.85, 0.0, 12.5, 0.0, 12.81, 0.7, 18.32, 0.83, 18.62, 1.75],
+    "setback": 1.37,
+    "left": true
+  },
+  "B031061": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [3.77, 1.29, 6.5, 1.29, 6.77, 0.0],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031062": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "R",
+    "setback": 0.3,
+    "left": true
+  },
+  "B031067": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "rightWall": [7.13, 0.12, 7.42, 1.58, 14.52, 1.75, 15.11, 1.75],
+    "cover": "A",
+    "setback": 1.42,
+    "left": false
+  },
+  "B031068": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 1.0, 4.13, 1.0, 5.0, 0.0],
+    "rightWall": [2.4, 1.03, 3.84, 1.03, 4.13, 0.0],
+    "cover": "A",
+    "chimney": true,
+    "setback": 3.88,
+    "left": true
+  },
+  "B031069": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 1.52, 2.68, 0.13, 3.51, 0.0],
+    "rightWall": [2.4, 1.75, 3.24, 1.75, 3.51, 0.02],
+    "cover": "A",
+    "chimney": true,
+    "setback": 3.76,
+    "left": false
+  },
+  "B031076": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [13.94, 0.33, 14.24, 1.75, 15.72, 1.75],
+    "rightWall": [2.4, 0.29, 13.94, 0.0, 14.24, 1.68, 15.72, 1.64],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B031078": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.99, 0.01, 3.28, 0.46, 13.82, 0.46, 15.86, 0.46],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B031096": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "P",
+    "rightWall": [2.4, 0.74, 13.46, 0.74, 13.77, 0.0, 18.69, 0.0, 18.99, 1.75, 20.53, 1.75],
+    "cover": "R",
+    "weathered": true,
+    "setback": 1.14,
+    "left": true
+  },
+  "B031097": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [16.31, 0.0, 16.61, 1.75, 17.82, 1.75],
+    "rightWall": [
+      2.4, 0.62, 8.75, 0.57, 9.96, 0.0, 12.08, 0.04, 12.98, 0.47, 16.01, 0.45, 16.31, 1.64, 17.82,
+      1.63
+    ],
+    "cover": "C",
+    "updated": true,
+    "setback": 1.16,
+    "left": false
+  },
+  "B031098": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [2.4, 0.52, 14.97, 0.32, 17.43, 0.0, 18.65, 0.71, 21.1, 0.68],
+    "cover": "R",
+    "updated": true,
+    "setback": 1.24,
+    "left": true
+  },
+  "B031099": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [2.4, 0.48, 14.69, 0.67, 16.23, 0.0, 17.46, 0.02, 18.68, 0.55, 21.14, 0.6],
+    "updated": true,
+    "setback": 1.41,
+    "left": false
+  },
+  "B031100": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "rightWall": [18.06, 0.0, 18.37, 0.55, 20.21, 0.55],
+    "updated": true,
+    "setback": 1.59,
+    "left": true
+  },
+  "B031116": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "C",
+    "leftWall": [16.51, 0.0, 16.81, 0.71, 18.01, 0.71],
+    "rightWall": [16.51, 0.0, 16.81, 1.75, 18.01, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "updated": true,
+    "setback": 3.7,
+    "left": true
+  },
+  "B031117": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 1.46, 15.36, 1.57, 15.66, 0.0],
+    "cover": "A",
+    "chimney": true,
+    "setback": 3.69,
+    "left": false
+  },
+  "B031118": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 1.75, 2.7, 0.0, 6.86, 0.0, 7.16, 1.75, 16.09, 1.75],
+    "cover": "A",
+    "setback": 5.11,
+    "left": true
+  },
+  "B031119": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 1.96,
+    "left": false
+  },
+  "B031120": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [4.28, 0.18, 4.54, 0.73, 6.96, 0.73, 7.23, 0.0],
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.37,
+    "left": true
+  },
+  "B031121": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [15.89, 0.0, 16.19, 1.75, 16.79, 1.75],
+    "cover": "A",
+    "setback": 0.34,
+    "left": false
+  },
+  "B031122": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [13.85, 0.0, 14.14, 1.75, 15.02, 1.75],
+    "rightWall": [13.85, 0.0, 14.14, 0.51, 15.02, 0.51],
+    "cover": "A",
+    "setback": 2.18,
+    "left": true
+  },
+  "B031123": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [13.87, 0.0, 14.17, 1.75, 15.05, 1.75],
+    "rightWall": [13.87, 0.0, 14.17, 0.55, 15.05, 0.55],
+    "cover": "A",
+    "setback": 2.18,
+    "left": false
+  },
+  "B031124": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [15.47, 0.0, 15.77, 1.75, 16.37, 1.75],
+    "rightWall": [15.18, 0.0, 15.47, 0.86, 15.77, 0.86, 16.37, 0.86],
+    "cover": "A",
+    "updated": true,
+    "setback": 0.83,
+    "left": true
+  },
+  "B031125": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [16.78, 0.0, 17.08, 1.75, 17.97, 1.75],
+    "rightWall": [16.78, 0.0, 17.08, 1.26, 17.97, 1.26],
+    "cover": "A",
+    "setback": 2.8,
+    "left": false
+  },
+  "B031128": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [15.23, 0.0, 15.53, 1.75, 16.13, 1.75],
+    "cover": "A",
+    "setback": 1.79,
+    "left": true
+  },
+  "B031129": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [15.52, 0.0, 15.82, 1.75, 16.42, 1.75],
+    "cover": "A",
+    "setback": 1.7,
+    "left": false
+  },
+  "B031134": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.84, 6.72, 0.84, 7.65, 0.0, 9.5, 0.0, 10.43, 0.84, 20.62, 0.84],
+    "rightWall": [2.4, 0.99, 10.12, 0.99, 10.43, 0.0, 15.37, 0.0, 15.68, 1.1, 20.62, 1.1],
+    "cover": "R",
+    "updated": true,
+    "setback": 0.83,
+    "left": true
+  },
+  "B031135": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [15.9, 0.0, 16.2, 1.41, 17.4, 1.42],
+    "rightWall": [
+      2.4, 0.58, 9.6, 0.54, 11.1, 0.01, 12.9, 0.01, 14.1, 0.51, 16.2, 0.51, 16.5, 1.75, 17.4, 1.75
+    ],
+    "cover": "C",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031136": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.52, 9.82, 0.57, 11.31, 0.0, 13.09, 0.02, 13.98, 0.55, 16.35, 0.61, 16.65, 1.75, 17.25,
+      1.75
+    ],
+    "rightWall": [15.76, 0.0, 16.06, 1.22, 17.25, 1.21],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B031137": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [3.3, 0.0, 4.8, 1.09, 12.58, 1.09, 14.08, 0.41, 15.87, 0.41, 17.07, 1.06],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031151": { "floors": 3, "roof": "G", "finish": "M", "cover": "A", "setback": 0, "left": false },
+  "B031152": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "rightWall": [
+      2.4, 0.77, 7.85, 0.77, 9.0, 0.0, 10.72, 0.0, 11.59, 0.81, 12.16, 0.86, 12.45, 1.75, 14.46,
+      1.75
+    ],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B031154": { "floors": 2, "roof": "M", "finish": "M", "cover": "S", "setback": 0, "left": true },
+  "B031156": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "updated": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031163": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [14.71, 0.0, 15.0, 1.75, 15.88, 1.75],
+    "rightWall": [14.71, 0.0, 15.0, 1.08, 15.88, 1.08],
+    "cover": "A",
+    "setback": 4.47,
+    "left": false
+  },
+  "B031165": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [17.73, 0.0, 18.35, 0.55, 18.65, 1.75, 19.88, 1.75],
+    "rightWall": [2.4, 1.27, 3.01, 1.27, 3.32, 0.0],
+    "cover": "A",
+    "setback": 0.4,
+    "left": false
+  },
+  "B031166": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "R",
+    "setback": 0.44,
+    "left": true
+  },
+  "B031167": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [2.4, 1.1, 8.59, 1.1, 8.89, 0.0, 14.2, 0.0, 14.49, 1.75, 16.26, 1.75],
+    "rightWall": [14.2, 0.0, 14.49, 1.75, 16.26, 1.75],
+    "cover": "S",
+    "setback": 2.13,
+    "left": false
+  },
+  "B031168": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.32, 3.58, 0.32, 3.87, 0.0, 15.36, 0.0, 15.65, 1.75, 15.95, 1.75],
+    "rightWall": [2.69, 0.55, 2.99, 0.0, 15.36, 0.0, 15.95, 1.46],
+    "cover": "A",
+    "setback": 6,
+    "left": true
+  },
+  "B031169": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [15.87, 0.0, 16.17, 1.75, 17.37, 1.75],
+    "rightWall": [15.87, 0.0, 16.17, 0.79, 17.37, 0.79],
+    "cover": "A",
+    "updated": true,
+    "setback": 0.78,
+    "left": false
+  },
+  "B031170": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [16.29, 0.0, 16.59, 1.75, 17.8, 1.75],
+    "rightWall": [16.29, 0.0, 16.59, 0.81, 17.8, 0.81],
+    "cover": "A",
+    "setback": 0.01,
+    "left": true
+  },
+  "B031171": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [16.53, 0.0, 16.83, 1.75, 18.04, 1.75],
+    "rightWall": [16.53, 0.0, 16.83, 0.97, 18.04, 0.97],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B031172": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B031173": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [16.77, 0.0, 17.07, 1.75, 17.96, 1.75],
+    "rightWall": [16.77, 0.0, 17.07, 0.96, 17.96, 0.96],
+    "cover": "A",
+    "setback": 0.65,
+    "left": false
+  },
+  "B031174": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [16.76, 0.0, 17.06, 1.75, 17.96, 1.75],
+    "rightWall": [16.76, 0.0, 17.06, 0.6, 17.96, 0.6],
+    "cover": "A",
+    "setback": 0.73,
+    "left": true
+  },
+  "B031175": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [2.4, 0.0, 2.7, 1.75, 16.93, 1.75, 18.14, 1.75],
+    "rightWall": [16.63, 0.0, 16.93, 0.47, 18.14, 0.47],
+    "cover": "A",
+    "setback": 0.48,
+    "left": false
+  },
+  "B031176": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [16.92, 0.0, 17.22, 1.75, 18.13, 1.75],
+    "rightWall": [16.92, 0.0, 17.22, 1.05, 18.13, 1.05],
+    "cover": "A",
+    "setback": 0.13,
+    "left": true
+  },
+  "B031177": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "C",
+    "leftWall": [14.49, 0.0, 14.78, 1.75, 15.96, 1.75],
+    "rightWall": [2.4, 0.26, 5.05, 0.0, 5.35, 1.75, 15.96, 1.75],
+    "cover": "A",
+    "setback": 3.0,
+    "left": false
+  },
+  "B031178": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [14.2, 0.0, 14.49, 1.75, 15.67, 1.75],
+    "rightWall": [2.4, 0.24, 5.05, 0.0, 5.35, 1.75, 15.67, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 3.38,
+    "left": true
+  },
+  "B031179": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [14.32, 0.0, 14.62, 1.75, 16.11, 1.75],
+    "rightWall": [2.4, 0.34, 4.19, 0.34, 4.49, 0.0, 5.38, 0.0, 5.68, 1.75, 16.11, 1.72],
+    "cover": "A",
+    "weathered": true,
+    "setback": 3.35,
+    "left": false
+  },
+  "B031180": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [14.45, 0.0, 14.74, 1.75, 15.92, 1.75],
+    "rightWall": [5.04, 0.0, 5.34, 1.75, 15.92, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 3.2,
+    "left": true
+  },
+  "B031181": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [14.61, 0.0, 14.91, 1.75, 16.1, 1.75],
+    "rightWall": [5.38, 0.0, 5.68, 1.75, 16.1, 1.75],
+    "cover": "A",
+    "setback": 2.94,
+    "left": false
+  },
+  "B031182": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [14.74, 0.0, 15.03, 1.75, 16.2, 1.75],
+    "rightWall": [5.04, 0.0, 5.34, 1.75, 16.2, 1.75],
+    "cover": "A",
+    "setback": 3.06,
+    "left": true
+  },
+  "B031183": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [14.62, 0.0, 14.92, 1.75, 16.11, 1.75],
+    "rightWall": [4.78, 0.0, 5.08, 1.75, 16.11, 1.75],
+    "cover": "A",
+    "weathered": true,
+    "setback": 1.27,
+    "left": false
+  },
+  "B031184": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B031185": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031186": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "updated": true,
+    "setback": 0,
+    "left": true
+  },
+  "B031187": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "chimney": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031188": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [13.86, 0.0, 14.15, 1.75, 15.32, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031189": { "floors": 3, "roof": "F", "finish": "09", "setback": 0, "left": false },
+  "B031190": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.68, 7.97, 0.68, 8.26, 0.0, 10.9, 0.0, 12.66, 0.0, 12.95, 0.68, 15.29, 0.68],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031192": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "leftWall": [2.4, 0.66, 8.88, 0.65, 10.35, 0.01, 11.53, 0.05, 12.7, 0.66, 14.77, 0.66],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031193": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "F",
+    "cover": "S",
+    "chimney": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031194": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "leftWall": [
+      2.4, 0.45, 3.29, 0.0, 5.65, 0.0, 6.84, 0.58, 10.68, 0.58, 11.86, 0.0, 14.23, 0.0, 15.41, 0.63,
+      16.89, 0.63
+    ],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031195": { "floors": 3, "roof": "F", "finish": "09", "setback": 0, "left": false },
+  "B031197": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [16.79, 0.0, 17.1, 1.75, 19.55, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B031200": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [12.52, 0.0, 12.81, 0.78, 14.55, 0.78],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031201": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "cover": "A",
+    "setback": 1.7,
+    "left": false
+  },
+  "B031202": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [7.81, 0.0, 8.08, 1.48, 11.32, 1.48],
+    "rightWall": [7.81, 0.0, 8.08, 1.4, 11.32, 1.4],
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.95,
+    "left": true
+  },
+  "B031203": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [9.56, 0.0, 9.83, 1.75, 11.21, 1.75],
+    "cover": "A",
+    "setback": 0.29,
+    "left": false
+  },
+  "B031205": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "leftWall": [15.62, 0.0, 15.92, 1.75, 16.82, 1.75],
+    "rightWall": [5.7, 0.0, 6.0, 1.75, 16.82, 1.75],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031206": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [18.88, 0.0, 19.2, 0.66, 21.06, 0.66],
+    "rightWall": [19.2, 0.0, 19.51, 0.92, 21.06, 0.92],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031208": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [2.4, 1.04, 4.15, 1.04, 4.4, 0.0],
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.95,
+    "left": true
+  },
+  "B031210": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [4.75, 0.0, 5.01, 1.75, 9.97, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.99,
+    "left": true
+  },
+  "B031211": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "P",
+    "rightWall": [2.4, 1.1, 4.5, 1.1, 4.76, 0.0],
+    "cover": "A",
+    "weathered": true,
+    "setback": 2.31,
+    "left": false
+  },
+  "B031212": { "floors": 3, "roof": "H", "finish": "M", "cover": "A", "setback": 0, "left": true },
+  "B031213": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 0.45,
+    "left": false
+  },
+  "B031215": {
+    "floors": 2,
+    "roof": "M",
+    "finish": "F",
+    "leftWall": [12.38, 0.0, 12.66, 1.75, 13.52, 1.75],
+    "rightWall": [12.66, 0.0, 12.95, 1.75, 13.52, 1.75],
+    "cover": "C",
+    "setback": 0,
+    "left": false
+  },
+  "B031217": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [15.66, 0.0, 15.96, 0.62, 17.17, 0.62],
+    "rightWall": [
+      2.7, 0.0, 3.91, 0.78, 7.82, 0.78, 9.03, 0.04, 10.84, 0.04, 12.04, 0.78, 15.36, 0.78, 15.66,
+      1.61, 17.17, 1.61
+    ],
+    "cover": "R",
+    "setback": 0,
+    "left": false
+  },
+  "B031219": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "rightWall": [15.68, 0.09, 15.98, 0.57, 17.49, 0.58],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031220": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.64, 6.76, 0.64, 8.51, 0.0, 9.96, 0.04, 11.41, 0.64, 15.19, 0.64],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B031221": { "floors": 3, "roof": "F", "finish": "M", "cover": "C", "setback": 0, "left": false },
+  "B031223": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [6.24, 0.0, 6.54, 1.75, 15.7, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B031224": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 1.44, 8.05, 1.44, 9.47, 0.01, 11.73, 0.0, 13.14, 1.29],
+    "rightWall": [9.75, 0.0, 10.03, 1.75, 13.14, 1.75],
+    "cover": "A",
+    "setback": 0.6,
+    "left": true
+  },
+  "B031233": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "leftWall": [
+      2.4, 0.88, 8.72, 0.74, 9.92, 0.07, 11.73, 0.0, 13.23, 0.69, 16.84, 0.61, 17.14, 1.75, 18.65,
+      1.75
+    ],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031234": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 0.75, 8.73, 0.75, 9.03, 0.0, 13.26, 0.0, 13.56, 0.75, 18.98, 0.75],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031235": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [15.19, 0.0, 15.49, 1.75, 16.09, 1.75],
+    "rightWall": [15.19, 0.0, 15.49, 0.91, 16.09, 0.91],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.38,
+    "left": false
+  },
+  "B031236": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 4.8,
+    "left": true
+  },
+  "B031237": { "floors": 2, "roof": "G", "finish": "W", "cover": "A", "setback": 6, "left": false },
+  "B031240": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "cover": "A",
+    "updated": true,
+    "setback": 3.39,
+    "left": true
+  },
+  "B031241": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [16.83, 0.0, 17.13, 1.75, 18.33, 1.75],
+    "cover": "A",
+    "setback": 2.91,
+    "left": false
+  },
+  "B031242": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [14.77, 0.0, 15.06, 0.6],
+    "rightWall": [14.48, 0.0, 14.77, 1.75, 15.36, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.31,
+    "left": true
+  },
+  "B031243": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "chimney": true,
+    "setback": 3.1,
+    "left": false
+  },
+  "B031244": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "cover": "A",
+    "chimney": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031245": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [
+      2.4, 0.6, 4.17, 0.6, 4.46, 0.0, 11.82, 0.0, 12.12, 0.64, 15.06, 0.64, 15.36, 1.33, 16.24, 1.33
+    ],
+    "rightWall": [15.36, 0.0, 15.65, 1.75, 16.24, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 0.75,
+    "left": false
+  },
+  "B031246": {
+    "floors": 2,
+    "roof": "L",
+    "finish": "C",
+    "cover": "A",
+    "setback": 4.11,
+    "left": true
+  },
+  "B031250": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [15.42, 0.0, 15.72, 0.64, 16.9, 0.64],
+    "rightWall": [15.13, 0.0, 15.42, 1.75, 16.9, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.72,
+    "left": true
+  },
+  "B031252": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [15.06, 0.0, 15.35, 0.57, 16.53, 0.57],
+    "rightWall": [15.06, 0.0, 15.35, 1.75, 16.53, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.15,
+    "left": true
+  },
+  "B031253": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [15.34, 0.0, 15.64, 0.62, 16.84, 0.62],
+    "rightWall": [15.34, 0.0, 15.64, 1.75, 16.84, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.8,
+    "left": false
+  },
+  "B031254": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [10.32, 0.0, 10.59, 1.75, 11.41, 1.75],
+    "cover": "A",
+    "setback": 4.56,
+    "left": true
+  },
+  "B031257": { "floors": 3, "roof": "G", "finish": "W", "cover": "S", "setback": 0, "left": false },
+  "B031259": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [2.4, 0.79, 9.35, 0.79, 9.66, 0.0, 14.8, 0.0, 15.1, 0.72, 18.42, 0.72],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B031260": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [14.63, 0.0, 14.92, 1.1, 15.82, 1.1],
+    "rightWall": [14.63, 0.0, 14.92, 1.75, 15.82, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031261": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [16.53, 0.0, 16.83, 0.88, 17.73, 0.88],
+    "rightWall": [16.53, 0.0, 16.83, 1.75, 17.73, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031262": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 1.75, 2.7, 1.75, 3.0, 0.0],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031263": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [16.51, 0.0, 16.81, 1.12, 18.31, 1.12],
+    "rightWall": [16.51, 0.0, 16.81, 1.15, 18.31, 1.15],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B031264": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [15.65, 0.0, 15.95, 0.73, 17.16, 0.73],
+    "rightWall": [15.65, 0.0, 15.95, 1.75, 17.16, 1.75],
+    "cover": "A",
+    "setback": 1.83,
+    "left": true,
+    "porch": "recessed",
+    "paint": 7689034
+  },
+  "B031266": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [12.91, 0.0, 13.2, 1.75, 14.07, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031267": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "P",
+    "leftWall": [2.4, 0.69, 5.04, 0.61, 5.93, 0.01, 7.69, 0.0, 8.86, 0.4, 15.62, 0.27],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0.58,
+    "left": false
+  },
+  "B031268": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.77, 8.37, 0.77, 9.87, 0.0, 11.66, 0.0, 12.85, 0.69, 14.94, 0.71, 15.24, 1.24, 16.74,
+      1.24
+    ],
+    "rightWall": [14.94, 0.0, 15.24, 1.75, 16.74, 1.75],
+    "cover": "S",
+    "setback": 0.62,
+    "left": true
+  },
+  "B031269": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.63, 5.08, 0.56, 5.97, 0.05, 7.46, 0.0, 8.95, 0.45, 15.5, 0.37, 15.8, 0.92, 17.58, 0.9
+    ],
+    "rightWall": [15.8, 0.0, 16.09, 1.75, 17.58, 1.75],
+    "cover": "S",
+    "setback": 0.4,
+    "left": false
+  },
+  "B031270": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [
+      2.4, 0.62, 5.45, 0.62, 6.67, 0.02, 8.19, 0.0, 9.72, 0.62, 17.04, 0.77, 18.87, 0.77
+    ],
+    "rightWall": [16.73, 0.0, 17.04, 1.75, 18.87, 1.75],
+    "cover": "S",
+    "setback": 0.75,
+    "left": true
+  },
+  "B031271": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [
+      2.4, 0.56, 8.97, 0.56, 10.46, 0.0, 11.95, 0.0, 13.74, 0.63, 15.83, 0.63, 16.13, 1.02, 17.03,
+      1.02
+    ],
+    "rightWall": [15.83, 0.0, 16.13, 1.75, 17.03, 1.75],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0.68,
+    "left": false
+  },
+  "B031272": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [16.49, 0.0, 16.79, 1.75, 18.29, 1.75],
+    "rightWall": [16.49, 0.08, 16.79, 1.75, 18.29, 1.75],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031274": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [
+      2.4, 1.75, 5.87, 1.75, 6.5, 0.01, 12.82, 0.11, 13.13, 1.75, 20.4, 1.75, 21.03, 1.39, 23.87,
+      1.75
+    ],
+    "cover": "R",
+    "setback": 0.11,
+    "left": true
+  },
+  "B031276": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "setback": 0.87,
+    "left": true
+  },
+  "B031277": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "09",
+    "leftWall": [2.4, 1.06, 5.88, 1.06, 6.17, 0.0],
+    "rightWall": [9.94, 0.0, 10.23, 1.75, 14.58, 1.75],
+    "cover": "S",
+    "chimney": true,
+    "updated": true,
+    "setback": 4.81,
+    "left": false
+  },
+  "B031279": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [14.61, 0.0, 14.9, 0.38, 16.09, 0.38, 16.69, 1.75, 17.28, 1.75],
+    "rightWall": [14.61, 0.01, 14.9, 1.75, 17.28, 1.75],
+    "cover": "A",
+    "setback": 1.35,
+    "left": false
+  },
+  "B031280": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 1.4, 12.22, 1.4, 12.54, 0.0, 16.02, 0.0, 16.34, 1.75, 27.42, 1.75],
+    "cover": "A",
+    "setback": 1.24,
+    "left": true
+  },
+  "B031281": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "rightWall": [2.4, 0.83, 3.29, 0.83, 3.59, 0.0, 10.4, 0.0, 10.7, 0.93, 16.33, 0.93],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.74,
+    "left": false
+  },
+  "B031283": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [
+      2.4, 1.75, 2.7, 1.75, 3.0, 0.0, 10.54, 0.0, 10.84, 1.3, 13.25, 1.3, 13.85, 1.75, 18.37, 1.75
+    ],
+    "rightWall": [14.45, 0.0, 14.76, 0.45, 15.96, 0.45, 16.26, 1.75, 18.37, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.65,
+    "left": false
+  },
+  "B031286": {
+    "floors": 2,
+    "roof": "M",
+    "finish": "F",
+    "leftWall": [11.36, 0.0, 11.66, 1.43, 12.28, 1.75, 20.0, 1.75],
+    "rightWall": [11.97, 0.0, 12.28, 0.53, 15.68, 0.59, 20.0, 0.59],
+    "cover": "S",
+    "setback": 2.43,
+    "left": true
+  },
+  "B031288": {
+    "floors": 2,
+    "roof": "M",
+    "finish": "W",
+    "leftWall": [11.7, 0.0, 12.01, 1.39, 12.94, 1.39, 13.25, 1.75, 21.93, 1.75],
+    "rightWall": [12.63, 0.0, 12.94, 0.75, 21.93, 0.65],
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.34,
+    "left": true
+  },
+  "B031289": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [6.95, 0.0, 7.25, 1.44, 11.8, 1.44, 12.1, 1.75, 19.08, 1.75],
+    "rightWall": [7.25, 0.0, 7.56, 1.05, 19.08, 1.32],
+    "cover": "S",
+    "chimney": true,
+    "weathered": true,
+    "setback": 2.98,
+    "left": false
+  },
+  "B031290": {
+    "floors": 2,
+    "roof": "M",
+    "finish": "F",
+    "leftWall": [
+      2.4, 1.75, 3.26, 1.75, 3.55, 1.05, 6.71, 1.05, 7.86, 0.0, 9.88, 0.0, 11.03, 0.99, 13.62, 0.99
+    ],
+    "rightWall": [2.4, 0.77, 5.28, 0.77, 5.56, 0.0],
+    "cover": "S",
+    "setback": 4.8,
+    "left": true
+  },
+  "B031291": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 1.75, 9.3, 1.75, 9.59, 0.0],
+    "cover": "A",
+    "chimney": true,
+    "setback": 6,
+    "left": false
+  },
+  "B031292": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [
+      2.4, 0.51, 7.94, 0.55, 8.25, 0.0, 12.56, 0.0, 12.87, 0.77, 15.02, 0.78, 15.33, 1.75, 21.79,
+      1.75
+    ],
+    "cover": "A",
+    "chimney": true,
+    "setback": 4.81,
+    "left": true
+  },
+  "B031294": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "P",
+    "rightWall": [2.4, 0.68, 4.84, 0.66, 6.06, 0.0, 7.89, 0.0, 9.12, 0.55, 19.19, 0.49],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0,
+    "left": true
+  },
+  "B031295": {
+    "floors": 2,
+    "roof": "L",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.42, 6.6, 0.51, 7.5, 0.0, 9.3, 0.0, 10.8, 0.59, 11.1, 1.69, 14.4, 1.75, 14.7, 0.6,
+      16.19, 0.63, 16.49, 1.75, 17.39, 1.75
+    ],
+    "rightWall": [14.7, 0.0, 14.99, 1.75, 17.39, 1.75],
+    "cover": "S",
+    "setback": 0,
+    "left": false
+  },
+  "B031298": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "F",
+    "rightWall": [16.94, 0.0, 17.24, 1.75, 19.36, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.96,
+    "left": true
+  },
+  "B031299": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "leftWall": [5.01, 0.0, 5.3, 1.06, 7.63, 1.06, 7.92, 1.75, 14.6, 1.75],
+    "rightWall": [
+      2.4, 0.37, 2.98, 0.0, 4.43, 0.0, 5.01, 0.53, 6.47, 0.53, 7.63, 0.07, 9.95, 0.45, 14.02, 0.45,
+      14.31, 1.75, 14.6, 1.75
+    ],
+    "cover": "R",
+    "setback": 3.77,
+    "left": false
+  },
+  "B031300": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [3.44, 0.0, 3.7, 0.66, 5.0, 0.66, 5.26, 1.15, 7.86, 0.75, 9.43, 1.43],
+    "cover": "A",
+    "chimney": true,
+    "updated": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031301": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "10",
+    "rightWall": [2.4, 0.51, 5.32, 0.56, 6.49, 0.0, 7.96, 0.0, 9.12, 0.62, 14.68, 0.72],
+    "setback": 1.02,
+    "left": false
+  },
+  "B031302": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [18.15, 0.0, 18.46, 1.75, 20.62, 1.75],
+    "rightWall": [
+      2.4, 0.72, 9.2, 0.72, 9.5, 0.0, 14.14, 0.0, 14.45, 0.92, 18.46, 1.03, 20.62, 1.03
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.77,
+    "left": true
+  },
+  "B031303": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "W",
+    "cover": "A",
+    "updated": true,
+    "setback": 2.54,
+    "left": false
+  },
+  "B031304": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [15.91, 0.09, 16.22, 1.75, 17.72, 1.75],
+    "rightWall": [15.61, 0.01, 15.91, 1.73, 17.72, 1.73],
+    "cover": "A",
+    "setback": 2.51,
+    "left": true
+  },
+  "B031306": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [15.43, 0.0, 15.73, 1.75, 16.62, 1.75],
+    "rightWall": [15.43, 0.0, 15.73, 0.93, 16.32, 0.93, 16.62, 0.93],
+    "cover": "A",
+    "setback": 2.43,
+    "left": true
+  },
+  "B031308": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [16.13, 0.0, 16.43, 1.05, 17.62, 1.05],
+    "rightWall": [16.13, 0.0, 16.43, 1.75, 17.62, 1.75],
+    "cover": "A",
+    "setback": 2.17,
+    "left": true
+  },
+  "B031310": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "C",
+    "leftWall": [16.39, 0.0, 16.69, 0.61, 17.91, 0.61],
+    "rightWall": [16.39, 0.0, 16.69, 1.75, 17.91, 1.75],
+    "cover": "A",
+    "setback": 1.84,
+    "left": true
+  },
+  "B031311": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [16.53, 0.0, 16.83, 1.75, 18.03, 1.75],
+    "rightWall": [16.53, 0.0, 16.83, 0.79, 18.03, 0.79],
+    "cover": "A",
+    "setback": 0.43,
+    "left": false
+  },
+  "B031312": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [15.97, 0.0, 16.27, 0.92, 16.58, 0.92, 17.18, 0.92],
+    "rightWall": [15.67, 0.0, 15.97, 0.86, 17.18, 0.86],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.66,
+    "left": true
+  },
+  "B031313": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [16.12, 0.0, 16.42, 1.75, 17.62, 1.75],
+    "rightWall": [16.12, 0.0, 16.42, 0.72, 17.62, 0.72],
+    "cover": "A",
+    "setback": 1.4,
+    "left": false
+  },
+  "B031314": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "chimney": true,
+    "setback": 3.94,
+    "left": true
+  },
+  "B031315": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [16.51, 0.0, 16.81, 1.75, 18.01, 1.75],
+    "rightWall": [16.51, 0.0, 16.81, 1.2, 18.01, 1.2],
+    "cover": "A",
+    "setback": 1.44,
+    "left": false
+  },
+  "B031316": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [16.54, 0.0, 16.84, 1.75, 18.04, 1.75],
+    "rightWall": [16.54, 0.0, 16.84, 0.89, 18.04, 0.89],
+    "cover": "A",
+    "setback": 1.15,
+    "left": true
+  },
+  "B031317": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [15.6, 0.0, 15.9, 1.75, 17.4, 1.75],
+    "rightWall": [15.6, 0.0, 15.9, 0.98, 17.4, 0.98],
+    "cover": "A",
+    "setback": 2.21,
+    "left": false
+  },
+  "B031318": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [2.4, 0.75, 8.86, 0.75, 10.62, 0.0, 12.09, 0.0, 13.26, 0.65, 15.9, 0.65],
+    "cover": "A",
+    "setback": 2.71,
+    "left": true
+  },
+  "B031319": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "cover": "S",
+    "updated": true,
+    "setback": 4.05,
+    "left": false
+  },
+  "B031320": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [14.12, 0.0, 14.41, 1.75, 15.29, 1.75],
+    "rightWall": [2.4, 1.23, 7.97, 1.23, 8.26, 0.0, 13.82, 0.0, 14.12, 0.51, 15.29, 0.51],
+    "cover": "A",
+    "setback": 6,
+    "left": true
+  },
+  "B031321": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "C",
+    "leftWall": [13.95, 0.0, 14.25, 1.75, 15.73, 1.75],
+    "rightWall": [2.4, 1.06, 4.18, 1.06, 8.03, 1.06, 8.33, 0.0],
+    "cover": "A",
+    "updated": true,
+    "setback": 4.3,
+    "left": false
+  },
+  "B031322": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.84, 8.94, 0.84, 9.23, 0.0, 13.99, 0.0, 14.29, 0.85, 16.66, 0.84],
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.68,
+    "left": true
+  },
+  "B031323": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [17.19, 0.0, 17.79, 1.72, 18.09, 1.75],
+    "rightWall": [2.4, 0.43, 10.85, 1.75, 18.09, 1.75],
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031324": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "leftWall": [7.42, 0.0, 7.72, 1.64, 9.49, 1.75, 15.4, 1.75],
+    "rightWall": [
+      2.4, 0.62, 5.06, 0.62, 5.36, 0.0, 9.79, 0.0, 10.08, 0.71, 13.63, 0.71, 13.93, 1.75, 15.4, 1.75
+    ],
+    "setback": 0.08,
+    "left": true
+  },
+  "B031325": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [
+      2.4, 0.68, 4.57, 0.68, 4.88, 0.0, 9.83, 0.0, 10.14, 0.74, 13.24, 0.74, 13.55, 0.14, 18.5,
+      0.14, 18.81, 0.77, 20.36, 0.77
+    ],
+    "cover": "A",
+    "setback": 0.07,
+    "left": false
+  },
+  "B031326": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "M",
+    "leftWall": [10.83, 0.0, 11.12, 1.75, 14.61, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 5.47,
+    "left": true
+  },
+  "B031327": {
+    "floors": 3,
+    "roof": "M",
+    "finish": "M",
+    "leftWall": [12.89, 0.0, 13.18, 1.75, 14.64, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 5.01,
+    "left": false
+  },
+  "B031329": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [
+      2.4, 0.65, 9.02, 0.61, 10.23, 0.04, 12.03, 0.0, 13.23, 0.61, 15.64, 0.59, 15.94, 1.05, 17.75,
+      1.04
+    ],
+    "cover": "A",
+    "setback": 1.71,
+    "left": false
+  },
+  "B031330": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [15.81, 0.0, 16.11, 0.81, 18.25, 0.81],
+    "rightWall": [
+      2.7, 0.78, 3.01, 1.65, 7.89, 1.65, 8.19, 0.0, 9.1, 0.0, 9.41, 1.18, 15.5, 1.18, 16.42, 1.75,
+      18.25, 1.75
+    ],
+    "cover": "A",
+    "setback": 1.72,
+    "left": true
+  },
+  "B031331": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [16.23, 0.0, 16.53, 1.75, 18.03, 1.75],
+    "rightWall": [16.23, 0.0, 16.53, 1.45, 17.13, 1.45, 18.03, 1.45],
+    "cover": "A",
+    "setback": 1.15,
+    "left": false
+  },
+  "B031332": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [16.01, 0.0, 16.31, 1.75, 17.83, 1.75],
+    "rightWall": [16.01, 0.0, 16.31, 1.51, 17.83, 1.51],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.23,
+    "left": true
+  },
+  "B031333": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [17.26, 0.0, 17.56, 0.88, 18.47, 0.88],
+    "rightWall": [16.96, 0.0, 17.26, 0.83, 18.47, 0.83],
+    "cover": "A",
+    "setback": 1.34,
+    "left": false
+  },
+  "B031334": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 1.49, 6.9, 1.49, 7.2, 0.1],
+    "rightWall": [8.4, 0.0, 8.7, 1.17, 10.2, 1.17, 10.5, 1.51, 16.5, 1.51],
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.42,
+    "left": true
+  },
+  "B031335": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [8.58, 0.0, 8.88, 1.2, 10.35, 1.2, 10.64, 1.66, 16.53, 1.66],
+    "rightWall": [2.4, 1.57, 7.11, 1.57, 7.4, 0.11, 8.29, 0.0],
+    "cover": "A",
+    "chimney": true,
+    "setback": 2.29,
+    "left": false
+  },
+  "B031336": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [10.71, 0.0, 11.94, 0.19, 12.25, 1.7, 17.17, 1.75, 21.17, 1.69],
+    "rightWall": [2.4, 1.75, 9.48, 1.75, 9.79, 0.34, 10.71, 0.0, 21.17, 0.28],
+    "cover": "A",
+    "chimney": true,
+    "updated": true,
+    "setback": 2.5,
+    "left": true
+  },
+  "B031337": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [15.96, 0.0, 16.26, 1.75, 17.77, 1.75],
+    "rightWall": [15.96, 0.0, 16.26, 1.75, 17.77, 1.75],
+    "cover": "A",
+    "setback": 3.05,
+    "left": false
+  },
+  "B031338": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "rightWall": [2.4, 0.41, 11.41, 0.01, 11.99, 0.99, 13.44, 0.93, 13.73, 1.75, 14.89, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.46,
+    "left": true
+  },
+  "B031339": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031340": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "cover": "A",
+    "setback": 0.7,
+    "left": true
+  },
+  "B031341": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 0.89,
+    "left": false
+  },
+  "B031342": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.79, 9.01, 0.79, 9.31, 0.0, 13.81, 0.0, 14.12, 0.78, 16.52, 0.78],
+    "cover": "A",
+    "setback": 0.26,
+    "left": true
+  },
+  "B031343": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 0.65,
+    "left": false
+  },
+  "B031344": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "C",
+    "cover": "A",
+    "updated": true,
+    "setback": 1.69,
+    "left": true
+  },
+  "B031345": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "leftWall": [11.92, 1.67, 12.54, 0.03, 17.45, 0.83, 17.76, 1.75, 19.6, 1.75],
+    "rightWall": [
+      2.4, 1.75, 3.94, 1.75, 4.24, 0.59, 7.62, 0.04, 8.24, 1.45, 16.22, 0.16, 16.84, 0.62, 18.99,
+      0.27, 19.6, 1.75
+    ],
+    "cover": "A",
+    "setback": 1.02,
+    "left": false
+  },
+  "B031347": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "A",
+    "cover": "A",
+    "setback": 1.8,
+    "left": false
+  },
+  "B031349": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 2.83,
+    "left": false
+  },
+  "B031350": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "cover": "A",
+    "setback": 3.55,
+    "left": true
+  },
+  "B031351": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "chimney": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031353": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [17.78, 0.0, 18.08, 1.75, 18.38, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031354": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [14.63, 0.0, 14.93, 1.75, 16.12, 1.75],
+    "rightWall": [14.63, 0.0, 14.93, 0.82, 16.12, 0.82],
+    "cover": "A",
+    "setback": 3.54,
+    "left": true,
+    "porch": "plain",
+    "shutters": true
+  },
+  "B031355": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [13.31, 0.0, 13.6, 1.75, 15.96, 1.75],
+    "rightWall": [13.31, 0.0, 13.6, 0.72, 15.96, 0.72],
+    "cover": "A",
+    "setback": 6,
+    "left": false,
+    "porch": "plain",
+    "shutters": true
+  },
+  "B031356": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [16.46, 0.0, 16.76, 1.75, 17.96, 1.75],
+    "cover": "A",
+    "setback": 2.22,
+    "left": true,
+    "porch": "open",
+    "paint": 10004618
+  },
+  "B031357": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "rightWall": [16.71, 0.14, 17.02, 1.75, 18.23, 1.75],
+    "cover": "A",
+    "setback": 1.99,
+    "left": false
+  },
+  "B031358": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [16.76, 0.0, 17.05, 1.75, 17.95, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.93,
+    "left": true
+  },
+  "B031367": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [16.62, 0.0, 16.92, 1.75, 18.13, 1.75],
+    "rightWall": [16.62, 0.0, 16.92, 1.27, 18.13, 1.27],
+    "cover": "R",
+    "updated": true,
+    "setback": 2.6,
+    "left": false
+  },
+  "B031368": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [16.55, 0.0, 16.86, 1.75, 19.32, 1.75],
+    "rightWall": [16.55, 0.0, 16.86, 1.36, 19.32, 1.36],
+    "cover": "A",
+    "setback": 1.7,
+    "left": true
+  },
+  "B031369": { "floors": 2, "roof": "H", "finish": "W", "cover": "A", "setback": 0, "left": false },
+  "B031370": {
+    "floors": 2,
+    "roof": "L",
+    "finish": "W",
+    "cover": "S",
+    "updated": true,
+    "setback": 0.32,
+    "left": true
+  },
+  "B031372": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [9.61, 0.5, 9.89, 1.75, 11.27, 1.75],
+    "cover": "R",
+    "updated": true,
+    "setback": 3.41,
+    "left": true
+  },
+  "B031373": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [11.69, 0.0, 11.97, 1.75, 13.1, 1.75],
+    "rightWall": [11.13, 0.0, 11.41, 1.75, 13.1, 1.75],
+    "cover": "R",
+    "chimney": true,
+    "setback": 0.6,
+    "left": false,
+    "garage": true,
+    "paint": 10859155
+  },
+  "B031374": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [11.48, 0.0, 11.77, 1.75, 13.19, 1.75],
+    "rightWall": [10.92, 0.0, 11.2, 1.75, 13.19, 1.75],
+    "cover": "R",
+    "chimney": true,
+    "setback": 0.6,
+    "left": false,
+    "garage": true,
+    "paint": 12695445
+  },
+  "B031375": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [
+      2.4, 1.67, 9.64, 1.41, 9.94, 0.1, 12.66, 0.01, 12.96, 1.3, 16.88, 1.16, 17.18, 1.75
+    ],
+    "cover": "R",
+    "chimney": true,
+    "updated": true,
+    "setback": 6,
+    "left": false
+  },
+  "B031376": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [8.63, 0.0, 8.9, 1.75, 11.07, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031377": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [
+      2.4, 1.75, 3.36, 1.75, 8.15, 0.0, 8.79, 1.4, 9.75, 1.06, 10.07, 1.75, 18.37, 1.75, 22.21,
+      0.01, 22.85, 1.07, 24.12, 0.45, 24.76, 1.74, 26.36, 1.45, 26.68, 1.75, 29.55, 1.75
+    ],
+    "rightWall": [
+      2.4, 1.75, 3.36, 1.65, 4.0, 0.59, 6.87, 1.63, 7.51, 0.07, 11.98, 1.69, 13.58, 1.75, 14.54,
+      0.03, 19.01, 1.75, 21.57, 1.75, 22.21, 0.38, 26.04, 1.75, 29.55, 1.75
+    ],
+    "cover": "A",
+    "updated": true,
+    "setback": 3.15,
+    "left": false
+  },
+  "B031378": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [7.99, 0.0, 8.25, 1.75, 9.01, 1.75],
+    "rightWall": [7.99, 0.0, 8.25, 1.75, 9.01, 1.75],
+    "cover": "A",
+    "setback": 5.13,
+    "left": true
+  },
+  "B031382": {
+    "floors": 3,
+    "roof": "L",
+    "finish": "W",
+    "cover": "A",
+    "setback": 2.19,
+    "left": true
+  },
+  "B031383": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [2.4, 0.98, 5.32, 0.98, 5.61, 0.0, 14.67, 0.0, 14.97, 0.57, 15.84, 0.57],
+    "rightWall": [14.97, 0.0, 15.26, 0.48, 15.84, 0.48],
+    "cover": "A",
+    "updated": true,
+    "setback": 1.51,
+    "left": false
+  },
+  "B031384": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "rightWall": [2.4, 0.75, 5.69, 0.85, 5.99, 0.0, 14.95, 0.28, 15.25, 0.86, 16.74, 0.91],
+    "cover": "A",
+    "setback": 1.43,
+    "left": true
+  },
+  "B031385": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "M",
+    "leftWall": [2.4, 0.68, 5.27, 0.68, 5.56, 0.0, 9.58, 0.0, 9.86, 0.61, 13.88, 0.61],
+    "rightWall": [2.4, 1.01, 6.99, 1.01, 7.28, 0.0],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031386": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [12.26, 0.0, 12.54, 1.75, 13.39, 1.75],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031387": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 0.22,
+    "left": false
+  },
+  "B031388": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "setback": 0.54,
+    "left": true
+  },
+  "B031389": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "P",
+    "cover": "S",
+    "weathered": true,
+    "setback": 0.93,
+    "left": false
+  },
+  "B031390": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "W",
+    "rightWall": [13.93, 0.0, 14.23, 0.49, 15.71, 0.49],
+    "cover": "A",
+    "setback": 2.64,
+    "left": true
+  },
+  "B031391": {
+    "floors": 2,
+    "roof": "H",
+    "finish": "A",
+    "leftWall": [5.32, 0.0, 5.61, 1.25, 14.67, 1.25, 14.96, 1.75, 15.84, 1.75],
+    "rightWall": [14.67, 0.0, 14.96, 1.62, 15.84, 1.62],
+    "cover": "A",
+    "chimney": true,
+    "weathered": true,
+    "updated": true,
+    "setback": 2.64,
+    "left": false
+  },
+  "B031393": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [10.25, 0.0, 10.54, 1.75, 15.48, 1.75],
+    "cover": "A",
+    "weathered": true,
+    "setback": 1.33,
+    "left": false
+  },
+  "B031401": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.7, 0.0, 3.0, 0.35, 16.39, 0.35, 16.69, 1.75, 16.99, 1.75],
+    "rightWall": [16.39, 0.0, 16.99, 1.02],
+    "cover": "C",
+    "setback": 6,
+    "left": false
+  },
+  "B031405": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [
+      2.4, 0.65, 3.73, 0.64, 3.99, 1.18, 4.26, 1.17, 4.52, 0.03, 7.45, 0.0, 7.71, 1.41, 10.63, 1.38
+    ],
+    "cover": "R",
+    "setback": 0,
+    "left": false
+  },
+  "B031406": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 1.11, 4.26, 1.12, 4.53, 0.0, 7.71, 0.03, 7.98, 1.16, 10.64, 1.18],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031407": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [2.4, 1.57, 4.28, 1.52, 4.55, 0.09, 7.49, 0.01, 8.03, 1.42, 10.98, 1.34],
+    "cover": "R",
+    "setback": 0,
+    "left": false
+  },
+  "B031410": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 0.96, 3.75, 0.95, 4.28, 1.29, 4.55, 0.0, 7.51, 0.01, 7.78, 1.3, 10.74, 1.31],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031412": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [7.32, 0.01, 7.59, 1.26, 11.42, 1.02],
+    "rightWall": [2.4, 1.12, 4.86, 1.27, 5.13, 0.0, 7.87, 0.17, 8.14, 1.46, 11.42, 1.67],
+    "cover": "A",
+    "setback": 0.5,
+    "left": true
+  },
+  "B031413": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 0.51, 4.04, 0.51, 4.87, 1.0, 5.14, 0.0, 7.88, 0.0, 8.16, 1.04, 11.17, 1.04],
+    "rightWall": [2.4, 1.16, 4.87, 1.16, 5.14, 0.0, 7.88, 0.0, 8.16, 1.23, 11.17, 1.23],
+    "cover": "A",
+    "setback": 1.07,
+    "left": false
+  },
+  "B031414": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [4.61, 0.8, 4.89, 0.0, 7.93, 0.0, 8.21, 0.96, 11.25, 0.96],
+    "rightWall": [2.4, 1.11, 4.61, 1.11, 4.89, 0.0, 7.93, 0.0, 8.21, 1.07, 11.25, 1.07],
+    "cover": "A",
+    "setback": 1.3,
+    "left": true
+  },
+  "B031415": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 0.58, 4.03, 0.58, 4.84, 1.21, 5.12, 0.0, 8.1, 0.0, 8.38, 1.04, 11.36, 1.03],
+    "rightWall": [2.4, 1.17, 4.84, 1.18, 5.12, 0.0, 8.1, 0.0, 8.38, 1.18, 11.36, 1.18],
+    "cover": "A",
+    "setback": 0.41,
+    "left": false
+  },
+  "B031416": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [11.3, 0.0, 11.57, 1.75],
+    "rightWall": [2.4, 1.07, 4.9, 1.14, 5.18, 0.0, 8.24, 0.08, 8.52, 1.29, 11.57, 1.37],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031417": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 0.92, 3.49, 0.89, 4.03, 1.44, 4.3, 0.08, 7.3, 0.01, 7.84, 1.19, 10.56, 1.12],
+    "cover": "R",
+    "setback": 0.77,
+    "left": false
+  },
+  "B031418": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.82, 9.59, 0.94, 11.09, 0.0, 12.59, 0.01, 15.88, 1.75, 16.48, 1.75],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031421": {
+    "floors": 2,
+    "roof": "M",
+    "finish": "A",
+    "leftWall": [
+      2.4, 1.75, 9.5, 1.75, 9.81, 1.03, 10.42, 1.02, 11.35, 0.01, 13.51, 0.0, 14.44, 1.0, 19.99,
+      0.98, 20.3, 1.75, 20.61, 1.75
+    ],
+    "rightWall": [19.99, 0.0, 20.3, 1.75, 20.61, 1.75],
+    "cover": "S",
+    "chimney": true,
+    "setback": 5.33,
+    "left": false
+  },
+  "B031422": {
+    "floors": 2,
+    "roof": "M",
+    "finish": "A",
+    "leftWall": [20.02, 0.0, 20.33, 1.75, 20.64, 1.75],
+    "rightWall": [
+      2.4, 1.75, 9.82, 1.75, 10.13, 1.02, 11.37, 0.0, 13.22, 0.01, 14.15, 0.96, 20.02, 0.99, 20.33,
+      1.75, 20.64, 1.75
+    ],
+    "cover": "A",
+    "chimney": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031427": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.92, 2.69, 0.92, 2.98, 0.0, 6.45, 0.0, 6.74, 0.98, 13.09, 0.98, 13.38, 1.75, 13.67, 1.75
+    ],
+    "rightWall": [13.09, 0.0, 13.38, 1.75, 13.67, 1.75],
+    "cover": "R",
+    "setback": 1.63,
+    "left": false
+  },
+  "B031428": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [13.3, 0.0, 13.59, 0.46],
+    "rightWall": [13.3, 0.0, 13.87, 0.98],
+    "cover": "R",
+    "setback": 1.62,
+    "left": true
+  },
+  "B031434": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [2.4, 1.47, 4.57, 1.51, 5.12, 0.0, 7.29, 0.04, 7.56, 1.75, 11.63, 1.57],
+    "cover": "R",
+    "setback": 2.04,
+    "left": true
+  },
+  "B031435": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 1.54, 3.52, 1.52, 3.8, 0.18, 8.27, 0.0, 8.55, 1.75, 12.18, 1.53],
+    "cover": "R",
+    "setback": 1.01,
+    "left": false
+  },
+  "B031436": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [
+      2.4, 0.28, 6.03, 0.0, 6.31, 1.22, 6.59, 0.93, 9.11, 0.79, 9.67, 1.18, 10.51, 1.12, 10.79,
+      1.75, 12.19, 1.75
+    ],
+    "rightWall": [2.4, 0.76, 6.03, 1.04, 6.31, 0.0, 11.35, 0.39, 11.63, 1.75, 12.19, 1.75],
+    "cover": "A",
+    "setback": 0,
+    "left": true
+  },
+  "B031437": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [
+      2.4, 1.27, 3.24, 1.27, 3.52, 0.0, 7.71, 0.04, 7.99, 1.38, 11.63, 1.56, 11.91, 1.56
+    ],
+    "cover": "A",
+    "setback": 2.08,
+    "left": false
+  },
+  "B031440": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [2.4, 1.57, 4.86, 1.56, 5.13, 0.0, 8.41, 0.0, 8.69, 1.49, 11.69, 1.49],
+    "cover": "R",
+    "setback": 3.0,
+    "left": true
+  },
+  "B031441": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 1.49, 4.3, 1.49, 4.57, 0.0, 7.82, 0.0, 8.1, 1.56, 11.08, 1.56],
+    "cover": "R",
+    "setback": 3.71,
+    "left": false
+  },
+  "B031442": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "rightWall": [2.4, 0.67, 6.32, 0.67, 7.53, 0.0],
+    "cover": "R",
+    "chimney": true,
+    "setback": 0.67,
+    "left": true
+  },
+  "B031443": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "C",
+    "leftWall": [2.4, 1.75, 3.62, 1.75, 3.92, 0.0],
+    "rightWall": [17.62, 1.75, 19.45, 1.75],
+    "cover": "R",
+    "setback": 0,
+    "left": false
+  },
+  "B031444": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "R",
+    "setback": 0.13,
+    "left": true
+  },
+  "B031445": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [2.4, 1.27, 4.9, 1.22, 5.18, 0.07, 8.24, 0.0, 8.52, 1.26, 11.58, 1.2],
+    "cover": "R",
+    "setback": 3.08,
+    "left": false
+  },
+  "B031446": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 1.17, 4.32, 1.21, 4.6, 0.0, 7.89, 0.07, 8.16, 1.25, 11.18, 1.31],
+    "rightWall": [10.91, 0.0, 11.18, 1.75],
+    "cover": "R",
+    "setback": 3.74,
+    "left": true
+  },
+  "B031447": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [2.4, 1.35, 4.85, 1.31, 5.13, 0.06, 8.4, 0.0, 8.67, 1.3, 11.67, 1.25],
+    "cover": "R",
+    "setback": 3.38,
+    "left": false
+  },
+  "B031448": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 1.13, 4.29, 1.17, 4.56, 0.0, 7.79, 0.06, 8.06, 1.16, 11.02, 1.21],
+    "cover": "R",
+    "setback": 4.18,
+    "left": true
+  },
+  "B031449": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "chimney": true,
+    "setback": 4.49,
+    "left": false
+  },
+  "B031450": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "rightWall": [2.4, 0.69, 9.65, 0.69, 10.86, 0.11, 12.67, 0.04, 13.88, 0.64, 19.01, 0.45],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031453": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "rightWall": [2.4, 0.56, 8.44, 0.66, 9.65, 0.0, 11.46, 0.0, 12.97, 0.59, 17.8, 0.59],
+    "cover": "C",
+    "setback": 0,
+    "left": false
+  },
+  "B031454": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "W",
+    "leftWall": [
+      2.4, 0.37, 9.11, 0.45, 10.33, 0.0, 12.46, 0.03, 13.38, 0.65, 16.43, 0.68, 16.73, 1.75, 18.26,
+      1.75
+    ],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B031455": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.73, 5.37, 0.73, 6.56, 0.0, 8.93, 0.0, 10.12, 0.78, 16.65, 0.78],
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031457": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [2.4, 0.59, 4.5, 0.58, 4.8, 0.0, 9.6, 0.0, 9.9, 0.58, 16.51, 0.58],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031458": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 1.26, 4.25, 1.26, 4.52, 0.0, 7.16, 0.0, 7.43, 1.16, 10.6, 1.16],
+    "rightWall": [
+      2.4, 0.74, 3.46, 0.74, 3.72, 1.14, 4.25, 1.14, 4.52, 0.0, 7.43, 0.0, 7.69, 1.22, 10.6, 1.22
+    ],
+    "cover": "A",
+    "setback": 1.09,
+    "left": true
+  },
+  "B031459": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "W",
+    "leftWall": [2.4, 1.11, 4.83, 1.11, 5.1, 0.0, 8.07, 0.0, 8.34, 1.1, 11.31, 1.1],
+    "rightWall": [2.4, 1.05, 4.83, 1.05, 5.1, 0.0, 8.07, 0.0, 8.34, 0.97, 11.31, 0.97],
+    "cover": "A",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031462": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "rightWall": [14.54, 0.26, 14.84, 1.75, 15.43, 1.75],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031465": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "leftWall": [13.31, 0.0, 13.89, 0.57],
+    "rightWall": [13.31, 0.0, 13.6, 1.75, 13.89, 1.75],
+    "cover": "C",
+    "weathered": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031467": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "R",
+    "updated": true,
+    "setback": 0,
+    "left": false
+  },
+  "B031468": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.71, 8.11, 0.71, 9.61, 0.0, 10.81, 0.02, 12.01, 0.71, 18.02, 0.71],
+    "cover": "R",
+    "setback": 0,
+    "left": true
+  },
+  "B031469": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "rightWall": [14.03, 0.0, 14.33, 1.75, 16.72, 1.75],
+    "cover": "R",
+    "setback": 0,
+    "left": false
+  },
+  "B031470": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "leftWall": [2.4, 0.25, 16.91, 0.25, 17.22, 1.75, 19.03, 1.75],
+    "cover": "C",
+    "setback": 0,
+    "left": true
+  },
+  "B031471": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "W",
+    "leftWall": [
+      2.4, 0.64, 8.91, 0.64, 10.1, 0.01, 11.87, 0.0, 13.35, 0.86, 13.65, 1.75, 15.43, 1.75
+    ],
+    "cover": "R",
+    "setback": 0,
+    "left": false
+  },
+  "B031472": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [8.95, 0.0, 9.25, 1.75, 16.7, 1.75],
+    "cover": "A",
+    "setback": 4.15,
+    "left": true
+  },
+  "B031473": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [3.92, 0.0, 4.22, 1.28, 17.56, 1.28],
+    "cover": "R",
+    "updated": true,
+    "setback": 3.38,
+    "left": false
+  },
+  "B031475": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "chimney": true,
+    "setback": 4.39,
+    "left": false
+  },
+  "B031479": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "10",
+    "leftWall": [16.72, 0.0, 17.02, 1.28, 18.85, 1.28],
+    "rightWall": [16.72, 0.0, 17.02, 1.22, 18.85, 1.22],
+    "setback": 0.01,
+    "left": false
+  },
+  "B031480": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "P",
+    "rightWall": [16.63, 0.09, 16.93, 0.64, 17.84, 0.64],
+    "cover": "C",
+    "setback": 0.32,
+    "left": true
+  },
+  "B031481": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "P",
+    "leftWall": [16.62, 0.0, 16.93, 1.44, 18.44, 1.44],
+    "rightWall": [16.62, 0.0, 16.93, 1.7, 18.44, 1.7],
+    "cover": "C",
+    "setback": 0,
+    "left": false
+  },
+  "B031482": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [
+      2.4, 0.69, 8.82, 0.69, 10.04, 0.0, 11.88, 0.0, 12.8, 0.65, 16.77, 0.65, 17.08, 1.75, 18.91,
+      1.75
+    ],
+    "rightWall": [16.77, 0.0, 17.08, 1.56, 18.91, 1.56],
+    "cover": "R",
+    "updated": true,
+    "setback": 1.71,
+    "left": true
+  },
+  "B031483": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "cover": "R",
+    "setback": 0.52,
+    "left": false
+  },
+  "B031484": {
+    "floors": 3,
+    "roof": "H",
+    "finish": "W",
+    "cover": "S",
+    "setback": 1.22,
+    "left": true
+  },
+  "B031485": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "chimney": true,
+    "setback": 1.38,
+    "left": false
+  },
+  "B031486": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.4, 1.75, 3.0, 1.75, 3.31, 0.0, 15.38, 0.33, 15.68, 1.75, 17.79, 1.75],
+    "cover": "A",
+    "chimney": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031488": { "floors": 2, "roof": "G", "finish": "F", "cover": "A", "setback": 6, "left": true },
+  "B031490": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "F",
+    "cover": "C",
+    "chimney": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031491": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [16.68, 0.0, 16.98, 1.75, 17.58, 1.75],
+    "cover": "R",
+    "setback": 6,
+    "left": false
+  },
+  "B031493": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "cover": "A",
+    "updated": true,
+    "setback": 4.67,
+    "left": false
+  },
+  "B031530": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "rightWall": [2.4, 0.69, 8.92, 0.69, 10.4, 0.0, 11.89, 0.0, 13.07, 0.68, 16.33, 0.68],
+    "setback": 1.92,
+    "left": true
+  },
+  "B031541": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "M",
+    "leftWall": [2.4, 0.69, 7.63, 0.69, 7.92, 0.0],
+    "cover": "C",
+    "setback": 6,
+    "left": false
+  },
+  "B031542": { "floors": 3, "roof": "F", "finish": "M", "cover": "R", "setback": 6, "left": true },
+  "B031543": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [2.4, 0.88, 8.34, 0.88, 8.63, 0.0, 14.27, 0.0, 14.57, 1.02, 16.94, 1.02],
+    "cover": "A",
+    "setback": 0.19,
+    "left": false
+  },
+  "B031544": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "leftWall": [13.19, 0.0, 13.49, 0.87, 14.65, 0.87],
+    "rightWall": [13.19, 0.0, 13.49, 0.59, 14.65, 0.59],
+    "cover": "A",
+    "chimney": true,
+    "setback": 3.48,
+    "left": true
+  },
+  "B031545": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [
+      2.4, 0.8, 4.81, 0.8, 5.11, 0.0, 10.23, 0.0, 10.53, 0.8, 18.06, 0.79, 18.37, 1.75, 18.67, 1.75
+    ],
+    "cover": "A",
+    "weathered": true,
+    "setback": 0.32,
+    "left": false
+  },
+  "B031546": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "09",
+    "updated": true,
+    "setback": 6,
+    "left": true
+  },
+  "B031549": { "floors": 2, "roof": "F", "finish": "09", "setback": 3.53, "left": false },
+  "B031550": { "floors": 2, "roof": "G", "finish": "M", "cover": "S", "setback": 0, "left": true },
+  "B031551": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "W",
+    "leftWall": [2.4, 0.44, 4.18, 0.4, 4.78, 0.0, 16.96, 0.0, 17.26, 1.75],
+    "rightWall": [2.99, 0.03, 4.18, 0.59, 5.97, 0.01, 7.75, 0.06, 8.94, 0.61, 17.26, 0.8],
+    "cover": "R",
+    "weathered": true,
+    "setback": 2.14,
+    "left": false
+  },
+  "B031552": {
+    "floors": 3,
+    "roof": "F",
+    "finish": "A",
+    "rightWall": [
+      3.0, 0.16, 3.61, 0.93, 9.04, 1.0, 10.55, 0.03, 12.66, 0.09, 13.87, 1.04, 16.89, 1.09, 17.19,
+      1.75, 18.4, 1.75
+    ],
+    "cover": "C",
+    "setback": 2.14,
+    "left": true
+  },
+  "B031553": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "leftWall": [2.7, 0.07, 3.6, 0.77, 8.12, 0.77, 9.02, 0.0, 11.12, 0.0, 12.33, 0.76, 18.04, 0.76],
+    "cover": "A",
+    "setback": 0,
+    "left": false
+  },
+  "B031554": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "F",
+    "rightWall": [
+      2.69, 0.17, 3.28, 0.8, 8.26, 0.8, 9.43, 0.0, 11.19, 0.0, 12.37, 0.77, 15.88, 0.77
+    ],
+    "cover": "A",
+    "setback": 0.1,
+    "left": true
+  },
+  "B031555": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "M",
+    "rightWall": [
+      2.69, 0.11, 3.58, 0.72, 8.29, 0.72, 9.46, 0.03, 11.23, 0.0, 12.41, 0.76, 15.94, 0.76
+    ],
+    "cover": "A",
+    "setback": 0.24,
+    "left": false
+  },
+  "B031556": {
+    "floors": 3,
+    "roof": "G",
+    "finish": "A",
+    "leftWall": [3.29, 0.75, 8.04, 0.75, 9.52, 0.0, 11.01, 0.0, 12.2, 0.74, 15.76, 0.74],
+    "cover": "A",
+    "updated": true,
+    "setback": 0.64,
+    "left": true
+  },
+  "B031566": {
+    "floors": 2,
+    "roof": "F",
+    "finish": "C",
+    "rightWall": [3.74, 0.0, 4.01, 1.75, 10.18, 1.75],
+    "cover": "R",
+    "setback": 1.27,
+    "left": true
+  },
+  "B112464": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "C",
+    "leftWall": [14.02, 0.0, 14.32, 1.75, 16.11, 1.75],
+    "cover": "A",
+    "setback": 3.75,
+    "left": true
+  },
+  "B112465": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "C",
+    "leftWall": [2.4, 1.55, 3.28, 1.55, 3.58, 0.0, 8.86, 0.0, 9.16, 1.75, 15.33, 1.75],
+    "cover": "A",
+    "updated": true,
+    "setback": 2.37,
+    "left": false
+  }
+}

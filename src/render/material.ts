@@ -32,6 +32,8 @@ async function surfaceMaps(data: boolean) {
     "Gravel022",
     "Ground110",
     "concrete_pavement",
+    "forest_leaves_03",
+    "ScatteredLeaves009",
   ];
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
@@ -82,13 +84,16 @@ export async function streetscape(map: District, light: Daylight) {
     night: light.uniforms.night,
     letters: { value: lettering(map) },
   };
-  const { zones, width, height, left, lo, cell } = map.terrain;
-  const growth = new T.DataTexture(zones, width, height, T.RGFormat);
+  const { zones, side, pages, columns, rows, size, left, lo, cell } = map.terrain;
+  const growth = new T.DataTexture(zones, side, side, T.RGFormat);
   growth.minFilter = growth.magFilter = T.LinearFilter;
   growth.needsUpdate = true;
   maps.growth = { value: growth };
+  const directory = new T.DataTexture(pages, columns, rows, T.RedFormat, T.FloatType);
+  directory.needsUpdate = true;
+  maps.lawnPages = { value: directory };
   maps.lawnGrid = {
-    value: new T.Vector4(left - cell * 0.5, lo - cell * 0.5, width * cell, height * cell),
+    value: new T.Vector4(left, lo, cell, size),
   };
   const loader = new T.TextureLoader();
   const [earth, earthNR, relief, roadPaint, roadSymbols, leaves] = await Promise.all([

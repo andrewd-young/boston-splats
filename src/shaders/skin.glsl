@@ -23,12 +23,13 @@ void gravel(inout vec3 albedo,vec2 p,float cell,float share,float footprint){
   slope=mix(slope,.82*d,keep*alpha);
   finishRough=mix(finishRough,.76,keep*alpha);
 }
-vec3 groundColour(vec2 p,bool bare,vec2 habitat,vec3 terrainNormal,float verge){
+vec3 groundColour(vec2 p,bool bare,vec3 habitat,vec3 terrainNormal,float verge){
   float footprint=length(fwidth(p));
   float bank=max(0.,1.-habitat.g*2.);
   float relief=1.-smoothstep(.89,.994,terrainNormal.y);
   float fine=soilWave(p,.23,footprint)+.65*soilWave(p,.057,footprint)+.45*soilWave(p,.014,footprint);
   float broad=soilWave(p,4.6,footprint)+.52*soilWave(p,1.1,footprint);
+  float leaves=bare?0.:habitat.b;
   float density=bare?0.:habitat.r;
   float grassMix=smoothstep(.36,.69,density+.23*fine-.16*relief-.16*verge);
   float wet=clamp(bank+.28*broad+.16*fine,0.,1.);
@@ -50,6 +51,23 @@ vec3 groundColour(vec2 p,bool bare,vec2 habitat,vec3 terrainNormal,float verge){
   slope=mix(normalSlope(packedSoil.rg)*1.24,slope,grassMix);
   finishRough=mix(packedSoil.b,finishRough,grassMix);
   vec3 colour=mix(soil,turf*tint,grassMix);
+  // Two real-world scan scales. Keep the finer mulch visible in hollows,
+  // with irregular drifts of larger curled leaves on top.
+  vec2 px=dFdx(p),py=dFdy(p);
+  if(leaves>0.){
+    mat2 rot=mat2(.8,.6,-.6,.8);
+    vec2 uv=p/2.30,uv2=rot*p/1.70;
+    vec3 fall=textureGrad(earth,vec3(uv,16.),px/2.30,py/2.30).rgb;
+    vec3 mulch=textureGrad(earth,vec3(uv2,17.),rot*px/1.70,rot*py/1.70).rgb;
+    vec3 a=textureGrad(earthNR,vec3(uv,16.),px/2.30,py/2.30).rgb;
+    vec3 b=textureGrad(earthNR,vec3(uv2,17.),rot*px/1.70,rot*py/1.70).rgb;
+    float drift=smoothstep(-.34,.19,broad+.52*soilWave(p,.56,footprint)+.26*fine);
+    float weight=leaves*smoothstep(-.65,-.18,.78*broad+.4*fine);
+    colour=mix(colour,mix(mulch*vec3(.57,.61,.64),fall*vec3(1.44,1.21,1.06),drift),weight);
+    slope=mix(slope,mix(normalSlope(b.rg)*rot,normalSlope(a.rg),drift)*1.14,weight);
+    finishRough=mix(finishRough,.57+.43*mix(b.b,a.b,drift),weight);
+    metric=p;
+  }
   colour=deposit(colour,p,.54*rock);
   colour*=clamp(.96+.57*broad+.48*fine,.36,1.48);
   colour*=1.-.37*wet;

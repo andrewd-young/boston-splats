@@ -1,0 +1,378 @@
+"""Compile the Huntington approach and the residential side of Parker Hill."""
+from collections import Counter
+from random import Random
+from shapely import box, prepare, distance, points
+from hill_sites import parking, site, street_tree, backyards
+import csv
+import json
+from math import atan2, ceil
+from pathlib import Path
+import sys
+import numpy as np
+from shapely import set_precision, Polygon, LineString, Point, STRtree, get_parts, union_all
+from identity import parcels, match, evidence
+from shapely.ops import substring
+from shapely.geometry.polygon import orient
+from shapely.affinity import affine_transform
+from district import local, emit, streetscape, write_buildings, osm_geometry, path_surface
+from infill import outlines
+from elevation import terrain
+
+out = Path('data/mission-hill')
+area = Polygon(json.loads((out/'boundary.json').read_text()))
+# The earlier campus owns the pavement and planting at the join.
+infill = area.intersection(Polygon([(600,-1840),(850,-1840),(1000,-1780),
+                                    (1300,-1820),(1850,-1840),(1850,-3500),(600,-3500)]))
+source = Path(sys.argv[1])
+cache = Path('target')
+tracks = LineString(json.loads((out/'rail.json').read_text()))
+
+
+def grade(courts):
+    sample = terrain()
+    x,z = np.meshgrid(np.arange(544, 1857, 8), np.arange(-3456, -1727, 8))
+    h = np.nanmedian([sample(x+i,z+j) for i in range(-6,7,3) for j in range(-6,7,3)],axis=0)
+    # Suppress basement and canopy returns while retaining block-scale slopes.
+    for _ in range(3):
+        p = np.pad(h,1,mode='edge')
+        h = (4*h+p[2:,1:-1]+p[:-2,1:-1]+p[1:-1,:-2]+p[1:-1,2:])/8
+    for court in courts:
+        # The sports terrace is level. Feather its edge into the DEM outside the fence.
+        gap=distance(points(x,z),court)
+        h += (np.median(h[gap==0])-h)*np.clip((19-gap)/7,0,1)
+    assert np.isfinite(h).all()
+    cm = np.rint((h-.54)*100).astype(int)
+    (out/'grade.json').write_text(json.dumps(dict(left=544,bottom=-3456,width=x.shape[1],step=8,
+        heights=cm.ravel().tolist()),separators=(',',':'))+'\n')
+
+
+def assessment(index,groups):
+    def lookup(key,roof,identities):
+        quality, scores = match(roof, index)
+        if quality != 'matched': return {}
+        rows = groups[scores[0][1]]
+        print(key,*evidence(rows),file=identities)
+        def field(k):
+            values = {str(row[k]).split(' ')[0] for row in rows if row.get(k)}
+            return values.pop() if len(values)==1 else ''
+        return {k: field(k) for k in ('bldg_type','ext_fnished','roof_structure','lu',
+                                      'res_floor','roof_cover','ext_cond','yr_remodel','fireplaces')}
+    return lookup
+
+
+def network(file,lanes,crossings):
+    routes, streets = [], []
+    # One continuous reservation replaces the closely spaced paired SAM
+    # segments. Keep the through road clear of parking and median islands.
+    pads = tracks.buffer(14.5, cap_style='flat')
+    streets.append(pads)
+    emit(file,'road',list(pads.exterior.coords)[:-1])
+    for f in json.loads((source/'bb-sam.json').read_text())['features']:
+        t = f['properties']
+        if not f['geometry'] or t['f_zlev'] or t['t_zlev']: continue
+        line = LineString([local(*p[:2]) for p in f['geometry']['coordinates']])
+        if not area.intersects(line): continue
+        name = t['st_name']
+        if name=='Huntington' and line.centroid.y > -2778: continue
+        width = {'Tremont':7,'Parker':5.8,'Huntington':7.6,'Saint Alphonsus':5.2}.get(name,4.25)
+        if t['cfcc']=='A35': width=6.1
+        if t['cfcc'] in ('A73','A74','A60'): width=2.7
+        for part in get_parts(line.intersection(area)):
+            if part.length<1: continue
+            if part.length>30 and width>=5.2 and t['cfcc']!='A35' and name!='Huntington':
+                lane = substring(part,10,part.length-10)
+                emit(lanes,'lane',lane.coords,t['segment_id'],'fit',0,0,width,1,1,-2.1,-2.1,0,0,0,0,'-','-')
+                for d in (10,part.length-10):
+                    a,b,p = [part.interpolate(d+i) for i in (-1,1,0)]
+                    u,v = width*(b.y-a.y)/a.distance(b),width*(a.x-b.x)/a.distance(b)
+                    emit(crossings,'crosswalk',[(p.x+u,p.y+v),(p.x-u,p.y-v)])
+            road = part.buffer(width,quad_segs=4)
+            routes.append((t['segment_id'],len(streets),part,width,False,0))
+            streets.append(road)
+            emit(file,'road',list(road.exterior.coords)[:-1])
+    return routes,streets
+
+
+def side_walls(roof,a,b,width,depth):
+    # Slice the original roof across the house. Retain substantial returns
+    # inside the walking envelope, even where the street clip cut the roof.
+    x,z=a
+    u,v=(b[0]-x)/width,(b[1]-z)/width
+    plan=affine_transform(roof,[u,v,-v,u,-x*u-z*v,x*v-z*u])
+    edges=[[],[]]
+    for y in np.linspace(2.4,depth-.45,round(depth/.35)):
+        section=plan.intersection(LineString([(-3,y),(width+3,y)]))
+        if section.is_empty: continue
+        lo,_,hi,_=section.bounds
+        for edge,inset in zip(edges,[lo,width-hi]):
+            edge.append((y,min(1.75,max(0,inset))))
+    profiles={}
+    for name,edge in zip(['leftWall','rightWall'],edges):
+        if len(edge)<4 or max(d for _,d in edge)<.45: continue
+        chain=LineString([(1.6,0),*edge,(depth,0)]).simplify(.23)
+        # Keep the explicit front and rear corners in the house generator.
+        profiles[name]=[round(n,2) for pair in list(chain.coords)[1:-1] for n in pair]
+    return profiles
+
+
+def buildings(roads,identities,existing,lookup):
+    roofs = {}
+    for f in json.loads((cache/'hill-roofs.json').read_text()):
+        t = f['attributes']
+        poly = Polygon([local(*p) for p in f['geometry']['rings'][0]]).buffer(0)
+        if poly.area<24 or not infill.contains(poly.centroid): continue
+        if poly.intersection(existing).area > .2*poly.area: continue
+        key = t['BLD_ID']
+        if not key: continue
+        roofs.setdefault(key,[]).append((poly,round((t['Bld_Height_Ft'] or 0)*.3048,1),t['OBJECTID']))
+    # Keep distinct wings of large institutional and commercial buildings.
+    # The primary section retains the building ID for the assessment join.
+    parts=[]
+    for key,sections in sorted(roofs.items()):
+        sections.sort(key=lambda r:-r[0].area)
+        main,h,_=sections[0]
+        parts.append((key,main,h))
+        if main.area<400: continue
+        for poly,level,oid in sections[1:]:
+            if poly.area>=95 and poly.intersection(main).area<.1*poly.area:
+                parts.append((f'{key}-{oid}',poly,level))
+    clearance = union_all([roads.buffer(1.55),tracks.buffer(16.85),existing.buffer(.08)])
+    for key,roof,h in parts:
+        shape = max(get_parts(roof.simplify(.52).difference(clearance)),key=lambda p:p.area,default=None)
+        if not shape or shape.area<24: continue
+        info = lookup(key,roof,identities)
+        kind,finish,pitch,use = (info.get(k,'') for k in ('bldg_type','ext_fnished','roof_structure','lu'))
+        shape = orient(shape.simplify(.38))
+        h = h or (10 if shape.area<300 else 16)
+        rect = orient(shape.minimum_rotated_rectangle)
+        pts = list(rect.exterior.coords)[:-1]
+        def score(i):
+            edge = LineString([pts[i],pts[(i+1)%4]])
+            return edge.centroid.distance(roads)+.65*edge.length
+        i = min(range(4),key=score)
+        a,b,c,d = pts[i:]+pts[:i]
+        width,depth = Point(a).distance(Point(b)),Point(b).distance(Point(c))
+        wood = finish in ('M','F','W','09','C','A','10','P') or (not finish and kind in ('DK','TF','CV'))
+        if (wood and key[1:].isdigit() and 5.2<width<16 and 8<depth<33 and 5<h<17 and shape.area>.64*rect.area
+                and rect.distance(roads)>1.35 and rect.distance(tracks)>16.65):
+            floors = 3 if kind=='DK' or use=='R3' else min(3,max(2,round((h-1)/3.1)))
+            # Condo unit floors do not describe the building. A half floor
+            # occupies the pitched roof above the full wall storeys.
+            reported=float(info.get('res_floor') or 0)
+            if use in ('R1','R2','R3') and 2<=reported<=3.5 and h>=int(reported)*2.5:
+                floors=int(reported)
+            house=dict(floors=floors,roof=pitch or 'F',finish=finish,**side_walls(roof,a,b,width,depth))
+            if info.get('roof_cover'): house['cover']=info['roof_cover']
+            if int(info.get('fireplaces') or 0)>0: house['chimney']=True
+            if info.get('ext_cond')=='F': house['weathered']=True
+            if int(info.get('yr_remodel') or 0)>=2010: house['updated']=True
+            yield key,Polygon([a,b,c,d]),h,house
+        else:
+            yield key,shape,h,None
+
+
+def polygons(file,kind,geometry):
+    for part in get_parts(set_precision(geometry,.01)):
+        if part.geom_type!='Polygon' or part.area<1: continue
+        emit(file,kind,list(part.exterior.coords)[:-1])
+        for hole in part.interiors:
+            emit(file,'cut'+kind,list(hole.coords)[:-1])
+
+
+def parkland(file,yards,roads,buildings,entries,houses,parcels):
+    ways,lines,_ = osm_geometry([cache/'hill.osm',cache/'hill-north.osm'])
+    parks,woods,play,paths = [],[],[],[]
+    axes=[]
+    services,lots,hospitals,fields,bus = [],[],[],[],[]
+    # Include the museum lots on the older side of Huntington.
+    limits=infill.union(box(488,-2050,685,-1805))
+    for key,line in lines.items():
+        tags = ways[key][1]
+        if not limits.intersects(line) or tags.get('tunnel') or tags.get('bridge'): continue
+        highway=tags.get('highway')
+        if highway=='service':
+            services.append((key,line,tags.get('service')))
+        elif highway in ('path','footway','steps','cycleway') and tags.get('footway') not in ('sidewalk','crossing'):
+            widths={'path':.78,'footway':1.1,'cycleway':1.65,'steps':1.42 if key=='469231857' else 1.2}
+            path=path_surface(line,tags,widths)
+            paths.append(path)
+            if (highway!='cycleway' and tags.get('area')!='yes' and tags.get('ramp')!='yes'
+                    and tags.get('wheelchair')!='yes' and tags.get('bicycle')!='designated'
+                    and tags.get('access') not in ('private','no')):
+                radius=min(widths[highway],path.area/(2*line.length))
+                axes.append((key,line,highway=='steps',radius))
+        elif line.is_ring:
+            poly=Polygon(line).buffer(0)
+            if tags.get('leisure')=='park': parks.append(poly)
+            if tags.get('natural')=='wood': woods.append(poly)
+            if tags.get('amenity')=='hospital': hospitals.append(poly)
+            if tags.get('amenity')=='parking' and tags.get('parking','surface')=='surface' and not tags.get('building'):
+                lots.append(poly)
+                if tags.get("bus")=="yes" or "Bus Parking" in tags.get("name",""): bus.append(poly)
+            if tags.get('leisure') in ('playground','pitch','sports_centre'):
+                play.append(poly)
+                if tags.get('leisure')=='pitch' and infill.contains(poly):
+                    fields.append((key,tags.get('sport'),poly))
+    public=union_all(parks)
+    forest=union_all(woods)
+    hospital=union_all(hospitals)
+    access=union_all(paths).intersection(infill)
+    hard=parking(file,services,lots,hospital,limits,union_all(bus),
+                 union_all([roads,buildings.buffer(.25),forest,public,access,entries]))
+    hard=set_precision(hard.simplify(.15),.01)
+    polygons(file,'lotPaving',hard)
+    yards=set_precision(yards.difference(hard.buffer(.08)).simplify(.16),.01)
+    walks=access.intersection(public.union(forest).buffer(.8)).intersection(yards.buffer(.65))
+    walks=set_precision(walks.simplify(.16),.01)
+    yards=yards.difference(access.difference(public).simplify(.16))
+    courts=[]
+    for key,sport,poly in fields:
+        if sport not in ('basketball','soccer') or not public.contains(poly) or poly.intersects(roads): continue
+        rect=list(poly.minimum_rotated_rectangle.exterior.coords)[:4]
+        if Point(rect[0]).distance(Point(rect[1]))<Point(rect[1]).distance(Point(rect[2])):
+            rect=rect[1:]+rect[:1]
+        if sport=='basketball':
+            if poly.area<440: continue
+            courts.append(poly)
+        emit(file,'turf',rect[:3]+list(poly.exterior.coords)[:-1],key,sport,*(['open'] if sport=='soccer' else []))
+    planting=public.union(forest).intersection(yards).difference(union_all(play))
+    # Hard play pads and fields must stay free of lawn infill.
+    open_ground=yards.difference(planting).difference(walks)
+    polygons(file,'lawn',open_ground.difference(union_all([p for _,s,p in fields if s=='basketball'])))
+    polygons(file,'path',walks)
+    # Preserve walk direction before the pavement union loses its centerlines.
+    # Stop at junctions so rails never span an intersecting footway.
+    nodes=Counter(node for key,_,_,_ in axes for node in ways[key][0])
+    for key,line,mapped,radius in axes:
+        start=0
+        for i,node in enumerate(ways[key][0]):
+            if i==0 or (nodes[node]<2 and i+1<len(line.coords)): continue
+            run=LineString(line.coords[start:i+1])
+            start=i
+            for part in get_parts(run.intersection(walks)):
+                if part.length<2: continue
+                pts=list(part.simplify(.32).coords)
+                for a,b in zip(pts,pts[1:]):
+                    if Point(a).distance(Point(b))>=2:
+                        emit(file,'pathAxis',[a,b],key,int(mapped),round(radius,2))
+    polygons(file,'park',public.intersection(yards))
+    polygons(file,'grass',planting.difference(walks))
+    residential=open_ground.difference(public).difference(entries.buffer(.4))
+    soil,litter=backyards(file,houses,parcels,residential)
+    polygons(file,'yardSoil',soil.intersection(residential).simplify(.18))
+    # Fill the wooded southern slope below the ballfields and the mapped
+    # woodland polygons. Keep the sports terraces and trail margins open.
+    slope=Polygon([(1455,-2960),(1668,-2710),(1625,-2692),(1460,-2890)])
+    # The entrance photos show wooded banks on both sides of the Fisher steps.
+    banks=lines["469231857"].buffer(13)
+    wooded=forest.union(slope.union(banks).intersection(public)).intersection(planting)
+    canopy=wooded.difference(walks.buffer(1.3))
+    # Parker Hill Avenue has a mown shoulder in front of the woodland.
+    verge=roads.buffer(8).intersection(box(1240,-2995,1380,-2860))
+    fringe=canopy.intersection(verge.buffer(5)).difference(verge)
+    canopy=canopy.difference(verge)
+    polygons(file,'litter',wooded.difference(verge).union(litter.intersection(residential)).simplify(.18))
+    for x in range(1240,1380,2):
+        for z in range(-2995,-2860,2):
+            rng=Random(f'edge:{x}:{z}')
+            q=Point(x+rng.random()*1.8,z+rng.random()*1.8)
+            if fringe.contains(q):
+                site(file,'tree' if rng.random()<.18 else 'shrub',q.coords[0],size=rng.uniform(1.5,3.5))
+    prepare(canopy)
+    for x in range(650,1740,5):
+        for z in range(-3360,-1800,5):
+            rng=Random(f'canopy:{x}:{z}')
+            p=Point(x+rng.uniform(-1.7,1.7),z+rng.uniform(-1.7,1.7))
+            if canopy.contains(p) and rng.random()<.65:
+                site(file,'tree',p.coords[0],size=rng.uniform(2.6,4.6))
+                if rng.random()<.45:
+                    for _ in range(3):
+                        q=Point(p.x+rng.uniform(-2.6,2.6),p.y+rng.uniform(-2.6,2.6))
+                        if p.distance(q)>1 and canopy.contains(q):
+                            site(file,'shrub',q.coords[0],size=rng.uniform(.88,1.8))
+    return hard,access,courts
+def compile_map(streets,blocks,lots,lanes,crossings,identities):
+    routes,pads = network(streets,lanes,crossings)
+    # Clip against both sides of the seam, including the earlier curb returns.
+    adjoining = [p for p in outlines('fenway/streets.txt',1,{'road'}) if area.intersects(p)]
+    roads = union_all(pads + adjoining)
+    entries,drives = [],[]
+    shapes,records,homes = [],[],{}
+    fronts=json.loads((out/"fronts.json").read_text())
+    parcel_index,groups = parcels(json.loads((cache/'hill-assessments.json').read_text()))
+    existing = union_all([p for name in ('fenway/lots.txt','fenway/fens-lots.txt')
+                          for p in outlines(name,2) if area.intersects(p) or box(488,-2050,685,-1805).intersects(p)])
+    for key,poly,h,house in buildings(roads,identities,existing,assessment(parcel_index,groups)):
+        shapes.append(poly)
+        records.append((key,h))
+        if house:
+            homes[key]=house
+            a,b = list(poly.exterior.coords)[:2]
+            length = Point(a).distance(Point(b))
+            dx,dz = (b[0]-a[0])/length,(b[1]-a[1])/length
+            def at(u,d):
+                return a[0]+u*dx+d*dz,a[1]+u*dz-d*dx
+            gap = LineString([a,b]).distance(roads)
+            setback = round(max(0,min(6,gap-2.46)),2)
+            house['setback']=setback
+            # Resolve the entry side once for both the path and the porch.
+            house['left']=int(key[1:])%2==0
+            house.update(fronts.get(key,{}))
+            center = (min(length*.44,4.5)+.12)/2
+            if house.get('garage'):
+                lo,hi=(2*center,length) if house['left'] else (0,length-2*center)
+                drives.append(Polygon([at(u,d) for u,d in [(lo,0),(hi,0),(hi,gap+2),(lo,gap+2)]]))
+            if not house['left']: center = length-center
+            entries.append(LineString([at(center,0),at(center,min(15,gap+2))]).buffer(.98,cap_style='flat'))
+    print(len(records),'buildings',len(homes),'houses',Counter(v['roof'] for v in homes.values()))
+    (out/'houses.json').write_text(json.dumps(homes,separators=(',',':'))+'\n')
+    write_buildings(lots,blocks,streets,shapes,records,roads,[],set(),
+                            dict(custom=homes,stone=[],glassAbove=38,shopBandsX=[]))
+    index = STRtree([*shapes,existing])
+    built=union_all([*shapes,existing])
+    entries=union_all(entries+drives)
+    yards=infill.buffer(-4).difference(roads.buffer(2.6)).difference(built.buffer(.48)).difference(entries)
+    houses=[(key,poly) for (key,_),poly in zip(records,shapes) if key in homes]
+    hard,access,courts=parkland(streets,yards,roads,built,entries,houses,parcel_index)
+    grade(courts)
+    excluded=union_all([hard,access,entries]).buffer(.5)
+    prepare(excluded)
+    trunks = []
+    for t in csv.DictReader((source/'bbtrees.csv').open(encoding='utf-8-sig')):
+        if not t['x_longitude'] or not t['y_latitude']: continue
+        p = Point(local(t['x_longitude'],t['y_latitude']))
+        if not infill.contains(p): continue
+        p=street_tree(p,roads,index,excluded)
+        if p:
+            emit(blocks,'tree',p.coords,round(min(5,max(1.65,float(t['dbh'] or 9)*.2)),2))
+            trunks.append(p)
+    print(len(trunks),'trees')
+    streetscape(streets,routes,pads,shapes,trunks+drives+list(get_parts(hard)),existing)
+    for key,_,line,width,_,_ in routes:
+        if width>5.3 or line.length<25: continue
+        last = None
+        for s in np.linspace(10,line.length-10,ceil((line.length-20)/34)+1):
+            a,b,p = [line.interpolate(s+i) for i in (-1,1,0)]
+            dx,dz = (b.x-a.x)/a.distance(b),(b.y-a.y)/a.distance(b)
+            q = Point(p.x+dz*(width+.56),p.y-dx*(width+.56))
+            if q.distance(roads)<.44 or excluded.intersects(q) or len(index.query(q,predicate='dwithin',distance=1.68)): continue
+            emit(streets,'pole',q.coords,round(atan2(-dx,dz),5))
+            # Stop each service run inside the first tall residential shell.
+            # The surveyed outline can overhang the visible wall.
+            for side in (-1,1):
+                ray=LineString([q, (q.x+side*dz*23+dx*2,q.y-side*dx*23+dz*2)])
+                hits=index.query(ray,predicate='intersects')
+                if not len(hits): continue
+                j=min(hits,key=lambda j:q.distance(index.geometries[j].intersection(ray)))
+                if j>=len(records) or records[j][0] not in homes or records[j][1]<8: continue
+                span=max(get_parts(ray.intersection(shapes[j])),key=lambda part:part.length)
+                if span.length<6 or q.distance(span)<3: continue
+                emit(streets,'drop',[q.coords[0],span.interpolate(3).coords[0]])
+            if last and not len(index.query(LineString([last,q]),predicate='intersects')):
+                emit(streets,'wire',[last.coords[0],q.coords[0]])
+            last = q
+with ((out/'streets.txt').open('w') as s, (out/'blocks.txt').open('w') as b,
+      (out/'lots.txt').open('w') as l, (out/'lanes.txt').open('w') as lanes,
+      (out/'crosswalks.txt').open('w') as crossings,
+      (out/'identity.txt').open('w') as identities):
+    compile_map(s,b,l,lanes,crossings,identities)

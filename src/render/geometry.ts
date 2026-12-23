@@ -68,6 +68,12 @@ export const finish = {
   soccerSoftball: 53,
   runningTrack: 54,
   gravel: 55,
+  clapboard: 57,
+  shakes: 58,
+  vinyl: 59,
+  panel: 60,
+  paintedWood: 61,
+  lattice: 62,
   packed: 56,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
@@ -132,13 +138,20 @@ export class Batch {
     }
     this.indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
-  cap(rings: Point[][], y: number, tint: number, kind = 0) {
+  cap(rings: Point[][], y: number, tint: number, kind = 0, datum?: number) {
     const [outer, ...holes] = rings.map((r) => r.map(([x, z]) => new T.Vector2(x, z)));
     const i = this.positions.length / 3,
       col = this.tint.setHex(tint);
     const faces = T.ShapeUtils.triangulateShape(outer, holes);
     for (const ring of [outer, ...holes])
-      for (const p of ring) this.vertex(xyz(p.x, y, p.y), col, p.x, p.y, kind);
+      for (const p of ring)
+        this.vertex(
+          datum === undefined ? xyz(p.x, y, p.y) : [p.x, datum + y, -p.y],
+          col,
+          p.x,
+          p.y,
+          kind,
+        );
     for (const [a, b, c] of faces) this.indices.push(i + a, i + b, i + c);
   }
   clear() {
@@ -180,11 +193,21 @@ export class Batch {
   }
 }
 // Lot rings run counterclockwise. Their outward normal in map space is (dz,-dx).
-export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point, facade = false) {
+export function frame(
+  batch: Batch,
+  [x, z]: Point,
+  [ex, ez]: Point,
+  facade = false,
+  datum?: number,
+) {
   const length = Math.hypot(ex - x, ez - z),
     dx = (ex - x) / length,
     dz = (ez - z) / length;
-  const at = (u: number, y: number, d: number) => xyz(x + dx * u + dz * d, y, z + dz * u - dx * d);
+  const at = (u: number, y: number, d: number): Vector => {
+    const a = x + dx * u + dz * d,
+      b = z + dz * u - dx * d;
+    return datum === undefined ? xyz(a, y, b) : [a, datum + y, -b];
+  };
   function face(
     l: number,
     r: number,
@@ -259,6 +282,7 @@ export function frame(batch: Batch, [x, z]: Point, [ex, ez]: Point, facade = fal
       brick ||
       stone ||
       kind === finish.granite ||
+      (kind >= finish.clapboard && kind <= finish.paintedWood) ||
       kind === finish.wood ||
       kind === finish.metal ||
       kind === finish.litTrim ||

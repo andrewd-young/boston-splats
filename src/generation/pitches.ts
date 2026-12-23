@@ -38,7 +38,7 @@ export function pitch(
         ux,
         uz,
       });
-    if (d > 35 && Math.abs(ux * dx + uz * dz) > 0.85) {
+    if (d > (sport === "basketball" ? 16 : 35) && Math.abs(ux * dx + uz * dz) > 0.85) {
       run(0, d / 2 - 1.6);
       run(d / 2 + 1.6, d);
     } else run(0, d);

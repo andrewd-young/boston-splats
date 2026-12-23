@@ -29,8 +29,38 @@ export function meadow(map: District, scene: T.Scene) {
     }
     return { turf, left, right, low, high };
   }
-  const lawns = map.grass.map(outline);
-  const paths = [...map.walkMaterials.gravel, ...map.walkMaterials.packed].map(outline);
+  // Bin once at district load. Retain source order within a bin so overlap
+  // and mask rasterisation are independent of the direction of travel.
+  function spatial<T>(items: T[], bounds: (item: T) => number[]) {
+    const cells = new Map<string, T[]>();
+    for (const item of items) {
+      const [l, b, r, t] = bounds(item);
+      for (let i = Math.floor(l / 32); i <= Math.floor(r / 32); i++)
+        for (let j = Math.floor(b / 32); j <= Math.floor(t / 32); j++) {
+          const k = i + "," + j;
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k)!.push(item);
+        }
+    }
+    const empty: T[] = [];
+    return (x: number, z: number) =>
+      cells.get(Math.floor(x / 32) + "," + Math.floor(z / 32)) ?? empty;
+  }
+  function masks(polygons: District["grass"]) {
+    return spatial(polygons.map(outline), (p) => [p.left - 1, p.low - 1, p.right + 1, p.high + 1]);
+  }
+  const lawns = masks(map.grass);
+  const paths = masks([...map.walkMaterials.gravel, ...map.walkMaterials.packed]);
+  const fixtures = spatial(map.sites, (s) => {
+    const r = s.kind === "border" ? s.radius + 5 : 6;
+    return [s.x - r, s.z - r, s.x + r, s.z + r];
+  });
+  const decks = spatial(map.spans, ({ a, b, width: w }) => [
+    Math.min(a[0], b[0]) - w,
+    Math.min(a[1], b[1]) - w,
+    Math.max(a[0], b[0]) + w,
+    Math.max(a[1], b[1]) + w,
+  ]);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = samples;
   const mask = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -96,7 +126,7 @@ export function meadow(map: District, scene: T.Scene) {
   let last = "";
   function nearby(polygons: typeof lawns, x: number, z: number, pad: number) {
     let turf: Path2D | undefined;
-    for (const lawn of polygons) {
+    for (const lawn of polygons(x, z)) {
       if (
         lawn.right <= x - pad ||
         lawn.left >= x + patchSize + pad ||
@@ -131,7 +161,7 @@ export function meadow(map: District, scene: T.Scene) {
     }
     mask.fill(turf, "evenodd");
     mask.globalCompositeOperation = "destination-out";
-    for (const site of map.sites) {
+    for (const site of fixtures(x, z)) {
       const reach = site.kind === "border" ? site.radius + 5 : 6;
       if (Math.abs(site.x - x - 4) > reach || Math.abs(site.z - z - 4) > reach) continue;
       if (site.kind === "border") {
@@ -153,7 +183,7 @@ export function meadow(map: District, scene: T.Scene) {
               : 0.25;
       mask.fillRect(site.x - r, site.z - r, 2 * r, 2 * r);
     }
-    for (const s of map.spans) {
+    for (const s of decks(x, z)) {
       mask.lineWidth = 2 * s.width;
       mask.beginPath();
       mask.moveTo(...s.a);

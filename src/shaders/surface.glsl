@@ -1,5 +1,19 @@
 uniform sampler2D growth,roadPaint,roadSymbols;
 uniform vec4 lawnGrid;
+uniform highp sampler2D lawnPages;
+vec3 habitatAt(vec2 p){
+ vec2 pixel=(p-lawnGrid.xy)/lawnGrid.z;
+ float size=lawnGrid.w;
+ ivec2 cell=ivec2(floor(pixel/size));
+ if(any(lessThan(cell,ivec2(0)))||any(greaterThanEqual(cell,textureSize(lawnPages,0))))return vec3(0.,.502,0.);
+ float page=texelFetch(lawnPages,cell,0).r;
+ if(page==0.)return vec3(0.,.502,0.);
+ float side=float(textureSize(growth,0).x);
+ float across=side/(size+1.);
+ vec2 origin=vec2(mod(page,across),floor(page/across))*(size+1.);
+ vec2 channels=texture2D(growth,(origin+mod(pixel,size)+.5)/side).rg;
+ return vec3(max(0.,1.-channels.r*1.5),channels.g,smoothstep(.67,.98,channels.r));
+}
 uniform sampler2D groundShade;
 uniform float night,seconds;
 uniform vec3 skyLow,skyHigh;
@@ -291,6 +305,38 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    vec3 stone=base*(.35+2.56*mineral.g+.22*mottling);
    return stone*(1.-.19*stain-wet*vec3(.37,.34,.31));
  }
+ // Horizontal siding and painted joinery use the timber scan as relief
+ // under opaque paint. Filter laps independently of the grain texture.
+ if(kind==62.){
+   vec2 q=vec2(course.x+world.y,course.x-world.y)/.154;
+   vec2 pixel=max(fwidth(q),vec2(.001));
+   float a=jointAt(q.x,pixel.x,.105), b=jointAt(q.y,pixel.y,.105);
+   float fade=smoothstep(.18,.95,max(pixel.x,pixel.y));
+   return base*mix(.055+.66*a+.48*b*(1.-a),.28,fade);
+ }
+ if(kind>=57.&&kind<=61.){
+   vec3 n=abs(cross(dFdx(world),dFdy(world)));
+   vec2 uv=n.y>max(n.x,n.z)?p:vec2(n.x>n.z?world.z:world.x,world.y);
+   bool trim=kind==61., shake=kind==58., vinyl=kind==59., panel=kind==60.;
+   vec2 grainUV=(trim||shake)?uv.yx:uv;
+   vec3 wood=layerFinish(boards,grainUV/vec2(2.15,1.48),trim?.29:vinyl?.045:.18,vinyl?.51:.78);
+   float streak=noiseAt(uv*vec2(5.3,.67))-.5;
+   float splash=1.-smoothstep(.08,1.22,world.y-vGrade+.27*streak);
+   vec3 paint=base*(.99+.085*streak+.07*age-.21*splash);
+   if(trim)return paint*(.87+.56*min(.51,wood.g)+.046*patina);
+   float v=uv.y/(shake?.158:panel?.214:vinyl?.107:.134);
+   float keep=1.-smoothstep(.17,.72,fwidth(v));
+   float lap=jointAt(v,max(.0001,fwidth(v)),.085);
+   float shade=1.-.34*lap+(.5-fract(v))*.14;
+   slope.y+=keep*(.09-.56*lap);
+   if(shake||panel){
+     float x=uv.x/(panel?.56:.165);
+     float pixel=max(.0001,fwidth(x));
+     x+=floor(v)*.5+.14*grain(vec2(floor(v),17.));
+     shade+=.25*(grain(vec2(floor(x),floor(v)))-.5)-(panel?.18:.36)*jointAt(x,pixel,panel?.009:.032);
+   }
+   return paint*mix(.955,shade,keep)*(1.+(wood.g-.19)*(vinyl?.09:shake?.72:.32));
+ }
  if(kind==23.){
    vec3 n=abs(cross(dFdx(world),dFdy(world)));
    vec2 uv=n.y>max(n.x,n.z)?p:vec2(n.x>n.z?world.z:world.x,world.y);
@@ -417,7 +463,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    // tongues of soil reach farther into the walk than the grass does.
    float spread=soilWave(p,.47,footprint)+.64*fleck+.56*patchiness;
    float edge=smoothstep(.06,.66,verge*max(.45,1.14+1.44*spread+.74*age));
-   vec2 habitat=texture2D(growth,(p-lawnGrid.xy)/lawnGrid.zw).rg;
+   vec3 habitat=habitatAt(p);
    habitat.r=max(habitat.r,smoothstep(.12,.57,spread)*smoothstep(.16,.54,verge));
    vec3 lawn=groundColour(p,false,habitat,vec3(0.,1.,0.),verge*.66);
    slope=mix(pathSlope,slope,edge);
@@ -509,7 +555,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return contact*deposit(brick,p,.46*verge+.16*smoothstep(.09,.54,patchiness-age));
  }
  if(kind==6.||kind==15.){
-   vec2 habitat=texture2D(growth,(p-lawnGrid.xy)/lawnGrid.zw).rg;
+   vec3 habitat=habitatAt(p);
    vec3 up=normalize(cross(dFdx(world),dFdy(world)));
    return groundColour(p,kind==15.,habitat,up,verge)*contact;
  }

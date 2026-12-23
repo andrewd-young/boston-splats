@@ -1,3 +1,4 @@
+import { drawStair } from "./stairs.ts";
 import { SurfaceBatch } from "./surfaceBatch.ts";
 import { flat, flare } from "../generation/grid.ts";
 import { drawPitch } from "./pitch.ts";
@@ -17,6 +18,8 @@ export function ground({
   courts,
   inventory,
   pitches,
+  stairways,
+  stairPads,
   turf,
   roads,
   excavations,
@@ -33,6 +36,7 @@ export function ground({
   trails: paths,
   publicParks,
   walkways,
+  parking,
   walkMaterials,
   paving,
   profile,
@@ -60,7 +64,18 @@ export function ground({
   for (const rings of water)
     if (!reflectiveWater.includes(rings)) batch.cap(rings, -0.01, 0x455c59);
   for (const { height, ring } of passages) batch.cap([ring], height, 0x484741, finish.metal);
-  const walk = clip.difference(strip(z, Z), roads, water, grass, paths, turf, ...excavations);
+  surface(parking, 0, 0x615f5b, finish.road);
+  const walk = clip.difference(
+    strip(z, Z),
+    parking,
+    roads,
+    water,
+    grass,
+    paths,
+    turf,
+    stairPads,
+    ...excavations,
+  );
   // Tagged paths take precedence over city sidewalk records and inferred
   // court patterns. A paving-stone tag describes the unit, not its colour.
   const { asphalt: mappedAsphalt, concrete: slab, blocks, gravel, packed } = walkMaterials;
@@ -218,6 +233,7 @@ export function ground({
     details.get(key)!.draw.push(draw);
   }
 
+  for (const stair of stairways) drawStair(batch, stair, profile.stairSigns?.[stair.id]);
   for (const pitch of pitches) drawPitch(batch, pitch, detail);
   for (const cable of cables) {
     const { a, b } = cable;

@@ -50,7 +50,7 @@ export function contact(map: District) {
       const bed = new Path2D();
       bed.rect(-radius, -depth / 2, 2 * radius, depth);
       edges.addPath(bed, new DOMMatrix().translate(x, z).rotate((angle * 180) / Math.PI));
-    } else if (kind === "fence" || kind === "stockade") {
+    } else if (kind === "fence" || kind === "yardFence" || kind === "stockade") {
       const dx = Math.sin(angle),
         dz = Math.cos(angle);
       const l = kind === "stockade" ? -1 : 0,
@@ -151,6 +151,8 @@ export function contact(map: District) {
       for (const site of map.sites) {
         if (Math.abs(site.x - x) > 68 || Math.abs(site.z - z) > 68) continue;
         if (
+          site.kind === "stall" ||
+          site.kind === "yardFence" ||
           site.kind === "warning" ||
           site.kind === "border" ||
           site.kind === "fence" ||

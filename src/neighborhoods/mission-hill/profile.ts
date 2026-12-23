@@ -1,0 +1,79 @@
+import rail from "../../../data/mission-hill/rail.json" with { type: "json" };
+import boundary from "../../../data/mission-hill/boundary.json" with { type: "json" };
+import houses from "../../../data/mission-hill/houses.json" with { type: "json" };
+import type { Point } from "../../generation/geography.ts";
+import type { LocalProfile } from "../../generation/neighborhood.ts";
+import { lightRail } from "../../streets/lightRail.ts";
+import { green } from "../transit.ts";
+import { profile as fenway } from "../fenway/profile.ts";
+
+export const walk = boundary as Point[];
+export const homes = houses;
+const stops: [string, [number, number], [number, number][]][] = [
+  [
+    "Museum of Fine Arts",
+    [111, 205],
+    [
+      [78, 109],
+      [212, 232],
+    ],
+  ],
+  [
+    "Longwood Medical Area",
+    [96, 184],
+    [
+      [72, 97],
+      [187, 221],
+      [268, 298],
+    ],
+  ],
+  [
+    "Brigham Circle",
+    [250, 349],
+    [
+      [134, 170],
+      [351, 379],
+    ],
+  ],
+];
+export const profile: LocalProfile = {
+  name: "Mission Hill",
+  area: [[walk]],
+  frontage: { ...fenway.frontage, courts: undefined, levelFloors: true },
+  labels: [
+    ["McLaughlin Playground", 1492, -2820],
+    ["Fitzgerald Park", 1030, -2730],
+    ["Mission Hill Playground", 1091, -2383],
+    ["Wentworth", 869, -2031],
+    ["Brigham Circle", 849, -2764],
+    ["Tremont St", 1080, -2516],
+    ["Mission Hill", 1205, -2900],
+    ["Hillside St", 1124, -2940],
+    ["Calumet St", 1220, -2754],
+    ["Parker Hill Ave", 1345, -2896],
+    ["Roxbury Crossing", 1330, -2188],
+  ],
+  stairSigns: { "469231857": fenway.panels!.length + stops.length },
+  panels: [
+    ...stops.map(([name]): [string, string, string] => [name.toUpperCase(), green, "#ffffff"]),
+    ["M c L A U G H L I N", "#383734", "#eee6cd", "bold 24px Georgia"],
+    ["P L A Y G R O U N D", "#383734", "#eee6cd", "bold 24px Georgia"],
+  ],
+  landmarks: stops.map(([name, platform, crossings], i) =>
+    lightRail({
+      id: "huntington-" + i,
+      name,
+      start: rail[i] as Point,
+      end: rail[i + 1] as Point,
+      platform,
+      crossings,
+      walks: crossings.map(([a]) => [a + 3, 0]),
+      panel: fenway.panels!.length + i,
+      incline: 0,
+      canopy: 0x993e32,
+      verge: [4.53, 6.7],
+      dividedEdge: 14.5,
+      color: green,
+    }),
+  ),
+};

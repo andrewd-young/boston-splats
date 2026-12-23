@@ -1,0 +1,122 @@
+[
+  {
+    "id": "hillside0",
+    "address": "Hillside ST",
+    "x": 1164.69,
+    "z": -2888.88,
+    "yaw": 3.4661,
+    "pitch": 0.06
+  },
+  {
+    "id": "calumet1",
+    "address": "Calumet ST",
+    "x": 1461.63,
+    "z": -2668.98,
+    "yaw": 3.4588,
+    "pitch": 0.161
+  },
+  {
+    "id": "parker-hill2",
+    "address": "Parker Hill AVE",
+    "x": 1306.23,
+    "z": -2938.64,
+    "yaw": 2.3807,
+    "pitch": 0.084
+  },
+  {
+    "id": "fisher3",
+    "address": "Fisher AVE",
+    "x": 1456.44,
+    "z": -3045.0,
+    "yaw": 0.0894,
+    "pitch": 0.148
+  },
+  {
+    "id": "tremont4",
+    "address": "Tremont ST",
+    "x": 1077.29,
+    "z": -2518.63,
+    "yaw": 4.9228,
+    "pitch": 0.032
+  },
+  {
+    "id": "saint-alphonsus5",
+    "address": "Saint Alphonsus ST",
+    "x": 982.8,
+    "z": -2484.6,
+    "yaw": 0.7721,
+    "pitch": 0.082
+  },
+  {
+    "id": "parker6",
+    "address": "Parker ST",
+    "x": 1436.52,
+    "z": -2449.27,
+    "yaw": 5.9542,
+    "pitch": 0.093
+  },
+  {
+    "id": "hillside7",
+    "address": "Hillside ST",
+    "x": 1458.97,
+    "z": -2549.74,
+    "yaw": 4.7936,
+    "pitch": 0.104
+  },
+  {
+    "id": "calumet8",
+    "address": "Calumet ST",
+    "x": 878.21,
+    "z": -2812.88,
+    "yaw": 3.7764,
+    "pitch": 0.055
+  },
+  {
+    "id": "bucknam9",
+    "address": "Bucknam ST",
+    "x": 1529.46,
+    "z": -2969.28,
+    "yaw": 5.1938,
+    "pitch": 0.134
+  },
+  {
+    "id": "sunset10",
+    "address": "Sunset ST",
+    "x": 1028.12,
+    "z": -3187.24,
+    "yaw": 3.1751,
+    "pitch": 0.127
+  },
+  {
+    "id": "wensley12",
+    "address": "Wensley ST",
+    "x": 1565.46,
+    "z": -2933.99,
+    "yaw": 3.8884,
+    "pitch": 0.158
+  },
+  {
+    "id": "pontiac13",
+    "address": "Pontiac ST",
+    "x": 1265.48,
+    "z": -2688.49,
+    "yaw": 4.6825,
+    "pitch": 0.051
+  },
+  {
+    "id": "alleghany14",
+    "address": "Alleghany ST",
+    "x": 1459.36,
+    "z": -2411.0,
+    "yaw": 5.5872,
+    "pitch": 0.149
+  },
+  {
+    "id": "huntington15",
+    "address": "Huntington AVE",
+    "x": 847.26,
+    "z": -2880.54,
+    "yaw": 3.1643,
+    "pitch": 0.151
+  }
+]

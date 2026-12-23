@@ -1,5 +1,5 @@
 import type { MultiPolygon } from "polygon-clipping";
-import { contains, random, type Site } from "./geography.ts";
+import { contains, grade, random, type Site } from "./geography.ts";
 
 export type Check = (x: number, z: number) => boolean;
 
@@ -13,13 +13,14 @@ export function fitsEdge(
   clear: Check,
   access: Check,
 ) {
+  const datum = grade(x, z);
   const c = Math.cos(angle),
     s = Math.sin(angle);
   for (const u of [-1.25, 0, 1.25]) {
     for (const v of [-0.82, 0, 0.82]) {
       const a = x + u * s + v * c,
         b = z + u * c - v * s;
-      if (!onLawn(a, b) || !clear(a, b)) return false;
+      if (!onLawn(a, b) || !clear(a, b) || Math.abs(grade(a, b) - datum) > 0.095) return false;
     }
     for (const v of [1.55, 2.25]) {
       if (!access(x + u * 0.7 * s + v * c, z + u * 0.7 * c - v * s)) return false;

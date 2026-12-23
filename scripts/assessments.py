@@ -17,10 +17,10 @@ def query(**params):
     return page
 
 
-def fetch():
-    area = dict(geometry='-71.106,42.334,-71.070,42.356', inSR=4326,
+def fetch(bounds='-71.106,42.334,-71.070,42.356', snapshot=snapshot, extra_fields=()):
+    area = dict(geometry=bounds, inSR=4326,
                 geometryType='esriGeometryEnvelope', spatialRel='esriSpatialRelIntersects')
-    fields = dict(outFields='objectid,lu,bldg_type,yr_built,roof_structure,ext_fnished',
+    fields = dict(outFields='objectid,lu,bldg_type,yr_built,roof_structure,ext_fnished' + ''.join(',' + name for name in extra_fields),
                   outSR=4326, geometryPrecision=7, f='geojson')
     expected = set(query(**area, returnIdsOnly='true', f='json')['objectIds'])
     rows = {}

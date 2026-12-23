@@ -1,6 +1,8 @@
 import { BufferGeometry, Float32BufferAttribute, Color } from "three";
 import type { FrontageStyle } from "../generation/neighborhood.ts";
-import { random } from "../generation/geography.ts";
+import { random, tileSize, xyz } from "../generation/geography.ts";
+import { noise, type relief } from "../terrain/relief.ts";
+import { finish, type Batch } from "../render/geometry.ts";
 import type { Instances, Point3 } from "../render/model.ts";
 
 // The atlas holds a single leaf, two branching sprays and a sedge fan.
@@ -54,7 +56,25 @@ function plant(id: string, blossom?: number) {
   }
   const spire = id === "spire",
     hedge = id === "square";
-  if (spire || hedge || id === "round") {
+  if (id === "fern") {
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.4 + rand() * 0.3,
+        f = i / 12;
+      tint.setHex(i % 3 === 0 ? 0xc6da87 : 0x9fc590);
+      spray(
+        2,
+        0,
+        0,
+        0,
+        a,
+        0.22 + 0.51 * f,
+        0.36 * (1 - f) + 0.09,
+        0.62 + 0.29 * rand(),
+        0.095 + 0.065 * rand(),
+        1.56 - 0.38 * f,
+      );
+    }
+  } else if (spire || hedge || id === "round") {
     const count = spire ? 86 : 46;
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + rand() * 0.32,
@@ -208,6 +228,7 @@ export const bankPlants = new Map([
   ["rose", rose],
   ["yew", yew],
   ["shrub", shrub],
+  ["hedge", hedge],
 ]);
 // Each address gets a coordinated mix. Repeat in drifts, with a shorter
 // edge along the walk and taller specimens toward the building.
@@ -295,5 +316,90 @@ export function garden(
       const height =
         size * (lowBorder ? 0.5 : edge ? 0.77 : 1 + 0.16 * (rows - 1 - j)) * (0.88 + 0.26 * rand());
       models.place(design, at(u, soil, d), rand() * 6.28, tint, [size, height, size]);
+    }
+}
+
+const fern = () => plant("fern");
+const leafTints = [0x976331, 0x886042, 0xaf8047, 0x705339, 0x735833, 0x9b8a4b];
+
+// Compile only the tile being loaded. The ground atlas owns the woodland
+// edge, including holes for paved walks, courts and service access.
+export function understory(
+  models: Instances,
+  batch: Batch,
+  terrain: ReturnType<typeof relief>,
+  cx: number,
+  cz: number,
+) {
+  const jitter = random("understory:" + cx + "," + cz);
+  const root = (x: number, z: number, h: number) => xyz(x, terrain.elevation(x, z) + h, z);
+  const half = tileSize / 2;
+  for (let i = -half; i < half; i += 2)
+    for (let j = -half; j < half; j += 2) {
+      const x = cx + i + 0.18 + 1.64 * jitter(),
+        z = cz + j + 0.18 + 1.64 * jitter();
+      if (!terrain.woodland(x, z)) continue;
+      const rand = random("litter:" + (cx + i) + "," + (cz + j));
+      const patch = noise(x * 0.21, z * 0.21);
+      // Colonies share a dominant plant and taper to smaller shoots.
+      const count = patch > 0.65 ? 9 : patch > 0.51 ? 4 : 0;
+      const colony = rand();
+      const reach = 0.52 + 0.52 * rand();
+      for (let n = 0; n < count; n++) {
+        const radius = Math.sqrt(n / count);
+        const angle = n * 2.4 + colony * 6.28 + rand() * 0.5;
+        const u = x + reach * radius * Math.cos(angle),
+          v = z + reach * radius * Math.sin(angle);
+        if (
+          !terrain.woodland(u, v) ||
+          !terrain.woodland(u - 0.37, v - 0.37) ||
+          !terrain.woodland(u + 0.37, v + 0.37)
+        )
+          continue;
+        const scale = (0.85 + 0.55 * rand()) * (1 - 0.58 * radius),
+          kind = rand() < 0.78 ? colony : rand();
+        models.place(
+          kind < 0.64 ? fern : kind < 0.92 ? grass : hosta,
+          root(u, v, -0.02),
+          rand() * 6.28,
+          rand() < 0.4 ? 0xd9dd91 : 0xe0faba,
+          [scale, scale * (0.48 + rand() * 0.49), scale],
+        );
+      }
+      // Raised folds catch grazing light above the photographed litter.
+      for (let n = 0; n < 3; n++) {
+        const u = x + rand() - 0.5,
+          v = z + rand() - 0.5;
+        if (!terrain.woodland(u, v)) continue;
+        const a = rand() * 6.28,
+          dx = Math.cos(a),
+          dz = Math.sin(a);
+        const p = (l: number, d: number, h: number) =>
+          root(u + dx * l + dz * d, v + dz * l - dx * d, h);
+        if (n === 0 && rand() < 0.28) {
+          const len = 0.18 + rand() * 0.28;
+          const end = p(len, 0, 0.021),
+            base = p(-0.08, 0, 0.013);
+          for (const side of [-1, 1]) {
+            batch.quad(
+              base,
+              p(-0.08, 0.013 * side, 0.005),
+              p(len, 0.006 * side, 0.009),
+              end,
+              0x604530,
+              finish.bark,
+            );
+          }
+        } else {
+          const len = 0.035 + 0.044 * rand(),
+            width = len * (0.38 + 0.3 * rand());
+          const tint = leafTints[Math.floor(rand() * leafTints.length)];
+          const base = p(-len, 0, 0.008),
+            tip = p(len, 0, 0.015 + rand() * 0.025),
+            rib = p(0, 0, 0.026);
+          for (const side of [-1, 1])
+            batch.quad(base, p(-len * 0.16, width * side, 0.009), tip, rib, tint);
+        }
+      }
     }
 }

@@ -28,8 +28,12 @@ footer {
   padding: 3px 6px;
   font-size: 11px;
 }
+dialog footer {
+  position: static;
+  background: #364547;
+}
 dialog {
-  width: min(92vw, 78dvh, 840px);
+  width: min(92vw, 93dvh, 940px);
   padding: 0;
   border: 0;
   color: #203339;
@@ -104,7 +108,7 @@ time {
 #transit + button {
   margin-left: 0;
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 690px) {
   dialog header {
     gap: 6px;
     padding: 6px;

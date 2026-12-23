@@ -1,0 +1,10 @@
+{
+  "B030726": { "left": false, "porch": "recessed", "paint": 5990005 },
+  "B030933": { "left": true, "porch": "enclosed", "paint": 10859704 },
+  "B031264": { "left": true, "porch": "recessed", "paint": 7689034 },
+  "B031356": { "left": true, "porch": "open", "paint": 10004618 },
+  "B031355": { "porch": "plain", "shutters": true },
+  "B031354": { "porch": "plain", "shutters": true },
+  "B031373": { "left": false, "garage": true, "paint": 10859155 },
+  "B031374": { "left": false, "garage": true, "paint": 12695445 }
+}

@@ -1,3 +1,4 @@
+import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
 import { inside } from "../generation/geography.ts";
 import type { Neighborhood } from "../generation/neighborhood.ts";
 import { routes } from "./transit.ts";
@@ -6,11 +7,13 @@ import { fensWalk, campusWalk, profile as fenway } from "./fenway/profile.ts";
 
 // City limits, cross-neighborhood routes and shared resources belong here.
 export const profile: Neighborhood = {
-  name: bay.name + " & " + fenway.name,
+  name: "Boston Unbuilt",
+  homes,
   start: bay.start,
-  bounds: [-1308, -2330, 1240, 594],
-  extent: [-1600, -2450, 1330, 740],
+  bounds: [-1308, -3360, 1740, 594],
+  extent: [-1600, -3456, 1856, 740],
   walkable: (x, z) =>
+    inside(x, z, walk) ||
     inside(x, z, campusWalk) ||
     inside(x, z, fensWalk) ||
     (z >= -1510 &&
@@ -28,14 +31,15 @@ export const profile: Neighborhood = {
     shoreBounds: [-1536, -2368, 640, 704],
   },
   frontage: bay.frontage,
-  labels: [...bay.labels, ...fenway.labels],
-  landmarks: [...(bay.landmarks ?? []), ...fenway.landmarks],
+  labels: [...bay.labels, ...fenway.labels, ...hill.labels],
+  landmarks: [...(bay.landmarks ?? []), ...fenway.landmarks, ...hill.landmarks!],
   sections: [
     ...(bay.sections ?? []),
     { id: "east-fenway", area: fenway.area, lawnCare: fenway.lawnCare, defaults: fenway.frontage },
     ...fenway.sections,
+    { id: "mission-hill", area: hill.area, defaults: hill.frontage },
   ],
-  panels: fenway.panels,
+  panels: [...fenway.panels!, ...hill.panels!],
   shopSigns: fenway.shopSigns,
   crosswalks: [...(bay.crosswalks ?? []), ...fenway.crosswalks],
   transitSigns: {
@@ -44,6 +48,7 @@ export const profile: Neighborhood = {
     avenue: "MASSACHUSETTS AVE",
     line: "GREEN LINE",
   },
+  stairSigns: hill.stairSigns,
   railStops: fenway.railStops,
   stationNames: bay.stationNames,
   routes,

@@ -1,3 +1,5 @@
+import { pathStairs, type PathStair } from "./pathStairs.ts";
+import { housePlan } from "../buildings/decker.ts";
 import { sidewalkInventory } from "./sidewalks.ts";
 import { amenities } from "./amenities.ts";
 import { pitch, type Pitch, type Track } from "./pitches.ts";
@@ -59,11 +61,27 @@ export function district(
   const { bounds } = profile;
   const fixtureRows = rows(fixtures);
   const pitches: Pitch[] = [];
+  const stairways: PathStair[] = [];
   const tracks = new Map<string, Track>();
   const walls: Wall[] = [],
     sites: Site[] = [],
     roofs: Lot[] = [],
     runs: Run[] = [];
+  const houses = new Map<Lot, ReturnType<typeof housePlan>>();
+  const stairs = new Map<string, Pick<PathStair, "support">[]>();
+  function indexStairs(plan: Pick<PathStair, "support">, ring: Point[], margin = 0) {
+    const xs = ring.map((p) => p[0]),
+      zs = ring.map((p) => p[1]);
+    const right = Math.max(...xs) + margin,
+      top = Math.max(...zs) + margin;
+    for (let x = Math.min(...xs) - margin; x < right + tileSize; x += tileSize)
+      for (let z = Math.min(...zs) - margin; z < top + tileSize; z += tileSize) {
+        const key = tileKey(x, z),
+          bucket = stairs.get(key);
+        if (bucket) bucket.push(plan);
+        else stairs.set(key, [plan]);
+      }
+  }
   const obstacles = new Map<string, Point[][]>();
   const streetRows = rows(streets);
   const { runs: laneRuns, reserved } = lanePlan(rows(lanes));
@@ -107,6 +125,12 @@ export function district(
     if (profile.landmarks?.some((l) => l.omitPart && l.replace?.includes(id) && l.omitPart(lot)))
       continue;
     roofs.push(lot);
+    const home = profile.homes?.[id];
+    if (home) {
+      const plan = housePlan(lot, home);
+      houses.set(lot, plan);
+      indexStairs(plan, ring, home.setback + 0.2);
+    }
     if (id === "mass" || special.has(id)) {
       ring.forEach((a, i) =>
         walls.push({
@@ -123,7 +147,7 @@ export function district(
     const openings = passages.filter((p) => p.id === id);
     const solid = openings.length
       ? clip.difference([ring], ...openings.map((p) => [p.ring])).map(([outer]) => outer)
-      : [ring];
+      : [houses.get(lot)?.footprint ?? ring];
     indexObstacle(ring, solid);
   }
   function indexObstacle(ring: Point[], solid = [ring]) {
@@ -145,6 +169,12 @@ export function district(
   // grove and shoreline rules. Urban lawn polygons receive park infill.
   for (const [kind, ...args] of [...streetRows, ...rows(river), ...fixtureRows]) {
     if (["rear", "wire", "drop", "gapsite", "bay", "pole", "curb"].includes(kind)) continue;
+    if (kind === "pathAxis") {
+      const [id, mapped, width, ...coords] = args;
+      const [a, b] = points(coords.map(Number));
+      stairways.push(...pathStairs(id, a, b, +width, !!+mapped));
+      continue;
+    }
     if (kind === "walksite") {
       const [type, radius, angle, x, z] = args;
       sites.push({ kind: type, x: +x, z: +z, radius: +radius, angle: +angle });
@@ -198,6 +228,12 @@ export function district(
     } else if (
       [
         "road",
+        "litter",
+        "cutlitter",
+        "yardSoil",
+        "cutyardSoil",
+        "lotPaving",
+        "cutlotPaving",
         "grass",
         "lawn",
         "park",
@@ -260,7 +296,8 @@ export function district(
     decks = merge("deck"),
     publicParks = merge("park"),
     plazas = merge("plaza"),
-    parks = clip.difference(merge("grass"), paths, walkways, roads, water, decks, turf),
+    parking = clip.difference(merge("lotPaving"), roads, water, paths, walkways, turf, decks),
+    parks = clip.difference(merge("grass"), parking, paths, walkways, roads, water, decks, turf),
     // Formal lawns have deliberate tree rows and clear sightlines.
     grass = [
       ...parks,
@@ -272,6 +309,7 @@ export function district(
         water,
         decks,
         turf,
+        parking,
         parks,
       ),
     ];
@@ -291,24 +329,38 @@ export function district(
   // surfaces stay at grade. Keep the complete footprint for clearance.
   const { asphalt, concrete, brick, blocks: units, gravel, packed } = walkMaterials;
   const parkAsphalt = clip.intersection(walkways, publicParks, asphalt);
-  const trails = clip.union(
-    parkAsphalt,
-    clip.difference(paths, local.paving.pavers, concrete, brick, units, gravel, packed),
+  for (const stair of stairways) indexStairs(stair, stair.ring);
+  const stairPads: MultiPolygon = stairways.map((s) => [s.ring]);
+  const trails = clip.difference(
+    clip.union(
+      parkAsphalt,
+      clip.difference(paths, local.paving.pavers, concrete, brick, units, gravel, packed),
+    ),
+    stairPads,
   );
   const onRoad = surfaceTest(roads);
   for (const place of local.landmarks)
     for (const site of place.sites ?? []) sites.push({ ...site });
+  const onParking = surfaceTest(parking);
   const onGrass = surfaceTest(grass);
   const onPath = surfaceTest([...paths, ...walkways]);
   const inWater = surfaceTest(water);
   const onPlaza = surfaceTest(plazas);
   const onDeck = surfaceTest(decks);
-  const onSurface = (x: number, z: number) => onRoad(x, z) || onPath(x, z) || inWater(x, z);
+  const onSurface = (x: number, z: number) =>
+    onRoad(x, z) || onPath(x, z) || inWater(x, z) || onParking(x, z);
   // Preserve inventory points off the walking surface. Inferred rows must
   // also clear intersecting streets and cross paths.
   for (let i = sites.length - 1; i >= 0; i--) {
     const { x, z } = sites[i];
-    if (onSurface(x, z) && sites[i].level === undefined) sites.splice(i, 1);
+    const site = sites[i];
+    if (site.kind === "lotCar" || site.kind === "stall") {
+      if (!onParking(x, z)) sites.splice(i, 1);
+      else if (site.kind === "lotCar") {
+        site.kind = "car";
+        site.level = 0;
+      }
+    } else if (onSurface(x, z) && site.level === undefined) sites.splice(i, 1);
   }
   for (const row of treeRows) {
     const [a, b, c, d, e, f] = row;
@@ -351,6 +403,7 @@ export function district(
     z >= bounds[1] &&
     z <= bounds[3] &&
     !blocked(x, z) &&
+    !onParking(x, z) &&
     !onTurf(x, z) &&
     !onRoad(x, z) &&
     deck(spans, x, z) === undefined;
@@ -498,7 +551,8 @@ export function district(
   planTrees(sites, spans, blocked, local.mixAt);
   // Stockades are centred on their pivot. Iron panels start at a post.
   for (const { kind, x, z, angle = 0, radius } of sites) {
-    if (kind !== "stockade" && kind !== "fence" && kind !== "wirepanel") continue;
+    if (kind !== "stockade" && kind !== "fence" && kind !== "wirepanel" && kind !== "yardFence")
+      continue;
     const u = Math.sin(angle),
       v = Math.cos(angle);
     const a = kind === "stockade" ? -1.17 : -0.05,
@@ -509,10 +563,27 @@ export function district(
     ];
     indexObstacle([corner(a, -0.2), corner(b, -0.2), corner(b, 0.2), corner(a, 0.2)]);
   }
-  const terrain = relief(grass, sites, spans, paths, water, profile.lawnCare, local.lawns);
+  const terrain = relief(
+    grass,
+    sites,
+    spans,
+    paths,
+    water,
+    profile.lawnCare,
+    local.lawns,
+    merge("yardSoil"),
+    merge("litter"),
+  );
   const pavement = pathField(trails);
   function floor(x: number, z: number, previous?: number) {
-    if (x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3] || blocked(x, z)) return;
+    if (x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3]) return;
+    const entries = stairs.get(tileKey(x, z));
+    if (entries)
+      for (const plan of entries) {
+        const y = plan.support(x, z);
+        if (y !== undefined) return y ?? undefined;
+      }
+    if (blocked(x, z)) return;
     if (profile.walkable && !profile.walkable(x, z)) return;
     const y = deck(spans, x, z, previous);
     if (y !== undefined) return y;
@@ -531,8 +602,10 @@ export function district(
   }
   return {
     ...local,
+    houses,
     buildingLabels,
     inventory,
+    parking,
     walkMaterials,
     crosswalks: crosswalks.lines,
     stops,
@@ -540,6 +613,8 @@ export function district(
     passages,
     excavations: [...cuts, ...corridors.flatMap((c) => c.cuts)],
     trails,
+    stairways,
+    stairPads,
     walls,
     courts,
     sidewalks,
