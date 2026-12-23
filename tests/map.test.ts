@@ -163,3 +163,10 @@ test("shared lanes follow mapped curbs and leave grade crossings unpainted", () 
   // The first white dash lies midway between the median and bus lane.
   assert.ok(b.positions.some((v, i) => i % 3 === 2 && Math.abs(Math.abs(v) - 10.5) < 0.15));
 });
+
+test("the museum grounds join the Fens and campus inside the walking outline", () => {
+  assert.equal(profile.coverage?.length, 1);
+  assert.equal(profile.coverage?.[0].length, 1);
+  for (let z = -1780; z <= -1600; z += 5)
+    for (let x = 555; x <= 615; x += 5) assert.ok(profile.walkable!(x, z), [x, z].join());
+});

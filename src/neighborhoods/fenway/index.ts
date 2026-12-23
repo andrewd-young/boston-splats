@@ -1,18 +1,14 @@
-import fens from "../../../data/fenway/fens.txt?raw";
-import parkLots from "../../../data/fenway/fens-lots.txt?raw";
-import parkBlocks from "../../../data/fenway/fens-blocks.txt?raw";
-import crossings from "../../../data/fenway/crosswalks.txt?raw";
-import streets from "../../../data/fenway/streets.txt?raw";
-import blocks from "../../../data/fenway/blocks.txt?raw";
-import lots from "../../../data/fenway/lots.txt?raw";
-import plaza from "../../../data/fenway/plaza.txt?raw";
-import { profile } from "./profile.ts";
+import fens from "../../../data/fenway/fens.txt?url";
+import parkLots from "../../../data/fenway/fens-lots.txt?url";
+import parkBlocks from "../../../data/fenway/fens-blocks.txt?url";
+import crossings from "../../../data/fenway/crosswalks.txt?url";
+import streets from "../../../data/fenway/streets.txt?url";
+import blocks from "../../../data/fenway/blocks.txt?url";
+import lots from "../../../data/fenway/lots.txt?url";
+import plaza from "../../../data/fenway/plaza.txt?url";
 export const fenway = {
-  profile,
-  data: {
-    streets: streets + "\n" + fens,
-    blocks: blocks + "\n" + parkBlocks,
-    lots: lots + "\n" + parkLots,
-    fixtures: plaza + "\n" + crossings,
-  },
+  streets: [streets, fens],
+  blocks: [blocks, parkBlocks],
+  lots: [lots, parkLots],
+  fixtures: [plaza, crossings],
 };

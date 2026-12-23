@@ -1,3 +1,4 @@
+import skyImage from "../../assets/materials/sky.jpg?url";
 import { crownMap } from "./crown.ts";
 import { sunFollower } from "./sun.ts";
 import * as T from "three";
@@ -11,9 +12,7 @@ export async function daylight(scene: T.Scene, minutes: number) {
   const dir = new T.Vector3(),
     horizon = new T.Color(),
     zenith = new T.Color();
-  const clouds = await new T.TextureLoader().loadAsync(
-    import.meta.env.BASE_URL + "materials/sky.jpg",
-  );
+  const clouds = await new T.TextureLoader().loadAsync(skyImage);
   clouds.wrapS = T.RepeatWrapping;
   const sun = new T.DirectionalLight(0xffffff, 5.8);
   const ambient = new T.HemisphereLight(0xffffff, 0xffffff, 1.45);

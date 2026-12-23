@@ -33,6 +33,8 @@ Open the local URL printed by the development server.
 | **Escape**                         | Close the map or time control                             |
 | **Reload the page**                | Return to Newbury Street                                  |
 
+Press **M** or select **Map** and type a place or address, such as **Copley Square**, **150 Newbury St** or **23 Hillside St**. Press Enter for the first match or choose a suggestion. Search runs locally. Coverage is partial and landings approximate. Pale blue-gray marks areas beyond the current walk. Use **T** outside the search field for transit. The clock opens a compact slider, and the controls follow the simulated daylight.
+
 Walk into a parked car or bench at an angle to slide along it. Grass and garden plants bend as you pass and spring back. Enable reduced motion on your device to turn off the slight rise and fall of the camera.
 
 **Explore East Fenway.** Press **M** and click the pale walk beside the long pool at **Science Plaza**. Follow the pool toward the dome, then cross Massachusetts Avenue to Westland Avenue. Hemenway Street continues past Gainsborough to Forsyth, near the Northeastern label.
@@ -65,6 +67,14 @@ Walk into a parked car or bench at an angle to slide along it. Grass and garden 
 | `npm run test:shaders` | Run the separate streetscape shader check described below             |
 
 The production build includes the map, shaders, renderer, lamp kit and local materials. Once built, the site works without internet access when served over HTTP. Keep the local server running so the app can load assets as you move.
+
+### Static hosting
+
+Use Node 24, `npm ci`, `npm run build`, then `npm run size` to estimate the production payload by file type. The size report applies gzip to text and counts images and models as stored. Serve `dist/` at the site root. [Vercel configuration](vercel.json) uses the [Vite preset](https://vercel.com/docs/frameworks/frontend/vite) and sets a one-year immutable browser cache only on Vite’s hashed `/assets/` files. Material scans in `assets/materials/` receive the same hashed URLs as other bundled assets. Keep the HTML and notices revalidatable. No Python, database, server functions or map API keys are needed for hosting.
+
+The production build runs [the paving compiler](scripts/pave.ts) once. It writes full-precision surfaces and curb records to `target/` and Vite includes hashed copies in `dist/`. Development computes the same plan from the full survey on page load. Keep [the compiler inputs](scripts/city.ts) in sync with [the player layers](src/neighborhoods/index.ts) when adding a neighborhood.
+
+For a preview, check the HTML, text layers, lamp model, materials, address file and licenses in the network panel. Verify compression and cache headers, reload with cache enabled, then search both sample addresses. See the [player audit](PLAYER.md) for local measurements and release priorities.
 
 ### Street comparisons and geographic audit
 
@@ -128,7 +138,7 @@ Keep hand-authored placement rows in `data/<slug>/fixtures.txt` and bind them in
 - A landmark names an asset builder and an anchor in local metres. List building IDs in `replace` to take over every roof part and facade for those buildings. Use `replaceAbove` to select only parts whose roof height exceeds a threshold within a shared ID. Leave `replace` empty for additions such as the Hatch Shell. A bridge can supply `replacesPiers` to retain the connected deck and walking surface. Set `viewDistance` in metres for landmarks visible beyond normal tile range. [Resolution](src/generation/places.ts) checks assignments during district generation. Roofprints still drive map outlines and collisions.
 - The [Copley builders](src/neighborhoods/back-bay/copley/index.ts) write into the anchor tile’s static batch using local map coordinates and shared finishes. The builder receives the anchor, selected lots and water polygons. Keep it deterministic across unloads. Supply `support(x, z)` for changes outside buildings, returning metres above grade, `null` for an obstacle or `undefined` to keep the underlying surface.
 
-The selected district's input files are bundled together. Geometry loads and unloads with existing tiles. A new district can bind its own files without changing the tile renderer.
+The selected district’s larger text layers load in parallel as separate hashed files. The browser still needs all district layers to build the ground. Address lookup loads separately on first map open. Geometry loads and unloads with existing tiles. A new district can bind its own files without changing the tile renderer.
 
 ### Geography and walking
 

@@ -13,58 +13,12 @@ import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import surface from "../shaders/surface.glsl?raw";
 import reflectionShader from "../shaders/reflection.glsl?raw";
-// Group repeatable surfaces in WebGL2 arrays to stay below the 16-sampler limit.
-// Flip the rows here because WebGL cannot flip a 3D texture on upload.
-async function surfaceMaps(data: boolean) {
-  const layers = [
-    "asphalt_01",
-    "Grass001",
-    "gravelly_sand",
-    "brown_mud_leaves_01",
-    "brick_wall_02",
-    "Bricks074",
-    "Bricks097",
-    "PavingStones122",
-    "Concrete047A",
-    "Gravel041",
-    "Metal024",
-    "weathered_planks",
-    "Grass004",
-    "Gravel022",
-    "Ground110",
-    "concrete_pavement",
-    "forest_leaves_03",
-    "ScatteredLeaves009",
-  ];
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1024;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.setTransform(1, 0, 0, -1, 0, 1024);
-  const stride = 1024 * 1024 * 4;
-  const pixels = new Uint8Array(stride * layers.length);
-  const loader = new T.ImageLoader();
-  await Promise.all(
-    layers.map(async (id, i) => {
-      const image = await loader.loadAsync(
-        import.meta.env.BASE_URL + "materials/" + id + (data ? "-nr" : "") + ".webp",
-      );
-      // Some scans have a 2:1 aspect ratio. Fill the entire slice and restore
-      // the measured aspect ratio in the material’s metre coordinates.
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      pixels.set(ctx.getImageData(0, 0, 1024, 1024).data, i * stride);
-    }),
-  );
-  const texture = new T.DataArrayTexture(pixels, 1024, 1024, layers.length);
-  texture.wrapS = texture.wrapT = T.RepeatWrapping;
-  texture.generateMipmaps = true;
-  texture.minFilter = T.LinearMipmapLinearFilter;
-  texture.magFilter = T.LinearFilter;
-  texture.anisotropy = 8;
-  if (!data) texture.colorSpace = T.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
-export async function streetscape(map: District, light: Daylight) {
+import type { loadTextures } from "./textures.ts";
+export function streetscape(
+  map: District,
+  light: Daylight,
+  textures: Awaited<ReturnType<typeof loadTextures>>,
+) {
   const seconds = { value: 0 };
   const gradeMap = new T.DataTexture(
     terrain.heights,
@@ -96,15 +50,7 @@ export async function streetscape(map: District, light: Daylight) {
   maps.lawnGrid = {
     value: new T.Vector4(left, lo, cell, size),
   };
-  const loader = new T.TextureLoader();
-  const [earth, earthNR, relief, roadPaint, roadSymbols, leaves] = await Promise.all([
-    surfaceMaps(false),
-    surfaceMaps(true),
-    loader.loadAsync(import.meta.env.BASE_URL + "materials/relief.webp"),
-    loader.loadAsync(import.meta.env.BASE_URL + "materials/road-lines.webp"),
-    loader.loadAsync(import.meta.env.BASE_URL + "materials/road-symbols.webp"),
-    loader.loadAsync(import.meta.env.BASE_URL + "materials/garden.webp"),
-  ]);
+  const [[earth, earthNR], relief, roadPaint, roadSymbols, leaves] = textures;
   relief.wrapS = relief.wrapT = T.RepeatWrapping;
   roadPaint.wrapS = T.RepeatWrapping;
   roadPaint.anisotropy = 8;
@@ -300,11 +246,12 @@ export async function streetscape(map: District, light: Daylight) {
       camera: T.Camera,
       moved: boolean,
       reset: boolean,
+      relight = false,
     ) {
       if (moved) shade.bake(camera.position.x, -camera.position.z);
-      glazing.visible = !(moved || reset || reflection.pending);
+      glazing.visible = !(moved || reset || relight || reflection.pending);
       try {
-        if (moved || reset)
+        if (moved || reset || relight)
           reflection.capture(renderer, scene, camera.position, seconds.value, !reset);
         else reflection.update(renderer, scene, seconds.value);
         glazing.envMap = streetView.value;

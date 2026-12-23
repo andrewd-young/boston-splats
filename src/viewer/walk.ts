@@ -18,7 +18,8 @@ export function walk(
   const atlas = streetMap(
     map,
     () => ({ x: body.x, z: body.z, yaw }),
-    (u, v, y) => {
+    (u, v, y, facing) => {
+      if (facing !== undefined) yaw = facing;
       arrive(u, v, y);
       pitch = start.pitch;
       prepare(u, v);
@@ -30,6 +31,7 @@ export function walk(
     stopLooking();
     atlas.toggle();
   }
+  document.querySelector<HTMLButtonElement>("#map")!.onclick = toggleMap;
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyM" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       toggleMap();

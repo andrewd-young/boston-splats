@@ -5,24 +5,50 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Boston Unbuilt</title>
     <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <output>Loading Boston…</output>
-    <section id="sun" hidden aria-label="Time of day">
-      <header>
-        <strong>Time</strong
-        ><input aria-label="Time of day" type="range" min="0" max="1439" step="1" /><time></time
-        ><button aria-label="Close time control">×</button>
-      </header>
-    </section>
-    <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
+    <output>
+      <strong>Boston Unbuilt</strong>
+      <div class="route"><progress aria-label="Preparing Boston" max="5" value="0"></progress></div>
+      <span>Loading Boston…</span>
+      <p>WASD to walk · Shift to run · Drag to look</p>
+      <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
+    </output>
+    <nav hidden aria-label="Explore Boston">
+      <button id="map" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15" /></svg
+        >Map <kbd>M</kbd>
+      </button>
+      <button id="clock" aria-label="Time of day" aria-controls="sun" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 6v6l4 2" /></svg
+        ><time></time> <kbd>T</kbd>
+      </button>
+      <section id="sun" hidden aria-label="Time of day">
+        <input aria-label="Time of day" type="range" min="0" max="1439" step="1" />
+        <button aria-label="Close time control">×</button>
+      </section>
+    </nav>
     <dialog aria-label="Boston map">
       <header>
-        <strong></strong><span role="status">Click to move</span
-        ><button id="transit" aria-pressed="false">T map</button
-        ><button aria-label="Close map">×</button>
+        <div class="search">
+          <input
+            type="search"
+            aria-label="Find an address or place"
+            placeholder="Find an address or place"
+            autocomplete="off"
+          />
+          <div id="results"></div>
+        </div>
+
+        <button id="transit" aria-pressed="false">T map</button>
+        <button aria-label="Close map">×</button>
       </header>
-      <canvas aria-label="Choose a street or park on the map"></canvas>
+      <span role="status">Click to move</span>
+      <canvas tabindex="-1" autofocus aria-label="Choose a street or park on the map"></canvas>
       <footer>
         MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS ·
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>

@@ -145,6 +145,7 @@ export type Neighborhood = {
   landmarks?: Landmark[];
   lawnCare?: number;
   groveSeed?: string;
+  coverage?: MultiPolygon;
   walkable?: LocationTest;
   distantScenery?: LocationTest;
   waterfront?: {

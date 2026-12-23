@@ -33,8 +33,6 @@ async function capture() {
       if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
       if (path === "/scene.js")
         return route.fulfill({ contentType: "text/javascript", body: chunk.code });
-      if (path === "/materials/sky.jpg" || /^\/materials\/[\w-]+\.webp$/.test(path))
-        return route.fulfill({ path: "public" + path });
       return route.abort();
     });
     await page.goto("http://localhost/");
@@ -127,6 +125,10 @@ for (const [i, program] of programs.entries()) {
     if (program.pass === "canopy" && shader.source.includes("above*(")) passes.add("canopy");
     if (program.pass === "resolve" && shader.source.includes("uniform samplerCube surroundings;"))
       passes.add("meter");
+    if (program.pass === "night" && shader.source.includes(snippet))
+      throw Error("Sunset recompiled the streetscape");
+    if (program.pass === "night" && shader.source.includes("uniform sampler2D radiance;"))
+      passes.add("night");
     const status = offline(path, shader.source);
     console.log(`${path} WebGL2 ${program.linked ? "linked" : "failed"}, glslang ${status}`);
     if (

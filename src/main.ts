@@ -6,14 +6,26 @@ import { river } from "./terrain/river.ts";
 import { city as neighborhood } from "./neighborhoods/index.ts";
 import { lampKit, streetLights } from "./streets/lamps.ts";
 import * as T from "three";
-import "./style.css";
+
 import { district } from "./generation/district.ts";
 import { ground } from "./terrain/ground.ts";
 import { tiles } from "./render/tiles.ts";
 import { walk } from "./viewer/walk.ts";
 import { daylight } from "./render/daylight.ts";
+import { loadTextures } from "./render/textures.ts";
 import { streetscape } from "./render/material.ts";
 const status = document.querySelector("output")!;
+const stage = status.querySelector("span")!;
+const progress = status.querySelector("progress")!;
+async function loading(message: string) {
+  performance.mark(message);
+  stage.textContent = message;
+  progress.value++;
+  // Give the browser a paint between synchronous generation stages.
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
+}
 async function boot() {
   const renderer = new T.WebGLRenderer();
   document.body.append(renderer.domElement);
@@ -24,16 +36,28 @@ async function boot() {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(59, 1, 0.18, 1300);
-  const { profile, data, lamps } = neighborhood;
+  const { profile, load, lamps } = neighborhood;
   const { start } = profile;
   const clock = timeControl(1015);
-  const light = await daylight(scene, clock());
-  const map = district(data, profile),
-    { material, foliage, seconds, glazing, updateReflections, surroundings } = await streetscape(
-      map,
-      light,
-    );
-  const terrain = ground(map);
+  const sky = daylight(scene, clock());
+  const [map, light, kit, textures, paving] = await Promise.all([
+    load().then(async (data) => {
+      await loading("Laying out Boston…");
+      return district(data, profile);
+    }),
+    sky,
+    sky.then((light) => lampKit(lamps, light)),
+    loadTextures(renderer),
+    neighborhood.paving(),
+  ]);
+  await loading("Paving streets and paths…");
+  const terrain = ground(map, paving);
+  await loading("Lighting the city…");
+  const { material, foliage, seconds, glazing, updateReflections, surroundings } = streetscape(
+    map,
+    light,
+    textures,
+  );
   scene.add(terrain.batch.mesh(material));
   // Detail generators outlive the ground builder. Drop its staging arrays.
   terrain.batch.clear();
@@ -41,6 +65,7 @@ async function boot() {
   const illuminate = streetLights(scene, map.sites, light);
   const blades = meadow(map, scene);
 
+  await loading("Building Newbury Street…");
   const { prepare, update } = tiles(
     terrain,
     map,
@@ -50,7 +75,7 @@ async function boot() {
     foliage,
     glazing,
     light,
-    await lampKit(lamps, light),
+    kit,
     seconds,
   );
   const move = walk(camera, renderer.domElement, map, start, prepare);
@@ -58,13 +83,23 @@ async function boot() {
   if (water) scene.add(water);
 
   const display = presentation(renderer, scene, camera, light, surroundings);
-  let recapture = false,
-    lastCapture = -Infinity;
-  let previous = 0,
-    width = 0,
+  let relightAt = Infinity;
+  let previous: number | undefined;
+  let width = 0,
     height = 0,
     dpr = 0;
+  await loading("Opening the view…");
+  const atlas = document.querySelector("dialog")!;
+  document.addEventListener("visibilitychange", () => {
+    previous = undefined;
+  });
   renderer.setAnimationLoop((time) => {
+    if (atlas.open) {
+      previous = undefined;
+      return;
+    }
+    const elapsed = previous === undefined ? 0 : (time - previous) * 0.001;
+    previous = time;
     if (width !== innerWidth || height !== innerHeight || dpr !== devicePixelRatio) {
       width = innerWidth;
       height = innerHeight;
@@ -75,11 +110,13 @@ async function boot() {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }
-    const dt = previous ? Math.min(0.25, (time - previous) * 0.001) : 0;
-    const p = move(dt);
-    previous = time;
+    // Movement subdivides collision checks. Keep pace through slow frames while bounding stalls.
+    const p = move(Math.min(0.25, elapsed));
     seconds.value = time * 0.001;
-    if (light.update(clock())) recapture = true;
+    if (light.update(clock())) {
+      relightAt = time + 100;
+      document.body.classList.toggle("night", light.uniforms.night.value > 0.5);
+    }
     const { refresh, streamed, jumped } = update(camera, seconds.value);
     footsteps(p.x, p.z, p.level, seconds.value);
     blades(p.x, p.z, seconds.value);
@@ -88,21 +125,29 @@ async function boot() {
     light.crowns.render(renderer, scene);
     renderer.shadowMap.needsUpdate = movedSun || streamed || refresh;
     if (water) water.visible = false;
-    const relight = recapture && (refresh || time - lastCapture > 120);
-    if (refresh || relight) {
-      lastCapture = time;
-      recapture = false;
-    }
-    updateReflections(renderer, scene, camera, refresh, jumped || relight);
+    // Let the sun track the slider immediately. Once it settles, rebuild
+    // reflections one face per frame without rebaking static contact shadows.
+    const relight = time >= relightAt;
+    if (relight || jumped) relightAt = Infinity;
+    updateReflections(renderer, scene, camera, refresh, jumped, relight);
     if (water && profile.waterfront) {
       water.visible = profile.waterfront.visible(p.x, p.z);
       water.material.uniforms.time.value = seconds.value;
     }
-    display(time, Math.min(0.08, dt), jumped);
-    status.hidden = true;
+    display(time, Math.min(0.08, elapsed), jumped);
+    if (!status.hidden) {
+      performance.mark("First frame submitted");
+      status.hidden = true;
+      document.querySelector("nav")!.hidden = false;
+    }
   });
 }
 boot().catch((error) => {
-  status.textContent = "Unable to load the scene. Check WebGL2 support.";
+  progress.hidden = true;
+  stage.textContent = "Boston couldn’t load. Check your connection and WebGL2 support.";
+  const retry = document.createElement("button");
+  retry.textContent = "Reload";
+  retry.onclick = () => location.reload();
+  stage.append(retry);
   throw error;
 });

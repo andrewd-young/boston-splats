@@ -22,6 +22,15 @@ export function presentation(
     samples: 4,
     depthTexture: new T.DepthTexture(1, 1),
   });
+  // Before the first lighting update, all streetlight slots are present.
+  // Queue their shader variants for the linear scene target so sunset can
+  // reuse them without paying for point lights in the daytime draw.
+  renderer.setRenderTarget(target);
+  try {
+    renderer.compile(scene, camera);
+  } finally {
+    renderer.setRenderTarget(null);
+  }
   const glow = new T.WebGLRenderTarget(1, 1, {
     depthBuffer: false,
     type: target.texture.type,

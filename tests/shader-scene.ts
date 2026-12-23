@@ -1,3 +1,5 @@
+import { records } from "../src/neighborhoods/records.ts";
+import { profile } from "../src/neighborhoods/back-bay/profile.ts";
 import { meadow } from "../src/vegetation/grass.ts";
 import { spray } from "../src/terrain/spray.ts";
 import { canopy as shoots, crownFill } from "../src/vegetation/leaves.ts";
@@ -13,6 +15,7 @@ import { backBay } from "../src/neighborhoods/back-bay/index.ts";
 import { daylight } from "../src/render/daylight.ts";
 import { district } from "../src/generation/district.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
+import { loadTextures } from "../src/render/textures.ts";
 import { streetscape } from "../src/render/material.ts";
 
 export async function renderShaders() {
@@ -29,28 +32,43 @@ export async function renderShaders() {
   const camera = new T.PerspectiveCamera(64, 1, 0.18, 1300);
   const light = await daylight(scene, 1015);
   light.follow(0, 0);
-  const map = district(backBay.data, backBay.profile);
-  const { material, foliage, updateReflections, glazing, surroundings } = await streetscape(
+  const map = district(await records(backBay), profile);
+  const textures = await loadTextures(renderer);
+  // Check actual GPU slices and the last mip after the staging buffers are gone.
+  const framebuffer = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  try {
+    for (const texture of textures[0]) {
+      const { depth, width, data } = texture.image;
+      if (depth !== 18 || width !== 1024 || data !== null) throw Error("Unexpected surface array");
+      const { __webglTexture: handle } = renderer.properties.get(texture) as {
+        __webglTexture: WebGLTexture;
+      };
+      const rows = new Set<string>();
+      const pixels = new Uint8Array(64);
+      for (let layer = 0; layer < depth; layer++) {
+        for (const level of [0, Math.log2(width)]) {
+          gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, handle, level, layer);
+          const count = level ? 1 : 16;
+          pixels.fill(0);
+          gl.readPixels(0, 0, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          for (let i = 0; i < count; i++)
+            if (pixels[4 * i + 3] !== 255)
+              throw Error(`Missing surface layer ${layer}, mip ${level}`);
+          if (!level) rows.add(pixels.join());
+        }
+      }
+      if (rows.size !== depth) throw Error("Duplicate surface layers");
+    }
+  } finally {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(framebuffer);
+  }
+  const { material, foliage, updateReflections, glazing, surroundings } = streetscape(
     map,
     light,
+    textures,
   );
-  const compile = material.onBeforeCompile;
-  material.onBeforeCompile = (shader, renderer) => {
-    compile.call(material, shader, renderer);
-    // The two halves of every scan must be opaque and independent of the
-    // previous canvas draw, including when a rectangular scan loads last.
-    for (const name of ["earth", "earthNR"]) {
-      const { data, width, height, depth } = shader.uniforms[name].value.image;
-      const stride = width * height * 4;
-      const rows = new Set<string>();
-      for (let layer = 0; layer < depth; layer++) {
-        const start = layer * stride;
-        if (data[start + 3] !== 255) throw Error("Incomplete " + name + " layer " + layer);
-        rows.add(data.slice(start, start + 64).join(","));
-      }
-      if (rows.size !== depth) throw Error("Repeated first row in " + name);
-    }
-  };
   const illuminate = streetLights(scene, map.sites, light);
   illuminate(0, 0);
   scene.add(stones(new Float32Array([0, 0, -2, 3, 0.15, 0.08, 0.11, 1, 0, 0.6, 0.2]), -4, 0));
@@ -151,7 +169,9 @@ export async function renderShaders() {
   gl.readPixels = () => {
     readback = true;
   };
+  for (const child of scene.children) if (child instanceof T.PointLight) child.visible = true;
   const display = presentation(renderer, scene, camera, light, surroundings);
+  illuminate(0, 0);
   display(0, 0);
   camera.position.x += 0.05;
   display(16, 0.016);
@@ -163,12 +183,20 @@ export async function renderShaders() {
     if (gl.getError() !== gl.NO_ERROR) throw Error("WebGL error during reflection swap");
   }
   camera.position.x = 0;
+  updateReflections(renderer, scene, camera, true, true);
   renderer.setSize(48, 48);
   display(300, 0.08);
   pass = "night";
   light.update(1320);
   light.follow(0, 0);
   illuminate(0, 0);
+  if (!scene.children.some((child) => child instanceof T.PointLight && child.intensity > 0))
+    throw Error("No active streetlights at night");
+  const before = surroundings.value;
+  updateReflections(renderer, scene, camera, false, false, true);
+  if (surroundings.value !== before) throw Error("Time change forced a synchronous capture");
+  for (let face = 0; face < 6; face++) updateReflections(renderer, scene, camera, false, false);
+  if (surroundings.value === before) throw Error("Night reflection did not finish");
   display(600, 0.08);
   if (readback) throw Error("The exposure meter must stay on the GPU");
   if (gl.getError() !== gl.NO_ERROR) throw Error("WebGL error during resolve");

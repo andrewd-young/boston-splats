@@ -13,7 +13,8 @@
     "audit:city": "node tests/audit.ts",
     "survey": "npm run audit:city && node tests/survey.ts",
     "test:shaders": "node tests/shaders.ts",
-    "check": "npm run format:check && npm run lint && npm test"
+    "check": "npm run format:check && npm run lint && npm test",
+    "size": "node tests/size.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

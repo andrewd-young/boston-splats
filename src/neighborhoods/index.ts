@@ -1,35 +1,39 @@
-import details from "../../data/details.txt?raw";
-import sidewalks from "../../data/sidewalks.txt?raw";
-import identities from "../../data/identity.txt?raw";
-import lanes from "../../data/lanes.txt?raw";
-import { backBay } from "./back-bay/index.ts";
+import details from "../../data/details.txt?url";
+import type { PavingPlan } from "../terrain/paving.ts";
+import identities from "../../data/identity.txt?url";
+import lanes from "../../data/lanes.txt?url";
+import { backBay, lamps } from "./back-bay/index.ts";
 import { fenway } from "./fenway/index.ts";
 import { profile } from "./profile.ts";
 
-import extraIdentities from "../../data/mission-hill/identity.txt?raw";
-import extraLanes from "../../data/mission-hill/lanes.txt?raw";
-import fixtures from "../../data/mission-hill/crosswalks.txt?raw";
-import streets from "../../data/mission-hill/streets.txt?raw";
-import lots from "../../data/mission-hill/lots.txt?raw";
-import blocks from "../../data/mission-hill/blocks.txt?raw";
+import extraIdentities from "../../data/mission-hill/identity.txt?url";
+import extraLanes from "../../data/mission-hill/lanes.txt?url";
+import fixtures from "../../data/mission-hill/crosswalks.txt?url";
+import streets from "../../data/mission-hill/streets.txt?url";
+import lots from "../../data/mission-hill/lots.txt?url";
+import blocks from "../../data/mission-hill/blocks.txt?url";
 
-const layers = [backBay.data, fenway.data, { streets, lots, blocks, fixtures }];
-const joined = (key: keyof typeof fenway.data) => layers.map((layer) => layer[key]).join("\n");
+import { records } from "./records.ts";
+import sidewalks from "../../data/sidewalks.txt?url";
 export const city = {
-  profile,
-  lamps: backBay.lamps,
-  data: {
-    details,
-    lanes: lanes + "\n" + extraLanes,
-    identities: identities + "\n" + extraIdentities,
-    sidewalks,
-    streets: joined("streets"),
-    blocks: joined("blocks"),
-    lots: joined("lots"),
-    fixtures: joined("fixtures"),
-    core: backBay.data.core,
-    skyline: backBay.data.skyline,
-    river: backBay.data.river,
-    trees: backBay.data.trees,
+  async paving(): Promise<PavingPlan | undefined> {
+    if (import.meta.env.DEV) return;
+    const response = await fetch(new URL("../../target/paving.json", import.meta.url));
+    if (!response.ok) throw Error("Missing paving plan");
+    return response.json();
   },
+  profile,
+  lamps,
+  load: () =>
+    records({
+      ...backBay,
+      details: [details],
+      lanes: [lanes, extraLanes],
+      identities: [identities, extraIdentities],
+      sidewalks: [sidewalks],
+      streets: [...backBay.streets, ...fenway.streets, streets],
+      blocks: [...backBay.blocks, ...fenway.blocks, blocks],
+      lots: [...backBay.lots, ...fenway.lots, lots],
+      fixtures: [...backBay.fixtures, ...fenway.fixtures, fixtures],
+    }),
 };

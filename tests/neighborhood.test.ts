@@ -5,6 +5,7 @@ import type { MultiPolygon } from "polygon-clipping";
 import { district } from "../src/generation/district.ts";
 import { contains, grade, surfaceTest } from "../src/generation/geography.ts";
 import { finish } from "../src/render/geometry.ts";
+import { planPaving } from "../src/terrain/paving.ts";
 import { ground } from "../src/terrain/ground.ts";
 
 test("an inland district needs no waterfront, grid, lawn or local fixture defaults", () => {
@@ -96,7 +97,12 @@ test("sections resolve frontage and paving independently and reject stale landma
   assert.equal(map.facades[0].style?.floorHeight, 3);
   assert.equal(profile.frontage.bayWidth, 3);
   assert.ok(!contains(map.paving.brick, 3, 4) && contains(map.paving.pavers, 3, 4));
-  const { batch } = ground({ ...map, corners: [[0, 4]], ramp: () => -0.08 });
+  const landing = { ...map, corners: [[0, 4] as [number, number]], ramp: () => -0.08 };
+  const { batch } = ground(landing);
+  const baked = JSON.parse(JSON.stringify(planPaving(landing)));
+  assert.deepEqual(ground(landing, baked).batch, batch);
+  baked.depths.push(0);
+  assert.throws(() => ground(landing, baked), /Paving plan/);
   const materials = new Set<number>();
   for (let i = 0; i < batch.positions.length; i += 3) {
     if (

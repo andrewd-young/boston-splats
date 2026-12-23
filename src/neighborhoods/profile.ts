@@ -1,26 +1,40 @@
 import { streetRoute } from "./mission-hill/huntington.ts";
 import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
-import { inside } from "../generation/geography.ts";
+import clip from "polygon-clipping";
+import { surfaceTest } from "../generation/geography.ts";
 import type { Neighborhood } from "../generation/neighborhood.ts";
 import { routes } from "./transit.ts";
 import { profile as bay } from "./back-bay/profile.ts";
 import { fensWalk, campusWalk, profile as fenway } from "./fenway/profile.ts";
 
 // City limits, cross-neighborhood routes and shared resources belong here.
+// Use one continuous outline for the map and the walking limit.
+const coverage = clip.union(
+  [walk],
+  [campusWalk],
+  [fensWalk],
+  [
+    [
+      [-1308, -1240],
+      [140, -1240],
+      [140, -1190 - 0.72 * 140],
+      [320 / 0.72, -1510],
+      [752, -1510],
+      [752, -1078],
+      [654, -980],
+      [654, 594],
+      [-1308, 594],
+    ],
+  ],
+);
 export const profile: Neighborhood = {
   name: "Boston Unbuilt",
   homes,
   start: bay.start,
   bounds: [-1308, -3360, 1740, 594],
   extent: [-1600, -3456, 1856, 740],
-  walkable: (x, z) =>
-    inside(x, z, walk) ||
-    inside(x, z, campusWalk) ||
-    inside(x, z, fensWalk) ||
-    (z >= -1510 &&
-      x <= 752 &&
-      (z >= -1240 || (x > 140 && z >= -1190 - 0.72 * x)) &&
-      (x <= 654 || z < -980 - (x - 654))),
+  coverage,
+  walkable: surfaceTest(coverage),
   lawnCare: bay.lawnCare,
   groveSeed: bay.groveSeed,
   distantScenery: bay.distantScenery,

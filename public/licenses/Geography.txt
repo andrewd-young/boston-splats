@@ -1,0 +1,13 @@
+Map and address data © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+Open Database License 1.0
+https://opendatacommons.org/licenses/odbl/1-0/
+
+The OSM-derived geographic records distributed with this site are available
+under the ODbL. Address rows contain local x, z in metres, view bearing in radians (- if unknown), and the mapped address.
+
+MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS
+
+Address points and road segments also use City of Boston Street Address
+Management data under PDDL 1.0. The combined address index is offered under
+ODbL 1.0. https://opendatacommons.org/licenses/pddl/1-0/

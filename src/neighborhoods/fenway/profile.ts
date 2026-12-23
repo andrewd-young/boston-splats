@@ -39,7 +39,9 @@ export const fensWalk: Point[] = [
   [-140, -1520],
 ];
 export const campusWalk: Point[] = [
-  [540, -1500],
+  [520, -1500],
+  // Overlap the Fens across the museum grounds and Forsyth Way.
+  [555, -1780],
   [615, -1835],
   [858, -1835],
   [1065, -1650],

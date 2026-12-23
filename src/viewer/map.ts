@@ -1,3 +1,4 @@
+import { destinations } from "./search.ts";
 import { hasClearance } from "./motion.ts";
 import { bodyRadius } from "../generation/contacts.ts";
 import type { TransitRoute } from "../generation/neighborhood.ts";
@@ -8,7 +9,7 @@ import type { Point } from "../generation/geography.ts";
 export function streetMap(
   map: District,
   position: () => { x: number; z: number; yaw: number },
-  jump: (x: number, z: number, y: number) => void,
+  jump: (x: number, z: number, y: number, yaw?: number) => void,
 ) {
   const {
     bounds: [north, west, south, east],
@@ -22,7 +23,7 @@ export function streetMap(
     canvas = dialog.querySelector("canvas")!,
     ctx = canvas.getContext("2d")!;
   dialog.setAttribute("aria-label", name + " map");
-  dialog.querySelector("strong")!.textContent = name;
+
   const hint = dialog.querySelector("span")!;
   const toggle = dialog.querySelector<HTMLButtonElement>("#transit")!;
   const surface =
@@ -44,7 +45,7 @@ export function streetMap(
   function instructions() {
     hint.textContent = showTransit
       ? "Solid above ground · Dashed underground"
-      : "Drag to pan · Scroll to zoom · Click to move · 0 to fit";
+      : "Click to move · Drag to pan · Scroll to zoom";
   }
   function toggleTransit() {
     if (toggle.hidden) return;
@@ -55,6 +56,55 @@ export function streetMap(
     redraw();
   }
   toggle.onclick = toggleTransit;
+  const input = dialog.querySelector("input")!;
+  const results = dialog.querySelector<HTMLElement>("#results")!;
+  const places = closeLabels.filter(([, , , kind]) => kind !== "water");
+  let find = destinations(places, "");
+  let state: "idle" | "loading" | "ready" | "failed" = "idle";
+  function suggest() {
+    results.replaceChildren();
+    if (!input.value.trim()) {
+      instructions();
+      return;
+    }
+    const matches = find(input.value);
+    hint.textContent = matches.length
+      ? "Choose a destination"
+      : state === "loading"
+        ? "Loading addresses…"
+        : state === "failed"
+          ? "Addresses unavailable · Try a landmark"
+          : "No match in the current area";
+    for (const { name, x, z, yaw } of matches) {
+      const button = document.createElement("button");
+      button.textContent = name;
+      button.onclick = () => travel(x, z, true, yaw);
+      results.append(button);
+    }
+  }
+  async function loadAddresses() {
+    if (state === "ready" || state === "loading") return;
+    state = "loading";
+    try {
+      const response = await fetch(new URL("../../data/addresses.txt", import.meta.url));
+      if (!response.ok) throw Error(response.statusText);
+      find = destinations(places, await response.text());
+      state = "ready";
+    } catch {
+      state = "failed";
+    }
+    if (dialog.open && input.value) suggest();
+  }
+  input.oninput = suggest;
+  input.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      results.querySelector("button")?.click();
+    }
+    if (e.key === "ArrowDown") results.querySelector("button")?.focus();
+  };
   const view = viewport(map.profile.bounds);
   let pending = 0;
   function redraw() {
@@ -71,16 +121,28 @@ export function streetMap(
     const ratio = (canvas.width / width) * view.zoom;
     const origin = view.point(0, 0);
     ctx.setTransform(ratio, 0, 0, ratio, -origin.z * ratio, -origin.x * ratio);
-    ctx.fillStyle = "#cdd2ca";
+    ctx.fillStyle = "#dbe4ef";
     ctx.fillRect(origin.z, origin.x, width / view.zoom, height / view.zoom);
-    ctx.fillStyle = "#e3e3d9";
-    ctx.fillRect(west, north, width, height);
-    function polygon(rings: Point[][], color: string) {
-      ctx.beginPath();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(west, north, width, height);
+    ctx.clip();
+    function trace(rings: Point[][]) {
       for (const ring of rings) {
         ring.forEach(([x, z], i) => (i ? ctx.lineTo(z, x) : ctx.moveTo(z, x)));
         ctx.closePath();
       }
+    }
+    if (map.profile.coverage) {
+      ctx.beginPath();
+      for (const rings of map.profile.coverage) trace(rings);
+      ctx.clip("evenodd");
+    }
+    ctx.fillStyle = "#f1f2f3";
+    ctx.fillRect(west, north, width, height);
+    function polygon(rings: Point[][], color: string) {
+      ctx.beginPath();
+      trace(rings);
       ctx.fillStyle = color;
       ctx.fill("evenodd");
     }
@@ -96,11 +158,11 @@ export function streetMap(
             ? "#d8ad81"
             : "#94b998",
       );
-    for (const p of map.grass) polygon(p, "#adc7a2");
-    for (const p of map.water) polygon(p, "#a4cddb");
+    for (const p of map.grass) polygon(p, "#b1d9be");
+    for (const p of map.water) polygon(p, "#a5d6f3");
     for (const place of map.profile.landmarks ?? [])
       if (place.excavation) polygon(place.excavation, "#918d85");
-    for (const lot of map.roofs) polygon([lot.ring], map.replaced(lot) ? "#a57c61" : "#adb2ae");
+    for (const lot of map.roofs) polygon([lot.ring], map.replaced(lot) ? "#8395aa" : "#c4ccd6");
     for (const { a, b, width } of map.spans) {
       ctx.beginPath();
       ctx.moveTo(a[1], a[0]);
@@ -109,17 +171,18 @@ export function streetMap(
       ctx.strokeStyle = "#fafaf8";
       ctx.stroke();
     }
+    ctx.restore();
     ctx.lineJoin = "round";
-    const lines = showTransit ? routes : surface;
+    const lines = showTransit ? routes : [];
     for (const { points, color, underground } of lines) {
       ctx.beginPath();
       points.forEach(([x, z], i) => (i ? ctx.lineTo(z, x) : ctx.moveTo(z, x)));
       ctx.strokeStyle = "#fffdf3";
-      ctx.lineWidth = (showTransit ? 6 : 4) / scale;
+      ctx.lineWidth = 6 / scale;
       ctx.stroke();
       ctx.setLineDash(underground ? [7 / scale, 4 / scale] : []);
       ctx.strokeStyle = color;
-      ctx.lineWidth = (showTransit ? 3.5 : 2) / scale;
+      ctx.lineWidth = 3.5 / scale;
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -172,13 +235,20 @@ export function streetMap(
       for (const [name, x, z, kind] of scale > 0.85 ? closeLabels : labels) {
         const river = kind === "water";
         ctx.font = river
-          ? "italic " + Math.min(54, 17 / scale) + "px Georgia"
-          : "500 " + Math.min(43, 12 / scale) + "px system-ui";
+          ? "500 " + 13 / scale + "px system-ui"
+          : "600 " + 11.5 / scale + "px system-ui";
         const half = ctx.measureText(name).width / 2 + 3 / scale;
-        if (!fits(x, z, half)) continue;
+        if (
+          z - half < origin.z ||
+          z + half > origin.z + width / view.zoom ||
+          x < origin.x + 8 / scale ||
+          x > origin.x + height / view.zoom - 8 / scale ||
+          !fits(x, z, half)
+        )
+          continue;
         placed.push({ x, z, half });
-        ctx.fillStyle = river ? "#27576a" : "#263838";
-        ctx.strokeStyle = river ? "#a4cddb" : "#f6f7efed";
+        ctx.fillStyle = river ? "#27576a" : "#273d55";
+        ctx.strokeStyle = river ? "#a5d6f3" : "#fffffff5";
         ctx.lineWidth = (river ? 1 : 3) / scale;
         ctx.strokeText(name, z, x);
         ctx.fillText(name, z, x);
@@ -197,7 +267,7 @@ export function streetMap(
     ctx.lineWidth = 4;
     ctx.strokeStyle = "white";
     ctx.stroke();
-    ctx.fillStyle = "#d43723";
+    ctx.fillStyle = "#1463de";
     ctx.fill();
   }
   function endPan() {
@@ -272,12 +342,16 @@ export function streetMap(
       (e.clientX - rect.left) / rect.width,
       (e.clientY - rect.top) / rect.height,
     );
+    travel(x, z, false);
+  };
+  function travel(x: number, z: number, search: boolean, yaw?: number) {
     // Allow small misses on narrow streets, without crossing the river.
-    for (let r = 0; r <= 18; r += 2)
+    for (let r = 0; r <= (search ? 42 : 18); r += 2)
       for (let j = 0; j < (r ? 16 : 1); j++) {
         const a = (j * Math.PI) / 8,
           u = x + r * Math.sin(a),
           v = z + r * Math.cos(a);
+        if (yaw !== undefined && map.onRoad(u, v)) continue;
         const y = map.walkFloor(u, v, undefined, bodyRadius);
         if (
           y !== undefined &&
@@ -287,13 +361,14 @@ export function streetMap(
           map.walkFloor(u, v + 1, y) !== undefined &&
           map.walkFloor(u, v - 1, y) !== undefined
         ) {
-          jump(u, v, y);
+          jump(u, v, y, yaw);
           close();
           return;
         }
       }
-    hint.textContent = "Choose a street, path or bridge";
-  };
+    results.replaceChildren();
+    hint.textContent = "No clear landing here · Choose a street, path or bridge";
+  }
   return {
     get open() {
       return dialog.open;
@@ -304,7 +379,10 @@ export function streetMap(
         instructions();
         endPan();
         view.reset();
+        input.value = "";
+        results.replaceChildren();
         dialog.showModal();
+        void loadAddresses();
         draw();
       }
     },
