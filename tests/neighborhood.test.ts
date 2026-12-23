@@ -149,7 +149,9 @@ test("mapped pedestrian surfaces replace court finishes without stacking triangl
         "walkAsphalt 0 0 4 0 4 10 0 10",
         "cutwalkAsphalt 1 1 3 1 3 3 1 3",
         "walkConcrete 4 0 7 0 7 10 4 10",
-        "walkBlocks 7 0 10 0 10 10 7 10",
+        "walkBlocks 7 0 10 0 10 6 7 6",
+        "walkGravel 7 6 10 6 10 9 7 9",
+        "walkPacked 7 9 10 9 10 10 7 10",
       ].join("\n"),
     },
     {
@@ -178,7 +180,9 @@ test("mapped pedestrian surfaces replace court finishes without stacking triangl
     new Map([
       [finish.path, 36],
       [finish.concrete, 30],
-      [finish.paving, 30],
+      [finish.paving, 18],
+      [finish.gravel, 9],
+      [finish.packed, 3],
       [finish.pavers, 4],
     ]),
   );

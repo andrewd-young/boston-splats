@@ -15,13 +15,19 @@ const forks = 4,
 function taperAt(i: number) {
   return 1 - 0.54 * (i / (limbs - 1)) ** 5;
 }
-export function planting(
+export interface Planting {
+  group: T.Group;
+  animate(time: number, eye: T.Vector3): void;
+  dispose(): void;
+}
+
+export function* planting(
   sites: Site[],
   material: T.Material,
   light: Daylight,
   map: District,
   models: Instances,
-) {
+): Generator<void, Planting> {
   const wood = new Batch(),
     shoots = 6,
     blade = canopy(sites.length * limbs * forks * shoots, light.crowns.texture);
@@ -227,6 +233,7 @@ export function planting(
         for (let k = 0; k < 39 * 9; k++) rand();
       }
     }
+    yield;
   }
   foliageBounds(blade.mesh);
   foliageBounds(fill.mesh, fill.coverage);

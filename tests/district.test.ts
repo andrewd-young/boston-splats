@@ -421,3 +421,32 @@ test("highway ramps retain full width and crossings preserve both levels", () =>
   assert.equal(map.floor(340, 341.8), 0);
   assert.equal(map.floor(360, 335), -0.14);
 });
+
+test("Esplanade asphalt rises above grade while dirt and gravel stay flush", () => {
+  for (const [surface, x, z] of [
+    ["asphalt", -676.65, 77.32],
+    ["packed", -686.36, -167.57],
+    ["gravel", -618.71, 378.55],
+    ["blocks", -608.24, -601.78],
+  ] as const) {
+    assert.ok(contains(map.paths, x, z), surface);
+    assert.ok(contains(map.walkMaterials[surface], x, z), surface);
+    assert.equal(map.pavement.elevation(x, z) > 0, surface === "asphalt", surface);
+  }
+});
+
+test("informal river tread varies in width and keeps a continuous walking strip", () => {
+  const widths = [];
+  for (let z = -185; z <= -160; z++) {
+    const center = -686.26 - 0.0384 * (z + 170);
+    let width = 0;
+    for (const side of [-1, 1]) {
+      let d = 0;
+      while (d < 2 && contains(map.paths, center + side * d, z)) d += 0.05;
+      assert.ok(d > 0.68);
+      width += d;
+    }
+    widths.push(width);
+  }
+  assert.ok(Math.max(...widths) - Math.min(...widths) > 0.35);
+});

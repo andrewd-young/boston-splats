@@ -11,17 +11,16 @@ if(finishId==3.||finishId==43.){
   vec3 ray=normalize(vWorld-cameraPosition);
   vec3 n=inverseTransformDirection(nonPerturbedNormal,viewMatrix);
   vec3 r=reflect(ray,n);
-  float fresnel=pow(1.-abs(dot(ray,n)),3.);
+  float fresnel=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
 
   // Project the reflected ray into the local capture for depth along the sidewalk.
-  vec3 offset=vWorld-captureOrigin;
+  float range=distance(cameraPosition,vWorld);
   float wobble=noiseAt(vCourse.xy*1.3)-.5;
-  r=normalize(r+offset*.016);
   r.y+=.008*wobble;
-  vec3 reflected=textureLod(streetView,r,.65).rgb;
+  vec3 reflected=streetReflection(r,.75+1.65*smoothstep(14.,90.,range),paneParallax);
   if(finishId==43.){
     vec3 inside=roomLight(vCourse.xy,ray,n);
-    outgoingLight=mix(inside,.52*outgoingLight,smoothstep(32.,72.,length(offset)));
+    outgoingLight=mix(inside,.52*outgoingLight,smoothstep(32.,72.,range));
   }else{
     float height=vWorld.y-vGrade;
     float blinds=smoothstep(.65,.98,fract(vCourse.y*10.))*step(4.,height);
@@ -42,12 +41,12 @@ bool polished=finishId==19.||finishId==45.;
 if(finishId==40.||finishId==11.||finishId==16.||finishId==17.||polished||finishId==22.||finishId==24.){
   vec3 ray=normalize(vWorld-cameraPosition);
   vec3 n=inverseTransformDirection(normal,viewMatrix);
-  float grazing=pow(1.-abs(dot(ray,n)),4.);
+  float grazing=pow(clamp(1.-abs(dot(ray,n)),0.,1.),4.);
   vec3 r=reflect(ray,n);
   bool glazing=finishId==17.||finishId==24.;
   bool coat=finishId==40.;
   float gloss=coat?.82:glazing?1.05:finishId==16.?1.55:polished?2.5:3.9;
-  vec3 light=textureLod(streetView,r,gloss+patina*.3).rgb;
+  vec3 light=streetReflection(r,gloss+patina*.3,0.);
   float strength=coat?.055:glazing?.23:polished?.38:finishId==16.?.078:.055;
   // Laminated windshields retain a dark backing beneath sky reflections.
   if(finishId==17.)strength=.129;
@@ -58,10 +57,13 @@ if(finishId==30.){
   vec2 panel=vCourse.xy/vec2(1.52,3.96);
   vec2 pixel=max(fwidth(panel),vec2(.0001));
   float seam=max(jointAt(panel.x,pixel.x,.017),jointAt(panel.y,pixel.y,.009));
-  float tint=grain(floor(panel))-.5;
+  // Average unresolved panel variations, including their reflection tilt.
+  float footprint=max(pixel.x,pixel.y);
+  float detail=1.-smoothstep(.18,.85,footprint);
+  float tint=(grain(floor(panel))-.5)*detail;
   r.y+=.009*tint;
   vec3 sky=mix(skyLow,skyHigh,smoothstep(.01,.82,r.y));
-  vec3 view=textureLod(streetView,r,.45).rgb;
+  vec3 view=streetReflection(r,.65+1.65*smoothstep(.04,.65,footprint),0.);
   vec3 reflected=mix(view,sky,.14+.61*smoothstep(.06,.53,r.y));
   outgoingLight=(.08*outgoingLight+reflected*vec3(.34,.52,.66))*(.89+.14*tint-.67*seam);
   float office=grain(floor(panel/vec2(4.,1.)));
@@ -71,8 +73,8 @@ if(finishId==30.){
   float resolve=1.-smoothstep(.12,.5,pixel.y);
   float vision=mix(.62,band,resolve);
   outgoingLight*=.69+.31*vision;
-  outgoingLight+=vec3(.026,.029,.032)*vision*step(.64,blinds)*resolve*(1.-seam);
-  outgoingLight+=night*night*vec3(.36,.31,.23)*step(.75,office)*vision*blinds*(1.-seam);
+  outgoingLight+=vec3(.026,.029,.032)*vision*mix(.48,step(.64,blinds),detail)*resolve*(1.-seam);
+  outgoingLight+=night*night*vec3(.36,.31,.23)*mix(.15625,step(.75,office)*blinds,detail)*vision*(1.-seam);
 }
 if(finishId==31.){
   vec2 p=vWorld.xz;
@@ -87,7 +89,7 @@ if(finishId==31.){
   vec3 n=normalize(vec3(slope.x,1.,slope.y));
   vec3 r=reflect(ray,n);
   float fresnel=pow(1.-max(.0,dot(-ray,n)),3.);
-  vec3 env=textureLod(streetView,r,1.6+abs(rings)).rgb;
+  vec3 env=streetReflection(r,1.6+abs(rings),0.);
   float caustic=pow(1.-abs(noiseAt(p*5.+drift+wave)-.5),13.);
   vec3 bed=outgoingLight*.36+vec3(.061,.075,.077)*(.58+.42*caustic)*(1.-night);
   env=mix(env,vec3(dot(env,vec3(.24,.65,.11))),.45);
@@ -100,8 +102,8 @@ if(finishId==31.){
 if(finishId==34.||finishId==35.){
   vec3 n=inverseTransformDirection(nonPerturbedNormal,viewMatrix);
   vec3 ray=normalize(vWorld-cameraPosition);
-  vec3 reflected=textureLod(streetView,reflect(ray,n),1.35).rgb;
-  float grazing=pow(1.-abs(dot(ray,n)),3.);
+  vec3 reflected=streetReflection(reflect(ray,n),1.35,0.);
+  float grazing=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
   vec2 pane=vec2(vWorld.x+vWorld.z,vWorld.y);
   float cell=grain(floor(pane*vec2(2.,1.24)));
   vec3 tint;

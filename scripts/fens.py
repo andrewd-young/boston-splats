@@ -4,14 +4,14 @@ from pathlib import Path
 from math import atan2, ceil
 from shapely import box, LineString, Point, Polygon, get_parts, union_all
 from shapely.geometry.polygon import orient
-from district import emit, multipolygon, osm_geometry, path_surface, write_buildings
+from district import walk_surfaces, emit, multipolygon, osm_geometry, path_surface, write_buildings
 from pitches import playing_area
 
 
-def patches(out, kind, shape):
+def patches(out, kind, shape, simplify=True):
     # Cut records subtract from the entire district layer. Split loops through
     # their holes so an enclosed island (a court or path) survives that union.
-    pending = list(get_parts(shape.simplify(.12)))
+    pending = list(get_parts(shape.simplify(.12) if simplify else shape))
     while pending:
         p = pending.pop()
         if p.geom_type != 'Polygon' or p.area < .4:
@@ -72,14 +72,16 @@ def compile_park(source):
         if kind in ('footway','path','cycleway','steps','pedestrian','track'):
             if line.intersects(park.buffer(3)):
                 path = path_surface(line,tags,{'cycleway':1.65,'footway':1.05})
-                paths.append(path)
+                paths.append((path,tags.get('surface')))
                 if tags.get('bridge') and line.intersects(water):
                     bridges.append(line)
         elif tags.get('name') in ('Fenway','Park Drive','Agassiz Road','Agassiz Bridge','Boylston Street'):
             roads.append(line.buffer(4.6 if tags.get('oneway')=='yes' else 6.3))
     streets = union_all(roads).intersection(park.buffer(19)).difference(water)
-    paths.extend([LineString([(289,-1709),(350,-1712)]).buffer(1.55),Point(289,-1709).buffer(5)])
-    walks = union_all(paths+[courts,stands.buffer(.5)]).intersection(park.buffer(5))
+    # Continue the tagged fine-gravel rings along the inferred arbor axis.
+    paths.extend([(LineString([(289,-1709),(350,-1712)]).buffer(1.55),'fine_gravel'),
+                  (Point(289,-1709).buffer(5),'fine_gravel')])
+    walks = union_all([p for p,_ in paths]+[courts,stands.buffer(.5)]).intersection(park.buffer(5))
     # Replace inferred parcels on public land. Retain surveyed buildings.
     base = Path('data/fenway')
     removed, existing = set(), []
@@ -108,7 +110,13 @@ def compile_park(source):
     with (base/'fens.txt').open('w') as out:
         patches(out,'basin',water)
         patches(out,'road',streets)
-        patches(out,'walkway',walks.difference(clear))
+        paving = walks.difference(clear).simplify(.12)
+        patches(out,'walkway',paving,simplify=False)
+        # The final ground clips these masks against turf and roads. Extend
+        # them past the walk edge to avoid coincident cuts at the grade mesh.
+        masks = paving.buffer(.04, quad_segs=1)
+        for kind, surface in walk_surfaces(masks, paths):
+            patches(out,kind,surface,simplify=False)
         patches(out,'park',park)
         patches(out,'lawn',park.difference(clear))
         formal = union_all([rose.buffer(2),memorial,gardens,field.buffer(4),Point(386,-1679).buffer(6)])

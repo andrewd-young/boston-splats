@@ -15,19 +15,29 @@ export function contact(map: District) {
   texture.generateMipmaps = false;
   texture.minFilter = T.LinearFilter;
   const center = new T.Vector2();
-  const field = new Float32Array(2 * planeSize);
+  let field = new Float32Array(2 * planeSize);
+  const previous = { field: new Float32Array(2 * planeSize), left: Infinity, bottom: Infinity };
   const bytes = new Uint8Array(field.length);
   const sky = new T.DataTexture(bytes, gridSize, 2 * gridSize);
   sky.minFilter = sky.magFilter = T.LinearFilter;
   const bounds = new T.Vector3(0, 0, gridSize * 2);
   // These outlines are static. Rasterize only on the existing contact refresh.
-  const edges = new Path2D();
-  for (const polygon of map.grass)
-    for (const ring of polygon) {
-      edges.moveTo(...ring[0]);
-      for (let i = 1; i < ring.length; i++) edges.lineTo(...ring[i]);
-      edges.closePath();
-    }
+  function outline(polygons: District["grass"]) {
+    const edges = new Path2D();
+    for (const polygon of polygons)
+      for (const ring of polygon) {
+        edges.moveTo(...ring[0]);
+        for (let i = 1; i < ring.length; i++) edges.lineTo(...ring[i]);
+        edges.closePath();
+      }
+    return edges;
+  }
+  const lawns = outline(map.grass);
+  const edges = new Path2D(lawns);
+  const gravel = outline(map.walkMaterials.gravel);
+  const packed = outline(map.walkMaterials.packed);
+  const loose = new Path2D(gravel);
+  loose.addPath(packed);
   for (const pitch of map.pitches)
     for (const run of pitch.runs) {
       edges.moveTo(...run.a);
@@ -76,9 +86,14 @@ export function contact(map: District) {
     texture,
     center,
     bake(x: number, z: number) {
-      const [left, bottom] = skylight(map.walls, map.sites, x, z, field);
+      const [left, bottom] = skylight(map.walls, map.sites, x, z, field, previous);
       bounds.set(left, bottom, gridSize * 2);
       encodeProbes(field, bytes);
+      previous.left = left;
+      previous.bottom = bottom;
+      const spare = previous.field;
+      previous.field = field;
+      field = spare;
       sky.needsUpdate = true;
       // Re-captures must rasterize a wheel or railing at the same subpixel phase.
       x = Math.round(x * 8) / 8;
@@ -192,6 +207,27 @@ export function contact(map: District) {
       // Green stores incident lamplight independently of red occlusion.
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
+      // Where the two loose finishes touch, let packed earth show
+      // through the gravel before the stronger blue values reach turf.
+      ctx.save();
+      ctx.clip(gravel, "evenodd");
+      ctx.strokeStyle = "rgba(0,0,255,.1)";
+      ctx.lineJoin = "round";
+      for (const width of [1.3, 0.83, 0.46]) {
+        ctx.lineWidth = width;
+        ctx.stroke(packed);
+      }
+      ctx.restore();
+      // Extend the soil gradient into loose paths only where they meet lawn.
+      ctx.save();
+      ctx.clip(loose, "evenodd");
+      ctx.lineJoin = "round";
+      for (const width of [1.04, 0.78, 0.55]) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = "rgba(0,0,255,.13)";
+        ctx.stroke(lawns);
+      }
+      ctx.restore();
       // Blue is soil contact, separate from vehicle shadows and lamp pools.
       for (const [width, weight] of [
         [0.56, 0.19],

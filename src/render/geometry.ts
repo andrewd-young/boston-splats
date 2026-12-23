@@ -67,6 +67,8 @@ export const finish = {
   tactile: 52,
   soccerSoftball: 53,
   runningTrack: 54,
+  gravel: 55,
+  packed: 56,
 };
 const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;
@@ -81,12 +83,13 @@ const leftReturn = [2, 0, 0, 2] as const,
   topReturn = [0, 0, 1, 1] as const;
 const belowLedge = [0, 0, 3, 3] as const;
 export class Batch {
+  private readonly tint = new T.Color();
   positions: number[] = [];
   colors: number[] = [];
   courses: number[] = [];
   indices: number[] = [];
   vertex(p: Vector, color: T.Color, u: number, v: number, kind: number) {
-    this.positions.push(...p);
+    this.positions.push(p[0], p[1], p[2]);
     this.colors.push(color.r, color.g, color.b);
     this.courses.push(u, v, kind);
   }
@@ -102,7 +105,7 @@ export class Batch {
     shelter?: Shelter,
   ) {
     const i = this.positions.length / 3,
-      col = new T.Color(tint);
+      col = this.tint.setHex(tint);
     if (kind === finish.roadPaint) {
       // Rotate the UV frame for transverse bars. Project along the long
       // edge so adjacent pieces of one stripe share a continuous mask.
@@ -132,7 +135,7 @@ export class Batch {
   cap(rings: Point[][], y: number, tint: number, kind = 0) {
     const [outer, ...holes] = rings.map((r) => r.map(([x, z]) => new T.Vector2(x, z)));
     const i = this.positions.length / 3,
-      col = new T.Color(tint);
+      col = this.tint.setHex(tint);
     const faces = T.ShapeUtils.triangulateShape(outer, holes);
     for (const ring of [outer, ...holes])
       for (const p of ring) this.vertex(xyz(p.x, y, p.y), col, p.x, p.y, kind);

@@ -5,6 +5,7 @@ import glowShader from "../shaders/glow.glsl?raw";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import vertexShader from "../shaders/meter.vert.glsl?raw";
+import resolveShader from "../shaders/resolve.glsl?raw";
 import fragmentShader from "../shaders/display.glsl?raw";
 
 // Resolve depth and linear radiance together. Keep probe and river renders linear.
@@ -13,7 +14,7 @@ export function presentation(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   light: Daylight,
-  surroundings: T.CubeTexture,
+  surroundings: T.IUniform<T.CubeTexture | null>,
 ) {
   const size = new T.Vector2();
   const target = new T.WebGLRenderTarget(1, 1, {
@@ -58,17 +59,37 @@ export function presentation(
     exposureRange,
     adaptation,
   };
-  const meter = pass(meterShader, { ...view, surroundings: { value: surroundings } });
+  const meter = pass(meterShader, { ...view, surroundings });
+  let history = glow.clone(),
+    resolved = glow.clone();
+  const previousClip = new T.Matrix4();
+  const eye = new T.Vector3(),
+    direction = new T.Quaternion(),
+    sun = new T.Vector3();
+  let lastTime = -Infinity;
+  const valid = { value: false };
+  const previousColor = { value: null as T.Texture | null };
+  const screen = {
+    ...view,
+    depthMap: { value: target.depthTexture },
+    resolution: { value: size },
+  };
+  const resolve = pass(resolveShader, {
+    ...screen,
+    radiance,
+    detailRange: { value: detailRange },
+    history: previousColor,
+    previousClip: { value: previousClip },
+    valid,
+  });
+  const color = { value: resolved.texture };
   const quad = pass(fragmentShader, {
     ...light.uniforms,
-    ...view,
-    radiance,
+    ...screen,
+    radiance: color,
     glow: { value: null as T.Texture | null },
-    depthMap: { value: target.depthTexture },
-    detailRange: { value: detailRange },
-    resolution: { value: size },
   });
-  return (time: number, dt: number) => {
+  return (time: number, dt: number, jumped = false) => {
     if (exposureRange.value) adaptation.value = T.MathUtils.damp(adaptation.value, 1, 2.3, dt);
     if (time >= nextReading) {
       renderer.setRenderTarget(spare);
@@ -98,6 +119,34 @@ export function presentation(
       renderer.setRenderTarget(glow);
       renderer.render(blur, camera);
       quad.material.uniforms.glow.value = glow.texture;
+    }
+    valid.value =
+      !jumped &&
+      target.texture.type === T.HalfFloatType &&
+      time - lastTime < 200 &&
+      history.width === size.x &&
+      history.height === size.y &&
+      eye.distanceToSquared(camera.position) < 4 &&
+      Math.abs(direction.dot(camera.quaternion)) > 0.99 &&
+      sun.equals(light.dir);
+    lastTime = time;
+    eye.copy(camera.position);
+    direction.copy(camera.quaternion);
+    sun.copy(light.dir);
+    // Transform current view space directly to previous clip space.
+    previousClip.multiply(camera.matrixWorld);
+    previousColor.value = valid.value ? history.texture : null;
+    resolved.setSize(size.x, size.y);
+    renderer.setRenderTarget(resolved);
+    renderer.render(resolve, camera);
+    previousClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    color.value = resolved.texture;
+    // Byte targets cannot store metre depth. Reuse one spatial resolve
+    // there and leave the second target unallocated on the GPU.
+    if (target.texture.type === T.HalfFloatType) {
+      const swap = history;
+      history = resolved;
+      resolved = swap;
     }
     renderer.setRenderTarget(null);
     renderer.render(quad, camera);

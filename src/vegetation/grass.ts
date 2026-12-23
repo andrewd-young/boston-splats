@@ -9,12 +9,28 @@ import { random, xyz } from "../generation/geography.ts";
 import bend from "../shaders/blades.glsl?raw";
 
 export function meadow(map: District, scene: T.Scene) {
-  const turf = new Path2D();
-  for (const polygon of map.grass)
+  // Most street patches miss every lawn. Keep holes with their outer
+  // ring and rasterize only polygons intersecting the current patch.
+  function outline(polygon: District["grass"][number]) {
+    const turf = new Path2D();
+    let left = Infinity,
+      right = -Infinity,
+      low = Infinity,
+      high = -Infinity;
+    for (const [x, z] of polygon[0]) {
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      low = Math.min(low, z);
+      high = Math.max(high, z);
+    }
     for (const ring of polygon) {
       ring.forEach(([x, z], i) => (i ? turf.lineTo(x, z) : turf.moveTo(x, z)));
       turf.closePath();
     }
+    return { turf, left, right, low, high };
+  }
+  const lawns = map.grass.map(outline);
+  const paths = [...map.walkMaterials.gravel, ...map.walkMaterials.packed].map(outline);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = samples;
   const mask = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -54,6 +70,17 @@ export function meadow(map: District, scene: T.Scene) {
       "#include <normal_fragment_begin>\nnormal=normalize(mat3(viewMatrix)*vec3(0.,1.,0.)+.24*normal);",
     );
   };
+  // Three queries uniforms on first draw even after compile(). Exercise
+  // the instanced colour program at startup without drawing any blades.
+  const sample = new T.InstancedMesh(blade, mat, 1);
+  sample.setColorAt(0, new T.Color());
+  sample.count = 0;
+  sample.frustumCulled = false;
+  sample.onAfterRender = () => {
+    sample.removeFromParent();
+    sample.dispose();
+  };
+  scene.add(sample);
   const live = new Map<string, ReturnType<typeof patch>>();
   // Preserve the original seed sequence across the patch. Group surviving
   // tufts into independently culled cells and only upload occupied slots.
@@ -67,11 +94,41 @@ export function meadow(map: District, scene: T.Scene) {
     count: 0,
   }));
   let last = "";
+  function nearby(polygons: typeof lawns, x: number, z: number, pad: number) {
+    let turf: Path2D | undefined;
+    for (const lawn of polygons) {
+      if (
+        lawn.right <= x - pad ||
+        lawn.left >= x + patchSize + pad ||
+        lawn.high <= z - pad ||
+        lawn.low >= z + patchSize + pad
+      )
+        continue;
+      (turf ??= new Path2D()).addPath(lawn.turf);
+    }
+    return turf;
+  }
   function patch(x: number, z: number) {
+    const turf = nearby(lawns, x, z, 0.55);
+    if (!turf) return null;
+    const loose = nearby(paths, x, z, 0);
     mask.resetTransform();
     mask.clearRect(0, 0, samples, samples);
     const scale = samples / patchSize;
     mask.setTransform(scale, 0, 0, scale, -x * scale, -z * scale);
+    // Paint the path side of the margin in red before the normal lawn
+    // and fixture masks. Include adjoining lawn tiles so strokes cross seams.
+    if (loose) {
+      mask.save();
+      mask.clip(loose, "evenodd");
+      mask.lineJoin = "round";
+      for (const width of [1.04, 0.68, 0.34]) {
+        mask.strokeStyle = width > 1 ? "#400000" : width > 0.5 ? "#900000" : "#ff0000";
+        mask.lineWidth = width;
+        mask.stroke(turf);
+      }
+      mask.restore();
+    }
     mask.fill(turf, "evenodd");
     mask.globalCompositeOperation = "destination-out";
     for (const site of map.sites) {
@@ -105,7 +162,9 @@ export function meadow(map: District, scene: T.Scene) {
     }
     mask.globalCompositeOperation = "source-over";
     const data = mask.getImageData(0, 0, samples, samples).data;
-    if (!data.some((v) => v > 0)) return null;
+    let i = 3;
+    while (i < data.length && data[i] === 0) i += 4;
+    if (i >= data.length) return null;
     const root = new T.Vector3(),
       scaleVector = new T.Vector3();
     const rand = random("lawn" + x + "," + z),
@@ -115,18 +174,28 @@ export function meadow(map: District, scene: T.Scene) {
       group.count = 0;
       group.bounds.makeEmpty();
     }
+    const rim = random("margin" + x + "," + z);
     const cut = 1 - 0.48 * map.lawnCareAt(x + patchSize / 2, z + patchSize / 2);
     for (let i = 0; i < attempts; i++) {
       const u = rand() * patchSize,
         v = rand() * patchSize;
-      if (data[(Math.floor(v * scale) * samples + Math.floor(u * scale)) * 4 + 3] < 254) continue;
-      const density = map.terrain.density(x + u, z + v);
-      if (density + rand() * 0.33 < 0.73) continue;
+      const pixel = (Math.floor(v * scale) * samples + Math.floor(u * scale)) * 4;
+      if (data[pixel + 3] < 254) continue;
+      const edge = data[pixel] / 255;
+      const pick = edge ? rim : rand;
+      const density = edge
+        ? 0.98 * noise((x + u) * 1.9, (z + v) * 1.9) + 0.4 * edge - 0.12
+        : map.terrain.density(x + u, z + v);
+      if (density + pick() * 0.33 < 0.73) continue;
       const tuft = noise((x + u) * 2.6, (z + v) * 2.6);
-      const h = (0.055 + rand() * 0.067 + tuft * tuft * 0.13) * (0.44 + 0.63 * density) * cut;
+      const h =
+        (0.055 + pick() * 0.067 + tuft * tuft * 0.13) *
+        (0.44 + 0.63 * density) *
+        cut *
+        (edge ? 0.72 : 1);
 
       matrix
-        .makeRotationY(rand() * 6.28)
+        .makeRotationY(pick() * 6.28)
         .scale(scaleVector.set(h * 0.84, h, h * 0.84))
         .setPosition(...xyz(x + u, map.terrain.elevation(x + u, z + v) - 0.006, z + v));
       const group = groups[Math.floor(u / cellSize) + cells * Math.floor(v / cellSize)];
@@ -134,9 +203,9 @@ export function meadow(map: District, scene: T.Scene) {
       matrix.toArray(group.transforms, group.count * 16);
       color
         .setRGB(
-          0.066 + (1 - density) * 0.21 + rand() * 0.055,
+          0.066 + (1 - density) * 0.21 + pick() * 0.055,
           0.113 + tuft * 0.091,
-          0.021 + rand() * 0.025,
+          0.021 + pick() * 0.025,
         )
         .toArray(group.colors, group.count * 3);
       group.count++;

@@ -920,8 +920,14 @@ test("all five tracks follow the same smooth rail bed beneath the science crossi
   for (let i = 1; i < profile.length; i++) assert.ok(Math.abs(profile[i] - profile[i - 1]) < 0.16);
 });
 
-test("Northeastern keeps distinct materials through the campus walk network", () => {
+test("Northeastern and Fens paths retain their mapped surfaces", () => {
   for (const [material, x, z] of [
+    ["gravel", 325, -1710.8],
+    ["gravel", 425.02, -1771.42],
+    ["packed", 290.84, -1446.71],
+    ["asphalt", 325.87, -1748.03],
+    ["asphalt", -33.15, -1525.23],
+    ["concrete", 203.84, -1509.11],
     ["asphalt", 931.65, -1531.24],
     ["asphalt", 863.23, -1671.73],
     ["asphalt", 877.09, -1422.99],
@@ -932,5 +938,23 @@ test("Northeastern keeps distinct materials through the campus walk network", ()
     for (const [name, polygons] of Object.entries(map.walkMaterials)) {
       assert.equal(contains(polygons, x, z), name === material, [x, z, name].join());
     }
+  }
+});
+
+test("park asphalt has a rolled shoulder while unbound paths and campus courts stay flush", () => {
+  for (const [x, z] of [
+    [325.87, -1748.03],
+    [-33.15, -1525.23],
+  ]) {
+    const height = map.pavement.elevation(x, z);
+    assert.ok(height > 0 && height < 0.1);
+    assert.equal(map.floor(x, z, 0), height);
+  }
+  for (const [x, z] of [
+    [425.02, -1771.42],
+    [290.84, -1446.71],
+    [931.65, -1531.24],
+  ]) {
+    assert.equal(map.pavement.elevation(x, z), 0);
   }
 });

@@ -4,8 +4,8 @@ import json
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from math import ceil
-from shapely import prepare, LineString, Point, Polygon, box, get_parts, union_all, line_merge, STRtree
+from math import ceil, sin
+from shapely import set_precision, prepare, LineString, Point, Polygon, box, get_parts, union_all, line_merge, STRtree
 from shapely.geometry.polygon import orient
 
 
@@ -35,6 +35,27 @@ def polygon(file, kind, shape):
                 emit(file, 'cut'+kind, list(hole.coords)[:-1])
 
 
+def walk_surfaces(paving, routes):
+    # Keep the connected footprint for planting and clearance. Assign the
+    # pavement separately so a junction cannot erase the incoming surfaces.
+    remaining = set_precision(paving, .01)
+    for kind, materials in [('walkAsphalt', {'asphalt'}),
+                            ('walkConcrete', {'concrete', 'concrete:plates'}),
+                            ('walkBlocks', {'paving_stones'}),
+                            ('walkBrick', {'brick'}),
+                            ('walkGravel', {'gravel', 'fine_gravel', 'pebblestone'}),
+                            ('walkPacked', {'compacted', 'ground', 'dirt', 'earth', 'unpaved'})]:
+        shapes = [path for path, surface in routes if surface in materials]
+        if not shapes:
+            continue
+        # Absorb small deviations between the simplified outer walk and
+        # each source route. Snap shared edges to the exported centimetres.
+        mask = set_precision(union_all(shapes).buffer(.15, quad_segs=2).simplify(.06), .01)
+        surface = remaining.intersection(mask)
+        remaining = remaining.difference(mask)
+        yield kind, surface
+
+
 def path_surface(line, tags, widths):
     if tags.get('area') == 'yes' and line.is_ring:
         return Polygon(line)
@@ -45,6 +66,18 @@ def path_surface(line, tags, widths):
         radius = scale * width / 2
     except (KeyError, ValueError):
         radius = widths.get(tags['highway'], 1.2)
+        if tags.get('surface') in ('dirt', 'earth'):
+            # An informal tread widens and wanders independently on each
+            # side. Keep any surveyed width or explicit area intact.
+            def edge(ring):
+                for x, z in ring.segmentize(.6).coords:
+                    centre = line.interpolate(line.project(Point(x, z)))
+                    wear = (.16*sin(.54*x+.78*z) + .11*sin(1.44*x-.37*z)
+                            + .08*sin(2.19*z-.68*x) + .05*sin(3.67*x+3.46*z))
+                    yield x + wear*(x-centre.x), z + wear*(z-centre.y)
+            shape = line.buffer(radius, quad_segs=3)
+            return Polygon(list(edge(shape.exterior)),
+                           [list(edge(hole)) for hole in shape.interiors]).buffer(0).simplify(.026)
     return line.buffer(radius, quad_segs=3)
 
 
@@ -541,12 +574,18 @@ def waterfront():
             h=20
         emit(skyline,'mass',list(orient(p.simplify(1.1)).exterior.coords)[:-1],round(h,1))
     polygon(out, 'shore', Polygon(water['lawn']))
+    routes = []
     for k, (_, tags) in ways.items():
         width = water['pathHalfWidths'].get(tags.get('highway'))
         if width and tags.get('bridge') != 'yes' and tags.get('tunnel') != 'yes' and tags.get('access') not in ('no','private'):
             route = line(k).simplify(.36)
             if route.intersects(paths):
-                polygon(out, 'path', path_surface(route,tags,water['pathHalfWidths']).intersection(paths))
+                path = path_surface(route,tags,water['pathHalfWidths']).intersection(paths)
+                polygon(out, 'path', path)
+                routes.append((path, tags.get('surface')))
+    paving = union_all([path for path,_ in routes])
+    for kind, surface in walk_surfaces(paving.buffer(.04, quad_segs=1), routes):
+        polygon(out, kind, surface)
     polygon(out, 'basin', river.simplify(.42))
     polygon(out, 'basin', Polygon(line(water['lagoonWay'])).simplify(.32))
     low = water['lowDeck']

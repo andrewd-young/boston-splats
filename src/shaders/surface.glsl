@@ -5,8 +5,15 @@ uniform float night,seconds;
 uniform vec3 skyLow,skyHigh;
 float pool=0.;
 uniform vec2 shadeOrigin;
-uniform vec3 captureOrigin;
-uniform samplerCube streetView;
+uniform vec3 captureOrigin,previousOrigin;
+uniform samplerCube streetView,previousView;
+uniform float reflectionBlend;
+vec3 streetReflection(vec3 ray,float lod,float parallax){
+  vec3 current=textureLod(streetView,probeDirection(ray,(vWorld-captureOrigin)*parallax),lod).rgb;
+  if(reflectionBlend>=1.)return current;
+  vec3 previous=textureLod(previousView,probeDirection(ray,(vWorld-previousOrigin)*parallax),lod).rgb;
+  return mix(previous,current,reflectionBlend);
+}
 uniform sampler2D skyField;
 uniform vec3 skyBounds;
 uniform vec3 streetSun,streetBeam;
@@ -61,11 +68,12 @@ float jointAt(float p, float footprint, float width) {
     clamp(edge + footprint * 0.5 - width, 0.0, footprint)) /
   footprint;
 }
-uniform sampler2D letters,slab,slabNR;
+uniform sampler2D letters;
 uniform sampler2DArray earth,earthNR;
 const float tar=0., grass=1., sand=2., loam=3.;
 const float paleClay=4., redClay=5., wornClay=6., brickWalk=7., castStone=8.;
 const float aggregate=9., oxidizedSteel=10., boards=11.;
+const float pebbles=13., rockySoil=14., slab=15.;
 vec2 metric,slope;
 float patina=0.;
 bool mapped=false;
@@ -74,14 +82,6 @@ float finishRough;
 vec2 normalSlope(vec2 encoded){
   vec2 xy=encoded*2.-1.;
   return xy*inversesqrt(max(.25,1.-dot(xy,xy)));
-}
-vec3 sampleFinish(sampler2D albedo,sampler2D nr,vec2 uv,float relief,float dry){
-  metric=uv;
-  mapped=true;
-  vec3 data=texture2D(nr,uv).rgb;
-  slope=normalSlope(data.rg)*relief;
-  finishRough=mix(dry,data.b,.43);
-  return texture2D(albedo,uv).rgb;
 }
 vec3 layerFinish(float layer,vec2 uv,float relief,float dry){
   metric=uv;
@@ -185,6 +185,30 @@ vec3 resurface(vec3 base,vec2 p,float amount,vec3 tint){
   slope=mix(slope,vec2(-relief.y,relief.x)*.93,amount);
   finishRough=mix(finishRough,mix(.94,data.b,.43),amount);
   return mix(base,texture(earth,uv).rgb*tint,amount);
+}
+// Pick three overlapping pieces of the scan on a skew grid. Adjacent
+// triangles agree on both shared samples. Differentiate before offsetting
+// so the mip level stays continuous across the triangle boundaries.
+vec3 looseFinish(float layer,vec2 uv,float strength,float dry){
+  vec2 grid=vec2(uv.x-.57735*uv.y,1.1547*uv.y)*1.65;
+  vec2 cell=floor(grid),f=fract(grid);
+  float side=1.;
+  if(f.x+f.y>1.){cell+=1.;f=1.-f;side=-1.;}
+  vec3 w=vec3(1.-f.x-f.y,f);
+  w*=w;
+  w/=dot(w,vec3(1.));
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  vec3 colour=vec3(0.),data=vec3(0.);
+  for(int i=0;i<3;i++){
+    vec2 id=cell+side*vec2(i==1,i==2);
+    vec3 sampleUV=vec3(uv+vec2(grain(id),grain(id+37.)),layer);
+    colour+=w[i]*textureGrad(earth,sampleUV,dx,dy).rgb;
+    data+=w[i]*textureGrad(earthNR,sampleUV,dx,dy).rgb;
+  }
+  mapped=true;
+  slope=normalSlope(data.rg)*strength;
+  finishRough=mix(dry,data.b,.43);
+  return colour;
 }
 #include <ground_skin>
 vec3 surface(vec3 base,vec3 course,vec3 world){
@@ -348,18 +372,57 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    return wall*mix(.48,1.,splash)*(.93+.28*runoff+.18*age);
  }
  float contact=1., verge=0.;
- if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==15.||kind==29.||kind==39.||(kind>=47.&&kind<=51.)||kind==53.||kind==54.){
+ if((kind>=4.&&kind<=7.)||kind==9.||kind==10.||kind==13.||kind==15.||kind==29.||kind==39.||(kind>=47.&&kind<=51.)||(kind>=53.&&kind<=56.)){
    vec2 uv=(p-shadeOrigin)/128.;
    // The 64 m half extent still covers 33 m after a 30 m walk.
    float weight=1.-smoothstep(22.,33.,length(world.xz-cameraPosition.xz));
    vec3 field=textureLod(groundShade,uv+.5,0.).rgb;
    contact=mix(1.,field.r,weight);
    pool=field.g*weight;
+   if(kind==55.||kind==56.)verge=weight*field.b;
    if(field.b>0. && (kind==5.||kind==6.||kind==9.||kind==15.||kind==29.)){
      float grit=noiseAt(p*21.)-.5;
      verge=weight*field.b*clamp(.84+.66*patchiness+.68*grit*detail,.15,1.25);
      contact*=1.-.32*verge;
    }
+ }
+ if(kind==55.||kind==56.){
+   // Exposed stones collect in patches and along the less travelled margins.
+   float footprint=length(fwidth(p));
+   float fleck=soilWave(p,.082,footprint)+.63*soilWave(p,.024,footprint);
+   float wear=.49*age+.52*patchiness+.34*fleck;
+   float dirt=kind==56.?1.:smoothstep(.015,.235,verge*(1.+.82*wear));
+   float loose=smoothstep(.08,.88,.64-.52*dirt+wear);
+   vec2 drift=vec2(noiseAt(p*.73),noiseAt(p*.86+41.))-.5;
+   vec2 tread=p+.38*drift;
+   vec3 soil=looseFinish(rockySoil,tread/1.18,1.14,.96);
+   // Compaction exposes finer grains in the tread, leaving rockier pockets.
+   float fines=smoothstep(.18,.8,.46-wear);
+   vec3 dust=texture(earth,vec3(p/1.46,sand)).rgb;
+   soil=mix(soil,dust*vec3(.48,.43,.37),.48*fines);
+   slope*=1.-.38*fines;
+   vec2 dirtSlope=slope;
+   float dry=finishRough;
+   vec3 stones=looseFinish(pebbles,tread/1.26,1.18,.95);
+   metric=p;
+   vec3 tint=base*mix(vec3(1.),vec3(.65,.59,.52),dirt);
+   vec3 path=mix(soil,stones,loose)*tint*(1.86+.36*age+.26*patchiness);
+   slope=mix(dirtSlope,slope,loose);
+   finishRough=mix(dry,finishRough,loose);
+   if(kind==55.)verge=max(0.,(verge-.31)/.69);
+   if(verge==0.)return contact*path;
+   vec2 pathSlope=slope;
+   float rough=finishRough;
+   // Carry the same ground cover across the surveyed line. Irregular
+   // tongues of soil reach farther into the walk than the grass does.
+   float spread=soilWave(p,.47,footprint)+.64*fleck+.56*patchiness;
+   float edge=smoothstep(.06,.66,verge*max(.45,1.14+1.44*spread+.74*age));
+   vec2 habitat=texture2D(growth,(p-lawnGrid.xy)/lawnGrid.zw).rg;
+   habitat.r=max(habitat.r,smoothstep(.12,.57,spread)*smoothstep(.16,.54,verge));
+   vec3 lawn=groundColour(p,false,habitat,vec3(0.,1.,0.),verge*.66);
+   slope=mix(pathSlope,slope,edge);
+   finishRough=mix(rough,finishRough,edge);
+   return contact*mix(path,lawn*(1.-.22*verge),edge);
  }
  if(kind==54.){
    // Fine rubber granules, without the road crack or concrete slab patterns.
@@ -373,7 +436,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    q.y+=floor(grain(vec2(floor(q.x),4.))*4.)*.25;
    float seam=max(jointAt(q.x,pixel.x,.012),jointAt(q.y,pixel.y,.005));
    float variation=(grain(floor(q))-.5)*(1.-smoothstep(.48,1.4,max(pixel.x,pixel.y)));
-   vec3 cement=sampleFinish(slab,slabNR,p/3.4,.56,.9);
+   vec3 cement=layerFinish(slab,p/3.4,.56,.9);
    vec3 paving=base*cement*vec3(1.91,2.26,2.84)*(.91+.86*variation-.53*seam+.14*age+.15*patchiness);
    return contact*mix(paving,vec3(.09,.073,.037),verge*(.26+.38*seam));
  }
@@ -460,7 +523,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
      float damp=1.-smoothstep(.0,.28+.19*patchiness,h);
      return base*(.61+castSlab*1.28+.08*noiseAt(uv*1.2))*(1.-damp*vec3(.39,.32,.28));
    }
-   vec3 cement=sampleFinish(slab,slabNR,p/3.4,1.,.95);
+   vec3 cement=layerFinish(slab,p/3.4,1.,.95);
    float pores=noiseAt(p*83.)-.5;
    float stains=smoothstep(.21,.59,age-.54*patchiness+.21*pores);
    vec3 slabColor=cement*base*vec3(1.91,2.26,2.84)*(1.+.32*age+.14*patchiness+.17*detail*pores);

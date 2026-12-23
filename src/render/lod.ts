@@ -2,7 +2,7 @@ import * as T from "three";
 import mask from "../shaders/lod.glsl?raw";
 
 // Measure horizontal distance from the walking camera, even in a reflection.
-export const detailRange = new T.Vector2(56, 80);
+export const detailRange = new T.Vector2(52, 82);
 export const viewer = new T.Vector3();
 export function transition(material: T.Material, far = false, range = detailRange) {
   const compile = material.onBeforeCompile;
@@ -28,11 +28,15 @@ export function transition(material: T.Material, far = false, range = detailRang
         lodOffset=(modelMatrix*lodPoint).xz-lodViewer.xz;
       `,
       );
+    const stage = material.transparent
+      ? "#include <opaque_fragment>"
+      : "#include <clipping_planes_fragment>";
+    const fade = "diffuseColor.a *= 1.-smoothstep(lodRange.x,lodRange.y,length(lodOffset));";
     shader.fragmentShader =
       "uniform bool farLayer; uniform vec2 lodRange; varying vec2 lodOffset;\n" +
       shader.fragmentShader.replace(
-        "#include <clipping_planes_fragment>",
-        "#include <clipping_planes_fragment>\n" + mask,
+        stage,
+        material.transparent ? fade + "\n" + stage : stage + "\n" + mask,
       );
   };
   return material;

@@ -66,6 +66,7 @@ test("all five car bodies have finite bounds, grounded wheels and inexpensive sh
   for (const child of group.children) {
     const mesh = child as T.InstancedMesh;
     const close = mesh.geometry;
+    let mirrorWidth = 0;
     for (const distance of [10, 50]) {
       updateModel(mesh, distance);
       const g = mesh.geometry;
@@ -74,6 +75,9 @@ test("all five car bodies have finite bounds, grounded wheels and inexpensive sh
       assert.ok(g.index!.count / 3 < (g === close ? 18000 : 3600));
       g.computeBoundingBox();
       const bounds = g.boundingBox!;
+      const width = bounds.max.x - bounds.min.x;
+      if (g === close) mirrorWidth = width;
+      else assert.ok(Math.abs(mirrorWidth - width) < 0.04);
       assert.ok(Math.abs(bounds.min.y) < 0.001);
       assert.ok(bounds.max.y > 1.4 && bounds.max.y < 1.8);
       assert.ok(bounds.max.z - bounds.min.z < 5.1);
@@ -236,4 +240,30 @@ test("road paint follows the stripe length and shares UVs at adjoining ends", ()
   b.quad([0, 0, 0], [0.2, 0, 0], [0.2, 0, 4], [0, 0, 4], 0xffffff, finish.roadPaint);
   assert.equal(b.courses[27] - b.courses[24], 1);
   assert.ok(b.courses.every(Number.isFinite));
+});
+
+test("sliding sky probes match a full bake across turns, reversals and jumps", () => {
+  const walls: Wall[] = [
+    { id: "wall", kind: "brick", street: true, a: [-120, -9], b: [180, 17], top: 16, base: 0 },
+  ];
+  const sites: Site[] = [-92, -15, 17, 108].map((x) => ({ kind: "tree", x, z: 5, radius: 5 }));
+  const full = new Float32Array(2 * planeSize);
+  let previous;
+  for (const [x, z] of [
+    [0, 0],
+    [30, -2],
+    [10, 20],
+    [10, -10],
+    [-22, -10],
+    [-22, -10],
+    [200, 0],
+    [40, 60],
+    [0, 0],
+  ]) {
+    const field = new Float32Array(full.length);
+    const [left, bottom] = skylight(walls, sites, x, z, field, previous);
+    skylight(walls, sites, x, z, full);
+    assert.deepEqual(field, full);
+    previous = { field, left, bottom };
+  }
 });

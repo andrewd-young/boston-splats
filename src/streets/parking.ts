@@ -399,7 +399,11 @@ function car(body: Body, far: boolean) {
         rubber,
         f.rubber,
       );
-    if (far) continue;
+    // Keep the mirror silhouette when the detailed housing drops out.
+    if (far) {
+      box([s * (w + 0.046), shoulder(0.86) + 0.105, 0.82], [0.26, 0.118, 0.16], paint, f.autoPaint);
+      continue;
+    }
     const join = cabin(post, 0, s)[2];
     for (const z of [axles[0] + arch + 0.022, join, axles[1] - arch - 0.018]) {
       m.patch(

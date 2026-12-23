@@ -1,3 +1,4 @@
+import { meadow } from "../src/vegetation/grass.ts";
 import { spray } from "../src/terrain/spray.ts";
 import { canopy as shoots, crownFill } from "../src/vegetation/leaves.ts";
 import { stones } from "../src/terrain/stones.ts";
@@ -25,11 +26,14 @@ export async function renderShaders() {
   if (!(gl instanceof WebGL2RenderingContext)) throw Error("WebGL2 required");
 
   const scene = new T.Scene();
-  const camera = new T.PerspectiveCamera(64, 1, 0.08, 1300);
+  const camera = new T.PerspectiveCamera(64, 1, 0.18, 1300);
   const light = await daylight(scene, 1015);
   light.follow(0, 0);
   const map = district(backBay.data, backBay.profile);
-  const { material, foliage, capture, glazing, surroundings } = await streetscape(map, light);
+  const { material, foliage, updateReflections, glazing, surroundings } = await streetscape(
+    map,
+    light,
+  );
   const compile = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
@@ -130,7 +134,16 @@ export async function renderShaders() {
   light.crowns.render(renderer, scene);
   renderer.shadowMap.needsUpdate = true;
   pass = "cube";
-  capture(renderer, scene, camera);
+  const beforeWarmup = scene.children.length;
+  meadow(map, scene);
+  updateReflections(renderer, scene, camera, true, true);
+  if (
+    scene.children.length !== beforeWarmup ||
+    !programs.some(({ stages }) =>
+      stages.some((s) => s.stage === "vert" && s.source.includes("uniform float clock;")),
+    )
+  )
+    throw Error("Grass must initialize on the first capture and release its sample");
   pass = "display";
   renderer.render(scene, camera);
   pass = "resolve";
@@ -140,7 +153,17 @@ export async function renderShaders() {
   };
   const display = presentation(renderer, scene, camera, light, surroundings);
   display(0, 0);
-  display(100, 0.08);
+  camera.position.x += 0.05;
+  display(16, 0.016);
+  for (let i = 1; i <= 2; i++) {
+    camera.position.x = 30 * i;
+    updateReflections(renderer, scene, camera, true, false);
+    for (let face = 0; face < 6; face++) updateReflections(renderer, scene, camera, false, false);
+    display(i * 100, 0.08);
+    if (gl.getError() !== gl.NO_ERROR) throw Error("WebGL error during reflection swap");
+  }
+  camera.position.x = 0;
+  renderer.setSize(48, 48);
   display(300, 0.08);
   pass = "night";
   light.update(1320);
@@ -148,6 +171,7 @@ export async function renderShaders() {
   illuminate(0, 0);
   display(600, 0.08);
   if (readback) throw Error("The exposure meter must stay on the GPU");
+  if (gl.getError() !== gl.NO_ERROR) throw Error("WebGL error during resolve");
   if (gl.isContextLost()) throw Error("Lost WebGL2 context");
   return programs;
 }

@@ -211,6 +211,12 @@ export function district(
         "cutpath",
         "walkway",
         "cutwalkway",
+        "walkBrick",
+        "cutwalkBrick",
+        "walkGravel",
+        "cutwalkGravel",
+        "walkPacked",
+        "cutwalkPacked",
         "walkAsphalt",
         "cutwalkAsphalt",
         "walkConcrete",
@@ -273,7 +279,22 @@ export function district(
   const cuts = local.landmarks.flatMap(
     (l) => l.excavations ?? (l.excavation ? [l.excavation] : []),
   );
-  const trails = local.paving.pavers.length ? clip.difference(paths, local.paving.pavers) : paths;
+  const walkMaterials = {
+    brick: merge("walkBrick"),
+    gravel: merge("walkGravel"),
+    packed: merge("walkPacked"),
+    asphalt: merge("walkAsphalt"),
+    concrete: merge("walkConcrete"),
+    blocks: merge("walkBlocks"),
+  };
+  // Rolled asphalt stands above the lawn. Campus courts and unbound
+  // surfaces stay at grade. Keep the complete footprint for clearance.
+  const { asphalt, concrete, brick, blocks: units, gravel, packed } = walkMaterials;
+  const parkAsphalt = clip.intersection(walkways, publicParks, asphalt);
+  const trails = clip.union(
+    parkAsphalt,
+    clip.difference(paths, local.paving.pavers, concrete, brick, units, gravel, packed),
+  );
   const onRoad = surfaceTest(roads);
   for (const place of local.landmarks)
     for (const site of place.sites ?? []) sites.push({ ...site });
@@ -512,11 +533,7 @@ export function district(
     ...local,
     buildingLabels,
     inventory,
-    walkMaterials: {
-      asphalt: merge("walkAsphalt"),
-      concrete: merge("walkConcrete"),
-      blocks: merge("walkBlocks"),
-    },
+    walkMaterials,
     crosswalks: crosswalks.lines,
     stops,
     laneRuns,

@@ -3,10 +3,10 @@ import json
 from pathlib import Path
 from math import atan2
 from pitches import write_pitch
-from shapely import set_precision, Point, Polygon, get_parts, union_all, line_merge, LineString
+from shapely import Point, Polygon, get_parts, union_all, line_merge, LineString
 from shapely.geometry.polygon import orient
 from shapely.ops import substring
-from district import emit, multipolygon, path_surface, rules, streetscape, write_buildings
+from district import walk_surfaces, emit, multipolygon, path_surface, rules, streetscape, write_buildings
 
 # Leave a belt of context outside the last walkable block.
 coverage = Polygon([(520,-1550),(595,-1880),(875,-1880),(1080,-1690),
@@ -18,24 +18,6 @@ courts = Polygon([(600,-1550),(660,-1785),(858,-1810),(1000,-1620),(991,-1410),
                   (886,-1200),(806,-1090),(638,-1100),(638,-1230),(778,-1230),
                   (778,-1370),(607,-1370)])
 science = Polygon([(917,-1304),(977,-1360),(1042,-1296),(1010,-1220),(942,-1210)])
-
-
-def walk_surfaces(paving, routes):
-    # Keep the connected footprint for planting and clearance. Assign the
-    # pavement separately so a junction cannot erase the incoming surfaces.
-    remaining = set_precision(paving, .01)
-    for kind, materials in [('walkAsphalt', {'asphalt'}),
-                            ('walkConcrete', {'concrete', 'concrete:plates'}),
-                            ('walkBlocks', {'paving_stones'})]:
-        shapes = [path for path, surface in routes if surface in materials]
-        if not shapes:
-            continue
-        # Absorb small deviations between the simplified outer walk and
-        # each source route. Snap shared edges to the exported centimetres.
-        mask = set_precision(union_all(shapes).buffer(.15, quad_segs=2).simplify(.06), .01)
-        surface = remaining.intersection(mask)
-        remaining = remaining.difference(mask)
-        yield kind, surface
 
 
 def paved_walks(terrain, routes, obstacles, lawns, posts):

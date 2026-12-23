@@ -9,7 +9,7 @@ import { plantBed } from "../vegetation/planting.ts";
 import { distantFoliage, shadeFoliage } from "../vegetation/leaves.ts";
 import { furniture } from "../streets/furniture.ts";
 import { parkedCar } from "../streets/parking.ts";
-import { planting, distantTree } from "../vegetation/trees.ts";
+import { planting, distantTree, type Planting } from "../vegetation/trees.ts";
 import type { lampKit } from "../streets/lamps.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
@@ -43,7 +43,7 @@ type Tile = {
   reach: number;
   viewDistance: number;
   foliage?: T.Mesh;
-  trees?: ReturnType<typeof planting>;
+  trees?: Planting;
   posts?: T.Group;
   sprays?: ReturnType<typeof spray>[];
 };
@@ -92,7 +92,7 @@ export function tiles(
     tile(center[0] / lot.ring.length, center[1] / lot.ring.length).roofs.push(lot);
   }
   for (const site of map.sites) tile(site.x, site.z).sites.push(site);
-  const active = new Set<ReturnType<typeof planting>>();
+  const active = new Set<Planting>();
   // Share all surface uniforms with the ground, including late texture loads.
   function layer(far: boolean, range = detailRange) {
     const m = material.clone();
@@ -136,9 +136,7 @@ export function tiles(
     lastZ = start.z,
     changed = false;
   const local = new Map<string, T.Mesh | undefined>();
-  function populate(x: number, z: number) {
-    lastX = x;
-    lastZ = z;
+  function* populate(x: number, z: number) {
     for (const [key, cell] of details) {
       const existing = local.get(key),
         d = Math.hypot(x - cell.x, z - cell.z);
@@ -146,6 +144,7 @@ export function tiles(
         const b = new Batch();
         for (const draw of cell.draw) draw(b);
         local.set(key, attach(b, groundDetail));
+        yield;
       } else if (d > 170) {
         remove(existing);
         local.delete(key);
@@ -157,11 +156,16 @@ export function tiles(
       // The two layers coexist through the whole fade. Include tile extent,
       // long wall returns and a margin for motion between streaming updates.
       const closest = d - t.reach;
+      const wasLoaded = t.loaded,
+        hadPosts = !!t.posts;
       if (closest < detailRange.y + 9 && !t.posts) {
         const b = new Batch();
         const panes = new Batch();
         const models = new Instances();
-        for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage, models, panes);
+        for (const w of t.walls) {
+          frontage(b, w, w.style ?? map.profile.frontage, models, panes);
+          yield;
+        }
         for (const site of t.sites) {
           const plant =
             site.kind === "rose" ? cultivars[site.variant ?? 0] : bankPlants.get(site.kind);
@@ -244,17 +248,20 @@ export function tiles(
           else if (site.kind === "planter") plantBed(b, site, map, models);
           else if (site.kind !== "boat") furniture(b, site);
         }
+        const trees = t.sites.filter((s) => s.kind === "tree");
+        // A map jump can abandon this scan at any yield. Publish the
+        // complete tile only after all its staging work has finished.
+        const grove = trees.length ? yield* planting(trees, near, light, map, models) : undefined;
+        if (b.indices.length) yield;
         t.near = attach(b, near);
         t.panes = attach(panes, glazing);
         if (t.panes) t.panes.castShadow = false;
         t.posts = lamps(t.sites);
-
         scene.add(t.posts);
-        const trees = t.sites.filter((s) => s.kind === "tree");
-        if (trees.length) {
-          t.trees = planting(trees, near, light, map, models);
-          scene.add(t.trees.group);
-          active.add(t.trees);
+        if (grove) {
+          t.trees = grove;
+          scene.add(grove.group);
+          active.add(grove);
         }
         models.attach(t.posts, near, foliage);
       } else if (closest > detailRange.y + 21 && t.posts) {
@@ -350,16 +357,31 @@ export function tiles(
       if (t.near) selectLayer(t.near, x, z, near, detailRange);
       if (t.far) selectLayer(t.far, x, z, far, detailRange);
       if (t.foliage) t.foliage.visible = show;
+      if (!wasLoaded || hadPosts !== !!t.posts) yield;
     }
+    lastX = x;
+    lastZ = z;
   }
 
   let captureX = Infinity,
     captureZ = Infinity;
+  // Keep unfinished walls off the scene. Start halfway through the 7 m
+  // culling allowance and finish synchronously before it can expire.
+  let pending: ReturnType<typeof populate> | undefined;
+  let scanX = start.x,
+    scanZ = start.z;
+  function advance(deadline: number) {
+    while (pending) {
+      if (pending.next().done) pending = undefined;
+      else if (performance.now() >= deadline) return;
+    }
+  }
   function prepare(x: number, z: number) {
-    populate(x, z);
+    pending = populate(x, z);
+    advance(Infinity);
     changed = true;
   }
-  const updates = { streamed: false, refresh: false };
+  const updates = { streamed: false, refresh: false, jumped: false };
   prepare(start.x, start.z);
   return {
     prepare,
@@ -370,10 +392,24 @@ export function tiles(
       viewer.copy(eye);
       const x = eye.x,
         z = -eye.z;
-      updates.streamed = Math.hypot(x - lastX, z - lastZ) > 6;
-      if (updates.streamed) populate(x, z);
-      for (const tree of active) tree.animate(time, eye);
+      updates.jumped = changed;
       updates.refresh = changed || Math.hypot(x - captureX, z - captureZ) >= 30;
+      const distance = Math.hypot(x - lastX, z - lastZ);
+      if (!pending && distance >= 3 && (!updates.refresh || distance >= 5)) {
+        scanX = x;
+        scanZ = z;
+        pending = populate(x, z);
+      }
+      updates.streamed = false;
+      if (pending) {
+        // A sprint can advance 1.12 m in one frame. Finish the scan
+        // before another step would exhaust the remaining allowance.
+        // Bound travel from both scan centres, even if the walker turns back.
+        const travel = Math.max(distance, Math.hypot(x - scanX, z - scanZ));
+        advance(travel >= 5.8 ? Infinity : performance.now() + 2);
+        updates.streamed = !pending;
+      }
+      for (const tree of active) tree.animate(time, eye);
       if (updates.refresh) {
         captureX = x;
         captureZ = z;

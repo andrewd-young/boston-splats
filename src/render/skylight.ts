@@ -12,10 +12,25 @@ const wallRadius = 26,
   crownRadius = 10;
 const wallLimit = gridSize + wallRadius + 2,
   crownLimit = gridSize + crownRadius + 2;
-export function skylight(walls: Wall[], sites: Site[], x: number, z: number, field: Float32Array) {
+export function skylight(
+  walls: Wall[],
+  sites: Site[],
+  x: number,
+  z: number,
+  field: Float32Array,
+  previous?: { field: Float32Array; left: number; bottom: number },
+) {
   field.fill(0);
   const left = Math.floor(x / 2) - gridSize / 2,
     bottom = Math.floor(z / 2) - gridSize / 2;
+  // Static occluders live on the same lattice after every camera move.
+  // In overlapping rows only one end can contain newly exposed probes.
+  const shiftX = previous ? previous.left / 2 - left : gridSize;
+  const shiftZ = previous ? previous.bottom / 2 - bottom : gridSize;
+  const firstRow = Math.max(0, shiftZ),
+    endRow = Math.min(gridSize, gridSize + shiftZ);
+  const firstColumn = Math.max(0, shiftX),
+    endColumn = Math.min(gridSize, gridSize + shiftX);
   function scatter(
     cx: number,
     cz: number,
@@ -29,10 +44,14 @@ export function skylight(walls: Wall[], sites: Site[], x: number, z: number, fie
   ) {
     const u = cx / 2 - left - 0.5,
       v = cz / 2 - bottom - 0.5;
-    const endX = Math.min(gridSize - 1, Math.floor(u + r / 2)),
+    const startX = Math.max(0, Math.ceil(u - r / 2)),
+      endX = Math.min(gridSize - 1, Math.floor(u + r / 2)),
       endZ = Math.min(gridSize - 1, Math.floor(v + r / 2));
     for (let j = Math.max(0, Math.ceil(v - r / 2)); j <= endZ; j++) {
-      for (let i = Math.max(0, Math.ceil(u - r / 2)); i <= endX; i++) {
+      const reuse = j >= firstRow && j < endRow;
+      const begin = reuse && shiftX < 0 ? Math.max(startX, endColumn) : startX;
+      const end = reuse && shiftX >= 0 ? Math.min(endX, firstColumn - 1) : endX;
+      for (let i = begin; i <= end; i++) {
         const dx = (i - u) * 2,
           dz = (j - v) * 2,
           d2 = dx * dx + dz * dz;
@@ -120,6 +139,16 @@ export function skylight(walls: Wall[], sites: Site[], x: number, z: number, fie
     field[m + 1] /= walls;
     field[m + 2] /= crowns;
     field[m + 3] /= crowns;
+  }
+  if (previous && firstColumn < endColumn) {
+    const shift = 4 * (shiftZ * gridSize + shiftX);
+    const length = 4 * (endColumn - firstColumn);
+    for (let j = firstRow; j < endRow; j++) {
+      const dest = 4 * (j * gridSize + firstColumn);
+      for (let k = dest; k <= dest + planeSize; k += planeSize) {
+        field.set(previous.field.subarray(k - shift, k - shift + length), k);
+      }
+    }
   }
   return [left * 2, bottom * 2];
 }

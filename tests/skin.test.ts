@@ -98,3 +98,19 @@ test("care profiles keep holes and never extend lawns across the pavement", () =
   assert.equal(value(-3, 4), 255);
   assert.equal(f.density(-8.5, 4), 0);
 });
+
+test("inland path margins scatter small embedded stones and keep the cleared tread open", () => {
+  const dry = relief(lawn, [], []);
+  const mask = new Uint8ClampedArray(samples * samples * 4);
+  for (let i = 0; i < samples * samples; i++) {
+    if (i % samples < 8) mask[i * 4] = 144;
+    mask[i * 4 + 3] = 255;
+  }
+  const rocks = groundSkin(dry, 0, 0, mask);
+  assert.ok(rocks.length > 0);
+  assert.deepEqual(rocks, groundSkin(dry, 0, 0, mask));
+  for (let i = 0; i < rocks.length; i += stride) {
+    assert.ok(rocks[i] >= 0 && rocks[i] < 0.5);
+    assert.ok(rocks[i + 4] < 0.075 && rocks[i + 5] < 0.05);
+  }
+});

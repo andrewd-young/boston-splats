@@ -22,13 +22,16 @@ async function boot() {
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(59, 1, 0.08, 1300);
+    camera = new T.PerspectiveCamera(59, 1, 0.18, 1300);
   const { profile, data, lamps } = neighborhood;
   const { start } = profile;
   const clock = timeControl(1015);
   const light = await daylight(scene, clock());
   const map = district(data, profile),
-    { material, foliage, seconds, glazing, capture, surroundings } = await streetscape(map, light);
+    { material, foliage, seconds, glazing, updateReflections, surroundings } = await streetscape(
+      map,
+      light,
+    );
   const terrain = ground(map);
   scene.add(terrain.batch.mesh(material));
   // Detail generators outlive the ground builder. Drop its staging arrays.
@@ -76,23 +79,24 @@ async function boot() {
     previous = time;
     seconds.value = time * 0.001;
     if (light.update(clock())) recapture = true;
-    const { refresh, streamed } = update(camera, seconds.value);
+    const { refresh, streamed, jumped } = update(camera, seconds.value);
     blades(p.x, p.z, seconds.value);
     illuminate(p.x, p.z);
     const movedSun = light.follow(p.x, p.z);
     light.crowns.render(renderer, scene);
     renderer.shadowMap.needsUpdate = movedSun || streamed || refresh;
-    if (refresh || (recapture && time - lastCapture > 120)) {
+    if (water) water.visible = false;
+    const relight = recapture && (refresh || time - lastCapture > 120);
+    if (refresh || relight) {
       lastCapture = time;
       recapture = false;
-      if (water) water.visible = false;
-      capture(renderer, scene, camera, refresh);
     }
+    updateReflections(renderer, scene, camera, refresh, jumped || relight);
     if (water && profile.waterfront) {
       water.visible = profile.waterfront.visible(p.x, p.z);
       water.material.uniforms.time.value = seconds.value;
     }
-    display(time, dt);
+    display(time, dt, jumped);
     status.hidden = true;
   });
 }

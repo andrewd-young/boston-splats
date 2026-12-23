@@ -1,4 +1,6 @@
 import * as terrain from "../terrain/grade.ts";
+import probeDirection from "../shaders/probe.glsl?raw";
+import { reflections } from "./reflections.ts";
 import { crownLighting } from "./crown.ts";
 import penumbra from "../shaders/penumbra.glsl?raw";
 import { shadowNear, shadowFar } from "./sun.ts";
@@ -9,7 +11,7 @@ import type { District } from "../generation/district.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import surface from "../shaders/surface.glsl?raw";
-import reflection from "../shaders/reflection.glsl?raw";
+import reflectionShader from "../shaders/reflection.glsl?raw";
 // Group repeatable surfaces in WebGL2 arrays to stay below the 16-sampler limit.
 // Flip the rows here because WebGL cannot flip a 3D texture on upload.
 async function surfaceMaps(data: boolean) {
@@ -27,6 +29,9 @@ async function surfaceMaps(data: boolean) {
     "Metal024",
     "weathered_planks",
     "Grass004",
+    "Gravel022",
+    "Ground110",
+    "concrete_pavement",
   ];
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
@@ -86,19 +91,6 @@ export async function streetscape(map: District, light: Daylight) {
     value: new T.Vector4(left - cell * 0.5, lo - cell * 0.5, width * cell, height * cell),
   };
   const loader = new T.TextureLoader();
-  async function pair(name: string, id: string) {
-    await Promise.all(
-      ["", "NR"].map(async (suffix) => {
-        const texture = await loader.loadAsync(
-          import.meta.env.BASE_URL + "materials/" + id + (suffix ? "-nr" : "") + ".webp",
-        );
-        texture.wrapS = texture.wrapT = T.RepeatWrapping;
-        texture.anisotropy = 8;
-        if (!suffix) texture.colorSpace = T.SRGBColorSpace;
-        (maps[name + suffix] ??= { value: null }).value = texture;
-      }),
-    );
-  }
   const [earth, earthNR, relief, roadPaint, roadSymbols, leaves] = await Promise.all([
     surfaceMaps(false),
     surfaceMaps(true),
@@ -106,7 +98,6 @@ export async function streetscape(map: District, light: Daylight) {
     loader.loadAsync(import.meta.env.BASE_URL + "materials/road-lines.webp"),
     loader.loadAsync(import.meta.env.BASE_URL + "materials/road-symbols.webp"),
     loader.loadAsync(import.meta.env.BASE_URL + "materials/garden.webp"),
-    pair("slab", "concrete_pavement"),
   ]);
   relief.wrapS = relief.wrapT = T.RepeatWrapping;
   roadPaint.wrapS = T.RepeatWrapping;
@@ -120,40 +111,53 @@ export async function streetscape(map: District, light: Daylight) {
   const shade = contact(map);
   maps.skyField = { value: shade.sky };
   maps.skyBounds = { value: shade.bounds };
-  const target = new T.WebGLCubeRenderTarget(256, {
-    type: T.HalfFloatType,
-    generateMipmaps: true,
-    minFilter: T.LinearMipmapLinearFilter,
-  });
-  const probe = new T.CubeCamera(0.25, 420, target);
-  const environment = { value: null as T.CubeTexture | null };
+  const reflection = reflections();
+  const { streetView } = reflection.uniforms;
   // A single front pane reflects continuously across objects at different depths.
   const glazing = new T.MeshBasicMaterial({
-    envMap: target.texture,
+    envMap: reflection.probe.renderTarget.texture,
     transparent: true,
     depthWrite: false,
     opacity: 0.28,
   });
   glazing.onBeforeCompile = (shader) => {
-    const vary = "varying float incidence;\n";
+    Object.assign(shader.uniforms, reflection.uniforms);
+    const vary = "centroid varying float incidence; centroid varying vec3 paneWorld;\n";
     shader.vertexShader =
       vary +
       shader.vertexShader.replace(
         "#include <envmap_vertex>",
         `
       #include <envmap_vertex>
+      paneWorld=worldPosition.xyz;
       vReflect*=length(worldPosition.xyz-cameraPosition);
-      incidence=abs(dot(cameraToVertex,worldNormal));`,
+      incidence=dot(worldPosition.xyz-cameraPosition,worldNormal);`,
       );
     shader.fragmentShader =
       vary +
-      shader.fragmentShader.replace(
-        "#include <opaque_fragment>",
-        `
-      float grazing=1.-incidence;
+      probeDirection +
+      "uniform vec3 captureOrigin,previousOrigin; uniform samplerCube previousView; uniform float reflectionBlend;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <envmap_fragment>",
+          `
+        vec3 ray=normalize(vReflect);
+        vec3 dir=probeDirection(ray,(paneWorld-captureOrigin)*paneParallax);
+        vec3 reflected=textureCube(envMap,envMapRotation*dir,.6).rgb;
+        if(reflectionBlend<1.) {
+          vec3 oldDir=probeDirection(ray,(paneWorld-previousOrigin)*paneParallax);
+          reflected=mix(textureCube(previousView,envMapRotation*oldDir,.6).rgb,reflected,reflectionBlend);
+        }
+        outgoingLight*=reflected;
+      `,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
+      float grazing=1.-clamp(abs(incidence)/max(length(vReflect),.001),0.,1.);
       diffuseColor.a+=.58*pow(grazing,3.);
       #include <opaque_fragment>`,
-      );
+        );
   };
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -162,11 +166,11 @@ export async function streetscape(map: District, light: Daylight) {
   });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, maps);
-    shader.uniforms.streetView = environment;
+    Object.assign(shader.uniforms, reflection.uniforms);
     shader.uniforms.groundShade = { value: shade.texture };
     shader.uniforms.shadeOrigin = { value: shade.center };
-    shader.uniforms.captureOrigin = { value: probe.position };
-    const vary = "varying vec3 vCourse; varying vec3 vWorld; varying float vGrade;\n";
+    const vary =
+      "centroid varying vec3 vCourse; centroid varying vec3 vWorld; centroid varying float vGrade;\n";
     shader.vertexShader =
       `attribute vec3 course;
       uniform highp sampler2D gradeMap;
@@ -209,6 +213,7 @@ export async function streetscape(map: District, light: Daylight) {
       );
     shader.fragmentShader =
       vary +
+      probeDirection +
       shader.fragmentShader
         .replace(
           "#include <normalmap_pars_fragment>",
@@ -233,8 +238,8 @@ export async function streetscape(map: District, light: Daylight) {
           normal=normalize(getTangentFrame(-vViewPosition,normal,metric)*vec3(slope,1.));
           roughnessFactor=finishRough;
         }
-        if(vCourse.z==3.||vCourse.z==43.) roughnessFactor=.23;
         float f=floor(vCourse.z+.5);
+        if(f==3.||f==43.) roughnessFactor=.23;
         if(f==11.||f==22.) {roughnessFactor=.49+.13*patina;metalnessFactor=.33;}
         if(f==16.||f==19.){roughnessFactor=(f==16.?.24:.31)+.12*patina;metalnessFactor=f==16.?.29:.68;}
         if(f==40.){roughnessFactor=.21+.07*patina;metalnessFactor=.18;}
@@ -259,7 +264,7 @@ export async function streetscape(map: District, light: Daylight) {
           reflectedLight.indirectDiffuse*=1.-vec3(.34,.42,.49)*shelter*shelter;
         #endif`,
         )
-        .replace("#include <opaque_fragment>", reflection + "\n#include <opaque_fragment>");
+        .replace("#include <opaque_fragment>", reflectionShader + "\n#include <opaque_fragment>");
     crownLighting(
       shader,
       light.crowns.texture,
@@ -281,17 +286,24 @@ export async function streetscape(map: District, light: Daylight) {
     material,
     seconds,
     glazing,
-    surroundings: target.texture,
-    capture(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, moved = true) {
-      // Avoid sampling the target while writing it.
+    surroundings: streetView,
+    updateReflections(
+      renderer: T.WebGLRenderer,
+      scene: T.Scene,
+      camera: T.Camera,
+      moved: boolean,
+      reset: boolean,
+    ) {
       if (moved) shade.bake(camera.position.x, -camera.position.z);
-      environment.value = null;
-      probe.position.copy(camera.position);
-      probe.position.y += 1.3;
-      glazing.visible = false;
-      probe.update(renderer, scene);
-      glazing.visible = true;
-      environment.value = target.texture;
+      glazing.visible = !(moved || reset || reflection.pending);
+      try {
+        if (moved || reset)
+          reflection.capture(renderer, scene, camera.position, seconds.value, !reset);
+        else reflection.update(renderer, scene, seconds.value);
+        glazing.envMap = streetView.value;
+      } finally {
+        glazing.visible = true;
+      }
     },
   };
 }

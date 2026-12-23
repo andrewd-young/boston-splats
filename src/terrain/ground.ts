@@ -63,9 +63,10 @@ export function ground({
   const walk = clip.difference(strip(z, Z), roads, water, grass, paths, turf, ...excavations);
   // Tagged paths take precedence over city sidewalk records and inferred
   // court patterns. A paving-stone tag describes the unit, not its colour.
-  const { asphalt: tar, concrete: slab, blocks } = walkMaterials;
-  const tagged = clip.union(tar, slab, blocks);
-  const clay = clip.intersection(blocks, paving.brick);
+  const { asphalt: mappedAsphalt, concrete: slab, blocks, gravel, packed } = walkMaterials;
+  const tar = clip.difference(clip.intersection(walkways, mappedAsphalt), publicParks);
+  const tagged = clip.union(tar, slab, blocks, walkMaterials.brick, gravel, packed);
+  const clay = clip.union(walkMaterials.brick, clip.intersection(blocks, paving.brick));
   const stone = clip.difference(blocks, paving.brick);
   const paved = clip.difference(walkways, paving.pavers, publicParks);
   const pavers = clip.union(
@@ -78,7 +79,14 @@ export function ground({
     pavers,
   );
   const bitumen = clip.difference(inventory.asphalt, pavers);
-  const jointless = surfaceTest([...brick, ...tar, ...blocks]);
+  const jointless = surfaceTest([
+    ...brick,
+    ...walkMaterials.brick,
+    ...tar,
+    ...blocks,
+    ...gravel,
+    ...packed,
+  ]);
   // Split the paved mesh at the crown and landing breaks so interpolation
   // cannot carry a depressed corner across a full block.
   const inlays = profile.landmarks?.flatMap((l) => l.inlays ?? []) ?? [];
@@ -108,6 +116,8 @@ export function ground({
     draw: (shape: MultiPolygon, color: number, kind: number) => void,
   ) {
     if (tagged.length) {
+      draw(clip.intersection(area, gravel), 0xe1cfaf, finish.gravel);
+      draw(clip.intersection(area, packed), 0xe1cfaf, finish.packed);
       draw(clip.intersection(area, tar), 0xffffff, finish.path);
       draw(clip.intersection(area, clay), 0xb06c51, finish.paving);
       draw(clip.intersection(area, stone), 0xc4beb6, finish.pavers);

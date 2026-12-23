@@ -217,7 +217,8 @@ export function crownFill(
         .replace(
           "#include <map_fragment>",
           `
-      vec4 blade=texture2D(map,vMapUv);
+      // A small mip bias damps individual bright ribs in receding crowns.
+      vec4 blade=texture2D(map,vMapUv,.28);
       vec3 detail=blade.rgb/max(blade.a,.001);
       diffuseColor.a*=blade.a;
       diffuseColor.rgb*=detail.r;
