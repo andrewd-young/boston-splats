@@ -1077,3 +1077,50 @@ test("park stair landings connect walkable paths, with railings on both sides", 
       );
   }
 });
+
+test("street running rails stay on Huntington beyond the reservation", () => {
+  const route = profile.routes!.find((r) => r.stops.some(([name]) => name === "Mission Park"))!;
+  assert.deepEqual(
+    route.points[0],
+    map.landmarks.find((p) => p.name === "Brigham Circle")!.transit!.b,
+  );
+  const road = surfaceTest(map.roads);
+  for (let i = 1; i < route.points.length; i++) {
+    const [x, z] = route.points[i - 1],
+      [u, v] = route.points[i],
+      n = Math.hypot(u - x, v - z);
+    for (let j = 0; j < n; j++)
+      for (const d of [-2.7, 2.7]) {
+        const a = x + (j * (u - x) + d * (v - z)) / n,
+          b = z + (j * (v - z) - d * (u - x)) / n;
+        assert.ok(road(a, b), [a, b].join());
+      }
+  }
+});
+
+test("Judge has a continuous walk to Parker Hill and a gravel upper end", () => {
+  const gravel = surfaceTest(map.walkMaterials.gravel);
+  for (let j = 0; j <= 60; j++) {
+    const x = 1350 + (j * 46) / 60,
+      z = -2770 - (j * 38) / 60;
+    assert.notEqual(map.walkFloor(x, z), undefined, [x, z].join());
+    if (j >= 33 && j <= 54) assert.ok(gravel(x, z), [x, z].join());
+  }
+});
+
+test("Mission Hill street elevations retain their entrances and walls at both distances", () => {
+  assert.ok(map.sites.some((s) => s.kind === "signal" && s.x === 835 && s.z === -2766));
+  const row = map.facades.filter((w) => w.id === "B030927");
+  assert.equal(row.filter((w) => w.entry).length, 1);
+  const front = map.facades.find((w) => w.id === "B030883" && w.street)!;
+  for (const near of [false, true]) {
+    const batch = new Batch();
+    front.style!.draw!(batch, front, near);
+    assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.redBrick));
+    assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.room));
+  }
+  const corner = map.roofs.find((l) => l.id === "B031020")!;
+  const [a, b] = corner.ring;
+  assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 22);
+  assert.ok(map.houses.get(corner)!.support((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)! > 0);
+});

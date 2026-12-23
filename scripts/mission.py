@@ -61,12 +61,16 @@ def assessment(index,groups):
 
 
 def network(file,lanes,crossings):
-    routes, streets = [], []
+    routes, streets, paths = [], [], []
     # One continuous reservation replaces the closely spaced paired SAM
     # segments. Keep the through road clear of parking and median islands.
     pads = tracks.buffer(14.5, cap_style='flat')
     streets.append(pads)
     emit(file,'road',list(pads.exterior.coords)[:-1])
+    # Close the seam between the reservation and split carriageways.
+    throat=LineString([tracks.coords[-1],(825,-2795)]).buffer(4,cap_style='square')
+    streets.append(throat)
+    emit(file,'road',list(throat.exterior.coords)[:-1])
     for f in json.loads((source/'bb-sam.json').read_text())['features']:
         t = f['properties']
         if not f['geometry'] or t['f_zlev'] or t['t_zlev']: continue
@@ -86,11 +90,16 @@ def network(file,lanes,crossings):
                     a,b,p = [part.interpolate(d+i) for i in (-1,1,0)]
                     u,v = width*(b.y-a.y)/a.distance(b),width*(a.x-b.x)/a.distance(b)
                     emit(crossings,'crosswalk',[(p.x+u,p.y+v),(p.x-u,p.y-v)])
+            # Judge narrows to a foot connection beyond the parking apron.
+            if t['segment_id']==4394:
+                paths.append(substring(part,27,part.length).buffer(1.65))
+                part=substring(part,0,27)
+                width=3.25
             road = part.buffer(width,quad_segs=4)
             routes.append((t['segment_id'],len(streets),part,width,False,0))
             streets.append(road)
             emit(file,'road',list(road.exterior.coords)[:-1])
-    return routes,streets
+    return routes,streets,union_all(paths)
 
 
 def side_walls(roof,a,b,width,depth):
@@ -115,12 +124,19 @@ def side_walls(roof,a,b,width,depth):
     return profiles
 
 
-def buildings(roads,identities,existing,lookup):
+def buildings(roads,identities,existing,lookup,fronts,skyline):
     roofs = {}
     for f in json.loads((cache/'hill-roofs.json').read_text()):
         t = f['attributes']
         poly = Polygon([local(*p) for p in f['geometry']['rings'][0]]).buffer(0)
-        if poly.area<24 or not infill.contains(poly.centroid): continue
+        if poly.area<24: continue
+        if not infill.contains(poly.centroid):
+            # Hospital wings visible across Brigham Circle. Keep them out
+            # of parcel matching, planting and the walkable boundary.
+            if t['BLD_ID'] in ('B014893','B014894','B014885') and poly.area>700:
+                skyline.append((orient(poly.simplify(1)),(f"{t['BLD_ID']}-{t['OBJECTID']}",
+                                                        round(t['Bld_Height_Ft']*.3048,1))))
+            continue
         if poly.intersection(existing).area > .2*poly.area: continue
         key = t['BLD_ID']
         if not key: continue
@@ -152,6 +168,18 @@ def buildings(roads,identities,existing,lookup):
         i = min(range(4),key=score)
         a,b,c,d = pts[i:]+pts[:i]
         width,depth = Point(a).distance(Point(b)),Point(b).distance(Point(c))
+        # A split roof or corner lot can hide the long street elevation.
+        # Use the fitted frontage and depth for walls, paths and obstacles.
+        envelope=fronts.get(key,{}).get('envelope')
+        if envelope:
+            x,z,X,Z,depth=envelope
+            a,b=(x,z),(X,Z)
+            width=Point(a).distance(Point(b))
+            u,v=(z-Z)*depth/width,(X-x)*depth/width
+            rect=Polygon([a,b,(X+u,Z+v),(x+u,z+v)])
+            if rect.intersects(roads): raise ValueError(key)
+            yield key,rect,h,dict(floors=3,roof=pitch or 'F',finish=finish)
+            continue
         wood = finish in ('M','F','W','09','C','A','10','P') or (not finish and kind in ('DK','TF','CV'))
         if (wood and key[1:].isdigit() and 5.2<width<16 and 8<depth<33 and 5<h<17 and shape.area>.64*rect.area
                 and rect.distance(roads)>1.35 and rect.distance(tracks)>16.65):
@@ -190,6 +218,7 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
         tags = ways[key][1]
         if not limits.intersects(line) or tags.get('tunnel') or tags.get('bridge'): continue
         highway=tags.get('highway')
+        if key=='8641589': continue  # Fitted to the Judge street end above.
         if highway=='service':
             services.append((key,line,tags.get('service')))
         elif highway in ('path','footway','steps','cycleway') and tags.get('footway') not in ('sidewalk','crossing'):
@@ -292,7 +321,7 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
                             site(file,'shrub',q.coords[0],size=rng.uniform(.88,1.8))
     return hard,access,courts
 def compile_map(streets,blocks,lots,lanes,crossings,identities):
-    routes,pads = network(streets,lanes,crossings)
+    routes,pads,paths = network(streets,lanes,crossings)
     # Clip against both sides of the seam, including the earlier curb returns.
     adjoining = [p for p in outlines('fenway/streets.txt',1,{'road'}) if area.intersects(p)]
     roads = union_all(pads + adjoining)
@@ -302,7 +331,8 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
     parcel_index,groups = parcels(json.loads((cache/'hill-assessments.json').read_text()))
     existing = union_all([p for name in ('fenway/lots.txt','fenway/fens-lots.txt')
                           for p in outlines(name,2) if area.intersects(p) or box(488,-2050,685,-1805).intersects(p)])
-    for key,poly,h,house in buildings(roads,identities,existing,assessment(parcel_index,groups)):
+    skyline=[]
+    for key,poly,h,house in buildings(roads,identities,existing,assessment(parcel_index,groups),fronts,skyline):
         shapes.append(poly)
         records.append((key,h))
         if house:
@@ -312,13 +342,15 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
             dx,dz = (b[0]-a[0])/length,(b[1]-a[1])/length
             def at(u,d):
                 return a[0]+u*dx+d*dz,a[1]+u*dz-d*dx
-            gap = LineString([a,b]).distance(roads)
+            front=LineString([a,b])
+            gap = min(front.distance(roads),front.distance(paths)+2.46)
             setback = round(max(0,min(6,gap-2.46)),2)
             house['setback']=setback
             # Resolve the entry side once for both the path and the porch.
             house['left']=int(key[1:])%2==0
-            house.update(fronts.get(key,{}))
+            house.update({k:v for k,v in fronts.get(key,{}).items() if k!="envelope"})
             center = (min(length*.44,4.5)+.12)/2
+            if house.get('porch')=='paired': center=length/2
             if house.get('garage'):
                 lo,hi=(2*center,length) if house['left'] else (0,length-2*center)
                 drives.append(Polygon([at(u,d) for u,d in [(lo,0),(hi,0),(hi,gap+2),(lo,gap+2)]]))
@@ -328,9 +360,33 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
     (out/'houses.json').write_text(json.dumps(homes,separators=(',',':'))+'\n')
     write_buildings(lots,blocks,streets,shapes,records,roads,[],set(),
                             dict(custom=homes,stone=[],glassAbove=38,shopBandsX=[]))
+    distant,ids=zip(*skyline)
+    write_buildings(lots,blocks,streets,distant,ids,Polygon(),[],set(),
+                    dict(custom={},stone=[],glassAbove=100,shopBandsX=[]))
     index = STRtree([*shapes,existing])
     built=union_all([*shapes,existing])
-    entries=union_all(entries+drives)
+    # Paved forecourt inside the Tremont/Calumet fork and Judge parking court.
+    plaza=Polygon([(853,-2785),(872,-2796),(895,-2765),(879,-2739),(862,-2749)])
+    apron=Polygon([(1354,-2776),(1377,-2795),(1386,-2785),(1363,-2766)])
+    paving=plaza.union(apron).difference(built).difference(roads)
+    emit(streets,'pathAxis',[(880,-2764),(907,-2776.4)],'brigham',1,2.72)
+    polygons(streets,'walkway',plaza.difference(built))
+    polygons(streets,'walkBlocks',plaza.difference(built).difference(roads))
+    polygons(streets,'lotPaving',apron.difference(built).difference(roads))
+    polygons(streets,'walkway',paths)
+    polygons(streets,'walkGravel',paths.difference(roads))
+    # Trees along the wooded edge of the Judge footway.
+    for x,z,r in [(1366,-2793,4),(1372,-2798,4.6),(1379,-2801,3.7),
+                  (1383,-2805,4.5),(1388,-2808,3.5),(1394,-2802,3.4)]:
+        if Point(x,z).distance(built)>1 and Point(x,z).distance(paths)>1:
+            emit(blocks,'tree',[(x,z)],r)
+    for i in range(13):
+        x,z=1367+i*1.8,-2790-i*1.5
+        if Point(x,z).distance(built)>1.3:
+            site(streets,'shrub',(x,z),i*1.27,1.6+.22*(i%4))
+    for i in range(8):
+        site(streets,'hedge',(1385+i*1.05,-2794-i*.86),size=1.2)
+    entries=union_all(entries+drives+[paths,paving])
     yards=infill.buffer(-4).difference(roads.buffer(2.6)).difference(built.buffer(.48)).difference(entries)
     houses=[(key,poly) for (key,_),poly in zip(records,shapes) if key in homes]
     hard,access,courts=parkland(streets,yards,roads,built,entries,houses,parcel_index)

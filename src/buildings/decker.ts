@@ -63,13 +63,14 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   const siding = finishes[home.finish] ?? finish.clapboard;
   const style = seed("elevation:" + id);
   const porch = porchStyle(home, style, hash);
-  const square = porch === "recessed" || (!home.garage && style % 5 === 1);
+  const paired = porch === "paired";
+  const square = !paired && (porch === "recessed" || (!home.garage && style % 5 === 1));
   const flat = porch === "plain" && !home.garage;
   const shutters = home.shutters ?? (flat || style % 9 === 0);
   const left = home.left,
     span = Math.min(width * 0.44, 4.5);
-  const l = left ? 0.12 : width - span,
-    r = left ? span : width - 0.12;
+  const l = paired ? width / 2 - 1.55 : left ? 0.12 : width - span,
+    r = paired ? width - l : left ? span : width - 0.12;
   const door = (l + r) / 2;
   const foot = Math.min(2.15, home.setback);
   const ground = grade(...point(door, foot));
@@ -188,7 +189,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     // A shallow bed can fit inside a recessed frontage even when the
     // pavement abuts the original roof envelope. Keep the stoop clear.
     const bedFront = Math.min(foot - 0.14, garden ? ledge - 0.25 : 1.2);
-    if (!home.garage && !flat && bedFront - projection > 0.76) {
+    if (!paired && !home.garage && !flat && bedFront - projection > 0.76) {
       const start = left ? r + 0.2 : 0.12,
         end = left ? width - 0.12 : l - 0.2;
       const front = frame(batch, point(start, bedFront), point(end, bedFront));
@@ -237,12 +238,6 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           );
       }
     }
-    const fronts = [
-      [bay - half, bayBack],
-      [bay - half + (square ? 0 : 0.83), projection],
-      [bay + half - (square ? 0 : 0.83), projection],
-      [bay + half, bayBack],
-    ];
     if (!near) {
       face(0, width, bottom, 0, wall, 0x807970, finish.stone);
       face(0, width, 0, eave, wall, color, siding);
@@ -520,7 +515,25 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       const front = frame(batch, a, b, false, datum);
       for (let j = 0; j < home.floors; j++)
         for (const offset of [-0.68, 0.68]) windowAt(front, bay + offset, j * storey, wall, 1);
-    } else
+    } else {
+      if (paired) {
+        const center = l / 2;
+        for (const u of [center, width - center]) drawBay(u, Math.min(2.15, center - 0.14));
+        if (l > 8) {
+          const front = frame(batch, a, b, false, datum);
+          for (const u of [1.1, l - 1.05, r + 1.05, width - 1.1])
+            for (let j = 0; j < home.floors; j++) windowAt(front, u, j * storey, wall);
+        }
+      } else drawBay(bay, half);
+    }
+    function drawBay(center: number, radius: number) {
+      const bevel = square ? 0 : paired ? Math.min(0.83, radius - 0.53) : 0.83;
+      const fronts = [
+        [center - radius, bayBack],
+        [center - radius + bevel, projection],
+        [center + radius - bevel, projection],
+        [center + radius, bayBack],
+      ];
       for (let i = 0; i < 3; i++) {
         const [x, d] = fronts[i],
           [X, D] = fronts[i + 1];
@@ -545,7 +558,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         for (let j = 0; j < home.floors; j++) {
           const y = j * storey;
           if (square && i !== 1) continue;
-          if (!near && porch === "recessed" && home.updated) {
+          if (!near && (paired || porch === "recessed") && home.updated) {
             side.face(0, side.length, y + 0.09, y + 0.57, 0.02, trim, finish.paintedWood);
             for (const u of [0.13, side.length - 0.13])
               side.box(u - 0.055, u + 0.055, y, y + storey, 0, 0.092, trim, finish.paintedWood);
@@ -555,6 +568,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           else windowAt(side, side.length / 2, y, 0, Math.min(1.2, side.length - 0.34));
         }
       }
+    }
     // Join each surveyed return to its neighbours. Openings fit a single
     // plane, so their sills cannot bridge an inside corner.
     let service = false;
@@ -669,6 +683,35 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
             trim,
             finish.paintedWood,
           );
+        if (paired) {
+          const y = storey - 0.05;
+          for (const side of [-1, 1]) {
+            const e = door + side * 1.86;
+            batch.quad(
+              at(e, y, landing + 0.19),
+              at(door, y + 0.66, landing + 0.19),
+              at(door, y + 0.66, wall),
+              at(e, y, wall),
+              slate,
+            );
+            batch.quad(
+              at(e, y - 0.12, landing + 0.21),
+              at(door, y + 0.55, landing + 0.21),
+              at(door, y + 0.72, landing + 0.21),
+              at(e, y + 0.03, landing + 0.21),
+              trim,
+              finish.paintedWood,
+            );
+          }
+          batch.quad(
+            at(l - 0.18, y - 0.1, landing + 0.2),
+            at(r + 0.18, y - 0.1, landing + 0.2),
+            at(door, y + 0.55, landing + 0.2),
+            at(door, y + 0.55, landing + 0.2),
+            trim,
+            finish.paintedWood,
+          );
+        }
         face(door - 0.68, door + 0.68, y, y + 2.41, wall + 0.03, trim, finish.paintedWood);
         box(door - 0.55, door + 0.55, y, y + 2.27, wall + 0.036, wall + 0.095, accent);
         room(door - 0.39, door + 0.39, y + 0.94, y + 2.08, wall + 0.1, 0x485660, hash + j, "home");

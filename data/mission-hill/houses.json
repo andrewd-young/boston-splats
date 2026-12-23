@@ -1007,7 +1007,9 @@
     "finish": "10",
     "leftWall": [17.73, 0.0, 18.04, 1.75, 22.73, 1.75],
     "setback": 1.09,
-    "left": true
+    "left": true,
+    "paint": 7439249,
+    "porch": "open"
   },
   "B030912": {
     "floors": 2,
@@ -1483,13 +1485,11 @@
     "floors": 3,
     "roof": "F",
     "finish": "C",
-    "leftWall": [
-      2.4, 0.39, 2.69, 0.03, 5.26, 0.03, 5.83, 0.78, 8.4, 0.75, 9.26, 0.03, 11.83, 0.0, 13.26, 0.71
-    ],
-    "rightWall": [4.97, 0.0, 6.12, 0.73, 8.4, 0.76, 9.55, 0.0, 11.83, 0.03, 13.26, 0.84],
-    "cover": "R",
-    "setback": 0.13,
-    "left": false
+    "setback": 0.38,
+    "left": false,
+    "paint": 5335164,
+    "porch": "paired",
+    "updated": true
   },
   "B030984": {
     "floors": 3,
@@ -1499,7 +1499,10 @@
     "rightWall": [7.96, 0.0, 8.46, 1.32],
     "cover": "R",
     "setback": 0.31,
-    "left": true
+    "left": true,
+    "paint": 15127980,
+    "porch": "paired",
+    "updated": true
   },
   "B030985": {
     "floors": 2,
@@ -1814,15 +1817,19 @@
     ],
     "cover": "A",
     "setback": 3.24,
-    "left": false
+    "left": false,
+    "paint": 5466497,
+    "porch": "open"
   },
   "B031020": {
     "floors": 3,
     "roof": "F",
     "finish": "09",
-    "rightWall": [2.4, 0.4, 2.7, 0.09, 4.52, 0.01, 6.64, 1.75, 18.44, 1.75],
-    "setback": 0,
-    "left": true
+    "setback": 0.59,
+    "left": true,
+    "paint": 14928807,
+    "porch": "paired",
+    "shutters": false
   },
   "B031021": {
     "floors": 3,
@@ -1834,7 +1841,10 @@
     ],
     "cover": "A",
     "setback": 2.22,
-    "left": false
+    "left": false,
+    "paint": 9475989,
+    "porch": "plain",
+    "shutters": false
   },
   "B031022": {
     "floors": 3,
@@ -2921,6 +2931,34 @@
     "cover": "A",
     "setback": 0.6,
     "left": true
+  },
+  "B031230": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "setback": 4.21,
+    "left": true,
+    "paint": 15130554,
+    "porch": "open"
+  },
+  "B031231": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "setback": 0.36,
+    "left": false,
+    "paint": 14932157,
+    "porch": "open",
+    "garage": true
+  },
+  "B031232": {
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "setback": 0.45,
+    "left": true,
+    "paint": 5269624,
+    "porch": "open"
   },
   "B031233": {
     "floors": 3,

@@ -1,3 +1,4 @@
+import { streetRoute } from "./mission-hill/huntington.ts";
 import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
 import { inside } from "../generation/geography.ts";
 import type { Neighborhood } from "../generation/neighborhood.ts";
@@ -38,6 +39,7 @@ export const profile: Neighborhood = {
     { id: "east-fenway", area: fenway.area, lawnCare: fenway.lawnCare, defaults: fenway.frontage },
     ...fenway.sections,
     { id: "mission-hill", area: hill.area, defaults: hill.frontage },
+    ...hill.sections!,
   ],
   panels: [...fenway.panels!, ...hill.panels!],
   shopSigns: fenway.shopSigns,
@@ -51,5 +53,5 @@ export const profile: Neighborhood = {
   stairSigns: hill.stairSigns,
   railStops: fenway.railStops,
   stationNames: bay.stationNames,
-  routes,
+  routes: [...routes, streetRoute],
 };

@@ -104,11 +104,17 @@ export function district(
       const wall = { id, kind, top, base, street: !!street, a, b, rear };
       walls.push(wall);
       const prior = entries.get(id);
-      if (street && !rear && !base && length(wall) > 4 && (!prior || length(wall) > length(prior)))
+      if (
+        street &&
+        !rear &&
+        !base &&
+        length(wall) >= 2.65 &&
+        (!prior || length(wall) > length(prior))
+      )
         entries.set(id, wall);
     }
   }
-  for (const w of entries.values()) w.entry = true;
+  for (const w of entries.values()) if (length(w) > 4) w.entry = true;
   const passages = streetRows
     .filter(([kind]) => kind === "passage")
     .map(([, id, height, ...coords]) => ({
@@ -314,6 +320,7 @@ export function district(
       ),
     ];
   const local = places(profile, roofs, walls, plazas);
+  const supports = local.landmarks.filter((l) => l.support);
   const cuts = local.landmarks.flatMap(
     (l) => l.excavations ?? (l.excavation ? [l.excavation] : []),
   );
@@ -413,6 +420,22 @@ export function district(
     evidence,
     (x, z) => clearGround(x, z) && !inWater(x, z),
   );
+  // Projecting bays can leave a rowhouse with only short wall fragments.
+  // A single door still fits the widest clear return beside the bay.
+  for (const w of entries.values()) {
+    if (
+      w.entry ||
+      !w.identity?.row ||
+      w.identity.use !== "home" ||
+      w.kind !== "brick" ||
+      length(w) > 4
+    )
+      continue;
+    const dx = w.b[0] - w.a[0],
+      dz = w.b[1] - w.a[1],
+      offset = 0.8 / length(w);
+    if (clearGround(w.a[0] + dx / 2 + dz * offset, w.a[1] + dz / 2 - dx * offset)) w.entry = true;
+  }
   const doors = local.facades.flatMap(({ a, b, entryAt: t }) =>
     t === undefined ? [] : [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]],
   );
@@ -512,7 +535,7 @@ export function district(
         ramp(x, z) < 0) ||
       (kind === "tree" &&
         (!local.allowParkTree(x, z) || local.landmarks.some((l) => l.overhead?.(x, z)))) ||
-      (sites[i].level === undefined && local.landmarks.some((l) => l.support?.(x, z) !== undefined))
+      (sites[i].level === undefined && supports.some((l) => l.support?.(x, z) !== undefined))
     )
       sites.splice(i, 1);
   }
@@ -545,7 +568,7 @@ export function district(
       !onGrass(x, z) &&
       !ramp(x, z) &&
       courts.level(x, z) === 0 &&
-      !local.landmarks.some((l) => l.support?.(x, z) !== undefined),
+      !supports.some((l) => l.support?.(x, z) !== undefined),
     onRoad,
   );
   planTrees(sites, spans, blocked, local.mixAt);
@@ -590,7 +613,7 @@ export function district(
     if (inWater(x, z)) return;
     for (const field of pitches) if (field.fence(x, z)) return;
     if (onTurf(x, z)) return 0;
-    for (const landmark of local.landmarks) {
+    for (const landmark of supports) {
       const y = landmark.support?.(x, z, previous);
       if (y !== undefined) return y ?? undefined;
     }

@@ -1,3 +1,5 @@
+import { circle, shoppingCenter } from "./brigham.ts";
+import { streetTracks } from "./huntington.ts";
 import rail from "../../../data/mission-hill/rail.json" with { type: "json" };
 import boundary from "../../../data/mission-hill/boundary.json" with { type: "json" };
 import houses from "../../../data/mission-hill/houses.json" with { type: "json" };
@@ -58,22 +60,65 @@ export const profile: LocalProfile = {
     ...stops.map(([name]): [string, string, string] => [name.toUpperCase(), green, "#ffffff"]),
     ["M c L A U G H L I N", "#383734", "#eee6cd", "bold 24px Georgia"],
     ["P L A Y G R O U N D", "#383734", "#eee6cd", "bold 24px Georgia"],
+    ["STOP & SHOP", "#923f34", "#ffffff"],
   ],
-  landmarks: stops.map(([name, platform, crossings], i) =>
-    lightRail({
-      id: "huntington-" + i,
-      name,
-      start: rail[i] as Point,
-      end: rail[i + 1] as Point,
-      platform,
-      crossings,
-      walks: crossings.map(([a]) => [a + 3, 0]),
-      panel: fenway.panels!.length + i,
-      incline: 0,
-      canopy: 0x993e32,
-      verge: [4.53, 6.7],
-      dividedEdge: 14.5,
-      color: green,
-    }),
-  ),
+  sections: [
+    {
+      id: "brigham-hospital",
+      area: [
+        [
+          [
+            [450, -2945],
+            [750, -2945],
+            [757, -2680],
+            [450, -2680],
+          ],
+        ],
+      ],
+      wholeBuildings: true,
+      frontage: {
+        levelFloors: true,
+        bricks: [0xc8b89d, 0xc5bdad],
+        floorHeight: 3.76,
+        bayWidth: 3.25,
+        curtainAbove: Infinity,
+      },
+    },
+    {
+      id: "pontiac-row",
+      area: { ids: ["B030926", "B030927", "B030928"] },
+      frontage: { bricks: [0xaa5744], sashColors: [0xe1d8cc], orielChance: 0 },
+    },
+    {
+      id: "brigham-shops",
+      area: { ids: ["B030561", "B030562", "B030577", "B031094"] },
+      frontage: { facade: "commercial" },
+    },
+    {
+      id: "one-brigham",
+      area: { ids: ["B030883", "B030883-346608", "B030883-374118", "B030883-300619"] },
+      frontage: { draw: shoppingCenter(fenway.panels!.length + stops.length + 2) },
+    },
+  ],
+  landmarks: [
+    circle,
+    ...streetTracks,
+    ...stops.map(([name, platform, crossings], i) =>
+      lightRail({
+        id: "huntington-" + i,
+        name,
+        start: rail[i] as Point,
+        end: rail[i + 1] as Point,
+        platform,
+        crossings,
+        walks: crossings.map(([a]) => [a + 3, 0]),
+        panel: fenway.panels!.length + i,
+        incline: 0,
+        canopy: 0x993e32,
+        verge: [4.53, 6.7],
+        dividedEdge: 14.5,
+        color: green,
+      }),
+    ),
+  ],
 };

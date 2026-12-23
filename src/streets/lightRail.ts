@@ -21,7 +21,7 @@ type Alignment = Corridor & {
 };
 const iron = 0x303735,
   concrete = 0xa6a096;
-const gauge = 1.435,
+export const gauge = 1.435,
   spacing = 1.96;
 
 // Trace the foot, web and rounded head from one side to the other.
@@ -321,8 +321,8 @@ export function lightRail(spec: Alignment): Landmark {
 }
 
 type Face = ReturnType<typeof frame>;
-function roundel(b: Batch, { at, box }: Face, u: number, d: number) {
-  box(u - 0.065, u + 0.065, 0.25, 3.46, d - 0.07, d + 0.07, iron, finish.metal);
+export function roundel(b: Batch, { at, box }: Face, u: number, d: number, base = 0.25) {
+  box(u - 0.065, u + 0.065, base, 3.46, d - 0.07, d + 0.07, iron, finish.metal);
   for (const s of [-1, 1]) {
     for (const [r, color, t] of [
       [0.48, 0x111313, 0.08],

@@ -1,10 +1,97 @@
 {
-  "B030726": { "left": false, "porch": "recessed", "paint": 5990005 },
-  "B030933": { "left": true, "porch": "enclosed", "paint": 10859704 },
-  "B031264": { "left": true, "porch": "recessed", "paint": 7689034 },
-  "B031356": { "left": true, "porch": "open", "paint": 10004618 },
-  "B031355": { "porch": "plain", "shutters": true },
-  "B031354": { "porch": "plain", "shutters": true },
-  "B031373": { "left": false, "garage": true, "paint": 10859155 },
-  "B031374": { "left": false, "garage": true, "paint": 12695445 }
+  "B030726": {
+    "left": false,
+    "porch": "recessed",
+    "paint": 5990005
+  },
+  "B030933": {
+    "left": true,
+    "porch": "enclosed",
+    "paint": 10859704
+  },
+  "B031264": {
+    "left": true,
+    "porch": "recessed",
+    "paint": 7689034
+  },
+  "B031356": {
+    "left": true,
+    "porch": "open",
+    "paint": 10004618
+  },
+  "B031355": {
+    "porch": "plain",
+    "shutters": true
+  },
+  "B031354": {
+    "porch": "plain",
+    "shutters": true
+  },
+  "B031373": {
+    "left": false,
+    "garage": true,
+    "paint": 10859155
+  },
+  "B031374": {
+    "left": false,
+    "garage": true,
+    "paint": 12695445
+  },
+  "B031020": {
+    "paint": 14928807,
+    "porch": "paired",
+    "envelope": [1203.5, -2754, 1180, -2754, 11],
+    "shutters": false
+  },
+  "B031021": {
+    "paint": 9475989,
+    "porch": "plain",
+    "shutters": false
+  },
+  "B031019": {
+    "paint": 5466497,
+    "porch": "open"
+  },
+  "B030910": {
+    "paint": 7439249,
+    "porch": "open"
+  },
+  "B030984": {
+    "paint": 15127980,
+    "porch": "paired",
+    "updated": true
+  },
+  "B030983": {
+    "paint": 5335164,
+    "porch": "paired",
+    "updated": true,
+    "envelope": [1282, -2699, 1289.6, -2709.4, 8.75]
+  },
+  "B031232": {
+    "paint": 5269624,
+    "porch": "open",
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "envelope": [1360.3, -2770.8, 1371.6, -2780.1, 5]
+  },
+  "B031231": {
+    "paint": 14932157,
+    "porch": "open",
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "left": false,
+    "garage": true,
+    "envelope": [1375.7, -2784, 1383.3, -2790.2, 11.8]
+  },
+  "B031230": {
+    "paint": 15130554,
+    "porch": "open",
+    "floors": 2,
+    "roof": "G",
+    "finish": "M",
+    "left": true,
+    "envelope": [1393.6, -2798.5, 1399, -2791.8, 10.9]
+  }
 }
