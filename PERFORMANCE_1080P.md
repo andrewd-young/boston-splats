@@ -1,4 +1,31 @@
-# Boston Unbuilt at 1080p before volumetric fog
+# Boston Unbuilt at 1080p
+
+## Local volumetric sunlight
+
+The [fog pass](src/render/presentation.ts) adds three daylight draws and two 320 × 180 RGBA16F targets at 1920 × 1080. Together these take 921,600 bytes (0.88 MiB excluding driver overhead). The same pair is reused across map jumps. No extra depth buffer, history, scene render or shadow draw is required. The display pass uses four depth-weighted taps. Night uses analytic haze and leaves the targets available for morning. Resolution, 4× MSAA, vegetation, weather detail, reflections and surface shadows were held fixed.
+
+### Matched fog walks
+
+Chrome 159.0.8154.113 on Apple M2 with ANGLE Metal. The [routes below](#reproduction-notes) used seed 617, coverage 0.35 and the same fixed 1/30 s movement step as the culling study. Each route ran with analytic haze, local fog twice, then analytic haze. Each trial warmed 25 frames before 121 forward steps. Each column compares 242 whole-frame GPU queries or 240 animation intervals per setting. The switch was injected in a local Vite build. The weather clock kept advancing between trials. The final twilight color adjustment came after these measurements and affects neither the afternoon light nor the night fallback.
+
+| View          | Median GPU ms |    GPU p95 ms | Median frame ms | Frame p95 ms |      Over 33 ms |  Median draws |    Mean FPS |
+| ------------- | ------------: | ------------: | --------------: | -----------: | --------------: | ------------: | ----------: |
+| Newbury day   | 30.61 → 31.68 | 33.67 → 34.36 |     33.3 → 33.3 |  50.0 → 50.0 |  97.9% → 100.0% |     672 → 688 | 28.2 → 27.2 |
+| Esplanade     | 11.42 → 10.77 | 14.92 → 14.38 |     16.7 → 16.7 |  16.8 → 16.7 |     0.0% → 0.0% |     239 → 242 | 60.0 → 60.0 |
+| Kelleher      | 33.62 → 34.34 | 35.89 → 37.52 |     33.4 → 33.4 |  50.1 → 50.1 | 100.0% → 100.0% | 1,107 → 1,135 | 24.9 → 24.2 |
+| Newbury night | 34.60 → 35.41 | 36.95 → 42.48 |     33.4 → 33.4 |  50.1 → 50.1 | 100.0% → 100.0% |     656 → 669 | 24.5 → 24.3 |
+
+The frame p95 gate held on these approaches. The provisional **1 ms GPU target remains marginal**. The median increased by 1.07 ms on Newbury and 0.72 ms at Kelleher. Neither night trial rendered fog, yet their medians differed by 0.81 ms. Treat the apparent improvement on the river as variation. The first approach can still be filling tiles, so total draw counts vary beyond the three fullscreen draws. With fog, the ten streaming frames on Newbury reached 34.97 ms GPU p95 and the eight at Kelleher reached 47.23 ms. The short walks did not catch a cube refresh. Water mirrors remained active at the bank and Kelleher.
+
+### Sampling tradeoff
+
+The initial 12 samples at half width and height cost about 5 ms for the march and two filters alone in frozen Newbury replays. Five samples at one sixth of each dimension brought that to 0.92 ms on Newbury, 0.90 ms at the river and 1.00 ms at Kelleher. Replaying just the display pass with the filtered texture added roughly 0.12–0.17 ms. Each measurement used six batches of 16 draws after warmup, with a separate timer query per batch. Repeating the complete resolve-to-display sequence gave larger deltas of 2.7–3.3 ms, including repeated target transitions. These isolated tests are sensitive to batching and load. Use the alternating whole-frame results for walking performance.
+
+### Production and image checks for fog
+
+Three separate 30-second production Newbury walks varied from 11.69 to 22.46 FPS before the change and 13.19 to 20.44 FPS afterward. The latter overlapped project checks. A further production walk after the tests completed recorded 539 intervals, 17.94 FPS, 50.0 ms median and 83.3 ms p95 under continuing heavy system load. These runs confirm the build works but cannot establish a production performance delta. A full three-run, 30-second comparison at every site remains unverified.
+
+Each image pair used the same resolved frame, exposure and depth. Mean absolute differences per 8-bit channel were 0.43 on Newbury, 0.13 at the bank, 0.34 at Kelleher and 0.27 on Mission Hill. At 19:30 the Mall reached 2.64 and the waterfront 0.91. The 22:00 pair was identical. One outlier at Kelleher changed by 116 red levels at pixel (1423, 248). Its cause is unresolved. The short sideways comparisons showed no persistent bright bands at the Mall trunks or the waterline.
 
 ## Implemented ground and reflection culling
 
@@ -42,7 +69,7 @@ Repeating the three 30-second Newbury runs in the regular build raised pooled FP
 | 2   |       834 |    27.77 |      33.3 |   50.0 |   66.6 |     83.4 |      98.7% |
 | 3   |       827 |    27.54 |      33.3 |   50.0 |   50.1 |     66.8 |      98.8% |
 
-## Remaining work before fog
+## Earlier optimization recommendations
 
 1. **Reduce hidden street shading.** Profile smaller spatial batches for the largest [tile meshes](src/render/tiles.ts) and front-to-back sorting within opaque groups. Measure the trade between fragment savings and draw calls. Preserve [surface shading](src/render/material.ts), alpha-tested vegetation and glass ordering. A depth prepass would also duplicate vertex work, so benchmark it separately.
 2. **Smooth movement spikes.** [Grass](src/vegetation/grass.ts) can construct a whole incoming row of patches on a cell crossing. Prepare the next edge incrementally and reuse buffers. Preserve seeds, overlap, footstep motion and ownership on turns. Check [tile generation](src/render/tiles.ts) for individual operations exceeding its 2 ms yield budget.

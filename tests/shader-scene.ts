@@ -280,6 +280,7 @@ export async function renderShaders() {
   pass = "display";
   renderer.render(scene, camera);
   pass = "resolve";
+  const readPixels = gl.readPixels;
   let readback = false;
   gl.readPixels = () => {
     readback = true;
@@ -318,6 +319,53 @@ export async function renderShaders() {
   display(600, 0.08);
   if (readback) throw Error("The exposure meter must stay on the GPU");
   if (gl.getError() !== gl.NO_ERROR) throw Error("WebGL error during resolve");
+  gl.readPixels = readPixels;
+  // An unlit black wall contributes no radiance. Looking towards the sun,
+  // toggling its shadow isolates direct in-scattering along the view ray.
+  light.update(1015);
+  light.follow(0, 0);
+  cloudLight.shadowStrength.value = 0;
+  for (const child of scene.children)
+    if (child instanceof T.Mesh || child instanceof T.Group) child.visible = false;
+  camera.position.set(0, 18, 0);
+  const wall = new T.Mesh(new T.BoxGeometry(48, 48, 1), new T.MeshBasicMaterial({ color: 0 }));
+  wall.position.copy(camera.position).addScaledVector(light.dir, 30);
+  wall.lookAt(camera.position);
+  camera.lookAt(wall.position);
+  scene.add(wall);
+  renderer.setSize(51, 51);
+  function veil(density: number, shadow: boolean, draw = display) {
+    breeze.hazeDensity.value = density;
+    wall.castShadow = shadow;
+    renderer.shadowMap.needsUpdate = true;
+    draw(700, 0, true);
+    const pixel = new Uint8Array(4);
+    gl.readPixels(25, 25, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    return pixel[0];
+  }
+  const initialDensity = breeze.hazeDensity.value;
+  const clearAir = veil(0, false),
+    openAir = veil(0.003, false),
+    blocked = veil(0.003, true);
+  // Force the byte path on the same GPU. It cannot store signed sky
+  // corrections or metric depth, so the wall shadow must have no effect.
+  const supportsVolume = renderer.extensions.has("EXT_color_buffer_float");
+  const has = renderer.extensions.has;
+  renderer.extensions.has = (name) =>
+    name !== "EXT_color_buffer_float" && has.call(renderer.extensions, name);
+  const byteDisplay = presentation(renderer, scene, camera, light, surroundings);
+  renderer.extensions.has = has;
+  const analytic = veil(0.003, false, byteDisplay);
+  if (!analytic || analytic !== veil(0.003, true, byteDisplay) || gl.getError() !== gl.NO_ERROR)
+    throw Error("Analytic haze fallback failed");
+  breeze.hazeDensity.value = initialDensity;
+  wall.geometry.dispose();
+  wall.material.dispose();
+  const shadowCorrect = supportsVolume ? openAir > blocked + 5 : openAir === blocked;
+  if (clearAir !== 0 || blocked <= 0 || !shadowCorrect)
+    throw Error(
+      `Unexpected fog over black wall: clear ${clearAir}, lit ${openAir}, blocked ${blocked}`,
+    );
   if (gl.isContextLost()) throw Error("Lost WebGL2 context");
   return programs;
 }

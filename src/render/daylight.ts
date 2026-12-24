@@ -68,6 +68,7 @@ export async function daylight(scene: T.Scene, minutes: number) {
     dir,
     uniforms,
     crowns,
+    shadow: sun.shadow,
     clouds,
     update(t: number) {
       if (t === minutes) return false;

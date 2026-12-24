@@ -9,6 +9,10 @@ import vertexShader from "../shaders/meter.vert.glsl?raw";
 import resolveShader from "../shaders/resolve.glsl?raw";
 import { cloudLight } from "./clouds.ts";
 import shadow from "../shaders/cloudShadow.glsl?raw";
+import crown from "../shaders/crown.glsl?raw";
+import fog from "../shaders/fog.glsl?raw";
+import marchShader from "../shaders/fog.frag.glsl?raw";
+import filterShader from "../shaders/fogBlur.glsl?raw";
 import fragmentShader from "../shaders/display.glsl?raw";
 
 // Resolve depth and linear radiance together. Keep probe and river renders linear.
@@ -95,11 +99,31 @@ export function presentation(
     valid,
   });
   const color = { value: resolved.texture };
-  const quad = pass(shadow + fragmentShader, {
+  const cell = 6;
+  const air = {
+    cell: { value: cell },
     ...cloudLight,
     hazeDensity: breeze.hazeDensity,
     ...light.uniforms,
     ...screen,
+  };
+  const volume = glow.clone(),
+    scratch = glow.clone();
+  const solidDepth = { value: null as T.Texture | null };
+  const march = pass(shadow + crown + fog + marchShader, {
+    ...air,
+    resolved: color,
+    shadowMatrix: { value: light.shadow.matrix },
+    solidDepth,
+    crownDepth: { value: light.crowns.texture },
+  });
+  const source = { value: volume.texture };
+  const filter = pass(fog + filterShader, { source, axis: { value: axis } });
+  const localFog = { value: false };
+  const quad = pass(shadow + fog + fragmentShader, {
+    ...air,
+    localFog,
+    fogMap: { value: volume.texture },
     radiance: color,
     glow: { value: null as T.Texture | null },
   });
@@ -161,6 +185,28 @@ export function presentation(
       const swap = history;
       history = resolved;
       resolved = swap;
+    }
+    solidDepth.value = light.shadow.map?.depthTexture ?? null;
+    localFog.value =
+      target.texture.type === T.HalfFloatType &&
+      light.shadow.autoUpdate &&
+      !!solidDepth.value &&
+      breeze.hazeDensity.value > 0;
+    if (localFog.value) {
+      const width = Math.ceil(size.x / cell),
+        height = Math.ceil(size.y / cell);
+      volume.setSize(width, height);
+      scratch.setSize(width, height);
+      renderer.setRenderTarget(volume);
+      renderer.render(march, camera);
+      axis.set(1, 0);
+      source.value = volume.texture;
+      renderer.setRenderTarget(scratch);
+      renderer.render(filter, camera);
+      axis.set(0, 1);
+      source.value = scratch.texture;
+      renderer.setRenderTarget(volume);
+      renderer.render(filter, camera);
     }
     renderer.setRenderTarget(null);
     renderer.render(quad, camera);

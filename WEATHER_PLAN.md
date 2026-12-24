@@ -1,6 +1,6 @@
 # Weather, light and vegetation at walking height
 
-**Next session — [3. Add local volumetric light](#3-add-local-volumetric-light).** Phases 1, 1.5, 2 and [2.5A–B](PERFORMANCE_1080P.md) are implemented. Begin with sunlight and use the existing analytic haze as the comparison. Check the provisional 1 ms GPU budget against the 1080p measurements. Dense views still have little headroom.
+**Section 3 implemented for sunlight.** See the [matched fog walks](PERFORMANCE_1080P.md#matched-fog-walks) for frame pacing and the remaining GPU budget risk. The analytic path stays active at night and on byte targets. Nearby lamp volumes remain a separate experiment.
 
 Start with a summer afternoon on the Esplanade. A cloud crosses the sun. The bright strip on the river narrows, the path cools in shade and a gust passes through the grass into the crowns. Back on Newbury, the same sky is visible in a shop window. This is the first release target. Keep the current map, solitary walk and manually selected time of day.
 
