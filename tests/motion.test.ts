@@ -40,7 +40,7 @@ test("running cannot cross a signpost, and glancing contact preserves motion alo
   assert.ok(Math.abs(body.z + 0.29) < 0.001);
   assert.ok(Math.abs(body.bob) < 0.001);
   arrive(4.2, 4, 0);
-  for (let i = 0; i < 67; i++) advance(1 / 60, 1, 1, false);
+  for (let i = 0; i < 39; i++) advance(1 / 60, 1, 1, false);
   assert.ok(Math.abs(body.x - 4.41) < 0.001);
   assert.ok(body.z > 5);
 });
@@ -49,12 +49,12 @@ test("walking normalizes diagonals, brakes and resets at map jumps across frame 
     const { advance, arrive, body } = motion({ floor: () => 0, contact: contacts([]) });
     for (let i = 0; i < rate; i++) {
       advance(1 / rate, 1, 1, false);
-      assert.ok(Math.abs(body.bob) <= 0.0041);
+      assert.ok(Math.abs(body.bob) <= 0.0049);
     }
     const travel = Math.hypot(body.x, body.z);
-    assert.ok(Math.abs(travel - 2.017) < 0.001);
+    assert.ok(Math.abs(travel - 3.667) < 0.001);
     for (let i = 0; i < rate; i++) advance(1 / rate, 0, 0, false);
-    assert.ok(Math.abs(Math.hypot(body.x, body.z) - travel - 0.105) < 0.001);
+    assert.ok(Math.abs(Math.hypot(body.x, body.z) - travel - 0.19) < 0.001);
     arrive(0, 0, 0);
     for (let i = 0; i < rate; i++) advance(1 / rate, 1, 1, true);
     assert.ok(Math.abs(Math.hypot(body.x, body.z) - 2 * travel) < 0.001);
@@ -72,7 +72,7 @@ test("small steps ease the eye while high ledges stop the body", () => {
   assert.equal(body.level, 0.17);
   assert.ok(body.eye > 0 && body.eye < 0.17);
   for (let i = 0; i < 40; i++) advance(1 / 60, 1, 0, false);
-  assert.ok(body.x <= 0.8 && body.x > 0.75);
+  assert.ok(body.x <= 0.8 && body.x > 0.8 - 4 / 60);
 });
 
 test("map landings respect a thin fence within the walking radius", () => {

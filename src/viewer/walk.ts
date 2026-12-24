@@ -25,10 +25,13 @@ export function walk(
       prepare(u, v);
     },
   );
-  function toggleMap() {
+  function resetInput() {
     keys.clear();
     stop();
     stopLooking();
+  }
+  function toggleMap() {
+    resetInput();
     atlas.toggle();
   }
   document.querySelector<HTMLButtonElement>("#map")!.onclick = toggleMap;
@@ -38,31 +41,53 @@ export function walk(
     } else if (!atlas.open && !e.repeat) keys.add(e.code);
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
-  window.addEventListener("blur", () => {
-    keys.clear();
-    stop();
-  });
+  window.addEventListener("blur", resetInput);
+  const canLock = typeof canvas.requestPointerLock === "function";
   let look: number | undefined;
   function stopLooking() {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    endDrag();
+  }
+  function endDrag() {
     if (look !== undefined && canvas.hasPointerCapture(look)) canvas.releasePointerCapture(look);
     look = undefined;
   }
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement === canvas) {
+      endDrag();
+      if (atlas.open || !document.hasFocus()) stopLooking();
+    } else {
+      keys.clear();
+      stop();
+    }
+  });
+  function rotate(e: MouseEvent) {
+    yaw += e.movementX * 0.004;
+    pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * 0.004));
+  }
+  document.addEventListener("mousemove", (e) => {
+    if (!atlas.open && document.pointerLockElement === canvas) rotate(e);
+  });
   canvas.onpointerdown = (e) => {
-    if (e.button !== 0 || atlas.open || look !== undefined) return;
+    if (e.button !== 0 || atlas.open || look !== undefined || document.pointerLockElement) return;
+    // Preserve drag controls until the browser grants pointer lock.
     look = e.pointerId;
     canvas.setPointerCapture(look);
+    if (canLock && e.pointerType === "mouse") {
+      void canvas.requestPointerLock()?.catch(() => {
+        // A browser can deny pointer lock, such as immediately after pressing Escape.
+      });
+    }
   };
   canvas.onpointerup =
     canvas.onpointercancel =
     canvas.onlostpointercapture =
       (e) => {
-        if (e.pointerId === look) stopLooking();
+        if (e.pointerId === look) endDrag();
       };
-  window.addEventListener("blur", stopLooking);
   canvas.onpointermove = (e) => {
     if (!atlas.open && look === e.pointerId && canvas.hasPointerCapture(e.pointerId) && e.buttons) {
-      yaw += e.movementX * 0.004;
-      pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * 0.004));
+      rotate(e);
     }
   };
   return (dt: number) => {

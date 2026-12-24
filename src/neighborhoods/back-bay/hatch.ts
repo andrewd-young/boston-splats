@@ -62,14 +62,17 @@ export const hatch: Landmark = {
       );
     }
     const n = 64;
+    const angleStep = Math.PI / n;
+    const liningRadius = 15.45;
     const arc = (i: number, r: number, d: number) =>
-      at(r * Math.cos((i * Math.PI) / n), stage + r * Math.sin((i * Math.PI) / n), d);
+      at(r * Math.cos(i * angleStep), stage + r * Math.sin(i * angleStep), d);
     function dome(i: number, j: number, r: number) {
-      const angle = (j * Math.PI) / 64;
+      const angle = j * angleStep;
       return arc(i, r * Math.cos(angle), -r * Math.sin(angle));
     }
     // Terminate the timber floor against the rear edge of the granite apron.
     const cut = Math.asin(5 / 16.25);
+    const floorStart = b.courses.length;
     b.cap(
       [
         Array.from({ length: n + 1 }, (_, i) => {
@@ -78,11 +81,20 @@ export const hatch: Landmark = {
         }),
       ],
       stage,
-      0x79543a,
+      0x8f6950,
+      finish.timber,
     );
+    for (let k = floorStart; k < b.courses.length; k += 3) {
+      const x = b.courses[k] - anchor[0];
+      const z = b.courses[k + 1] - anchor[1];
+      b.courses[k] = s * x - c * z;
+      b.courses[k + 1] = c * x + s * z;
+    }
+    const floor = (j: number, h: number) =>
+      at(16.25 * Math.cos(j * angleStep), h, -16.25 * Math.sin(j * angleStep));
+    // Fold every other stave into the adjacent course, closing both ends.
+    const stagger = (k: number, l: number) => l + (k % 2 && l > 0 && l < 32 ? 0.68 : 0);
     for (let i = 0; i < n; i++) {
-      const floor = (j: number, h: number) =>
-        at(16.25 * Math.cos((j * Math.PI) / n), h, -16.25 * Math.sin((j * Math.PI) / n));
       b.quad(
         floor(i, -0.3),
         floor(i + 1, -0.3),
@@ -93,16 +105,28 @@ export const hatch: Landmark = {
       );
 
       for (let j = 0; j < 32; j++) {
-        // Fold every other stave into the adjacent course, closing both ends.
-        const point = (k: number, l: number) =>
-          dome(k, l + (k % 2 && l > 0 && l < 32 ? 0.68 : 0), 15.45);
-        const shade = (1 - (0.78 * j) / 32) * (0.69 + 0.31 * rand()) * (i % 2 ? 0.85 : 1);
+        const shade = (1 - (0.46 * j) / 32) * (0.85 + 0.15 * rand()) * (i % 2 ? 0.92 : 1);
         const wood =
-          (Math.floor(245 * shade) << 16) + (Math.floor(130 * shade) << 8) + Math.floor(59 * shade);
-        b.quad(point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1), wood);
+          (Math.floor(164 * shade) << 16) + (Math.floor(97 * shade) << 8) + Math.floor(58 * shade);
+        const first = b.courses.length;
+        b.quad(
+          dome(i, stagger(i, j), liningRadius),
+          dome(i + 1, stagger(i + 1, j), liningRadius),
+          dome(i + 1, stagger(i + 1, j + 1), liningRadius),
+          dome(i, stagger(i, j + 1), liningRadius),
+          wood,
+          finish.timber,
+        );
+        // Measure across the arch and along the dome to keep grain on the wood.
+        for (let v = 0; v < 4; v++) {
+          const k = i + (v === 1 || v === 2 ? 1 : 0);
+          const angle = stagger(k, j + (v >= 2 ? 1 : 0)) * angleStep;
+          b.courses[first + 3 * v] = (k - n / 2) * angleStep * liningRadius * Math.cos(angle);
+          b.courses[first + 3 * v + 1] = angle * liningRadius;
+        }
         if (j % 6 === 0 && j > 0) {
-          const r = 15.45 * Math.cos((j * Math.PI) / 64),
-            d = -15.45 * Math.sin((j * Math.PI) / 64);
+          const r = liningRadius * Math.cos(j * angleStep),
+            d = -liningRadius * Math.sin(j * angleStep);
           b.quad(
             arc(i, r, d),
             arc(i + 1, r, d),

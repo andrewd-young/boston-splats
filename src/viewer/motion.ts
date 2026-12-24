@@ -45,7 +45,7 @@ export function motion(map: Pick<District, "floor" | "contact">) {
     return true;
   }
   function advance(dt: number, x: number, z: number, running: boolean) {
-    const speed = (running ? 4.4 : 2.2) / Math.max(1, Math.hypot(x, z));
+    const speed = (running ? 8 : 4) / Math.max(1, Math.hypot(x, z));
     const tx = x * speed,
       tz = z * speed;
     // Integrate exponential acceleration over the frame, including braking.

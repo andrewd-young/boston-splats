@@ -23,9 +23,9 @@ Each foot samples the surface where it lands. Listen for the change from paving 
 
 | Control                            | Action                                                    |
 | ---------------------------------- | --------------------------------------------------------- |
-| **WASD**                           | Walk at 2.2 m/s                                           |
-| **Shift** + **WASD**               | Run at 4.4 m/s                                            |
-| **Drag**                           | Look around                                               |
+| **WASD**                           | Walk at 4 m/s                                             |
+| **Shift** + **WASD**               | Run at 8 m/s                                              |
+| **Click the scene**                | Hide the cursor and look with the mouse                   |
 | **B**                              | Toggle sound (also available from the speaker button)     |
 | **T**                              | Show or hide the 24-hour time slider                      |
 | **[** / **]**                      | Step backward or forward 15 minutes, wrapping at midnight |
@@ -35,7 +35,7 @@ Each foot samples the surface where it lands. Listen for the change from paving 
 | **Scroll** or **+ / -** on the map | Zoom at the pointer or map center                         |
 | **0** on the map                   | Fit the district in the map                               |
 | **Click on the map**               | Move to a street, path or bridge                          |
-| **Escape**                         | Close the map or time control                             |
+| **Escape**                         | Release the cursor or close the map or time control       |
 | **Reload the page**                | Return to Newbury Street                                  |
 
 Press **M** or select **Map** and type a place or address, such as **Copley Square**, **150 Newbury St** or **23 Hillside St**. Press Enter for the first match or choose a suggestion. Search runs locally. Coverage is partial and landings approximate. Pale blue-gray marks areas beyond the current walk. Use **T** outside the search field for transit. The clock opens a compact slider, and the controls follow the simulated daylight.
@@ -60,7 +60,7 @@ Walk into a parked car or bench at an angle to slide along it. Grass and garden 
 
 **Visit Prudential Center.** Follow Boylston Street west from Copley Square to the glass pavilion with the white canopy. The other entrance faces Huntington Avenue at Belvidere, near Christian Science Plaza. Both are exterior landmarks. The mall interior is closed to walking.
 
-**Find the waterfront.** Open the map and look just left of the Esplanade label. Three straight docks extend upward from the long island. Click the path at the base of the middle dock, then drag left to face the Charles. The small bridge just below the dock on the map crosses the lagoon.
+**Find the waterfront.** Open the map and look just left of the Esplanade label. Three straight docks extend upward from the long island. Click the path at the base of the middle dock, then click the scene and move the mouse left to face the Charles. The small bridge just below the dock on the map crosses the lagoon.
 
 ## Build and check
 
