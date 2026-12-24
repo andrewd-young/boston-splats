@@ -1,5 +1,7 @@
 import * as T from "three";
 import { shadowSize } from "./sun.ts";
+import { cloudLight } from "./clouds.ts";
+import shadow from "../shaders/cloudShadow.glsl?raw";
 import crown from "../shaders/crown.glsl?raw";
 
 export const crownLayer = 2;
@@ -35,15 +37,17 @@ export function crownMap(sun: T.DirectionalLight) {
 }
 
 // Only modulate the sun after Three has applied solid blockers.
-export function crownLighting(
+export function sunVisibility(
   shader: T.WebGLProgramParametersWithUniforms,
-  texture: T.Texture,
+  texture: T.Texture | null,
   lights: string,
 ) {
-  shader.uniforms.crownDepth = { value: texture };
+  Object.assign(shader.uniforms, cloudLight);
+  if (texture) shader.uniforms.crownDepth = { value: texture };
   const end = "vDirectionalShadowCoord[ i ] ) : 1.0;";
   shader.fragmentShader =
-    crown +
+    shadow +
+    (texture ? crown : "") +
     "\n" +
     shader.fragmentShader.replace(
       "#include <lights_fragment_begin>",
@@ -51,8 +55,12 @@ export function crownLighting(
         end,
         end +
           `
-    directLight.color*=throughCrown(vDirectionalShadowCoord[ i ].xy,
-      cameraPosition.y-dot(viewMatrix[1].xyz,vViewPosition));`,
+    vec3 receiver=cameraPosition-vViewPosition*mat3(viewMatrix);
+    directLight.color*=cloudSun(receiver);
+    ` +
+          (texture
+            ? "directLight.color*=throughCrown(vDirectionalShadowCoord[ i ].xy,receiver.y);"
+            : ""),
       ),
     );
 }

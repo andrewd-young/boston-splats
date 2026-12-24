@@ -1,12 +1,14 @@
 import { limitToRange } from "../render/geometry.ts";
 import { twigTexture } from "./twig.ts";
-import { crownLayer, crownLighting } from "../render/crown.ts";
+import { crownLayer, sunVisibility } from "../render/crown.ts";
 import density from "../shaders/density.glsl?raw";
 import transmission from "../shaders/transmission.glsl?raw";
 import { detailRange, transition, viewer } from "../render/lod.ts";
 import * as T from "three";
 import { random } from "../generation/geography.ts";
-import breeze from "../shaders/breeze.glsl?raw";
+import { breeze } from "../render/wind.ts";
+import windShader from "../shaders/wind.glsl?raw";
+import bendShader from "../shaders/breeze.glsl?raw";
 import leaf from "../shaders/leaf.glsl?raw";
 
 // Each instance starts at a woody branch tip. The stem and its leaves
@@ -85,7 +87,7 @@ function transmit(material: T.MeshLambertMaterial, crowns: T.Texture) {
   const compile = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
-    crownLighting(shader, crowns, T.ShaderChunk.lights_fragment_begin);
+    sunVisibility(shader, crowns, T.ShaderChunk.lights_fragment_begin);
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <lights_fragment_end>",
       "#include <lights_fragment_end>\n" + transmission,
@@ -105,17 +107,34 @@ export function foliageBounds(mesh: T.InstancedMesh, coverage?: T.InstancedMesh)
   }
 }
 
-export function canopy(count: number, crowns: T.Texture) {
+const wind =
+  windShader +
+  `
+  uniform sampler2D treeRoots;
+  uniform int instancesPerTree;
+  uniform vec3 leafEye;
+`;
+function treeWind(roots: T.DataTexture, count: number) {
+  return {
+    ...breeze.uniforms,
+    treeRoots: { value: roots },
+    instancesPerTree: { value: count },
+    leafEye: { value: viewer },
+  };
+}
+
+export function canopy(roots: T.DataTexture, instancesPerTree: number, crowns: T.Texture) {
+  const count = roots.image.width * instancesPerTree;
   const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-  const clockTime = { value: 0 },
-    gust = { value: new T.Vector2() };
+  const uniforms = treeWind(roots, instancesPerTree);
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { clockTime, gust, leafEye: { value: viewer } });
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader =
-      "attribute vec3 flatLeaf; uniform vec3 leafEye; uniform float clockTime; uniform vec2 gust;\n" +
+      wind +
+      "attribute vec3 flatLeaf;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\n" + leaf.replace("#include <breeze>", breeze),
+        "#include <begin_vertex>\n" + leaf.replace("#include <breeze>", bendShader),
       );
   };
   transmit(material, crowns);
@@ -123,13 +142,10 @@ export function canopy(count: number, crowns: T.Texture) {
   mesh.receiveShadow = true;
   return {
     mesh,
-    update(time: number, eye: T.Vector3) {
-      clockTime.value = time;
+    update(eye: T.Vector3) {
       const distance = mesh.boundingBox!.distanceToPoint(eye);
       mesh.geometry = distance < (mesh.geometry === geometry ? 30 : 24) ? geometry : simplified;
     },
-    gust,
-    clockTime,
     dispose() {
       mesh.dispose();
       material.dispose();
@@ -183,12 +199,9 @@ for (let i = 0; i < vertices.count; i++) {
 }
 fan.computeVertexNormals();
 
-export function crownFill(
-  count: number,
-  clockTime: { value: number },
-  gust: { value: T.Vector2 },
-  crowns: T.Texture,
-) {
+export function crownFill(roots: T.DataTexture, instancesPerTree: number, crowns: T.Texture) {
+  const count = roots.image.width * instancesPerTree;
+  const uniforms = treeWind(roots, instancesPerTree);
   const material = new T.MeshLambertMaterial({
     map: twigMap,
     alphaTest: 0.31,
@@ -197,12 +210,11 @@ export function crownFill(
   });
   const bend = `
       vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
-      ${breeze}
+      ${bendShader}
       mat3 basis=mat3(instanceMatrix);
       vec3 transformed=position+transpose(basis)*offset/dot(basis[0],basis[0]);`;
-  const wind = "uniform float clockTime; uniform vec2 gust;\n";
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { clockTime, gust });
+    Object.assign(shader.uniforms, uniforms);
     const axis = "varying vec3 twigAxis;\n";
     shader.vertexShader =
       axis +
@@ -250,7 +262,7 @@ export function crownFill(
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
     fragmentShader: density,
-    uniforms: { clockTime, gust, sprayMap: { value: twigMap } },
+    uniforms: { ...uniforms, sprayMap: { value: twigMap } },
     depthTest: false,
     depthWrite: false,
     side: T.DoubleSide,

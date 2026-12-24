@@ -67,3 +67,33 @@ test("sedge fans stay below the broad spray and clear of the flower swatch", () 
   }
   tuft.dispose();
 });
+
+test("garden wind traits keep seed heads and petals on their stem", () => {
+  const traits = (kind: string) => {
+    const g = bankPlants.get(kind)!();
+    const { position, plantBend, uv } = g.attributes;
+    assert.equal(plantBend.count, position.count);
+    assert.ok(plantBend.normalized && plantBend.array instanceof Uint8Array);
+    const stems = new Set<number>();
+    const heads = new Set<number>();
+    for (let i = 0; i < position.count; i++) {
+      // The solid atlas swatch covers every cane, stalk, seed and petal.
+      if (uv.getX(i) !== 544 / 1024) continue;
+      assert.equal(plantBend.getZ(i), 0);
+      (position.getY(i) === 0 ? stems : heads).add(plantBend.getW(i));
+    }
+    if (kind === "rose" || kind === "reeds") {
+      assert.ok(stems.size >= 3);
+      assert.deepEqual(stems, heads);
+    }
+    const result = { flex: plantBend.getX(0), delay: plantBend.getY(0) };
+    g.dispose();
+    return result;
+  };
+  const reeds = traits("reeds"),
+    grass = traits("tuft"),
+    rose = traits("rose"),
+    hedge = traits("hedge");
+  assert.ok(reeds.delay > grass.delay);
+  assert.ok(reeds.flex > grass.flex && grass.flex > rose.flex && rose.flex > hedge.flex);
+});

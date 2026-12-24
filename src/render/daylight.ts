@@ -1,4 +1,4 @@
-import skyImage from "../../assets/materials/sky.jpg?url";
+import { cloudLayer } from "./clouds.ts";
 import { crownMap } from "./crown.ts";
 import { sunFollower } from "./sun.ts";
 import * as T from "three";
@@ -12,8 +12,6 @@ export async function daylight(scene: T.Scene, minutes: number) {
   const dir = new T.Vector3(),
     horizon = new T.Color(),
     zenith = new T.Color();
-  const clouds = await new T.TextureLoader().loadAsync(skyImage);
-  clouds.wrapS = T.RepeatWrapping;
   const sun = new T.DirectionalLight(0xffffff, 5.8);
   const ambient = new T.HemisphereLight(0xffffff, 0xffffff, 1.45);
   const fog = new T.FogExp2(0, 0);
@@ -27,6 +25,7 @@ export async function daylight(scene: T.Scene, minutes: number) {
     twilight: { value: 0 },
     night: { value: 0 },
   };
+  const clouds = cloudLayer(uniforms);
   const sky = new T.Mesh(
     new T.SphereGeometry(1, 32, 16),
     new T.ShaderMaterial({
@@ -34,7 +33,7 @@ export async function daylight(scene: T.Scene, minutes: number) {
       fragmentShader,
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { ...uniforms, clouds: { value: clouds } },
+      uniforms: { ...uniforms, ...clouds.sky },
     }),
   );
   sky.frustumCulled = false;
@@ -69,6 +68,7 @@ export async function daylight(scene: T.Scene, minutes: number) {
     dir,
     uniforms,
     crowns,
+    clouds,
     update(t: number) {
       if (t === minutes) return false;
       setTime(t);

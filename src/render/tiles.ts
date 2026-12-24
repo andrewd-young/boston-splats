@@ -389,7 +389,7 @@ export function tiles(
   prepare(start.x, start.z);
   return {
     prepare,
-    update(camera: T.PerspectiveCamera, time: number) {
+    update(camera: T.PerspectiveCamera) {
       const eye = camera.position;
       camera.updateMatrixWorld();
       shadeFoliage(light.uniforms.day.value);
@@ -413,7 +413,7 @@ export function tiles(
         advance(travel >= 5.8 ? Infinity : performance.now() + 2);
         updates.streamed = !pending;
       }
-      for (const tree of active) tree.animate(time, eye);
+      for (const tree of active) tree.animate(eye);
       if (updates.refresh) {
         captureX = x;
         captureZ = z;

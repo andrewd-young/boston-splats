@@ -2,7 +2,7 @@ varying vec2 vUv;
 uniform sampler2D radiance,depthMap;
 uniform mat4 inverseProjection,cameraWorld;
 uniform vec3 sun,horizon,sunlight;
-uniform float twilight,night;
+uniform float twilight,night,hazeDensity;
 uniform sampler2D glow,exposureRange;
 uniform float adaptation;
 void main(){
@@ -16,8 +16,8 @@ void main(){
     float mu=max(0.,dot(ray,sun));
     float lobe=pow(mu,8.);
     float depth=max(0.,length(p)-8.)*exp(-max(0.,ray.y)*3.);
-    float haze=1.-exp(-depth*(.00036+.00155*twilight)*(.48+lobe));
-    vec3 air=horizon*.66+sunlight*(.11+.013/(1.018-mu))*lobe;
+    float haze=1.-exp(-depth*(hazeDensity+.00155*twilight)*(.48+lobe));
+    vec3 air=horizon*.66+cloudSun(cameraWorld[3].xyz+ray*length(p)*.5)*sunlight*(.11+.013/(1.018-mu))*lobe;
     air+=vec3(.94,.31,.065)*twilight*lobe;
     color=mix(color,air,haze);
   }

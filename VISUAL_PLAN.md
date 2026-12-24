@@ -86,6 +86,8 @@ I'd look into the interior mapping techniques used in open-world games, particul
 
 ## 4. Atmospheric rendering and photographic camera simulation
 
+See the [weather, light and vegetation implementation plan](WEATHER_PLAN.md) for sequencing, performance limits and walking tests.
+
 Visual impact: 9/10 · Engineering effort: Medium
 
 The current scene still has a distinctly computer-generated clarity.

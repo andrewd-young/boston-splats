@@ -1,4 +1,4 @@
-type RGB = [number, number, number];
+import { scatter, transmission, type RGB } from "./atmosphere.ts";
 function mix(a: RGB, b: RGB, t: number): RGB {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
@@ -24,14 +24,12 @@ export function lighting(minutes: number) {
     up,
     east * Math.cos(turn) + north * Math.sin(turn),
   ];
-  // Optical path through the air grows rapidly near the horizon.
-  const airMass = 1 / Math.sqrt(Math.max(0, up) ** 2 + 0.003);
   const day = ramp(-0.16, 0.22, up);
   const twilight = ramp(-0.16, -0.01, up) * (1 - ramp(0.025, 0.39, up));
   const disk = ramp(-0.008, 0.009, up);
-  const beam = (k: number) => disk * Math.exp(-k * airMass);
-  const sunlight: RGB = [beam(0.055), beam(0.122), beam(0.255)];
-  const skyTop = mix([0.004, 0.009, 0.026], [0.082, 0.205, 0.425], day);
+  const sunlight = [0, 1, 2].map((c) => disk * transmission(0, up, c)) as RGB;
+  const top = [0, 1, 2].map((c) => 2.25 * scatter(1, up, c)[0]) as RGB;
+  const skyTop = mix([0.004, 0.009, 0.026], top, day);
   const horizon = mix(
     mix([0.034, 0.043, 0.086], [0.75, 0.83, 0.94], day),
     [0.78, 0.32, 0.17],

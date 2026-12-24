@@ -9,8 +9,7 @@ import { limbs, skeleton } from "./skeleton.ts";
 import { grade, random, type Site } from "../generation/geography.ts";
 import { limb, trunkMesh } from "./wood.ts";
 import { Batch, frame } from "../render/geometry.ts";
-import { windField } from "../render/wind.ts";
-const field = windField(128);
+
 const forks = 4,
   sprays = 4;
 function taperAt(i: number) {
@@ -18,7 +17,7 @@ function taperAt(i: number) {
 }
 export interface Planting {
   group: T.Group;
-  animate(time: number, eye: T.Vector3): void;
+  animate(eye: T.Vector3): void;
   dispose(): void;
 }
 
@@ -31,13 +30,11 @@ export function* planting(
 ): Generator<void, Planting> {
   const wood = new Batch(),
     shoots = 6,
-    blade = canopy(sites.length * limbs * forks * shoots, light.crowns.texture);
-  const fill = crownFill(
-    sites.length * limbs * (forks + 1) * sprays,
-    blade.clockTime,
-    blade.gust,
-    light.crowns.texture,
-  );
+    anchors = new Float32Array(sites.length * 4),
+    rootTable = new T.DataTexture(anchors, sites.length, 1, T.RGBAFormat, T.FloatType),
+    blade = canopy(rootTable, limbs * forks * shoots, light.crowns.texture);
+  const fill = crownFill(rootTable, limbs * (forks + 1) * sprays, light.crowns.texture);
+  rootTable.needsUpdate = true;
   let fan = 0;
   const matrix = new T.Matrix4(),
     scale = new T.Vector3(),
@@ -47,10 +44,12 @@ export function* planting(
     forward = new T.Vector3(1, 0, 0);
   const q = new T.Quaternion(),
     e = new T.Euler();
-  for (const site of sites) {
+  for (const [iTree, site] of sites.entries()) {
     const { x, z, lawn } = site;
     const level = map.terrain.elevation(x, z);
     const { height, root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
+    root.toArray(anchors, iTree * 4);
+    anchors[iTree * 4 + 3] = 1 / (fork.y - root.y + height);
     const upright = habit === "fastigiate";
     const trunk = trunkRadius(site);
     const leaf = random("leaf:" + x + "," + z);
@@ -270,24 +269,11 @@ export function* planting(
   foliageBounds(fill.mesh, fill.coverage);
   const branches = wood.mesh(material);
   const group = new T.Group().add(branches, blade.mesh, fill.mesh);
-  const gust = blade.gust.value;
   return {
     group,
-    animate(time: number, eye: T.Vector3) {
-      blade.update(time, eye);
-      const { x, z } = sites[0],
-        u = x * 0.37 + time * 4,
-        i = Math.floor(u) & 127,
-        j = Math.floor(z * 0.37) & 127;
-      const offset = 2 * (i + j * 128);
-      const next = 2 * (((i + 1) & 127) + j * 128);
-      const t = u - Math.floor(u);
-      gust.set(
-        T.MathUtils.lerp(field[offset], field[next], t) / 128 - 0.4,
-        T.MathUtils.lerp(field[offset + 1], field[next + 1], t) / 128 - 1,
-      );
-    },
+    animate: blade.update,
     dispose() {
+      rootTable.dispose();
       branches.geometry.dispose();
       blade.dispose();
       fill.dispose();

@@ -1,3 +1,6 @@
+import { sunVisibility } from "../render/crown.ts";
+import { breeze } from "../render/wind.ts";
+import wind from "../shaders/wind.glsl?raw";
 import { responsivePlants } from "./footsteps.ts";
 import { limitToRange } from "../render/geometry.ts";
 import { viewer } from "../render/lod.ts";
@@ -90,17 +93,24 @@ export function meadow(map: District, scene: T.Scene) {
   blade.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   blade.setIndex(indices);
   blade.computeVertexNormals();
-  const clock = { value: 0 };
+
   const mat = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true });
   mat.onBeforeCompile = (shader) => {
     responsivePlants(shader, true);
-    shader.uniforms.clock = clock;
+    sunVisibility(shader, null, T.ShaderChunk.lights_fragment_begin);
+    Object.assign(shader.uniforms, breeze.uniforms, { grassEye: { value: viewer } });
+    const lean = "varying vec2 bladeLean;\n";
     shader.vertexShader =
-      "uniform float clock;\n" + shader.vertexShader.replace("#include <begin_vertex>", bend);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <normal_fragment_begin>",
-      "#include <normal_fragment_begin>\nnormal=normalize(mat3(viewMatrix)*vec3(0.,1.,0.)+.24*normal);",
-    );
+      wind +
+      lean +
+      "uniform vec3 grassEye;\n" +
+      shader.vertexShader.replace("#include <begin_vertex>", bend);
+    shader.fragmentShader =
+      lean +
+      shader.fragmentShader.replace(
+        "#include <normal_fragment_begin>",
+        "#include <normal_fragment_begin>\nnormal=normalize(mat3(viewMatrix)*vec3(.52*bladeLean.x,1.,.52*bladeLean.y)+.24*normal);",
+      );
   };
   // Three queries uniforms on first draw even after compile(). Exercise
   // the instanced colour program at startup without drawing any blades.
@@ -267,8 +277,7 @@ export function meadow(map: District, scene: T.Scene) {
       ground?.geometry.dispose();
     };
   }
-  return (x: number, z: number, time: number) => {
-    clock.value = time;
+  return (x: number, z: number) => {
     const a = Math.floor(x / patchSize),
       b = Math.floor(z / patchSize),
       key = a + "," + b;

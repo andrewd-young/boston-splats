@@ -1,12 +1,15 @@
 uniform sampler2D growth,roadPaint,roadSymbols;
 uniform vec4 lawnGrid;
-uniform highp sampler2D lawnPages;
+uniform highp sampler2D gradeMap;
+uniform vec3 pageGrid;
 vec3 habitatAt(vec2 p){
  vec2 pixel=(p-lawnGrid.xy)/lawnGrid.z;
  float size=lawnGrid.w;
  ivec2 cell=ivec2(floor(pixel/size));
- if(any(lessThan(cell,ivec2(0)))||any(greaterThanEqual(cell,textureSize(lawnPages,0))))return vec3(0.,.502,0.);
- float page=texelFetch(lawnPages,cell,0).r;
+ if(any(lessThan(cell,ivec2(0)))||any(greaterThanEqual(cell,ivec2(pageGrid.xy))))return vec3(0.,.502,0.);
+ int index=cell.y*int(pageGrid.x)+cell.x;
+ int width=textureSize(gradeMap,0).x;
+ float page=texelFetch(gradeMap,ivec2(index%width,int(pageGrid.z)+index/width),0).r;
  if(page==0.)return vec3(0.,.502,0.);
  float side=float(textureSize(growth,0).x);
  float across=side/(size+1.);

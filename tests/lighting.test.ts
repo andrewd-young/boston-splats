@@ -1,3 +1,5 @@
+import { scatter, transmission } from "../src/render/atmosphere.ts";
+import { cloudNoise } from "../src/render/cloudNoise.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lighting } from "../src/render/lighting.ts";
@@ -38,5 +40,36 @@ test("summer twilight warms the beam and fades streetlights across midnight", ()
   assert.equal(lighting(0).night, lighting(1440).night);
   for (let t = 1; t < 1440; t++) {
     assert.ok(Math.abs(lighting(t).night - lighting(t - 1).night) < 0.04);
+  }
+});
+
+test("air columns attenuate grazing light and scatter blue overhead", () => {
+  for (let c = 0; c < 3; c++) {
+    for (const up of [0, 0.001, 0.05, 0.25, 0.8, 1]) {
+      const sea = transmission(0, up, c);
+      assert.ok(sea >= 0 && sea < transmission(4, up, c) && transmission(4, up, c) <= 1);
+      const [ray, mie] = scatter(up, 0.55, c);
+      assert.ok(ray > 0 && mie > 0 && ray + mie <= 1);
+    }
+    assert.ok(transmission(0, 0.05, c) < transmission(0, 1, c));
+  }
+  assert.ok(scatter(1, 0.55, 2)[0] > scatter(1, 0.55, 0)[0]);
+});
+
+test("seeded cloud volume wraps continuously in all three axes", () => {
+  const n = 32;
+  const a = cloudNoise(n, true, 617);
+  assert.deepEqual(a, cloudNoise(n, true, 617));
+  for (const stride of [1, n, n * n]) {
+    let wrap = 0,
+      near = 0,
+      far = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (Math.floor(i / stride) % n !== 0) continue;
+      wrap += Math.abs(a[i] - a[i + (n - 1) * stride]);
+      near += Math.abs(a[i] - a[i + stride]);
+      far += Math.abs(a[i] - a[i + (n / 2) * stride]);
+    }
+    assert.ok(wrap < far * 0.5 && near < far * 0.5);
   }
 });

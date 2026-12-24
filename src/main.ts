@@ -1,3 +1,5 @@
+import { groundCells } from "./terrain/groundCells.ts";
+import { breeze } from "./render/wind.ts";
 import { sound } from "./audio/sound.ts";
 import { footsteps } from "./vegetation/footsteps.ts";
 import { timeControl } from "./viewer/time.ts";
@@ -54,12 +56,9 @@ async function boot() {
   await loading("Paving streets and paths…");
   const terrain = ground(map, paving);
   await loading("Lighting the city…");
-  const { material, foliage, seconds, glazing, updateReflections, surroundings } = streetscape(
-    map,
-    light,
-    textures,
-  );
-  scene.add(terrain.batch.mesh(material));
+  const street = streetscape(map, light, textures);
+  const { material, foliage, seconds, glazing, updateReflections, surroundings } = street;
+  scene.add(groundCells(terrain.batch.mesh(material)));
   // Detail generators outlive the ground builder. Drop its staging arrays.
   terrain.batch.clear();
 
@@ -95,6 +94,11 @@ async function boot() {
   document.addEventListener("visibilitychange", () => {
     previous = undefined;
   });
+  let restored = false;
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    previous = undefined;
+    restored = true;
+  });
   renderer.setAnimationLoop((time) => {
     if (atlas.open) {
       previous = undefined;
@@ -114,30 +118,33 @@ async function boot() {
     }
     // Movement subdivides collision checks. Keep pace through slow frames while bounding stalls.
     const p = move(Math.min(0.25, elapsed));
-    seconds.value = time * 0.001;
+    breeze.advance(Math.min(elapsed, 0.25));
     if (light.update(clock())) {
       relightAt = time + 100;
       document.body.classList.toggle("night", light.uniforms.night.value > 0.5);
     }
-    const { refresh, streamed, jumped } = update(camera, seconds.value);
+    const { refresh, streamed, jumped } = update(camera);
     hear(p.x, p.z, p.level, -camera.rotation.y, p.footfall, light.uniforms.night.value);
     footsteps(p.x, p.z, p.level, seconds.value);
-    blades(p.x, p.z, seconds.value);
+    blades(p.x, p.z);
     illuminate(p.x, p.z);
     const movedSun = light.follow(p.x, p.z);
+    // A restored context has lost the cached targets even at a fixed sun angle.
+    const reset = jumped || restored;
+    light.clouds.render(renderer, camera, light.dir, jumped, street.capturing, restored);
     light.crowns.render(renderer, scene);
-    renderer.shadowMap.needsUpdate = movedSun || streamed || refresh;
+    renderer.shadowMap.needsUpdate = movedSun || streamed || refresh || restored;
     if (water) water.visible = false;
     // Let the sun track the slider immediately. Once it settles, rebuild
     // reflections one face per frame without rebaking static contact shadows.
     const relight = time >= relightAt;
-    if (relight || jumped) relightAt = Infinity;
-    updateReflections(renderer, scene, camera, refresh, jumped, relight);
+    if (relight || reset) relightAt = Infinity;
+    updateReflections(renderer, scene, camera, refresh, reset, relight);
     if (water && profile.waterfront) {
       water.visible = profile.waterfront.visible(p.x, p.z);
-      water.material.uniforms.time.value = seconds.value;
     }
-    display(time, Math.min(0.08, elapsed), jumped);
+    display(time, Math.min(0.08, elapsed), reset);
+    restored = false;
     if (!status.hidden) {
       performance.mark("First frame submitted");
       status.hidden = true;

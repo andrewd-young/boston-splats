@@ -1,5 +1,8 @@
 import { records } from "../src/neighborhoods/records.ts";
 import { profile } from "../src/neighborhoods/back-bay/profile.ts";
+import { crownLayer } from "../src/render/crown.ts";
+import { cloudLight } from "../src/render/clouds.ts";
+import { breeze } from "../src/render/wind.ts";
 import { meadow } from "../src/vegetation/grass.ts";
 import { spray } from "../src/terrain/spray.ts";
 import { canopy as shoots, crownFill } from "../src/vegetation/leaves.ts";
@@ -9,7 +12,7 @@ import { presentation } from "../src/render/presentation.ts";
 import { Instances } from "../src/render/model.ts";
 import { bankPlants } from "../src/vegetation/garden.ts";
 import { meter } from "../src/streets/hardware.ts";
-import { transition } from "../src/render/lod.ts";
+import { transition, viewer } from "../src/render/lod.ts";
 import * as T from "three";
 import { backBay } from "../src/neighborhoods/back-bay/index.ts";
 import { daylight } from "../src/render/daylight.ts";
@@ -17,6 +20,81 @@ import { district } from "../src/generation/district.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
 import { loadTextures } from "../src/render/textures.ts";
 import { streetscape } from "../src/render/material.ts";
+
+// A frozen tree must cast the same shadow after its tile is rebuilt,
+// even when another tree precedes it in the new instance buffer.
+function checkWind(renderer: T.WebGLRenderer, crowns: T.Texture) {
+  const target = new T.WebGLRenderTarget(96, 96);
+  const camera = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.1, 10);
+  camera.position.set(32, 4, 0);
+  camera.layers.set(crownLayer);
+  function sample(order: number[]) {
+    const roots = new T.DataTexture(
+      new Float32Array(order.flatMap((x) => [x, 0, -3, 0.25])),
+      order.length,
+      1,
+      T.RGBAFormat,
+      T.FloatType,
+    );
+    roots.needsUpdate = true;
+    const group = crownFill(roots, 2, crowns);
+    order.forEach((x, i) => {
+      for (let j = 0; j < 2; j++)
+        group.mesh.setMatrixAt(2 * i + j, new T.Matrix4().makeTranslation(x + j * 0.1, 4, -3));
+    });
+    renderer.setRenderTarget(target);
+    renderer.render(group.mesh, camera);
+    const pixels = new Uint8Array(96 * 96 * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, 96, 96, pixels);
+    renderer.setRenderTarget(null);
+    group.dispose();
+    roots.dispose();
+    return pixels;
+  }
+  const single = sample([32]);
+  const reordered = sample([4, 32]);
+  breeze.advance(0.23);
+  const moving = sample([32]);
+  target.dispose();
+  if (!single.every((v, i) => v === reordered[i]) || !single.some((v, i) => v !== moving[i]))
+    throw Error("Crown motion must respond to time and survive regrouping");
+}
+
+// Hold the camera and light fixed so only the walking eye controls
+// wind detail, including when the scene is seen in a reflection.
+function checkGardenWind(renderer: T.WebGLRenderer, foliage: T.Material) {
+  const scene = new T.Scene();
+  const plants = new Instances();
+  plants.place(bankPlants.get("reeds")!, [0, 0, -3], 0.85, 0xffffff, [0.8, 1.1, 1.2]);
+  plants.attach(scene, foliage);
+  scene.add(new T.AmbientLight(0xffffff, 2));
+  const camera = new T.OrthographicCamera(-1, 1, 1.8, -0.2, 0.1, 10);
+  const target = new T.WebGLRenderTarget(96, 96);
+  const previous = viewer.clone();
+  renderer.setRenderTarget(target);
+  function sample(x: number) {
+    viewer.set(x, 0, 0);
+    renderer.render(scene, camera);
+    const bytes = new Uint8Array(96 * 96 * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, 96, 96, bytes);
+    return bytes;
+  }
+  const close = sample(0),
+    distant = sample(62);
+  breeze.advance(0.47);
+  const moving = sample(0),
+    still = sample(62);
+  viewer.copy(previous);
+  renderer.setRenderTarget(null);
+  target.dispose();
+  for (const m of scene.children) if (m instanceof T.InstancedMesh) m.dispose();
+  if (
+    !close.some((v, i) => v !== moving[i]) ||
+    !distant.some((v, i) => i % 4 !== 3 && v > 0) ||
+    !distant.every((v, i) => v === still[i])
+  )
+    throw Error("Garden wind must move nearby reeds and settle beyond 60 m");
+}
 
 export async function renderShaders() {
   const renderer = new T.WebGLRenderer({ antialias: true });
@@ -40,7 +118,7 @@ export async function renderShaders() {
   try {
     for (const texture of textures[0]) {
       const { depth, width, data } = texture.image;
-      if (depth !== 18 || width !== 1024 || data !== null) throw Error("Unexpected surface array");
+      if (depth !== 19 || width !== 1024 || data !== null) throw Error("Unexpected surface array");
       const { __webglTexture: handle } = renderer.properties.get(texture) as {
         __webglTexture: WebGLTexture;
       };
@@ -51,7 +129,9 @@ export async function renderShaders() {
           gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, handle, level, layer);
           const count = level ? 1 : 16;
           pixels.fill(0);
-          gl.readPixels(0, 0, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          // Some scans have identical borders. Compare interior texels.
+          const center = level ? 0 : width / 2 - 12;
+          gl.readPixels(center, center, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
           for (let i = 0; i < count; i++)
             if (pixels[4 * i + 3] !== 255)
               throw Error(`Missing surface layer ${layer}, mip ${level}`);
@@ -80,10 +160,12 @@ export async function renderShaders() {
   const pane = batch.mesh(transition(glazing));
   pane.castShadow = false;
   scene.add(pane);
-  const canopy = crownFill(1, { value: 0 }, { value: new T.Vector2() }, light.crowns.texture);
+  const roots = new T.DataTexture(new Float32Array([0, 0, -3, 1]), 1, 1, T.RGBAFormat, T.FloatType);
+  roots.needsUpdate = true;
+  const canopy = crownFill(roots, 1, light.crowns.texture);
   canopy.mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0, -3));
   canopy.mesh.setColorAt(0, new T.Color(0x709743));
-  const leaves = shoots(1, light.crowns.texture);
+  const leaves = shoots(roots, 1, light.crowns.texture);
   leaves.mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(-0.5, 0, -2));
   leaves.mesh.setColorAt(0, new T.Color(0x69903b));
   const coverage = canopy.coverage;
@@ -148,8 +230,41 @@ export async function renderShaders() {
       log: gl.getProgramInfoLog(program) ?? "",
     });
   };
+  pass = "clouds";
+  function solarSamples(coverage: number, restored = false) {
+    breeze.coverage = coverage;
+    light.clouds.render(renderer, camera, light.dir, false, false, restored);
+    const target = cloudLight.solarMap.value!.renderTarget as T.WebGLRenderTarget;
+    const bytes = new Uint8Array(target.width * 4);
+    renderer.readRenderTargetPixels(target, 0, 100, target.width, 1, bytes);
+    return bytes;
+  }
+  const initial = breeze.coverage;
+  const clear = solarSamples(0);
+  const cloudy = solarSamples(initial);
+  if (
+    !clear.every((v) => v === 255) ||
+    !cloudy.some((v) => v < 50) ||
+    !cloudy.some((v) => v === 255)
+  )
+    throw Error("Solar transmission must distinguish clear sky, cloud cores and gaps");
+  // Simulate losing the cached map while the lighting settings stay fixed.
+  renderer.setRenderTarget(cloudLight.solarMap.value!.renderTarget as T.WebGLRenderTarget);
+  renderer.clear();
+  renderer.setRenderTarget(null);
+  const recovered = solarSamples(initial, true);
+  if (!recovered.every((v, i) => v === cloudy[i]))
+    throw Error("Cloud shadows must recover at a fixed sun angle");
+  const travel = cloudLight.cloudTravel.value.clone();
+  breeze.advance(0.2);
+  light.clouds.render(renderer, camera, light.dir, false, false);
+  if (travel.equals(cloudLight.cloudTravel.value))
+    throw Error("Cloud shadows must move with the wind");
   pass = "canopy";
   light.crowns.render(renderer, scene);
+  checkWind(renderer, light.crowns.texture);
+  pass = "garden";
+  checkGardenWind(renderer, foliage);
   renderer.shadowMap.needsUpdate = true;
   pass = "cube";
   const beforeWarmup = scene.children.length;
@@ -158,7 +273,7 @@ export async function renderShaders() {
   if (
     scene.children.length !== beforeWarmup ||
     !programs.some(({ stages }) =>
-      stages.some((s) => s.stage === "vert" && s.source.includes("uniform float clock;")),
+      stages.some((s) => s.stage === "vert" && s.source.includes("uniform vec3 grassEye;")),
     )
   )
     throw Error("Grass must initialize on the first capture and release its sample");
@@ -188,6 +303,9 @@ export async function renderShaders() {
   display(300, 0.08);
   pass = "night";
   light.update(1320);
+  light.clouds.render(renderer, camera, light.dir, false, false);
+  if (cloudLight.shadowStrength.value !== 0)
+    throw Error("Cloud shadows remained active after sunset");
   light.follow(0, 0);
   illuminate(0, 0);
   if (!scene.children.some((child) => child instanceof T.PointLight && child.intensity > 0))

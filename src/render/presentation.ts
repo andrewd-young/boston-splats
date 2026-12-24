@@ -1,3 +1,4 @@
+import { breeze } from "./wind.ts";
 import { detailRange } from "./lod.ts";
 import meterShader from "../shaders/meter.glsl?raw";
 import blurShader from "../shaders/blur.glsl?raw";
@@ -6,6 +7,8 @@ import type { Daylight } from "./daylight.ts";
 import * as T from "three";
 import vertexShader from "../shaders/meter.vert.glsl?raw";
 import resolveShader from "../shaders/resolve.glsl?raw";
+import { cloudLight } from "./clouds.ts";
+import shadow from "../shaders/cloudShadow.glsl?raw";
 import fragmentShader from "../shaders/display.glsl?raw";
 
 // Resolve depth and linear radiance together. Keep probe and river renders linear.
@@ -92,7 +95,9 @@ export function presentation(
     valid,
   });
   const color = { value: resolved.texture };
-  const quad = pass(fragmentShader, {
+  const quad = pass(shadow + fragmentShader, {
+    ...cloudLight,
+    hazeDensity: breeze.hazeDensity,
     ...light.uniforms,
     ...screen,
     radiance: color,

@@ -1,8 +1,12 @@
+import { breeze } from "./wind.ts";
+import { viewer } from "./lod.ts";
+import wind from "../shaders/wind.glsl?raw";
+import garden from "../shaders/garden.glsl?raw";
 import { responsivePlants } from "../vegetation/footsteps.ts";
 import * as terrain from "../terrain/grade.ts";
 import probeDirection from "../shaders/probe.glsl?raw";
 import { reflections } from "./reflections.ts";
-import { crownLighting } from "./crown.ts";
+import { sunVisibility } from "./crown.ts";
 import penumbra from "../shaders/penumbra.glsl?raw";
 import { shadowNear, shadowFar } from "./sun.ts";
 import skin from "../shaders/skin.glsl?raw";
@@ -19,14 +23,15 @@ export function streetscape(
   light: Daylight,
   textures: Awaited<ReturnType<typeof loadTextures>>,
 ) {
-  const seconds = { value: 0 };
-  const gradeMap = new T.DataTexture(
-    terrain.heights,
-    terrain.width,
-    terrain.rows,
-    T.RedFormat,
-    T.FloatType,
-  );
+  const seconds = breeze.uniforms.windTime;
+  // Share one R32F sampler across the vertex and fragment stages. The
+  // page directory follows the height rows without changing either grid.
+  const { zones, side, pages, columns, rows, size, left, lo, cell } = map.terrain;
+  const height = terrain.rows + Math.ceil(pages.length / terrain.width);
+  const lookup = new Float32Array(terrain.width * height);
+  lookup.set(terrain.heights);
+  lookup.set(pages, terrain.heights.length);
+  const gradeMap = new T.DataTexture(lookup, terrain.width, height, T.RedFormat, T.FloatType);
   gradeMap.needsUpdate = true;
   const maps: Record<string, T.IUniform> = {
     seconds,
@@ -39,14 +44,11 @@ export function streetscape(
     night: light.uniforms.night,
     letters: { value: lettering(map) },
   };
-  const { zones, side, pages, columns, rows, size, left, lo, cell } = map.terrain;
   const growth = new T.DataTexture(zones, side, side, T.RGFormat);
   growth.minFilter = growth.magFilter = T.LinearFilter;
   growth.needsUpdate = true;
   maps.growth = { value: growth };
-  const directory = new T.DataTexture(pages, columns, rows, T.RedFormat, T.FloatType);
-  directory.needsUpdate = true;
-  maps.lawnPages = { value: directory };
+  maps.pageGrid = { value: new T.Vector3(columns, rows, terrain.rows) };
   maps.lawnGrid = {
     value: new T.Vector4(left, lo, cell, size),
   };
@@ -64,6 +66,7 @@ export function streetscape(
   maps.skyField = { value: shade.sky };
   maps.skyBounds = { value: shade.bounds };
   const reflection = reflections();
+  let lastSky = -Infinity;
   const { streetView } = reflection.uniforms;
   // A single front pane reflects continuously across objects at different depths.
   const glazing = new T.MeshBasicMaterial({
@@ -127,7 +130,7 @@ export function streetscape(
       `attribute vec3 course;
       uniform highp sampler2D gradeMap;
       float terrainHeight(vec2 mapPoint){
-        vec2 limit=vec2(textureSize(gradeMap,0)-1);
+        vec2 limit=vec2(${terrain.width - 1}.,${terrain.rows - 1}.);
         vec2 p=clamp((mapPoint-vec2(${terrain.left},${terrain.bottom}))/${terrain.step}.0,vec2(0.),limit);
         ivec2 cell=ivec2(min(floor(p),limit-1.));
         vec2 f=p-vec2(cell);
@@ -217,7 +220,7 @@ export function streetscape(
         #endif`,
         )
         .replace("#include <opaque_fragment>", reflectionShader + "\n#include <opaque_fragment>");
-    crownLighting(
+    sunVisibility(
       shader,
       light.crowns.texture,
       T.ShaderChunk.lights_fragment_begin
@@ -232,7 +235,23 @@ export function streetscape(
   foliage.alphaTest = 0.36;
   foliage.onBeforeCompile = (shader) => {
     responsivePlants(shader);
-    crownLighting(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
+    Object.assign(shader.uniforms, breeze.uniforms, { plantEye: { value: viewer } });
+    shader.vertexShader =
+      wind +
+      garden +
+      shader.vertexShader
+        .replace(
+          "#include <beginnormal_vertex>",
+          `#include <beginnormal_vertex>
+        vec3 lean=gardenLean();
+        objectNormal.y-=dot(objectNormal.xz,lean.xz);`,
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+        transformed+=lean*max(0.,position.y);`,
+        );
+    sunVisibility(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
   };
   return {
     foliage,
@@ -240,6 +259,9 @@ export function streetscape(
     seconds,
     glazing,
     surroundings: streetView,
+    get capturing() {
+      return reflection.pending;
+    },
     updateReflections(
       renderer: T.WebGLRenderer,
       scene: T.Scene,
@@ -249,13 +271,18 @@ export function streetscape(
       relight = false,
     ) {
       if (moved) shade.bake(camera.position.x, -camera.position.z);
-      glazing.visible = !(moved || reset || relight || reflection.pending);
+      const capture =
+        moved || reset || relight || (!reflection.pending && seconds.value - lastSky > 6);
+      glazing.visible = !(capture || reflection.pending);
+      light.clouds.probe(true, capture);
       try {
-        if (moved || reset || relight)
+        if (capture) {
+          lastSky = seconds.value;
           reflection.capture(renderer, scene, camera.position, seconds.value, !reset);
-        else reflection.update(renderer, scene, seconds.value);
+        } else reflection.update(renderer, scene, seconds.value);
         glazing.envMap = streetView.value;
       } finally {
+        light.clouds.probe(false);
         glazing.visible = true;
       }
     },

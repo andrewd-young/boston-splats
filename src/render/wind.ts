@@ -1,9 +1,10 @@
+import * as T from "three";
+
 // Bake a periodic stream function once. Rotating its spatial gradient
 // produces eddies instead of independent random offsets per vertex.
-export function windField(size: number) {
+export function windField(size: number, seed = 617) {
   const potential = new Float32Array(size * size);
   const bytes = new Uint8Array(size * size * 2);
-  let seed = 617;
   const fade = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
   for (const cells of [8, 16, 32, 64]) {
@@ -36,3 +37,38 @@ export function windField(size: number) {
   }
   return bytes;
 }
+
+// Renderer coordinates (map Z is negated). Integrate the slowly veering
+// summer breeze without rotating the field around the world origin.
+export function weather(seed = 617) {
+  const size = 256;
+  const noise = new T.DataTexture(windField(size, seed), size, size, T.RGFormat);
+  noise.wrapS = noise.wrapT = T.RepeatWrapping;
+  noise.generateMipmaps = true;
+  noise.minFilter = T.LinearMipmapNearestFilter;
+  noise.magFilter = T.LinearFilter;
+  noise.needsUpdate = true;
+  const velocity = new T.Vector2(3.2, 1.85);
+  const drift = new T.Vector2();
+  const seconds = { value: 0 };
+  return {
+    seed,
+    coverage: 0.35,
+    hazeDensity: { value: 0.00036 },
+    uniforms: {
+      windNoise: { value: noise },
+      windVelocity: { value: velocity },
+      windDrift: { value: drift },
+      windTime: seconds,
+    },
+    advance(dt: number) {
+      const t = (seconds.value += dt);
+      const x = 3.2 + 0.68 * Math.sin(0.27 * t) + 0.32 * Math.sin(0.71 * t);
+      const z = 1.85 + 0.64 * Math.sin(0.19 * t) - 0.32 * Math.sin(0.51 * t);
+      drift.addScaledVector(velocity, dt * 0.5);
+      velocity.set(x, z);
+      drift.addScaledVector(velocity, dt * 0.5);
+    },
+  };
+}
+export const breeze = weather();

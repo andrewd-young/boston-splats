@@ -1,7 +1,10 @@
 vec3 root=instanceMatrix[3].xyz;
-float fade=1.-smoothstep(7.,15.,distance(cameraPosition,root));
-float gust=sin(root.x*.24+root.z*.16-clock*1.5);
-float wave=sin(root.x*2.7+root.z*1.6-clock*3.);
+float fade=1.-smoothstep(7.,15.,distance(grassEye,root));
+vec2 flow=windAt(root.xz,0.,0.);
+float wave=sin(dot(root.xz,vec2(3.7,2.1))-windTime*6.3);
+vec2 lean=flow*(.31+.055*wave);
+bladeLean=lean*position.y;
 vec3 transformed=position*fade;
-float strength=position.y*position.y*(.55+gust+.37*wave)*fade;
-transformed.xz+=vec2(.12,.24)*mat2(instanceMatrix[0].xz,instanceMatrix[2].xz)*strength / length(instanceMatrix[0].xz);
+float bend=position.y*position.y*fade;
+transformed.xz+=lean*mat2(instanceMatrix[0].xz,instanceMatrix[2].xz)*bend / length(instanceMatrix[0].xz);
+transformed.y-=.32*dot(lean,lean)*bend;

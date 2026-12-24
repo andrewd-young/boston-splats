@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Color } from "three";
+import { Uint8BufferAttribute, BufferGeometry, Float32BufferAttribute, Color } from "three";
 import type { FrontageStyle } from "../generation/neighborhood.ts";
 import { random, tileSize, xyz, type Site } from "../generation/geography.ts";
 import { noise, type relief } from "../terrain/relief.ts";
@@ -26,6 +26,20 @@ type WildForm = {
   seedHead?: number;
   flowers?: number;
 };
+// Normalized bend, response delay and leaf flutter. The stem and all
+// its attachments use the same lean, even on a long reed or a rose cane.
+const windTraits: Record<string, [number, number, number]> = {
+  rush: [1, 0.8, 0.48],
+  bent: [0.84, 0.44, 0.63],
+  grass: [0.83, 0.18, 0.76],
+  sedge: [0.72, 0.32, 0.74],
+  square: [0.07, 0.84, 0.24],
+  round: [0.16, 0.75, 0.38],
+  spire: [0.1, 1, 0.23],
+  bramble: [0.14, 0.68, 0.4],
+  sapling: [0.26, 0.83, 0.56],
+  rose: [0.34, 0.56, 0.49],
+};
 function plant(id: string, blossom?: number, wild?: WildForm) {
   const rand = random(blossom ? id + blossom : id);
   const points: number[] = [],
@@ -33,15 +47,35 @@ function plant(id: string, blossom?: number, wild?: WildForm) {
     indices: number[] = [],
     uv: number[] = [];
   const tint = new Color();
-  function vertex(x: number, y: number, z: number, u: number, v: number, light: number) {
+  const [flex, delay, flutter] =
+    windTraits[id] ?? (wild?.flowers ? [0.56, 0.48, 0.54] : [0.36, 0.38, 0.86]);
+  const motion: number[] = [];
+  let stemPhase = 0;
+  function vertex(
+    x: number,
+    y: number,
+    z: number,
+    u: number,
+    v: number,
+    light: number,
+    tip = 0,
+    phase = stemPhase,
+    bend = 1,
+  ) {
+    motion.push(
+      Math.round(flex * bend * 255),
+      Math.round(delay * 255),
+      Math.round(flutter * tip * 255),
+      Math.round((phase - Math.floor(phase)) * 255),
+    );
     points.push(x, y, z);
     colors.push(tint.r * light, tint.g * light, tint.b * light);
     uv.push(u, v);
     return points.length / 3 - 1;
   }
   // Opaque patch for stems, seeds and petals.
-  const solid = (x: number, y: number, z: number, light: number) =>
-    vertex(x, y, z, 544 / 1024, 1 - 556 / 1024, light);
+  const solid = (x: number, y: number, z: number, light: number, bend = 1) =>
+    vertex(x, y, z, 544 / 1024, 1 - 556 / 1024, light, 0, stemPhase, bend);
   function spray(
     tile: number,
     x: number,
@@ -59,6 +93,7 @@ function plant(id: string, blossom?: number, wild?: WildForm) {
     const [left, top, right, bottom] = atlas[tile];
     const steps = tile === 0 && !wild ? (blossom ? 3 : 5) : 2;
     const twist = (rand() - 0.5) * 0.74;
+    const phase = a / (2 * Math.PI);
     for (let j = 0; j <= steps; j++) {
       const t = j / steps,
         u = reach * t,
@@ -72,6 +107,9 @@ function plant(id: string, blossom?: number, wild?: WildForm) {
           (left + ((right - left) * (s + 1)) / 2) / 1024,
           1 - (bottom + (top - bottom) * t) / 1024,
           value * (0.42 + 0.64 * t) * (s === 0 ? 0.87 : 1),
+          t * t * (s === 0 ? 0.68 : 1),
+          blossom && y > 0 ? stemPhase : phase + s * 0.12,
+          y > 0 ? 1 : 0.38 + 0.62 * t,
         );
         if (j && s > -1) indices.push(k - 4, k - 3, k, k - 4, k, k - 1);
       }
@@ -99,22 +137,30 @@ function plant(id: string, blossom?: number, wild?: WildForm) {
       );
     }
     if (wild.seedHead || wild.flowers) {
+      // Reserve extra joints for tall rushes. Low meadow plants occur
+      // by the thousands and can lean as a single stem.
+      const joints = id === "rush" ? [0, 0.42, 0.82, 1.12] : [0, 1.12];
       for (let i = 0; i < 3; i++) {
+        stemPhase = i * 0.38;
         const x = (rand() - 0.5) * 0.53,
           z = (rand() - 0.5) * 0.53,
           h = wild.height * (0.83 + 0.36 * rand());
         tint.setHex(0x787939);
         for (const axis of [0, 1]) {
-          const k = points.length / 3;
-          for (const t of [0, 1.12])
+          // Curve the lower stalk. The final segment and seed head
+          // share a single lean so their edges stay in contact.
+          for (const t of joints) {
+            const k = points.length / 3;
             for (const sign of [-1, 1])
               solid(
                 x * t + axis * 0.006 * sign,
                 h * t,
                 z * t + (1 - axis) * 0.006 * sign,
                 0.58 + t * 0.58,
+                Math.min(1, t / 0.82),
               );
-          indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+            if (t > 0) indices.push(k - 2, k - 1, k, k, k - 1, k + 1);
+          }
         }
         if (wild.seedHead) {
           tint.setHex(wild.seedHead);
@@ -226,6 +272,7 @@ function plant(id: string, blossom?: number, wild?: WildForm) {
       const color = id === "blue" ? 0x9dacf5 : (blossom ?? 0xfff2d0);
       const stems = blossom ? 5 + Math.floor(4 * rand()) : 5;
       for (let j = 0; j < stems; j++) {
+        stemPhase = j * 0.38;
         const a = j * 2.4 + (blossom ? rand() * 0.8 : 0),
           r = blossom ? 0.33 * Math.sqrt(j / stems) : j * 0.061,
           x = r * Math.cos(a),
@@ -295,12 +342,16 @@ function plant(id: string, blossom?: number, wild?: WildForm) {
   }
   const g = new BufferGeometry();
   g.userData.foliage = true;
+  g.setAttribute("plantBend", new Uint8BufferAttribute(motion, 4, true));
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   g.setAttribute("position", new Float32BufferAttribute(points, 3));
 
   g.setAttribute("color", new Float32BufferAttribute(colors, 3));
   g.setIndex(indices);
   g.computeVertexNormals();
+  // Three derives instance bounds from this shared local sphere.
+  g.computeBoundingSphere();
+  g.boundingSphere!.radius += 0.55 * flex + 0.1 * flutter;
   return g;
 }
 const hosta = () => plant("hosta"),
