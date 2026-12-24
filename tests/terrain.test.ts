@@ -7,6 +7,21 @@ import { SurfaceBatch } from "../src/terrain/surfaceBatch.ts";
 import { grade, heights, rows, width, left, bottom, step } from "../src/terrain/grade.ts";
 import { sidewalkInventory } from "../src/generation/sidewalks.ts";
 import { contains } from "../src/generation/geography.ts";
+import { crossings } from "../src/generation/crossings.ts";
+import { drawCrossings } from "../src/terrain/crossings.ts";
+
+test("only the end cap faces outward at each end of a timber dock", () => {
+  const batch = new Batch();
+  const spans = crossings([{ a: [0, 0], b: [28, 0], width: 4, start: 0, end: 0, dock: true }]);
+  drawCrossings(batch, spans, () => true);
+  for (const x of [0, 28]) {
+    let faces = 0;
+    for (let i = 0; i < batch.positions.length; i += 12) {
+      if ([0, 3, 6, 9].every((offset) => batch.positions[i + offset] === x)) faces++;
+    }
+    assert.equal(faces, 1);
+  }
+});
 
 test("survey nodes and walking height match rendered triangle interiors on both grid axes", () => {
   assert.equal(heights.length, rows * width);

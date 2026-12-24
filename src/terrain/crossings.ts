@@ -25,7 +25,10 @@ function pier(batch: Batch, s: Span) {
     }
   } else {
     const rand = random("pier:" + a);
-    box(0, length, -0.38, -0.058, -width, width, 0x514235, finish.wood);
+    // Recess the core behind the fascia and butt the side boards into the end caps.
+    const cap = 0.08;
+    const inset = cap / 2;
+    box(inset, length - inset, -0.38, -0.058, inset - width, width - inset, 0x514235, finish.wood);
     const n = Math.round(length / 0.15);
     for (let i = 0; i < n; i++) {
       const u = (length * i) / n,
@@ -47,7 +50,7 @@ function pier(batch: Batch, s: Span) {
     }
     for (const sign of [-1, 1]) {
       const d = sign * (width - 0.045);
-      box(0, length, -0.3, -0.002, d - 0.05, d + 0.05, 0x948575, finish.wood);
+      box(cap, length - cap, -0.3, -0.002, d - 0.05, d + 0.05, 0x948575, finish.wood);
       for (let u = 0.32; u < length; u += 1.45)
         box(u, u + 0.035, -0.18, -0.145, d - 0.055, d + 0.055, 0x4c4740, finish.metal);
       if (width >= 3) {
@@ -85,8 +88,8 @@ function pier(batch: Batch, s: Span) {
         box(0, length, 0.99, 1.06, d - 0.035, d + 0.035, 0xd1cfca, finish.metal);
       }
     }
-    for (const u of [0, length - 0.08])
-      box(u, u + 0.08, -0.32, -0.002, -width, width, 0x958272, finish.wood);
+    for (const u of [0, length - cap])
+      box(u, u + cap, -0.32, -0.002, -width, width, 0x958272, finish.wood);
   }
   if (start !== end) {
     const p = batch.positions;

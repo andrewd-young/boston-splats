@@ -4,9 +4,13 @@ export function timeControl(initial: number) {
   const label = document.querySelector("time")!;
   const button = document.querySelector<HTMLButtonElement>("#clock")!;
   function show(open: boolean) {
+    if (open && document.pointerLockElement) document.exitPointerLock();
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   }
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement) show(false);
+  });
   button.onclick = () => show(panel.hidden);
   function set(minutes: number) {
     slider.valueAsNumber = (minutes + 1440) % 1440;

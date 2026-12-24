@@ -122,6 +122,13 @@ try {
       });
       await page.keyboard.up("w");
       await page.screenshot({ path: dir + "/approach.jpg", quality: 90 });
+
+      // Opening the clock during mouse look must leave the slider usable.
+      await page.locator("body > canvas").click();
+      await page.waitForFunction(() => document.pointerLockElement !== null);
+      await page.keyboard.press("t");
+      await page.locator("#sun input").waitFor();
+      await page.waitForFunction(() => document.pointerLockElement === null);
     }
     if (errors.length) throw errors[0];
     const cards = views
