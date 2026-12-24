@@ -167,7 +167,7 @@ export function amenities(
           shop ? 0.33 : 1.38,
           shop ? 0.35 : 0.7,
           1.5,
-          n % 3,
+          shop?.format || shop?.cafe ? 0 : n % 3,
         )
       )
         break;

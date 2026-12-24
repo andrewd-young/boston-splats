@@ -8,6 +8,7 @@ export type Run = {
   width: number;
   screened?: boolean;
   dock?: boolean;
+  landing?: boolean;
 };
 type Section = { point: Point; y: number; normal: Point; opening?: number };
 const length = ({ a, b }: Run) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -73,6 +74,7 @@ export function crossings(input: Run[], bendRadius = 3.3) {
         q = rows[last + 1];
       if (
         p.dock !== q.dock ||
+        p.landing !== q.landing ||
         p.screened !== q.screened ||
         p.width !== q.width ||
         p.end !== q.start ||
@@ -183,6 +185,7 @@ export function crossings(input: Run[], bendRadius = 3.3) {
         nb,
         distance,
         dock: head.dock,
+        landing: head.landing,
         screened: head.screened,
         screenTop: start === summit && end === summit,
         treads:

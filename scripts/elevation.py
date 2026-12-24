@@ -104,14 +104,14 @@ def compile_grade(sample):
     # and the underlying rail trench must not pull a level deck downhill.
     for name in ['back-bay/fixtures', 'waterfront', 'fenway/fens', 'fenway/streets']:
         for line in Path('data', name + '.txt').read_text().splitlines():
-            if not line.startswith(('span ', 'dock ', 'screened ')):
+            if not line.startswith(('span ', 'screened ')):
                 continue
             kind, width, _, _, *coords = line.split()
             points = np.array(coords, dtype=float).reshape(-1, 2)
             if kind == 'screened':
                 h = plaza
             else:
-                ends = [spot(p) for p in (points[:1] if kind == 'dock' else points[[0,-1]])]
+                ends = [spot(p) for p in points[[0,-1]]]
                 h = max(.36, float(np.nanmedian(ends)))
             for p,q in zip(points,points[1:]):
                 dx,dz = q-p

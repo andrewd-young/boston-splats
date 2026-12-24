@@ -1,6 +1,7 @@
 export function normalize(text: string) {
   return text
     .toLowerCase()
+    .replace(/['’]/g, "")
     .replace(/[.,]/g, " ")
     .trim()
     .replace(/\s+/g, " ")
@@ -24,12 +25,12 @@ export function destinations(
   labels: readonly (readonly [string, number, number, ...unknown[]])[],
   records: string,
 ) {
-  const entries: Destination[] = labels.map(([name, x, z]) => ({
-    name,
-    x,
-    z,
-    key: normalize(name),
-  }));
+  const entries: Destination[] = labels.map(([name, x, z, approach]) => {
+    const key = normalize(name);
+    if (!Array.isArray(approach)) return { name, x, z, key };
+    const [u, v] = approach;
+    return { name, x: u, z: v, yaw: Math.atan2(x - u, z - v), key };
+  });
   const ranges: Destination[] = [];
   for (const row of records.trim().split("\n")) {
     const [x, z, facing, ...words] = row.split(" ");
@@ -66,6 +67,9 @@ export function destinations(
       prefix.push(
         ...entries.filter((e) => e.key.includes(" " + query) && !e.key.startsWith(query)),
       );
-    return prefix.slice(0, 5);
+    return prefix.slice(
+      0,
+      prefix.length <= 12 && prefix.every((e) => e.key.startsWith(query + " ")) ? 12 : 5,
+    );
   };
 }

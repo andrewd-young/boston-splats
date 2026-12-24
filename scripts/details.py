@@ -78,7 +78,18 @@ def building_records(nodes, buildings, counts):
         if n.isdecimal() and 0 < int(n) <= 9999:
             numbers[key].add(int(n))
 
-    for x, z, tags in nodes.values():
+    for node, (x, z, tags) in nodes.items():
+        if (tags.get('amenity') == 'restaurant' and tags.get('indoor') != 'yes'
+                and tags.get('access') not in ('private', 'no')
+                and {'0', '-1'}.intersection(tags.get('level', '0').split(';'))):
+            # Only bind to a containing Back Bay roof, never across the street.
+            point = Point(x, z)
+            hits = [keys[i] for i in index.query(point, predicate='within')
+                    if keys[i].startswith('B')]
+            if len(hits) == 1:
+                seating = tags.get('outdoor_seating', '-')
+                yield 'restaurant', hits[0], x, z, seating if seating in ('yes', 'no') else '-', node
+                counts['restaurants'] += 1
         entrance = tags.get('entrance')
         public = (entrance in ('main', 'yes', 'residential', 'shop', 'staircase')
                   and tags.get('access') not in ('private', 'no')

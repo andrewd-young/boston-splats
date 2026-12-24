@@ -21,7 +21,10 @@ export function floorCount(w: Wall, style: FrontageStyle) {
 export function baysFor(w: Wall, style: FrontageStyle, length: number) {
   const target =
     w.kind === "stone" ? style.stoneBayWidth : style.bayWidth + (seed(w.id) % 5) * 0.16;
-  const bays = Math.max(1, Math.round(length / target));
+  const bays = Math.max(
+    w.shop?.format === "dining" && length >= 2.85 ? 2 : 1,
+    Math.round(length / target),
+  );
   const entry = w.entry
     ? w.entryAt !== undefined
       ? Math.min(bays - 1, Math.floor(w.entryAt * bays))
@@ -35,6 +38,7 @@ export function baysFor(w: Wall, style: FrontageStyle, length: number) {
 }
 export const landing = 0.96,
   tread = 0.29,
+  terraceSteps = 4,
   rise = 0.16,
   steps = 6;
 export const run = landing + (steps - 1) * tread;
@@ -47,13 +51,33 @@ export const highSteps = 9,
 export const bevel = (l: number, r: number) => Math.min(0.84, (r - l) * 0.19);
 export type Court = {
   tall?: boolean;
-  kind: "display" | "bed" | "stairs" | "stoop";
+  style?: "garden" | "brasserie" | "terrace" | "cafe";
+  gateLeft?: boolean;
+  kind: "display" | "patio" | "bed" | "stairs" | "stoop";
   l: number;
   r: number;
   back: number;
   front: number;
   fenced: boolean;
 };
+// Wide terraces have a side aisle. Short frontages reserve a landing
+// in front of the tables. The same opening drives paving, rail and walking.
+export function patioPlan(c: Court) {
+  const { l, r, back, front, gateLeft, style } = c;
+  const floor = style === "terrace" ? -0.53 : style === "garden" ? 0.19 : 0.048;
+  const aisle = r - l >= 3.14;
+  const opening = Math.min(1.04, r - l - 0.22);
+  const start = gateLeft ? l + 0.1 : r - 0.1 - opening,
+    end = start + opening;
+  const left = aisle && gateLeft ? end + 0.12 : l,
+    right = aisle && !gateLeft ? start - 0.12 : r;
+  const stop = aisle ? back + 0.11 : front - (floor < 0 ? 1.4 : r - l < 1.86 ? 0.74 : 0.78);
+  const height = (depth: number) =>
+    floor < 0
+      ? (floor * Math.min(terraceSteps, 1 + Math.floor(Math.max(0, depth) / tread))) / terraceSteps
+      : floor;
+  return { floor, start, end, left, right, stop, aisle, height };
+}
 type Level = (x: number, z: number) => number | undefined;
 export function forecourts(
   walls: Wall[],
@@ -72,7 +96,9 @@ export function forecourts(
     }
     return 0;
   }
-  for (const w of walls) {
+  // Reserve explicitly mapped outdoor seating before inferred gardens and shops.
+  const priority = (w: Wall) => (w.shop?.outdoor === "yes" ? 0 : w.shop?.outdoor === "-" ? 1 : 2);
+  for (const w of walls.slice().sort((a, b) => priority(a) - priority(b))) {
     const style = w.style ?? defaults;
     const rules = style.courts;
     if (!rules) continue;
@@ -121,14 +147,19 @@ export function forecourts(
         point(r, back),
         point(l, back),
       ];
-      if (kind === "stairs") holes.push([ring]);
+      if (kind === "stairs" || c.style === "terrace") holes.push([ring]);
       (w.courts ??= []).push(c);
+      const patio = kind === "patio" ? patioPlan(c) : undefined;
       const zone: Level = (a, b) => {
         const u = (a - x) * dx + (b - z) * dz,
           d = (a - x) * dz - (b - z) * dx;
         if (u < l || u > r || d < back || d > front) return 0;
         if (kind === "display")
           return d > 0.08 + ((front - 0.08) * Math.min(u - l, r - u)) / bevel(l, r) ? 0 : undefined;
+        if (patio) {
+          if (u < patio.start + 0.045 || u > patio.end - 0.045 || d < patio.stop) return undefined;
+          return patio.height(front - d);
+        }
         if (kind === "bed" || u < l + 0.31 || u > r - 0.31) return undefined;
         if (kind === "stoop") return rise * Math.min(highSteps, Math.ceil((stoopRun - d) / tread));
         return stairHeight(d);
@@ -143,7 +174,13 @@ export function forecourts(
         }
       return true;
     }
-    if (w.shop && entry >= 0 && width > 2.45 && draw("areaway") < rules.dropChance) {
+    if (w.shop?.merchandise) continue;
+    const dining = w.shop?.format === "dining";
+    const preferred = w.shop?.outdoor ? style.patioStyle : undefined;
+    const descend = preferred
+      ? preferred === "terrace"
+      : draw("areaway") < (dining ? 0.45 : rules.dropChance);
+    if (w.shop && entry >= 0 && width > 2.45 && descend) {
       const m = (entry + 0.5) * width;
       fit({ kind: "stairs", l: m - 1.02, r: m + 1.02, back: -0.47, front: run, fenced: true });
     }
@@ -158,11 +195,72 @@ export function forecourts(
       fit({ kind: "stoop", l: m - 1.13, r: m + 1.13, back: 0, front: stoopRun, fenced: true });
     }
 
+    if (dining && w.shop?.outdoor !== "no" && entry >= 0) {
+      const stairs = w.courts?.some((c) => c.kind === "stairs");
+      const theme = draw("patio");
+      const center = (entry + 0.5) * width,
+        gap = stairs ? 1.16 : Math.min(0.96, width / 2 + 0.06);
+      const sides = [
+        [0.18, center - gap],
+        [center + gap, length - 0.18],
+      ].sort(([a, b], [c, d]) => d - c - (b - a));
+      // Rotate a single two-top on narrow returns. Try the full fence line
+      // first, then pull it away from a tree or the neighbouring steps.
+      const roomy =
+        preferred === "brasserie"
+          ? "brasserie"
+          : theme < 0.48
+            ? "garden"
+            : theme < 0.83
+              ? "brasserie"
+              : "cafe";
+      placement: for (const [l, r] of sides) {
+        if (r - l < 1.22) continue;
+        const gateLeft = l > center;
+        for (const front of [4.65, 3.85, 3.15, 2.52, 2.05, 1.72]) {
+          for (const trim of [0, 0.42, 0.84, 1.26]) {
+            const span = r - l - trim;
+            const narrow = span < 1.86;
+            if (span < 1.22 || (narrow && front < 2.52)) break;
+            const style = narrow || front < 2.52 ? "cafe" : stairs ? "terrace" : roomy;
+            if (
+              fit({
+                kind: "patio",
+                style,
+                l: gateLeft ? l : l + trim,
+                r: gateLeft ? r - trim : r,
+                front,
+                back: 0.12,
+                fenced: true,
+                gateLeft,
+              })
+            )
+              break placement;
+          }
+        }
+      }
+      const patio = w.courts?.find((c) => c.kind === "patio");
+      if (patio && w.shop) {
+        if (patio.style === "garden" || patio.style === "terrace") w.shop.depth = 0;
+        if (patio.style === "brasserie" && !w.tight) {
+          w.shop.depth = Math.min(2.45, patio.front - 0.18);
+          w.shop.blade = false;
+          w.shop.striped = false;
+        }
+        continue;
+      }
+    }
     // Full-width beds would block a mapped central door.
     if (entry > 0 && entry < bays - 1) continue;
     const l = entry === 0 ? width + 0.18 : 0.28,
       r = entry === bays - 1 ? length - width - 0.18 : length - 0.28;
-    if (w.shop && r - l > 2.1 && w.top >= 7 && draw("project") < (style.displayBayChance ?? 0)) {
+    if (
+      !dining &&
+      w.shop &&
+      r - l > 2.1 &&
+      w.top >= 7 &&
+      draw("project") < (style.displayBayChance ?? 0)
+    ) {
       const tall = w.top > 10 && draw("tier") < 0.76;
       if (
         fit({

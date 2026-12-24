@@ -1,3 +1,4 @@
+import { motion } from "../src/viewer/motion.ts";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -47,7 +48,7 @@ test("building identities and one entrance per selected building survive wall sp
   assert.equal(new Set(entries.map((w) => seed(w.id))).size, entries.length);
 });
 test("mapped decks follow their profiles in both directions", () => {
-  for (const { a, b, start, end } of map.spans) {
+  for (const { a, b, start, end, dock } of map.spans) {
     for (const reverse of [true, false]) {
       let level = reverse ? end : start;
       const count = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 0.15);
@@ -57,7 +58,8 @@ test("mapped decks follow their profiles in both directions", () => {
           z = a[1] + t * (b[1] - a[1]);
         const y = map.floor(x, z, level);
         assert.ok(
-          y !== undefined && Math.abs(y - (start + t * (end - start))) < 0.002,
+          y !== undefined &&
+            Math.abs(y + (dock ? grade(x, z) : 0) - (start + t * (end - start))) < 0.002,
           `at ${x}, ${z} got ${y}`,
         );
         level = y;
@@ -95,7 +97,7 @@ test("paths, inferred fixtures and named crossings survive compilation", () => {
   assert.ok(map.paths.length > 0);
   assert.ok(map.roadLevel(-165) < map.roadLevel(-161));
   assert.ok(map.floor(-168, -50)! < -0.09);
-  assert.equal(map.floor(-692, -176), 0.16);
+  assert.ok(Math.abs(map.floor(-692, -176)! + grade(-692, -176) + 0.09) < 1e-6);
   const approach = map.floor(-635, -175)!;
   assert.ok(approach > 0 && approach < 0.1 && approach === map.pavement.elevation(-635, -175));
   for (const site of map.sites.filter((s) => s.kind === "rack"))
@@ -280,7 +282,12 @@ test("crossing cross sections meet and walking matches both halves of each bend"
       ]) {
         const y = map.floor((a[0] + px + x) / 3, (a[1] + pz + z) / 3, start + (end - start) * t);
         assert.ok(
-          y !== undefined && Math.abs(y - (start + (end - start) * t)) < 1e-6,
+          y !== undefined &&
+            Math.abs(
+              y +
+                (s.dock ? grade((a[0] + px + x) / 3, (a[1] + pz + z) / 3) : 0) -
+                (start + (end - start) * t),
+            ) < 1e-6,
           [a, b, side, y].join(),
         );
       }
@@ -449,4 +456,39 @@ test("informal river tread varies in width and keeps a continuous walking strip"
     widths.push(width);
   }
   assert.ok(Math.max(...widths) - Math.min(...widths) > 0.35);
+});
+
+test("all three float centres are reachable on foot from the bank", () => {
+  const docks = map.spans.filter((s) => s.dock);
+  assert.equal(docks.length, 9);
+  for (let i = 0; i < docks.length; i += 3) {
+    const [landing, walk, platform] = docks.slice(i, i + 3);
+    assert.ok(landing.landing && walk.width < platform.width);
+    const x = (platform.a[0] + platform.b[0]) / 2,
+      z = (platform.a[1] + platform.b[1]) / 2;
+    const distance = Math.hypot(x - landing.a[0], z - landing.a[1]);
+    const dx = (x - landing.a[0]) / distance,
+      dz = (z - landing.a[1]) / distance;
+    const { arrive, body, advance } = motion(map);
+    const sx = landing.a[0] - dx * 0.5,
+      sz = landing.a[1] - dz * 0.5;
+    arrive(sx, sz, map.floor(sx, sz)!);
+    for (let step = 0; step < Math.round((distance + 0.5) * 15) + 5; step++) {
+      advance(1 / 60, dx, dz, false);
+      if (step > 14) assert.ok(map.terrain.density(body.x, body.z) <= 0.065);
+    }
+    assert.ok(Math.hypot(body.x - x, body.z - z) < 0.35, [x, z, body.x, body.z].join());
+  }
+});
+
+test("lagoon overlooks follow the curved bank on foot and in the paving", () => {
+  for (const [x, z] of [
+    [-618.28, -46.69],
+    [-618.37, -609.59],
+  ]) {
+    assert.ok(contains(map.walkMaterials.blocks, x - 0.35, z - 0.35));
+    assert.equal(map.floor(x - 0.35, z - 0.35), 0);
+    assert.ok(contains(map.water, x - 1.35, z - 1.35));
+    assert.equal(map.floor(x - 1.35, z - 1.35), undefined);
+  }
 });

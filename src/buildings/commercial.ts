@@ -1,11 +1,75 @@
 import { type Batch, finish, type frame } from "../render/geometry.ts";
-import { panelUV, printUV } from "../render/signs.ts";
+import { panelUV, retailPrint, printUV } from "../render/signs.ts";
 import type { Wall } from "../generation/geography.ts";
 
 const metal = 0x262528,
   brass = 0xb28b58;
 const tiles = [0xc64549, 0xe0ab45, 0x447984, 0xb45389, 0x689742, 0xe4ddad];
 type Face = ReturnType<typeof frame>;
+
+export function cafeWindow(
+  { box }: Face,
+  a: number,
+  c: number,
+  bar: number,
+  casing: number,
+  pastries = false,
+) {
+  const x = (a + c) / 2;
+  if (pastries && c - a > 2.1 && bar > 2.14) {
+    const left = a + 0.14,
+      right = x - 0.07;
+    box(a, c, 0.36, 0.86, -0.63, -0.18, 0xa26c46, finish.wood);
+    box(a, c, 0.86, 0.92, -0.64, -0.15, 0xdcc9ad, finish.granite);
+    for (const y of [0.93, 1.12, 1.31]) {
+      box(left, right, y, y + 0.024, -0.58, -0.19, metal, finish.metal);
+      for (let i = 0; i < 6; i++) {
+        const u = left + ((i + 0.5) * (right - left)) / 6;
+        box(u - 0.067, u + 0.067, y + 0.024, y + 0.083, -0.43, -0.26, 0xbd7434, finish.display);
+        box(
+          u - 0.063,
+          u + 0.063,
+          y + 0.08,
+          y + 0.1,
+          -0.42,
+          -0.27,
+          [0x723a26, 0xe9b98a, 0xf7d9c7][i % 3],
+          finish.display,
+        );
+      }
+    }
+    for (const u of [left, right])
+      box(u - 0.016, u + 0.016, 0.92, 1.52, -0.23, -0.19, brass, finish.metal);
+    box(left, right, 1.5, 1.54, -0.6, -0.18, metal, finish.metal);
+    for (const u of [x + 0.23, x + 0.37, x + 0.51]) {
+      box(u - 0.05, u + 0.05, 0.92, 1.17, -0.34, -0.24, 0xfff2d6, finish.display);
+      box(u - 0.052, u + 0.052, 0.98, 1.04, -0.342, -0.238, 0xef7623, finish.display);
+      for (let j = 0; j < 5; j++)
+        box(
+          u - 0.055,
+          u + 0.055,
+          1.17 + j * 0.018,
+          1.18 + j * 0.018,
+          -0.345,
+          -0.235,
+          0xffffff,
+          finish.display,
+        );
+    }
+    for (const u of [a + (c - a) * 0.24, c - (c - a) * 0.24]) pendant(u);
+    return;
+  }
+  function pendant(x: number) {
+    box(x - 0.014, x + 0.014, bar - 0.45, bar, -0.29, -0.26, metal);
+    box(x - 0.14, x + 0.14, bar - 0.56, bar - 0.43, -0.4, -0.14, brass, finish.metal);
+    box(x - 0.116, x + 0.116, bar - 0.61, bar - 0.56, -0.37, -0.17, 0xffcf84, finish.display);
+  }
+  pendant(x);
+  box(a + 0.07, c, 0.7, 0.79, -0.5, -0.105, 0x9f6842, finish.wood);
+  box(a + 0.07, c, 0.79, 1.08, -0.51, -0.39, casing, finish.wood);
+  for (const u of [x - 0.16, x + 0.16])
+    box(u - 0.045, u + 0.045, 0.79, 0.92, -0.25, -0.16, 0xeee3c9, finish.display);
+}
 
 // Shops share a structural opening, but have their own entrance, sill,
 // transom, signboard and display. Tall marquees occupy a full low-rise wall.
@@ -69,16 +133,22 @@ export function commercial(
     const pitch = (width - 0.42) / n,
       door = (seed + index) % 3 === 0 ? Math.floor(n / 2) : seed % 2 ? n - 1 : 0;
     const tiled = store?.form === "tiles",
-      cafe = store?.form === "cafe" || (!store && seed % 5 === 0);
+      cafe = store?.form === "cafe" || (!store && w.shop?.format !== "counter" && seed % 5 === 0);
     const sill = marquee ? 0.69 : tiled ? 0.45 : 0.16 + 0.12 * (seed % 4);
-    const bar = head - (tiled ? 0.69 : 0.38 + 0.1 * (seed % 3));
+    const bar = Math.min(
+      head - 0.09,
+      Math.max(2.07, head - (tiled ? 0.69 : 0.38 + 0.1 * (seed % 3))),
+    );
     const pier = marquee ? 0x924e37 : tiled ? 0xc7b497 : seed % 3 ? 0x967b68 : metal;
     for (const x of [l, r - 0.21])
       box(x, x + 0.21, 0, head, -0.52, 0.34, pier, marquee ? finish.redBrick : finish.litStone);
     if (id !== undefined) {
-      const half = Math.min(width * 0.44, marquee ? 2.65 : 5.5);
       const bottom = marquee ? head + 1.03 : head + 0.09;
       const high = marquee ? Math.min(cap - 0.35, bottom + 1.54) : cap - 0.14;
+      const half = Math.min(
+        width * 0.44,
+        marquee ? 2.65 : cafe || w.shop?.format === "counter" ? (high - bottom) * 3.2 : 5.5,
+      );
       box(
         m - half - 0.06,
         m + half + 0.06,
@@ -91,6 +161,7 @@ export function commercial(
       );
       face(m - half, m + half, bottom, high, 0.38, 0xffffff, 14);
       panelUV(b, id);
+      if (near && store?.form === "cafe") cafeBlade(b, f, id, l + 0.11, head - 0.68);
       if (store?.form === "blade") {
         box(l, l + 0.15, head - 0.39, cap - 0.05, 0.14, 1.62, metal, finish.metal);
         for (const side of [-1, 1]) {
@@ -158,16 +229,9 @@ export function commercial(
       if ((i + seed) % 3 === 1 || (marquee && i === 0)) {
         const hw = Math.min(0.37, pitch * 0.34);
         face(x - hw, x + hw, sill + 0.23, sill + 1.15, -0.1, 0xffffff, 14);
-        printUV(b, food ? 3 : tiled ? 2 : 2 + ((seed + i) % 4));
+        printUV(b, food ? 3 : tiled ? 2 : retailPrint(seed + i));
       } else if (food) {
-        // Counter, banquette and a pendant silhouetted against the back wall.
-        box(a + 0.07, c, 0.7, 0.79, -0.5, -0.105, 0x9f6842, finish.wood);
-        box(a + 0.07, c, 0.79, 1.08, -0.51, -0.39, casing, finish.wood);
-        box(x - 0.014, x + 0.014, bar - 0.45, bar, -0.29, -0.26, metal);
-        box(x - 0.14, x + 0.14, bar - 0.56, bar - 0.43, -0.4, -0.14, brass, finish.metal);
-        box(x - 0.116, x + 0.116, bar - 0.61, bar - 0.56, -0.37, -0.17, 0xffcf84, finish.display);
-        for (const u of [x - 0.16, x + 0.16])
-          box(u - 0.045, u + 0.045, 0.79, 0.92, -0.25, -0.16, 0xeee3c9, finish.display);
+        cafeWindow(f, a, c, bar, casing);
       } else {
         for (let y = sill + 0.18; y < bar - 0.43; y += 0.54) {
           box(a, c, y, y + 0.055, -0.52, -0.18, 0x805a38, finish.wood);
@@ -254,4 +318,14 @@ function horn(b: Batch, f: Face, h: number) {
   }
   for (const x of [m - 0.23, m + 0.39])
     box(x - 0.04, x + 0.04, h + (x < m ? 0.43 : 2.14), h + (x < m ? 0.51 : 2.22), 0, 0.52, metal);
+}
+
+export function cafeBlade(b: Batch, f: Face, id: number, u: number, y: number) {
+  f.box(u - 0.045, u + 0.045, y + 0.16, y + 0.21, 0, 1.38, metal, finish.metal);
+  f.box(u - 0.07, u + 0.07, y - 0.14, y + 0.16, 0.31, 1.38, metal, finish.metal);
+  for (const sign of [-1, 1]) {
+    const p = (d: number, h: number) => f.at(u + 0.074 * sign, y + h, 0.845 - sign * d);
+    b.quad(p(-0.51, -0.105), p(0.51, -0.105), p(0.51, 0.115), p(-0.51, 0.115), 0xffffff, 14);
+    panelUV(b, id);
+  }
 }

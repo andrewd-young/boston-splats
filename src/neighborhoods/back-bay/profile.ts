@@ -1,3 +1,4 @@
+import { churches } from "./churches.ts";
 import { turnpike } from "./turnpike.ts";
 import { arcade, portal, portalBarrier, type Portal } from "./arcade.ts";
 import { prudential } from "./prudential.ts";
@@ -120,13 +121,20 @@ export const profile: Neighborhood = {
       area: [...corridor(-184, -170.6), ...corridor(-151.4, -139)],
       paving: "brick",
       frontage: {
+        restaurantChance: 0.38,
         displayBayChance: 0.72,
         orielChance: 0.91,
         bricks: [0xb25d40, 0x9f4231, 0xac5038, 0x843f33, 0xbd7350],
         rowhouse: { mansardChance: 0.28, copper: 0x4b675e, stone: 0xb69a79 },
       },
     },
-    { id: "boylston-shops", area: corridor(-92, -40), frontage: { displayBayChance: 0.16 } },
+    { id: "newbury-guest-house", area: { ids: ["B018029"] }, frontage: { patioStyle: "terrace" } },
+    { id: "newbury-brasserie", area: { ids: ["B016301"] }, frontage: { patioStyle: "brasserie" } },
+    {
+      id: "boylston-shops",
+      area: corridor(-92, -40),
+      frontage: { restaurantChance: 0.22, displayBayChance: 0.16 },
+    },
     { id: "copley-square", area: { plazaAt: [-9, 8] }, paving: "pavers" },
     // Keep the view from Dartmouth to the west portals open between the lawns.
     {
@@ -146,6 +154,7 @@ export const profile: Neighborhood = {
   ],
   landmarks: [
     ...copley,
+    ...churches,
     ...turnpike,
     prudential,
     {

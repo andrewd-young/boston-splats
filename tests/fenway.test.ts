@@ -1,3 +1,8 @@
+import { patioPlan } from "../src/generation/forecourt.ts";
+import { hasClearance } from "../src/viewer/motion.ts";
+import { bodyRadius } from "../src/generation/contacts.ts";
+import { cafeBlade } from "../src/buildings/commercial.ts";
+import { destinations } from "../src/viewer/search.ts";
 import { ground } from "../src/terrain/ground.ts";
 import { drawPitch } from "../src/terrain/pitch.ts";
 import assert from "node:assert/strict";
@@ -1197,4 +1202,201 @@ test("Mission Hill Playground has a level court with a ball screen and an open p
   drawPitch(b, court, () => {});
   assert.ok(b.positions.every(Number.isFinite));
   assert.ok(b.positions.some((y, i) => i % 3 === 1 && y > grade(x, z) + 4));
+});
+
+test("Tremont shops stay on the retail frontage and indoor counters remain searchable", () => {
+  const corner = map.facades.filter((w) => w.id === "B029963" && w.street);
+  assert.equal(corner.filter((w) => w.shop).length, 1);
+  assert.ok(corner.some((w) => !w.shop));
+  const panel = profile.panels!.findIndex(([name]) => name.startsWith("DUNKIN"));
+  assert.ok(panel >= 0);
+  assert.equal(map.facades.filter((w) => w.shop?.panel === panel || w.panel === panel).length, 4);
+  for (const w of map.facades.filter((w) => w.shop?.panel === panel || w.panel === panel))
+    assert.ok(w.shop?.cafe || w.store?.form === "cafe", w.id);
+  for (const id of ["B029963", "B029983"]) {
+    const { a, b } = map.facades.find((w) => w.id === id && w.shop)!;
+    for (let d = 1; d <= 5; d++)
+      assert.ok(!map.onGrass((a[0] + b[0]) / 2 + d, (a[1] + b[1]) / 2 - d), id);
+  }
+  const search = destinations(profile.destinations!, "");
+  const matches = search("Dunkin");
+  assert.equal(matches.length, 11);
+  assert.deepEqual(search("Dunkin’"), matches);
+  for (const { x, z, yaw, name } of matches) {
+    assert.ok(Number.isFinite(yaw), name);
+    assert.ok(!map.onRoad(x, z) && map.walkFloor(x, z, undefined, 0.24) !== undefined, name);
+  }
+  for (const hall of ["Richards", "Hayden", "Shillman"])
+    assert.ok(matches.some((m) => m.name.includes(hall)));
+});
+
+test("projecting cafe lettering reads left to right on both approaches", () => {
+  const b = new Batch();
+  cafeBlade(b, frame(b, [0, 0], [1, 0]), 0, 0, 3);
+  let faces = 0;
+  for (let i = 0; i < b.courses.length; i += 12) {
+    if (b.courses[i + 2] !== 14) continue;
+    assert.ok(b.courses[i] < b.courses[i + 3]);
+    assert.ok(b.positions[i] * (b.positions[i + 5] - b.positions[i + 2]) < 0);
+    faces++;
+  }
+  assert.equal(faces, 2);
+});
+
+test("balcony timber has finite grain coordinates and some stacks retain paint", () => {
+  let stained = 0,
+    painted = 0;
+  for (const house of map.houses.values()) {
+    if (!house.balcony) continue;
+    const b = new Batch();
+    house.draw(b, true);
+    assert.ok(b.courses.every(Number.isFinite));
+    if (b.courses.some((v, i) => i % 3 === 2 && v === finish.timber)) stained++;
+    else painted++;
+    if (stained && painted) break;
+  }
+  assert.ok(stained && painted);
+});
+
+test("rear porches vary by site and reserve space behind the house", () => {
+  const porches = [...map.houses.values()].flatMap((h) => (h.balcony ? [h.balcony] : []));
+  assert.ok(porches.length > 100 && porches.length < map.houses.size);
+  assert.ok(porches.some((p) => p.first === 1));
+  for (const { ring } of porches) {
+    const [a, , b] = ring;
+    assert.ok(map.blocked((a[0] + b[0]) / 2, (a[1] + b[1]) / 2));
+  }
+});
+
+test("open church grounds receive planting while the playing field stays clear", () => {
+  const sites = (x: number, z: number) =>
+    map.sites.filter((s) => s.x >= x && s.x < x + 40 && s.z >= z && s.z < z + 40);
+  for (const patch of [sites(1010, -2450), sites(1130, -2370)]) {
+    assert.ok(patch.some((s) => s.kind === "tree"));
+    assert.ok(patch.some((s) => s.kind === "shrub"));
+  }
+  assert.equal(sites(1050, -2410).length, 0);
+});
+
+test("Parker Street garage supports one level field and a continuous climb through its gate", () => {
+  const site = map.profile.landmarks!.find((l) => l.id === "sweeney-field")!;
+  const [a, b, , c] = site.rooftopField!;
+  const at = (u: number, d: number): [number, number] => [
+    a[0] + u * (b[0] - a[0]) + d * (c[0] - a[0]),
+    a[1] + u * (b[1] - a[1]) + d * (c[1] - a[1]),
+  ];
+  const height = (u: number, d: number) => {
+    const p = at(u, d),
+      y = map.walkFloor(...p);
+    assert.ok(y !== undefined, p.join());
+    return grade(...p) + y;
+  };
+  assert.ok(map.replaced(map.roofs.find((r) => r.id === "B029960")!));
+  const top = height(0.5, 0.5);
+  assert.ok(map.onTurf(...site.anchor));
+  assert.ok(top - grade(...at(0.9, 0.5)) > 3);
+  for (const u of [0.08, 0.5, 0.9])
+    for (const d of [0.1, 0.5, 0.9]) assert.ok(Math.abs(height(u, d) - top) < 0.001);
+  assert.equal(map.walkFloor(...at(0.5, 0.001)), undefined);
+  let y = height(-0.041, 0.208);
+  assert.ok(top - y > 1);
+  for (let i = -40; i <= 40; i++) {
+    const h = height(i / 1000, 0.208);
+    assert.ok(Math.abs(h - y) < 0.2);
+    y = h;
+  }
+  assert.equal(y, top);
+});
+
+test("Neighborhood counters and sit-down restaurants keep distinct displays and clear walks", () => {
+  const counters = map.facades.filter((w) => w.shop?.format === "counter");
+  assert.ok(counters.length > 20);
+  assert.ok(
+    counters.every((w) => w.panel !== undefined && w.style?.counterPanels?.includes(w.panel)),
+  );
+  assert.ok(counters.some((w) => w.id === "B029965" && w.store?.form === "diner"));
+  const dining = map.facades.filter((w) => w.shop?.format === "dining");
+  assert.ok(dining.length > 10);
+  assert.ok(dining.every((w) => !w.courts?.some((c) => c.kind === "display")));
+  const patios = dining.filter((w) => w.courts?.some((c) => c.kind === "patio"));
+  assert.ok(patios.length > 5);
+  for (const w of patios) {
+    const c = w.courts!.find((c) => c.kind === "patio")!;
+    const dx = w.b[0] - w.a[0],
+      dz = w.b[1] - w.a[1],
+      length = Math.hypot(dx, dz);
+    const { start, end, stop, left, right, floor } = patioPlan(c);
+    const point = (u: number, d: number): [number, number] => [
+      w.a[0] + (dx * u + dz * d) / length,
+      w.a[1] + (dz * u - dx * d) / length,
+    ];
+    assert.equal(map.floor(...point((left + right) / 2, (c.back + stop) / 2)), undefined);
+    assert.notEqual(map.floor(...point((c.l + c.r) / 2, c.front + 0.6)), undefined);
+    // Start outside and follow the centre of every gate down to the landing.
+    let y = 0;
+    for (let d = c.front + 1; d > stop + bodyRadius; d -= 0.04) {
+      const [x, z] = point((start + end) / 2, d);
+      const level = map.walkFloor(x, z, y, bodyRadius);
+      assert.ok(level !== undefined && hasClearance(map, x, z, level), w.id);
+      assert.ok(Math.abs(level - y) < 0.21, w.id);
+      y = level;
+    }
+    assert.equal(y, floor, w.id);
+  }
+});
+
+test("Newbury destinations face distinct named canopies from clear sidewalks", () => {
+  const find = destinations(profile.destinations!, "");
+  for (const [name, kind] of [
+    ["La Voile", "valance"],
+    ["Newbury Guest House", "marquee"],
+    ["Stephanie's", "awning"],
+  ]) {
+    const [place] = find(name);
+    assert.ok(place && place.yaw !== undefined, name);
+    const { x, z, yaw } = place;
+    const y = map.walkFloor(x, z, undefined, bodyRadius);
+    assert.ok(!map.onRoad(x, z) && y !== undefined && hasClearance(map, x, z, y), name);
+    const matches = map.facades.filter((w) => w.shop?.canopy === kind);
+    assert.equal(matches.length, 1);
+    const { a, b, shop, courts } = matches[0];
+    assert.ok(profile.panels![shop!.panel!]);
+    assert.ok(Math.abs(Math.atan2((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - z) - yaw) < 0.01);
+    if (kind !== "marquee")
+      assert.ok(shop!.outdoor === "yes" && courts?.some((c) => c.kind === "patio"));
+  }
+});
+
+test("Newbury shops and churches own their street views and keep clear search arrivals", () => {
+  const labels = [...profile.destinations!, ...map.buildingLabels];
+  const find = destinations(labels, "");
+  for (const name of [
+    "Trident Booksellers",
+    "Newbury Comics",
+    "Church of the Covenant",
+    "Emmanuel Church",
+  ]) {
+    const matches = find(name);
+    assert.equal(matches.length, 1, name);
+    const { x, z, yaw } = matches[0];
+    const y = map.walkFloor(x, z, undefined, bodyRadius);
+    assert.ok(
+      Number.isFinite(yaw) && !map.onRoad(x, z) && y !== undefined && hasClearance(map, x, z, y),
+      name,
+    );
+  }
+  for (const [id, merchandise] of [
+    ["B017914", "books"],
+    ["B017910", "records"],
+  ]) {
+    const walls = map.facades.filter((w) => w.id === id && w.shop?.merchandise === merchandise);
+    assert.equal(walls.length, 1);
+    const w = walls[0];
+    assert.ok(
+      w.entry && !w.courts?.length && w.shop?.panel !== undefined && profile.panels![w.shop.panel],
+    );
+  }
+  for (const id of ["B016193", "B016127"]) assert.ok(!map.facades.some((w) => w.id === id));
+  assert.equal(map.floor(-190, 322.5), undefined);
+  assert.equal(map.floor(-190, 323.6), 0);
 });

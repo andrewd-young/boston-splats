@@ -1,6 +1,6 @@
 import { bevel, type Court } from "../generation/forecourt.ts";
 import { frame, finish, type Batch } from "../render/geometry.ts";
-import { shopName, printUV } from "../render/signs.ts";
+import { shopName, retailPrint, printUV } from "../render/signs.ts";
 
 // A shop extension has three glazed faces and a folded metal roof returning to the brick.
 export function displayBay(
@@ -54,7 +54,7 @@ export function displayBay(
           hw = Math.min(0.42, w * 0.2);
         if (tenant % 3) {
           face(x - hw, x + hw, 0.58, Math.min(1.91, head - 0.53), -0.14, 0xffffff, 14);
-          printUV(batch, 2 + (tenant % 4));
+          printUV(batch, retailPrint(tenant));
         }
         box(0, w, 0.25, 0.34, -front, 0.02, 0xa48668, finish.wood);
         box(0.1, w - 0.1, head - 0.52, head - 0.46, -0.21, -0.1, 0xffdea5, finish.display);

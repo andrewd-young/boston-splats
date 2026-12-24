@@ -6,6 +6,7 @@ export function drawPitch(
   batch: Batch,
   field: Pitch,
   detail: (x: number, z: number, draw: (b: Batch) => void) => void,
+  datum?: number,
 ) {
   const { ring, center, dx, dz, length, sport } = field;
   if (sport === "baseball") {
@@ -23,6 +24,7 @@ export function drawPitch(
     }
     return;
   }
+  const soccer = sport === "soccer" || sport === "soccer_lacrosse";
   const first = batch.positions.length;
   batch.cap(
     [field.infield],
@@ -32,13 +34,15 @@ export function drawPitch(
       ? finish.coloredAsphalt
       : sport === "soccer_softball"
         ? finish.soccerSoftball
-        : sport === "soccer"
+        : soccer
           ? finish.soccer
           : finish.football,
+    datum,
   );
   for (let i = first; i < batch.positions.length; i += 3) {
     const [s, t] = field.local(batch.positions[i], -batch.positions[i + 2]);
-    batch.courses[i] = s;
+    // A second UV interval selects the gold lacrosse overlay on the shared soccer finish.
+    batch.courses[i] = sport === "soccer_lacrosse" ? s + 2 : s;
     batch.courses[i + 1] = t;
   }
   if (field.track) {
@@ -85,11 +89,11 @@ export function drawPitch(
   }
   for (const side of [-1, 1]) {
     const end: Point = [center[0] + (side * dx * length) / 2, center[1] + (side * dz * length) / 2];
-    const goal = frame(batch, end, [end[0] - side * dz, end[1] + side * dx]);
+    const goal = frame(batch, end, [end[0] - side * dz, end[1] + side * dx], false, datum);
     const white = 0xeeeade;
-    if (sport === "soccer" || sport === "soccer_softball") {
+    if (soccer || sport === "soccer_softball") {
       detail(end[0], end[1], (b) => {
-        const net = frame(b, end, [end[0] - side * dz, end[1] + side * dx]);
+        const net = frame(b, end, [end[0] - side * dz, end[1] + side * dx], false, datum);
         // Raked backs and side returns, streamed with the perimeter wire.
         for (let i = 0; i <= 48; i++) {
           const u = -3.66 + (i * 7.32) / 48;

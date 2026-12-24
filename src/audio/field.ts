@@ -43,8 +43,10 @@ export function surfaceAt(
     }
   const tests = Array.from(layers, ([name, shape]) => ({ name, hit: surfaceTest(shape) }));
   const stairs = surfaceTest(map.stairPads);
-  const docks = map.spans.filter((s) => s.dock);
+  const docks = map.spans.filter((s) => s.dock && !s.landing);
+  const landings = map.spans.filter((s) => s.landing);
   return (x: number, z: number, y: number): Floor => {
+    if (deck(landings, x, z, y) !== undefined) return "stone";
     if (deck(docks, x, z, y) !== undefined) return "wood";
     if (stairs(x, z) || deck(map.spans, x, z, y) !== undefined) return "concrete";
     if (map.onRoad(x, z) || map.onParking(x, z) || trail(x, z)) return "asphalt";

@@ -1,39 +1,99 @@
 import { frame, finish, type Batch } from "../render/geometry.ts";
 import { xyz, random, type Span } from "../generation/geography.ts";
 
-function pier(batch: Batch, { a, b, width, start, length }: Span) {
-  const { box, at } = frame(batch, a, b);
-  const rand = random("pier:" + a);
-  box(0, length, -0.05, 0.11, -width, width, 0x392c20);
-  const n = Math.round(length / 0.164);
-  for (let i = 0; i < n; i++) {
-    const u = (length * i) / n,
-      v = (length * (i + 1)) / n - 0.006;
-    const col = [0xb49e85, 0xbda68e, 0xb5a692, 0x9e8d7c][Math.floor(rand() * 4)];
-    box(u, v, 0.107, 0.155, -width, width, col);
-    const first = batch.positions.length / 3;
-    batch.quad(
-      at(u, start, width),
-      at(v, start, width),
-      at(v, start, -width),
-      at(u, start, -width),
-      col,
-      finish.timber,
-    );
-    for (let j = 0; j < 4; j++) {
-      batch.courses[3 * (first + j)] = j === 1 || j === 2 ? v : u;
-      batch.courses[3 * (first + j) + 1] = j < 2 ? 0 : width * 2;
+function pier(batch: Batch, s: Span) {
+  const { a, b, width, start, end, length } = s;
+  // Use the same water-level plane as deck(). The land grade can change
+  // across a single plank, especially at the hinge of the gangway.
+  const firstVertex = batch.positions.length;
+  const { box, at } = frame(batch, a, b, false, start);
+  if (s.landing) {
+    box(0, length, -0.32, -0.02, -width, width, 0x77746f, finish.granite);
+    const n = Math.ceil((width * 2) / 1.35);
+    for (let i = 0; i < n; i++) {
+      const d = width * ((2 * i) / n - 1);
+      box(
+        0,
+        length,
+        -0.12,
+        0,
+        d,
+        d + (width * 2) / n - 0.009,
+        i % 3 ? 0xbdb8b1 : 0xb0aca5,
+        finish.granite,
+      );
     }
-    for (const d of [width - 0.16, -width + 0.16])
-      box(u + 0.068, u + 0.086, start, start + 0.004, d - 0.009, d + 0.009, 0x423931);
+  } else {
+    const rand = random("pier:" + a);
+    box(0, length, -0.38, -0.058, -width, width, 0x514235, finish.wood);
+    const n = Math.round(length / 0.15);
+    for (let i = 0; i < n; i++) {
+      const u = (length * i) / n,
+        v = (length * (i + 1)) / n - 0.004;
+      const col = [0xb49e85, 0xbda68e, 0xb5a692, 0xa69280][Math.floor(rand() * 4)];
+      const first = batch.courses.length;
+      batch.quad(
+        at(u, 0, width),
+        at(v, 0, width),
+        at(v, 0, -width),
+        at(u, 0, -width),
+        col,
+        finish.timber,
+      );
+      for (let j = 0; j < 4; j++) {
+        batch.courses[first + 3 * j] = j === 1 || j === 2 ? v : u;
+        batch.courses[first + 3 * j + 1] = j < 2 ? 0 : width * 2;
+      }
+    }
+    for (const sign of [-1, 1]) {
+      const d = sign * (width - 0.045);
+      box(0, length, -0.3, -0.002, d - 0.05, d + 0.05, 0x948575, finish.wood);
+      for (let u = 0.32; u < length; u += 1.45)
+        box(u, u + 0.035, -0.18, -0.145, d - 0.055, d + 0.055, 0x4c4740, finish.metal);
+      if (width >= 3) {
+        // Keep the mooring hardware outboard of the walking surface.
+        const edge = sign * (width + 0.06);
+        for (const u of [length * 0.25, length * 0.75]) {
+          box(u - 0.085, u + 0.085, -0.54, 0.46, edge - 0.075, edge + 0.075, 0x736658, finish.wood);
+          box(u - 0.09, u + 0.09, 0.46, 0.48, edge - 0.08, edge + 0.08, 0x514b41, finish.metal);
+        }
+        for (let u = 0.85; u < length - 0.5; u += 2.75) {
+          if (sign > 0 && Math.abs(u - length / 2) < 2) continue;
+          box(u - 0.07, u + 0.07, -0.025, 0.035, d - 0.035, d + 0.035, 0x373635, finish.metal);
+          box(u - 0.12, u + 0.12, 0.035, 0.065, d - 0.024, d + 0.024, 0x4e4c49, finish.metal);
+        }
+        box(0.12, length - 0.12, -0.56, -0.31, d - 0.24, d + 0.24, 0x303536);
+      } else if (length > 10) {
+        // Light metal trusses only along long access spans.
+        const bays = Math.ceil(length / 2.4);
+        for (let i = 0; i <= bays; i++) {
+          const x = (length * i) / bays;
+          box(x - 0.026, x + 0.026, -0.05, 1.02, d - 0.026, d + 0.026, 0xd1cfca, finish.metal);
+          if (i === bays) break;
+          const y = (length * (i + 1)) / bays;
+          const low = i % 2 ? 0.98 : 0.08,
+            high = 1.06 - low;
+          batch.quad(
+            at(x, low, d),
+            at(y, high, d),
+            at(y, high + 0.065, d),
+            at(x, low + 0.065, d),
+            0xd1cfca,
+            finish.metal,
+          );
+        }
+        box(0, length, 0.99, 1.06, d - 0.035, d + 0.035, 0xd1cfca, finish.metal);
+      }
+    }
+    for (const u of [0, length - 0.08])
+      box(u, u + 0.08, -0.32, -0.002, -width, width, 0x958272, finish.wood);
   }
-  for (const sign of [-1, 1]) {
-    const d = sign * (width - 0.075);
-    box(0, length, -0.23, 0.159, d - 0.085, d + 0.085, 0x74563c);
-    for (let u = 2; u < length; u += 5) {
-      box(u - 0.14, u + 0.14, -1.3, 0.38, d - 0.14, d + 0.14, 0x524332);
-      box(u - 0.15, u + 0.15, 0.36, 0.408, d - 0.15, d + 0.15, 0x383937);
-      box(u - 0.21, u + 0.21, 0.22, 0.26, d - 0.05, d + 0.05, 0xa69d8e);
+  if (start !== end) {
+    const p = batch.positions;
+    for (let i = firstVertex; i < p.length; i += 3) {
+      const t =
+        ((p[i] - a[0]) * (b[0] - a[0]) + (-p[i + 2] - a[1]) * (b[1] - a[1])) / (length * length);
+      p[i + 1] += t * (end - start);
     }
   }
 }

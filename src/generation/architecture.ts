@@ -1,8 +1,12 @@
 import { baysFor } from "./forecourt.ts";
-import { random, seed, type Wall } from "./geography.ts";
+import { random, seed, type Point, type Wall } from "./geography.ts";
 import type { FrontageStyle, Neighborhood } from "./neighborhood.ts";
 
-export type Shop = {
+type Tenant = NonNullable<Neighborhood["shopTenants"]>[number];
+export type Shop = Pick<Tenant, "canopy" | "merchandise" | "cafe"> & {
+  outdoor?: "yes" | "no" | "-";
+  format?: "counter" | "dining";
+  panel?: number;
   tenant: number;
   independentEntry: boolean;
   depth: number;
@@ -82,18 +86,86 @@ function elevations(walls: Wall[], defaults: FrontageStyle) {
   }
 }
 
-// Sample outward in map space. A narrow return or an adjacent footprint
-// can obstruct one end even when the midpoint has a deep sidewalk.
+// Only the street-facing side of a mixed parcel receives retail. Check the
+// wall normal as well as distance so a corner does not spill down the hill.
+function retailSide(a: Point, b: Point, axis: Point[]) {
+  const dx = b[0] - a[0],
+    dz = b[1] - a[1],
+    length = Math.hypot(dx, dz);
+  let closest = 23,
+    facing: boolean | undefined;
+  for (let i = 1; i < axis.length; i++) {
+    const [x, z] = axis[i - 1],
+      u = axis[i][0] - x,
+      v = axis[i][1] - z;
+    const span = Math.hypot(u, v);
+    if (!span) continue;
+    const px = a[0] + dx / 2 - x,
+      pz = a[1] + dz / 2 - z;
+    const t = Math.max(0, Math.min(1, (px * u + pz * v) / (span * span)));
+    const distance = Math.hypot(px - t * u, pz - t * v);
+    if (distance >= closest) continue;
+    closest = distance;
+    facing = Math.abs(dx * u + dz * v) >= 0.87 * length * span && pz * dx - px * dz > 0;
+  }
+  return facing;
+}
+
 export function planFrontages(
   walls: Wall[],
   style: FrontageStyle,
   fixtures: string[][],
   clear: (x: number, z: number) => boolean,
+  named: Neighborhood["shopTenants"] = [],
+  evidence: string[][] = [],
 ) {
   elevations(walls, style);
   // The atlas has four names per trade. Preserve the trade and change
   // only the name when the same sign would recur down the block.
   const tenants: Wall[][] = Array.from({ length: 16 }, () => []);
+  const diners: Wall[][] = Array.from({ length: 4 }, () => []);
+  // A restaurant point describes the tenant inside a roof, not its door.
+  // Resolve to one nearby exposed wall, preferring an established shop row.
+  const restaurants = new Map<Wall, Shop["outdoor"]>();
+  const byRoof = new Map<string, Wall[]>();
+  for (const [kind, id] of evidence) if (kind === "restaurant") byRoof.set(id, []);
+  for (const w of walls) {
+    if (
+      w.street &&
+      !w.base &&
+      !w.rear &&
+      !w.style?.draw &&
+      (w.style ?? style).courts &&
+      (w.kind === "shop" || w.kind === "brick" || w.kind === "glass") &&
+      w.top >= 3
+    )
+      byRoof.get(w.id)?.push(w);
+  }
+  for (const [kind, id, x, z, outdoor] of evidence) {
+    if (kind !== "restaurant") continue;
+    let best = 19,
+      match: Wall | undefined;
+    for (const w of byRoof.get(id)!) {
+      const [a, b] = w.a,
+        dx = w.b[0] - a,
+        dz = w.b[1] - b,
+        length = Math.hypot(dx, dz);
+      if (length < 2.85 || length > 23 || restaurants.has(w)) continue;
+      const u = a + dx / 2,
+        v = b + dz / 2;
+      const open = outdoor === "yes" && clear(u + (4 * dz) / length, v - (4 * dx) / length);
+      const score =
+        Math.hypot(u - Number(x), v - Number(z)) +
+        (w.kind === "shop" ? 0 : 3) +
+        (length < 4.5 ? 2 : 0) -
+        (open ? 3 : 0);
+      if (score < best && clear(u + dz / length, v - dx / length)) {
+        best = score;
+        match = w;
+      }
+    }
+    if (match) restaurants.set(match, outdoor === "yes" || outdoor === "no" ? outdoor : "-");
+  }
   const [, awnings, signs] = fixtures.find(([kind]) => kind === "retail") ?? [];
   for (const w of walls) {
     if (w.base || (!w.street && !w.rear)) continue;
@@ -115,7 +187,10 @@ export function planFrontages(
     if (w.rear || w.entry) w.tight = !fits(w.rear ? 1.5 : 4.45);
     if (
       w.rear ||
-      (w.kind !== "brick" && w.kind !== "shop" && !(w.kind === "commercial" && w.style?.apartment))
+      (!restaurants.has(w) &&
+        w.kind !== "brick" &&
+        w.kind !== "shop" &&
+        !(w.kind === "commercial" && w.style?.apartment))
     )
       continue;
     if (
@@ -130,6 +205,13 @@ export function planFrontages(
     // A parcel use alone cannot locate a storefront. Require a clear,
     // primary street frontage, leaving side walls and custom shops intact.
     const trade = w.identity?.trade;
+    const axis = w.style?.retailAxis;
+    const facing =
+      axis && w.kind === "brick" && (trade || w.style?.streetRetail)
+        ? retailSide(w.a, w.b, axis)
+        : undefined;
+    if (facing === false) continue;
+    const retail = facing && length >= 3.5;
     const store =
       trade &&
       w.kind === "brick" &&
@@ -139,24 +221,69 @@ export function planFrontages(
       !w.tight &&
       !w.store &&
       (trade === "retail" || (w.elevation?.count ?? 0) >= 3);
-    if ((!store && w.kind !== "shop") || length < 1.65 || w.top < 2.4) continue;
+    const outdoor = restaurants.get(w);
+    if ((!outdoor && !retail && !store && w.kind !== "shop") || length < 1.65 || w.top < 2.4)
+      continue;
     const id = w.id + ":" + w.a.join(",");
     const draw = (key: string) => seed(key + id) / 2 ** 32;
     const depth = 1.08 + 0.48 * draw("depth");
+    const independentEntry = !w.entry && (retail || outdoor ? fits(0.65) : length > 6 && fits(1.2));
+    const dining =
+      outdoor !== undefined ||
+      (length >= 6 &&
+        (w.entry || independentEntry) &&
+        draw("restaurant") < ((w.style ?? style).restaurantChance ?? 0));
+    const nearby = dining ? diners : tenants;
     let tenant = seed("tenant:" + id);
     for (let i = 0; i < 3; i++) {
-      if (!tenants[tenant % 16].some((other) => Math.hypot(other.a[0] - x, other.a[1] - z) < 36))
+      if (
+        !nearby[tenant % nearby.length].some(
+          (other) => Math.hypot(other.a[0] - x, other.a[1] - z) < (dining ? 24 : 36),
+        )
+      )
         break;
-      tenant += 4;
+      tenant += dining ? 1 : 4;
     }
-    tenants[tenant % 16].push(w);
+    nearby[tenant % nearby.length].push(w);
     w.shop = {
       tenant,
-      independentEntry: !w.entry && length > 6 && fits(1.2),
+      outdoor,
+      independentEntry,
+      format: retail && w.style?.counterPanels ? "counter" : dining ? "dining" : undefined,
       depth: length > 3 && draw("awning") < Number(awnings) && fits(depth + 0.3) ? depth : 0,
       blade: length > 6 && draw("blade") < Number(signs) && fits(1.5),
       striped: draw("stripe") < 0.26,
     };
+  }
+  for (const {
+    at: [x, z],
+    panel,
+    cafe,
+    canopy,
+    merchandise,
+  } of named) {
+    let nearest = 3,
+      match: Shop | undefined;
+    for (const w of walls) {
+      if (!w.shop) continue;
+      const d = Math.hypot((w.a[0] + w.b[0]) / 2 - x, (w.a[1] + w.b[1]) / 2 - z);
+      if (d < nearest) {
+        nearest = d;
+        match = w.shop;
+      }
+    }
+    if (match) {
+      if (!canopy) {
+        match.format = undefined;
+        match.outdoor = undefined;
+      }
+      match.merchandise = merchandise;
+      match.canopy = canopy;
+      match.panel = panel;
+      match.cafe = cafe;
+      match.depth = 0;
+      match.blade = false;
+    }
   }
 }
 
@@ -165,7 +292,7 @@ export function planFrontages(
 export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
   if (!signs) return;
   const fronts = walls
-    .filter((w) => w.kind === "commercial")
+    .filter((w) => w.kind === "commercial" || w.shop?.format === "counter")
     .map((w) => ({
       w,
       x: (w.a[0] + w.b[0]) / 2,
@@ -181,7 +308,7 @@ export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
       match: Wall | undefined;
     for (const f of fronts) {
       const distance = Math.hypot(f.x - x, f.z - z);
-      if (distance < best && f.w.panel === undefined) {
+      if (f.w.kind === "commercial" && distance < best && f.w.panel === undefined) {
         match = f.w;
         best = distance;
       }
@@ -192,7 +319,9 @@ export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
     }
   }
   for (const { w, x, z } of fronts) {
-    if (w.panel !== undefined || Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) < 5) continue;
+    const counters = w.shop?.format === "counter" && w.style?.counterPanels;
+    if (w.panel !== undefined || (!counters && Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) < 5))
+      continue;
     // Leave space for glazed lobbies along continuous podium storefronts.
     const spacing = w.style?.signSpacing;
     if (
@@ -201,7 +330,7 @@ export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
     )
       continue;
     const nearby = fronts.filter((f) => Math.hypot(f.x - x, f.z - z) < 32);
-    const options = signs.generic.filter((p) => !nearby.some((f) => f.w.panel === p));
+    const options = (counters || signs.generic).filter((p) => !nearby.some((f) => f.w.panel === p));
     if (options.length) {
       w.panel = options[seed("fascia:" + w.id + w.a.join()) % options.length];
       w.store = signs.designs?.[w.panel];

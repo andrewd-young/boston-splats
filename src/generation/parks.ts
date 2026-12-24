@@ -40,6 +40,8 @@ export function populateParks(
   access: Check,
   publicParks: MultiPolygon,
   allowTree: Check = () => true,
+  infill: MultiPolygon = [],
+  available: Check = () => false,
 ) {
   const key = (x: number, z: number) => Math.floor(x / 16) + "," + Math.floor(z / 16);
   const cells = new Map<string, Site[]>();
@@ -133,5 +135,43 @@ export function populateParks(
         next -= length;
       }
     }
+  }
+
+  // Sparse groups on ordinary open ground outside mapped parks. Sample
+  // the complete planting pad, keeping service aisles and narrow yards clear.
+  for (const polygon of infill) {
+    const xs = polygon[0].map((p) => p[0]),
+      zs = polygon[0].map((p) => p[1]);
+    const step = 14,
+      right = Math.max(...xs),
+      top = Math.max(...zs);
+    const eligible = (x: number, z: number) =>
+      available(x, z) && allowTree(x, z) && clear(x, z) && contains([polygon], x, z);
+    const first = Math.floor(Math.min(...zs) / step);
+    for (let i = Math.floor(Math.min(...xs) / step); i * step < right; i++)
+      for (let j = first; j * step < top; j++) {
+        const rand = random("grounds:" + i + "," + j);
+        const x = (i + 0.12 + 0.76 * rand()) * step,
+          z = (j + 0.12 + 0.76 * rand()) * step;
+        if (!eligible(x, z) || !room(x, z, true)) continue;
+        if (![-3, 0, 3].every((a) => [-3, 0, 3].every((b) => eligible(x + a, z + b)))) continue;
+        place({ kind: "tree", x, z, radius: 2.3 + rand() * 1.65 });
+        if (rand() < 0.52) continue;
+        const angle = rand() * 6.28;
+        for (let k = 0; k < 4; k++) {
+          const a = angle + k * 0.39,
+            r = 2.3 + rand() * 0.76;
+          const u = x + Math.cos(a) * r,
+            v = z + Math.sin(a) * r;
+          if (eligible(u, v))
+            place({
+              kind: k === 2 ? "tuft" : "shrub",
+              x: u,
+              z: v,
+              radius: 0.85 + rand() * 0.56,
+              angle: a,
+            });
+        }
+      }
   }
 }

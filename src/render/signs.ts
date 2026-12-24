@@ -4,10 +4,14 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 
 // The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
-const panelHeight = 20,
-  shopHeight = 24;
-const panelStart = 16 * shopHeight,
+const panelHeight = 17,
+  shopHeight = 384 / 20;
+const panelStart = 384,
   artStart = panelStart + 448;
+// Use the remaining space above the artwork for the last pair of signs.
+const lastRow = Math.floor((artStart - panelStart) / panelHeight) - 1;
+const rowHeight = (row: number) =>
+  row === lastRow ? artStart - panelStart - row * panelHeight : panelHeight;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -19,21 +23,34 @@ export function lettering(map: District) {
   ctx.scale(1, shopHeight / 64);
   shopLetters(ctx);
   ctx.restore();
-  if ((map.profile.panels?.length ?? 0) > 2 * Math.floor((artStart - panelStart) / panelHeight))
-    throw Error("Too many sign panels");
-  map.profile.panels?.forEach(([name, bg, ink, font], i) => {
+  if ((map.profile.panels?.length ?? 0) > 2 * (lastRow + 1)) throw Error("Too many sign panels");
+  map.profile.panels?.forEach(([name, bg, ink, font, lastInk], i) => {
+    const height = rowHeight(Math.floor(i / 2));
     ctx.save();
     ctx.translate((i % 2) * 256, panelStart + Math.floor(i / 2) * panelHeight);
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 256, panelHeight);
+    ctx.fillRect(0, 0, 256, height);
     ctx.fillStyle = ink;
     ctx.font = font ?? "bold 25px Arial";
-    ctx.translate(128, 1 + panelHeight / 2);
+    ctx.translate(128, 1 + height / 2);
     ctx.scale(
       (name.length === 1 ? 16 : 224) / Math.max(1, ctx.measureText(name).width),
-      panelHeight / 28,
+      height / 28,
     );
-    ctx.fillText(name, 0, 0);
+    if (lastInk) {
+      ctx.textAlign = "left";
+      const left = -ctx.measureText(name).width / 2;
+      const stem = name.slice(0, -1);
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = ink;
+      ctx.strokeText(stem, left, 0);
+      ctx.fillText(stem, left, 0);
+      ctx.fillStyle = ctx.strokeStyle = lastInk;
+      const end = left + ctx.measureText(stem).width;
+      ctx.strokeText(name.slice(-1), end, 0);
+      ctx.fillText(name.slice(-1), end, 0);
+    } else ctx.fillText(name, 0, 0);
     ctx.restore();
   });
   printArt(ctx);
@@ -166,9 +183,10 @@ const names = [
   "Ivy & Stem",
   "FORM STUDIO",
 ];
+const restaurants = ["BISTRO LUNE", "Via Oliva", "SALT & OYSTER", "Brasserie Rose"];
 function shopLetters(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = "white";
-  names.forEach((name, i) => {
+  [...names, ...restaurants].forEach((name, i) => {
     ctx.font = /[a-z]/.test(name)
       ? "italic 50px Georgia"
       : i % 3
@@ -178,12 +196,18 @@ function shopLetters(ctx: CanvasRenderingContext2D) {
   });
 }
 // Reuse the front quad of the fascia. Clamp outside the lettering in the shader.
-export function shopName(batch: Batch, start: number, tenant: number, length: number) {
+export function shopName(
+  batch: Batch,
+  start: number,
+  tenant: number,
+  length: number,
+  dining = false,
+) {
+  const row = dining ? names.length + (tenant % restaurants.length) : tenant % names.length;
   const span = length / Math.min(3.08, length - 0.46);
   for (let j = 0; j < 4; j++) {
     batch.courses[start + j * 3] = 0.5 + (j === 0 || j === 3 ? -0.5 : 0.5) * span;
-    batch.courses[start + j * 3 + 1] =
-      1 - (((tenant % names.length) + (j < 2 ? 0.98 : 0.02)) * shopHeight) / 4096;
+    batch.courses[start + j * 3 + 1] = 1 - ((row + (j < 2 ? 0.98 : 0.02)) * shopHeight) / 4096;
     batch.courses[start + j * 3 + 2] = finish.lettering;
   }
 }
@@ -196,7 +220,10 @@ export function panelUV(batch: Batch, row: number, vertical = false, monogram = 
     batch.courses[start + 3 * j] =
       (row % 2) * 0.5 + 0.25 + (k === 0 || k === 3 ? -1 : 1) * (monogram ? 12 / 512 : 126 / 512);
     batch.courses[start + 3 * j + 1] =
-      (4096 - panelStart - Math.floor(row / 2) * panelHeight - (k < 2 ? panelHeight - 1 : 1)) /
+      (4096 -
+        panelStart -
+        Math.floor(row / 2) * panelHeight -
+        (k < 2 ? rowHeight(Math.floor(row / 2)) - 1 : 1)) /
       atlasHeight;
   }
 }
@@ -210,6 +237,28 @@ function printArt(c: CanvasRenderingContext2D) {
       w = wide ? 256 : 128;
     c.save();
     c.translate(wide ? i * w : (i - 2) * w, artStart + (wide ? 0 : 88));
+    if (i === 3) {
+      // Two restaurant menus share one poster slot. The small type reduces
+      // to alternating courses and prices at sidewalk distance.
+      for (const offset of [0, 64]) {
+        c.fillStyle = offset ? "#f5edcf" : "#1c3431";
+        c.fillRect(offset, 0, 64, 104);
+        c.fillStyle = offset ? "#443026" : "#ffe4b2";
+        c.font = "bold 12px Georgia";
+        c.fillText(offset ? "MENU" : "Bistro", offset + 32, 14, 54);
+        for (let section = 0; section < 3; section++) {
+          const y = 25 + section * 25;
+          c.fillRect(offset + 7, y, 50, 1);
+          c.font = "bold 6px Georgia";
+          c.fillText(["STARTERS", "MAINS", "DESSERT"][section], offset + 32, y + 6);
+          c.font = "5px Georgia";
+          c.fillText(["Soup   9", "Risotto   24", "Sorbet   8"][section], offset + 32, y + 13);
+          c.fillText(["Salad   12", "Salmon   28", "Tart   10"][section], offset + 32, y + 19);
+        }
+      }
+      c.restore();
+      continue;
+    }
     c.fillStyle = palette[i % 4];
     c.fillRect(0, 0, w, wide ? 88 : 104);
     c.fillStyle = i % 2 ? "#faaf55" : "#d26843";
@@ -245,10 +294,16 @@ function printArt(c: CanvasRenderingContext2D) {
     c.restore();
   }
 }
-export function printUV(b: Batch, index: number) {
+// Slot 3 is the paired restaurant menu, never a retail poster.
+const posters = [2, 4, 5];
+export function retailPrint(seed: number) {
+  return posters[seed % posters.length];
+}
+
+export function printUV(b: Batch, index: number, lightMenu = false) {
   const wide = index < 2,
-    w = wide ? 256 : 128,
-    x = wide ? index * w : (index - 2) * w;
+    w = wide ? 256 : index === 3 ? 64 : 128,
+    x = wide ? index * w : (index - 2) * 128 + (index === 3 && lightMenu ? 64 : 0);
   const y = artStart + (wide ? 0 : 88),
     h = wide ? 88 : 104;
   for (let j = 0; j < 4; j++) {

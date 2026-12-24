@@ -138,7 +138,8 @@ export function deck(spans: Span[], x: number, z: number, previous?: number) {
     } else t = (u * nb[1] - v * nb[0]) / (dx * nb[1] - dz * nb[0]);
     if (t < -1e-7 || t > 1.0000001) continue;
     if (s.treads) t = Math.round(t * s.treads) / s.treads;
-    const y = start + t * (end - start);
+    // Floating docks use world elevations, independent of the submerged DEM.
+    const y = start + t * (end - start) - (s.dock ? grade(x, z) : 0);
     if (previous === undefined || Math.abs(y - previous) < 0.55) return y;
   }
 }

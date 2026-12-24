@@ -1,3 +1,4 @@
+import { shoreline } from "./shoreline.ts";
 import { contacts } from "./contacts.ts";
 import { pathStairs, type PathStair } from "./pathStairs.ts";
 import { housePlan } from "../buildings/decker.ts";
@@ -11,7 +12,7 @@ import { crossings, type Run } from "./crossings.ts";
 import { places } from "./places.ts";
 import { forecourts } from "./forecourt.ts";
 import { identifyBuildings } from "./identity.ts";
-import { planFrontages } from "./architecture.ts";
+import { assignSigns, planFrontages } from "./architecture.ts";
 import { streetGrid } from "./grid.ts";
 import { pathField } from "../terrain/path.ts";
 import { populateStreets } from "./streets.ts";
@@ -226,7 +227,13 @@ export function district(
       continue;
     }
     const v = args.map(Number);
-    if (kind === "screened" || kind === "span" || kind === "ramp" || kind === "dock") {
+    if (
+      kind === "screened" ||
+      kind === "span" ||
+      kind === "ramp" ||
+      kind === "dock" ||
+      kind === "landing"
+    ) {
       const [width, start, end, ...coords] = v,
         path = points(coords);
       const lengths = path.slice(1).map(([x, z], i) => Math.hypot(x - path[i][0], z - path[i][1]));
@@ -237,7 +244,8 @@ export function district(
         distance += d;
         const next = i === lengths.length - 1 ? end : start + ((end - start) * distance) / total;
         runs.push({
-          dock: kind === "dock",
+          dock: kind === "dock" || kind === "landing",
+          landing: kind === "landing",
           screened: kind === "screened",
           width,
           start: y,
@@ -312,13 +320,22 @@ export function district(
   const lines = profile.landmarks?.flatMap((l) => (l.transit ? [l.transit] : [])) ?? [];
   for (const line of lines) (layers.road ??= []).push(line.median);
   const turf: MultiPolygon = pitches.map((p) => [p.ring]);
+  for (const place of profile.landmarks ?? [])
+    if (place.rooftopField) turf.push([place.rooftopField]);
   const onTurf = surfaceTest(turf);
   for (const landmark of profile.landmarks ?? [])
     if (landmark.walkways) (layers.walkway ??= []).push(...landmark.walkways);
   const inventory = sidewalkInventory(rows(survey));
   (layers.cutroad ??= []).push(...inventory.cuts);
+  const shorePads: MultiPolygon = [];
+  const water = merge("basin").map((rings) =>
+    profile.waterfront?.reflective(rings)
+      ? rings.map((ring) => shoreline(ring, layers.walkBlocks ?? [], shorePads))
+      : rings,
+  );
+  (layers.path ??= []).push(...shorePads);
+  (layers.walkBlocks ??= []).push(...shorePads);
   const roads = merge("road"),
-    water = merge("basin"),
     paths = clip.difference(merge("path"), water, roads, turf),
     walkways = clip.difference(merge("walkway"), roads, water, turf),
     decks = merge("deck"),
@@ -327,7 +344,7 @@ export function district(
     parking = clip.difference(merge("lotPaving"), roads, water, paths, walkways, turf, decks),
     parks = clip.difference(merge("grass"), parking, paths, walkways, roads, water, decks, turf),
     // Formal lawns have deliberate tree rows and clear sightlines.
-    grass = [
+    lawns = [
       ...parks,
       ...clip.difference(
         [...merge("shore"), ...merge("lawn")],
@@ -343,6 +360,9 @@ export function district(
     ];
   const local = places(profile, roofs, walls, plazas);
   const supports = local.landmarks.filter((l) => l.support);
+  // Walkable roofs take precedence over the underlying solid building.
+  for (const { rooftopField, support } of supports)
+    if (rooftopField && support) indexStairs({ support }, rooftopField, 6);
   const cuts = local.landmarks.flatMap(
     (l) => l.excavations ?? (l.excavation ? [l.excavation] : []),
   );
@@ -371,11 +391,91 @@ export function district(
   for (const place of local.landmarks)
     for (const site of place.sites ?? []) sites.push({ ...site });
   const onParking = surfaceTest(parking);
-  const onGrass = surfaceTest(grass);
   const onPath = surfaceTest([...paths, ...walkways]);
   const inWater = surfaceTest(water);
   const onPlaza = surfaceTest(plazas);
   const onDeck = surfaceTest(decks);
+  const evidence = rows(details);
+  const clearGround = (x: number, z: number) =>
+    x >= bounds[0] &&
+    x <= bounds[2] &&
+    z >= bounds[1] &&
+    z <= bounds[3] &&
+    !blocked(x, z) &&
+    !onParking(x, z) &&
+    !onTurf(x, z) &&
+    !onRoad(x, z) &&
+    deck(spans, x, z) === undefined;
+  identifyBuildings(
+    local.facades,
+    identities ?? "",
+    evidence,
+    (x, z) => clearGround(x, z) && !inWater(x, z),
+  );
+  // Projecting bays can leave a rowhouse with only short wall fragments.
+  // A single door still fits the widest clear return beside the bay.
+  for (const w of entries.values()) {
+    if (
+      w.entry ||
+      !w.identity?.row ||
+      w.identity.use !== "home" ||
+      w.kind !== "brick" ||
+      length(w) > 4
+    )
+      continue;
+    const dx = w.b[0] - w.a[0],
+      dz = w.b[1] - w.a[1],
+      offset = 0.8 / length(w);
+    if (clearGround(w.a[0] + dx / 2 + dz * offset, w.a[1] + dz / 2 - dx * offset)) w.entry = true;
+  }
+  const doors = local.facades.flatMap(({ a, b, entryAt: t }) =>
+    t === undefined ? [] : [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]],
+  );
+  const buildingLabels: [string, number, number][] = [];
+  const names = new Set(profile.labels.map(([name]) => name.toLowerCase()));
+  for (const [name] of profile.destinations ?? []) names.add(name.toLowerCase());
+  for (const [kind, x, z, value] of evidence) {
+    if (kind !== "label") continue;
+    const name = decodeURIComponent(value);
+    if (
+      !names.has(name.toLowerCase()) &&
+      !profile.labels.some(([, a, b]) => Math.hypot(+x - a, +z - b) < 25)
+    ) {
+      buildingLabels.push([name, +x, +z]);
+      names.add(name.toLowerCase());
+    }
+  }
+  planFrontages(
+    local.facades,
+    profile.frontage,
+    fixtureRows,
+    (x, z) => clearGround(x, z) && !inWater(x, z),
+    profile.shopTenants,
+    evidence,
+  );
+  assignSigns(local.facades, profile.shopSigns);
+  // Inferred residential lawns can span the entire setback of a shop.
+  // Carry the pavement to the storefront only on a clear run to the curb.
+  const aprons: MultiPolygon = [];
+  for (const w of local.facades) {
+    if (!w.shop || !w.style?.retailAxis) continue;
+    const { a, b } = w;
+    const nx = (b[1] - a[1]) / length(w),
+      nz = (a[0] - b[0]) / length(w);
+    for (let d = 0.75; d <= 16; d += 0.5) {
+      const x = (a[0] + b[0]) / 2 + nx * d,
+        z = (a[1] + b[1]) / 2 + nz * d;
+      if (onRoad(x, z)) {
+        aprons.push([[a, b, [b[0] + nx * d, b[1] + nz * d], [a[0] + nx * d, a[1] + nz * d]]]);
+        break;
+      }
+      if (!clearGround(x, z) || inWater(x, z)) break;
+    }
+  }
+  const grass = aprons.length
+    ? clip.difference(lawns, clip.difference(aprons, publicParks))
+    : lawns;
+  const onGrass = surfaceTest(grass);
   const onSurface = (x: number, z: number) =>
     onRoad(x, z) || onPath(x, z) || inWater(x, z) || onParking(x, z);
   // Preserve inventory points off the walking surface. Inferred rows must
@@ -424,62 +524,7 @@ export function district(
     )
       sites.push({ kind: "tree", x, z, radius: Math.min(5, 2 + Number(d) * 0.11) });
   }
-  const evidence = rows(details);
   const vacant = inventoryTrees(sites, evidence);
-  const clearGround = (x: number, z: number) =>
-    x >= bounds[0] &&
-    x <= bounds[2] &&
-    z >= bounds[1] &&
-    z <= bounds[3] &&
-    !blocked(x, z) &&
-    !onParking(x, z) &&
-    !onTurf(x, z) &&
-    !onRoad(x, z) &&
-    deck(spans, x, z) === undefined;
-  identifyBuildings(
-    local.facades,
-    identities ?? "",
-    evidence,
-    (x, z) => clearGround(x, z) && !inWater(x, z),
-  );
-  // Projecting bays can leave a rowhouse with only short wall fragments.
-  // A single door still fits the widest clear return beside the bay.
-  for (const w of entries.values()) {
-    if (
-      w.entry ||
-      !w.identity?.row ||
-      w.identity.use !== "home" ||
-      w.kind !== "brick" ||
-      length(w) > 4
-    )
-      continue;
-    const dx = w.b[0] - w.a[0],
-      dz = w.b[1] - w.a[1],
-      offset = 0.8 / length(w);
-    if (clearGround(w.a[0] + dx / 2 + dz * offset, w.a[1] + dz / 2 - dx * offset)) w.entry = true;
-  }
-  const doors = local.facades.flatMap(({ a, b, entryAt: t }) =>
-    t === undefined ? [] : [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]],
-  );
-  const buildingLabels: [string, number, number][] = [];
-  const names = new Set(profile.labels.map(([name]) => name.toLowerCase()));
-  for (const [kind, x, z, value] of evidence) {
-    if (kind !== "label") continue;
-    const name = decodeURIComponent(value);
-    if (
-      !names.has(name.toLowerCase()) &&
-      !profile.labels.some(([, a, b]) => Math.hypot(+x - a, +z - b) < 25)
-    ) {
-      buildingLabels.push([name, +x, +z]);
-      names.add(name.toLowerCase());
-    }
-  }
-  planFrontages(
-    local.facades,
-    profile.frontage,
-    fixtureRows,
-    (x, z) => clearGround(x, z) && !inWater(x, z),
-  );
   const access = (x: number, z: number) =>
     clearGround(x, z) &&
     (onPath(x, z) || (onPlaza(x, z) && !onGrass(x, z) && !inWater(x, z) && !onDeck(x, z)));
@@ -511,7 +556,11 @@ export function district(
     onPath,
     fixtureRows,
   );
-  if (parks.length)
+  const publicGround = surfaceTest([...publicParks, ...parks]);
+  const soil = merge("yardSoil"),
+    litter = merge("litter");
+  const managed = surfaceTest([...soil, ...litter]);
+  if (parks.length || local.infill.length)
     populateParks(
       parks,
       sites,
@@ -519,6 +568,12 @@ export function district(
       access,
       publicParks,
       local.allowParkTree,
+      local.infill,
+      (x, z) =>
+        onGrass(x, z) &&
+        !publicGround(x, z) &&
+        !managed(x, z) &&
+        !supports.some((l) => l.support?.(x, z) !== undefined),
     );
   joinApproaches(spans, laneRuns, roadLevel);
   const crosswalks = planCrosswalks(profile, fixtureRows, { avenues, crosses }, onRoad);
@@ -614,6 +669,12 @@ export function district(
     ];
     indexObstacle([corner(a, -0.2), corner(b, -0.2), corner(b, 0.2), corner(a, 0.2)]);
   }
+  const rearClear = (x: number, z: number) =>
+    onGrass(x, z) && !blocked(x, z) && !contact(x, z, 0, 0.25);
+  for (const house of houses.values()) {
+    const deck = house.fitRear(rearClear);
+    if (deck) indexObstacle(deck);
+  }
   const terrain = relief(
     grass,
     sites,
@@ -622,8 +683,8 @@ export function district(
     water,
     profile.lawnCare,
     local.lawns,
-    merge("yardSoil"),
-    merge("litter"),
+    soil,
+    litter,
   );
   const pavement = pathField(trails);
   function floor(x: number, z: number, previous?: number) {

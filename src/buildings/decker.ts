@@ -124,6 +124,59 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   const accent = [0x344f55, 0x583831, 0x374456, 0x494536][hash % 4];
   const bottom = Math.min(...corners) - datum - 0.6;
   const stacked = porch === "enclosed" || porch === "open";
+  // Rear access uses an existing window bay. Reserve the entire projection
+  // once, after neighbouring foundations and yard fences have been indexed.
+  const bays = Math.max(1, Math.floor(width / 3.05));
+  const stain = seed("porch finish:" + id);
+  const painted = !home.weathered && stain % 10 < (home.updated ? 5 : 3);
+  const lumber = [0xc4af99, 0xad8d78, 0xbeb1a1, 0xa79786, 0xc3a381][(stain >>> 8) % 5];
+  const rearSeed = seed("rear porch:" + id);
+  const rearPoint = (u: number, d: number) => point(width - u, -depth - d);
+  type Balcony = {
+    bay: number;
+    left: number;
+    right: number;
+    reach: number;
+    first: number;
+    ring: Point[];
+  };
+  let balcony: Balcony | undefined;
+  function fitRear(clear: (x: number, z: number) => boolean) {
+    if (home.floors < 2 || rearSeed % 10 >= 7) return;
+    const preferred = Math.floor((bays - 1) / 2) + (bays % 2 === 0 ? rearSeed % 2 : 0);
+    // Try the opposite bay, then a narrower stack, before giving up a tight yard.
+    for (const compact of [false, true]) {
+      const reach = compact ? 1.48 : 1.75 + ((rearSeed >>> 8) % 4) * 0.15;
+      const half = Math.min(width / 2 - 0.22, compact ? 1.46 : 1.9 + ((rearSeed >>> 4) % 5) * 0.16);
+      if (half < 1.4) return;
+      candidate: for (let k = 0; k < bays; k++) {
+        const bay = (preferred + k) % bays;
+        const door = ((bay + 0.5) * width) / bays;
+        const center = Math.min(width - half - 0.22, Math.max(half + 0.22, door));
+        if (Math.abs(door - center) > half - 0.72) continue;
+        const left = center - half,
+          right = center + half;
+        let high = -Infinity;
+        for (let i = 0; i <= 10; i++)
+          for (let j = 0; j <= 5; j++) {
+            // The survey reserves a 48 cm strip at each foundation.
+            const [x, z] = rearPoint(left + (2 * half * i) / 10, 0.58 + (j * (reach - 0.34)) / 5);
+            if (!clear(x, z)) continue candidate;
+            high = Math.max(high, grade(x, z));
+          }
+        const first = high > datum - 0.35 ? 1 : 0;
+        if (home.floors - first < 2 || high > datum + first * storey - 0.45) continue;
+        const ring = [
+          rearPoint(left, 0),
+          rearPoint(right, 0),
+          rearPoint(right, reach),
+          rearPoint(left, reach),
+        ];
+        balcony = { bay, left, right, reach, first, ring };
+        return ring;
+      }
+    }
+  }
   function draw(batch: Batch, near: boolean, models?: Instances) {
     const { box, face, at, room } = frame(batch, a, b, false, datum);
     if (garden && !near) {
@@ -587,7 +640,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     // Join each surveyed return to its neighbours. Openings fit a single
     // plane, so their sills cannot bridge an inside corner.
     let service = false;
-    function elevation(start: Point, end: Point) {
+    function elevation(start: Point, end: Point, rear = false) {
       const f = frame(batch, start, end, false, datum);
       const w = f.length;
       if (!near) {
@@ -603,6 +656,15 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         const u = (i + 0.5) * spacing;
         const paired = spacing > 3.45 && (style + i) % 3 === 0;
         for (let j = 0; j < home.floors; j++) {
+          if (rear && balcony && i === balcony.bay && j >= balcony.first) {
+            if (!near) {
+              const y = j * storey;
+              f.face(u - 0.57, u + 0.57, y, y + 2.26, 0.02, trim, finish.paintedWood);
+              f.face(u - 0.47, u + 0.47, y, y + 2.16, 0.04, accent);
+              f.room(u - 0.37, u + 0.37, y + 0.97, y + 2.04, 0.05, 0x485660, hash + j, "home");
+            }
+            continue;
+          }
           if (paired)
             for (const offset of [-0.54, 0.54]) windowAt(f, u + offset, j * storey, 0, 0.85);
           else windowAt(f, u, j * storey, 0, Math.min(0.98, w - 0.38), shutters && spacing > 2.5);
@@ -647,7 +709,72 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       }
     }
     service = false;
-    elevation(point(width, -depth), point(0, -depth));
+    elevation(point(width, -depth), point(0, -depth), true);
+    // The scan has nine boards across two metres. Run the grain along
+    // each member and stagger the cuts so adjacent pickets age differently.
+    function member(
+      drawBox: typeof box,
+      l: number,
+      r: number,
+      lo: number,
+      hi: number,
+      back: number,
+      front: number,
+      deck = false,
+    ) {
+      const rear = drawBox !== box;
+      if ((painted && !deck) || (!rear && porch !== "open"))
+        return drawBox(l, r, lo, hi, back, front, trim, finish.paintedWood);
+      const first = batch.courses.length;
+      drawBox(l, r, lo, hi, back, front, lumber, finish.wood);
+      const vertical = hi - lo > Math.max(r - l, front - back);
+      const lateral = r - l > front - back;
+      const cut = Math.round(37 * l + 53 * back + 11 * lo) + (stain % 997);
+      const offset = (((cut % 9) + 0.5) * 2) / 9;
+      for (let k = first; k < batch.courses.length; k += 3) {
+        const x = batch.positions[k] - a[0],
+          z = -batch.positions[k + 2] - a[1];
+        const along = x * dx + z * dz,
+          out = x * dz - z * dx;
+        const u = rear ? width - along : along,
+          v = rear ? -depth - out : out,
+          h = batch.positions[k + 1] - datum;
+        const across = vertical ? u - l + v - back : lateral ? h - lo + v - back : h - lo + u - l;
+        batch.courses[k] = offset + (deck ? across : across * 0.53 - 0.07);
+        batch.courses[k + 1] = (vertical ? h : lateral ? u : v) + (cut % 17) * 0.317;
+        batch.courses[k + 2] = finish.timber;
+      }
+    }
+    if (balcony) {
+      const rear = frame(batch, point(width, -depth), point(0, -depth), false, datum);
+      const { left: a, right: b, reach, first } = balcony;
+      const d = reach - 0.09;
+      if (!near) {
+        rear.box(a - 0.06, b + 0.06, eave - 0.18, eave, 0, reach + 0.1, slate, finish.metal);
+        for (const u of [a + 0.09, b - 0.09]) {
+          const base = grade(...rearPoint(u, d)) - datum;
+          member(rear.box, u - 0.075, u + 0.075, base - 0.1, eave - 0.15, d - 0.075, d + 0.075);
+        }
+      }
+      for (let j = first; j < home.floors; j++) {
+        const y = j * storey;
+        if (!near) member(rear.box, a, b, y - 0.2, y, 0, reach, true);
+        const bar = (l: number, r: number, back: number, front: number, h: number, t: number) =>
+          member(rear.box, l, r, y + h, y + t, back, front);
+        if (!near)
+          for (const h of [0.1, 0.98]) {
+            bar(a, b, d - 0.05, d + 0.05, h, h + 0.085);
+            for (const u of [a + 0.09, b - 0.09]) bar(u - 0.05, u + 0.05, 0, d, h, h + 0.085);
+          }
+        if (near) {
+          for (let u = a + 0.25; u < b - 0.16; u += 0.16)
+            bar(u - 0.025, u + 0.025, d - 0.025, d + 0.025, 0.18, 0.98);
+          for (const u of [a + 0.09, b - 0.09])
+            for (let v = 0.12; v < d - 0.1; v += 0.16)
+              bar(u - 0.025, u + 0.025, v - 0.025, v + 0.025, 0.18, 0.98);
+        }
+      }
+    }
     for (let j = 0; j < home.floors; j++) {
       const y = j * storey;
       if (!stacked && j) {
@@ -688,16 +815,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           finish.paintedWood,
         );
         for (const u of [l + 0.12, r - 0.12])
-          box(
-            u - 0.096,
-            u + 0.096,
-            y,
-            y + storey - 0.25,
-            landing - 0.21,
-            landing - 0.02,
-            trim,
-            finish.paintedWood,
-          );
+          member(box, u - 0.096, u + 0.096, y, y + storey - 0.25, landing - 0.21, landing - 0.02);
         if (paired) {
           const y = storey - 0.05;
           for (const side of [-1, 1]) {
@@ -786,65 +904,28 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
               [door + 0.82, r],
             ]) {
           for (const h of [0.12, 0.92])
-            box(
-              u,
-              v,
-              y + h,
-              y + h + 0.084,
-              landing - 0.16,
-              landing - 0.035,
-              trim,
-              finish.paintedWood,
-            );
+            member(box, u, v, y + h, y + h + 0.084, landing - 0.16, landing - 0.035);
           for (let s = u + 0.09; s < v; s += 0.145)
-            box(
-              s - 0.022,
-              s + 0.022,
-              y + 0.16,
-              y + 0.94,
-              landing - 0.12,
-              landing - 0.075,
-              trim,
-              finish.paintedWood,
-            );
+            member(box, s - 0.022, s + 0.022, y + 0.16, y + 0.94, landing - 0.12, landing - 0.075);
         }
         for (const u of [l + 0.12, r - 0.12]) {
           for (const h of [0, storey - 0.4])
-            box(
-              u - 0.145,
-              u + 0.145,
-              y + h,
-              y + h + 0.14,
-              landing - 0.26,
-              landing + 0.025,
-              trim,
-              finish.paintedWood,
-            );
+            member(box, u - 0.145, u + 0.145, y + h, y + h + 0.14, landing - 0.26, landing + 0.025);
           for (let d = wall + 0.11; d < landing - 0.19; d += 0.15)
-            box(
-              u - 0.02,
-              u + 0.02,
-              y + 0.16,
-              y + 0.95,
-              d - 0.018,
-              d + 0.018,
-              trim,
-              finish.paintedWood,
-            );
+            member(box, u - 0.02, u + 0.02, y + 0.16, y + 0.95, d - 0.018, d + 0.018);
           for (const h of [0.13, 0.94])
-            box(
-              u - 0.04,
-              u + 0.04,
-              y + h,
-              y + h + 0.08,
-              wall,
-              landing - 0.15,
-              trim,
-              finish.paintedWood,
-            );
+            member(box, u - 0.04, u + 0.04, y + h, y + h + 0.08, wall, landing - 0.15);
         }
       }
     }
   }
-  return { draw, support, footprint };
+  return {
+    draw,
+    support,
+    footprint,
+    fitRear,
+    get balcony() {
+      return balcony;
+    },
+  };
 }

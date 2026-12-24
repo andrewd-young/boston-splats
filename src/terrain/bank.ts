@@ -18,6 +18,7 @@ export function bank(
   detail: Detail,
   density: (x: number, z: number) => number,
   fringe: Site[],
+  reserved: (x: number, z: number) => boolean = () => false,
 ) {
   const nodes: Point[] = [];
   for (let i = 1; i < ring.length; i++) {
@@ -37,7 +38,7 @@ export function bank(
       (0.82 +
         0.35 * Math.sin(x * 0.29 + z * 0.39) +
         0.17 * Math.cos(z * 0.98 - x * 0.56) +
-        random("bank:" + x + "," + z)() * 0.38) *
+        0.38 * noise(x * 0.77, z * 0.77)) *
       (0.76 + grade(x, z) - level);
     return {
       x,
@@ -50,6 +51,7 @@ export function bank(
     };
   });
   const tint = new Color();
+  const first = batch.positions.length / 3;
   for (const [i, a] of sections.entries()) {
     const b = sections[(i + 1) % sections.length];
     function point(t: number, d: number) {
@@ -65,20 +67,20 @@ export function bank(
     }
     // A broken shelf between the surveyed crest and the submerged toe.
     // Share section heights and moss patches even across detail tile seams.
-    const base = batch.positions.length / 3;
-    for (let t = 0; t <= 1; t++) {
-      const section = t ? b : a;
-      batch.vertex(point(t, 0), dry, 0, 0, finish.granite);
-      batch.vertex(
-        point(t, section.lip),
-        tint.copy(dry).lerp(moss, section.growth).multiplyScalar(0.76),
-        0,
-        0,
-        finish.granite,
-      );
-      batch.vertex(point(t, 1), wet, 0, 0, finish.granite);
-    }
-    for (let j = base; j < base + 2; j++) batch.indices.push(j, j + 3, j + 4, j, j + 4, j + 1);
+    // Index both neighbouring spans into one profile for continuous shading.
+    const base = first + i * 3;
+    const next = first + ((i + 1) % sections.length) * 3;
+    batch.vertex(point(0, 0), dry, 0, 0, finish.granite);
+    batch.vertex(
+      point(0, a.lip),
+      tint.copy(dry).lerp(moss, a.growth).multiplyScalar(0.76),
+      0,
+      0,
+      finish.granite,
+    );
+    batch.vertex(point(0, 1), wet, 0, 0, finish.granite);
+    for (let k = 0; k < 2; k++)
+      batch.indices.push(base + k, next + k, next + k + 1, base + k, next + k + 1, base + k + 1);
     // Let planted ground spill over the lip in drifts, leaving hard quays
     // and exposed reaches open. Use the same slope as the stones.
     if (a.growth > 0.55 && density(a.x - a.dx * 0.48, a.z - a.dz * 0.48) > 0.04) {
@@ -86,7 +88,7 @@ export function bank(
       const count = a.growth > 0.74 ? 4 : 2;
       for (let j = 0; j < count; j++) {
         const [x, y, z] = point((j + scatter()) / count, 0.31 + 0.47 * scatter());
-        if (y < level - 0.1) continue;
+        if (y < level - 0.1 || reserved(x, -z)) continue;
         fringe.push({
           kind: scatter() < 0.42 ? "reeds" : "sedge",
           x,
@@ -106,6 +108,7 @@ export function bank(
         const t = (j + rand()) / n;
         const d = j % 4 === 0 ? 0.72 + 0.24 * rand() : rand() * 0.82;
         const [x, y, z] = point(t, d);
+        if (reserved(x, -z)) continue;
         const size = 0.09 + (0.42 + 0.18 * a.growth) * rand() ** 1.38;
         const rise = size * (0.19 + rand() * 0.36);
         const color = rock

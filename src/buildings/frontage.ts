@@ -1,7 +1,8 @@
 import type { Elevation } from "../generation/architecture.ts";
-import { printUV, plaque } from "../render/signs.ts";
+import { retailPrint, printUV, plaque } from "../render/signs.ts";
 import { mansard, lintel, fanlight } from "./rowhouse.ts";
 import { commercial } from "./commercial.ts";
+import { patio } from "./patio.ts";
 import { court, railing } from "./court.ts";
 import { baysFor, floorCount, highSteps, rise, steps } from "../generation/forecourt.ts";
 import { oriel } from "./oriel.ts";
@@ -268,6 +269,7 @@ export function frontage(
     }
     // Courses return along the full street wall, including narrow end bays.
     for (const y of [height - 0.22, top - 1.05]) {
+      if (w.shop && y < height) continue;
       if (near) box(0, length, y, y + 0.19, 0, 0.18, coping, finish.stone);
       else face(0, length, y, y + 0.19, 0.18, coping, finish.stone);
     }
@@ -277,7 +279,7 @@ export function frontage(
     if (kind === "commercial") {
       box(0, length, height - 0.1, height + 0.14, 0, 0.44, coping, finish.stone);
       box(0.15, length - 0.15, height - 0.35, height - 0.19, 0.19, 1.04, 0x633629, finish.metal);
-    } else if (entry >= 0) {
+    } else if (entry >= 0 && !w.shop) {
       const u = (entry + 0.5) * width;
       const half = Math.min(1.32, width * 0.45);
       for (const s of [-1, 1]) {
@@ -305,6 +307,10 @@ export function frontage(
   const raised = w.courts?.some((c) => c.kind === "stoop");
   for (const c of w.courts ?? []) {
     if (c.kind === "stoop" || c.kind === "display") continue;
+    if (c.kind === "patio") {
+      patio(batch, f, w, c, near);
+      continue;
+    }
     if (near) {
       court(f, w, c, near, style.planting);
       if (w.shop && c.kind === "bed" && tenant % 3 === 1 && c.r - c.l > 2) {
@@ -314,14 +320,15 @@ export function frontage(
           box(u, u + 0.04, 0, 1.32, d - 0.06, d + 0.02, iron, finish.metal);
         box(x - 0.36, x + 0.36, 0.39, 1.39, d - 0.08, d + 0.04, 0x563422, finish.wood);
         face(x - 0.31, x + 0.31, 0.45, 1.33, d + 0.05, 0xffffff, 14);
-        printUV(batch, 2 + (w.shop.tenant % 4));
+        printUV(batch, w.shop.format === "dining" ? 3 : retailPrint(w.shop.tenant));
       }
     } else if (c.kind === "stairs")
       box(c.l, c.r, -0.97, -0.025, c.back, c.front, 0x6f5b4e, finish.granite);
     else box(c.l, c.r, 0, 0.62, c.back, c.front, 0x475027);
   }
   const retail = kind === "commercial";
-  if (retail) commercial(batch, f, tenant, height, w, !!near, panes);
+  if (retail || w.shop?.format === "counter")
+    commercial(batch, f, tenant, height, w, !!near, panes);
   else if (w.shop) {
     if (near) face(0, length, Math.min(3.25, height - 0.55), height, 0, wall, material);
     shopfront(

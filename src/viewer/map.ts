@@ -16,7 +16,11 @@ export function streetMap(
     labels,
     name,
   } = map.profile;
-  const closeLabels = [...labels, ...(map.buildingLabels ?? [])];
+  const closeLabels = [
+    ...labels,
+    ...(map.profile.destinations ?? []),
+    ...(map.buildingLabels ?? []),
+  ];
   const width = east - west,
     height = south - north;
   const dialog = document.querySelector("dialog")!,
@@ -163,6 +167,8 @@ export function streetMap(
     for (const place of map.profile.landmarks ?? [])
       if (place.excavation) polygon(place.excavation, "#918d85");
     for (const lot of map.roofs) polygon([lot.ring], map.replaced(lot) ? "#8395aa" : "#c4ccd6");
+    for (const place of map.profile.landmarks ?? [])
+      if (place.rooftopField) polygon([place.rooftopField], "#74ae7a");
     for (const { a, b, width } of map.spans) {
       ctx.beginPath();
       ctx.moveTo(a[1], a[0]);

@@ -2,9 +2,16 @@
 span 10.8 0 7 -536 -952 -625 -952
 span 10.8 7 7 -625 -952 -1210 -952
 span 10.8 7 0 -1210 -952 -1300 -952
-dock 2.2 0.16 0.16 -686 -176 -724 -176
-dock 2.2 0.16 0.16 -694 152 -732 152
-dock 2.2 0.16 0.16 -666 -490 -704 -490
+# Granite landing, gangway and float. Elevations are absolute world metres.
+landing 3.7 -0.12 -0.11 -686 -176 -688 -176
+dock 1.65 -0.11 -0.08 -688 -176 -694 -176
+dock 4.5 -0.08 -0.08 -698.5 -190 -698.5 -162
+landing 3.5 0.06 0.02 -691 152 -694 152
+dock 1.55 0.02 -0.08 -694 152 -701 152
+dock 4 -0.08 -0.08 -705 139 -705 165
+landing 3.1 -0.10 -0.10 -659.2 -482.8 -661.6 -484.6
+dock 1.4 -0.10 -0.08 -661.6 -484.6 -671.2 -491.8
+dock 4 -0.08 -0.08 -667.2 -503.8 -681.6 -484.6
 # scatter x0 z0 x1 z1 cell spacing and understory probability
 grove -940 -1320 -580 640 12.5 0.32
 # Shrub groups beside the switchback and the bank path

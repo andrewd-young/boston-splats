@@ -14,12 +14,13 @@ export function display(
   l: number,
   r: number,
   top: number,
+  merchandise?: "books" | "records",
 ) {
   const { at, box, face } = f;
   const rand = random("display:" + tenant + ":" + bay);
   const mid = (l + r) / 2,
     width = r - l,
-    trade = tenant % 4;
+    trade = merchandise === "books" ? 0 : tenant % 4;
   const pick = () => glazes[Math.floor(rand() * glazes.length)];
   const surface = finish.display;
   const hanging = top - 0.16 - rand() * 0.22;
@@ -38,7 +39,47 @@ export function display(
       }
     }
   }
-  if (rand() < 0.22 || top < 1.85) return;
+  if (merchandise === "records") {
+    const inks = [0x326874, 0xe1ad56, 0x922f44, 0xf3dfb9, 0x1b202a, 0xba5332];
+    function disk(x: number, y: number, radius: number, d: number, color: number) {
+      const pt = (k: number) =>
+        at(x + radius * Math.cos((k * Math.PI) / 12), y + radius * Math.sin((k * Math.PI) / 12), d);
+      for (let k = 0; k < 24; k += 2)
+        batch.quad(pt(k), pt(k + 1), pt(k + 2), at(x, y, d), color, surface);
+    }
+    for (let row = 0; row < 3; row++) {
+      const y = 0.46 + row * 0.5;
+      box(l, r, y - 0.06, y, -0.66, -0.2, 0x242424, finish.metal);
+      for (let x = l + 0.28; x < r - 0.22; x += 0.51) {
+        const ink = Math.floor(rand() * inks.length);
+        face(x - 0.2, x + 0.2, y, y + 0.41, -0.25, inks[ink], surface);
+        disk(
+          x + 0.1 * rand() - 0.05,
+          y + 0.22,
+          0.07 + rand() * 0.054,
+          -0.245,
+          inks[(ink + 2) % inks.length],
+        );
+        for (let k = 0; k < 3; k++)
+          face(
+            x - 0.18,
+            x - 0.09 + rand() * 0.22,
+            y + 0.018 * k + 0.02,
+            y + 0.018 * k + 0.03,
+            -0.24,
+            0xede1cc,
+            surface,
+          );
+      }
+    }
+    for (const x of [mid - 0.73, mid + 0.73]) {
+      disk(x, 1.41, 0.27, -0.17, 0x141316);
+      disk(x, 1.41, 0.085, -0.16, 0xe34132);
+      disk(x, 1.41, 0.012, -0.15, brass);
+    }
+    return;
+  }
+  if ((rand() < 0.22 && !merchandise) || top < 1.85) return;
   if (trade === 0 || trade === 3) {
     const x = mid + width * (rand() - 0.5) * 0.36;
     box(x - 0.009, x + 0.009, hanging, top, -0.34, -0.32, brass, finish.metal);

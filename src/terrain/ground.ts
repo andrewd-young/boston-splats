@@ -133,10 +133,23 @@ export function ground(map: District, plan: PavingPlan = planPaving(map)) {
       });
     }
   const fringe: Site[] = [];
+  const landings = spans.filter((s) => s.dock);
+  function reserved(x: number, z: number) {
+    for (const { a, b, width, length } of landings) {
+      const u = x - a[0],
+        v = z - a[1],
+        dx = (b[0] - a[0]) / length,
+        dz = (b[1] - a[1]) / length;
+      const along = u * dx + v * dz;
+      if (along >= -0.8 && along <= length + 0.8 && Math.abs(u * dz - v * dx) < width + 0.65)
+        return true;
+    }
+    return false;
+  }
   for (const rings of water)
     for (const ring of rings) {
       if (profile.waterfront && reflectiveWater.includes(rings)) {
-        bank(batch, ring, profile.waterfront.level, detail, terrain.density, fringe);
+        bank(batch, ring, profile.waterfront.level, detail, terrain.density, fringe, reserved);
         continue;
       }
       for (let i = 1; i < ring.length; i++) {

@@ -29,6 +29,11 @@ export type StoreDesign = {
 };
 export type FrontageStyle = {
   levelFloors?: boolean;
+  counterPanels?: number[];
+  patioStyle?: "brasserie" | "terrace";
+  restaurantChance?: number;
+  retailAxis?: Point[];
+  streetRetail?: boolean;
   draw?: FrontageBuilder;
   planting?: { hedgeChance: number; spireChance: number };
   lanternChance?: number;
@@ -102,6 +107,7 @@ export type Landmark = {
   };
   transit?: { color: string; a: Point; b: Point; stop: Point; cut: Polygon; median: Polygon };
   // Height above grade, null blocks passage, undefined leaves ground unchanged.
+  rooftopField?: Point[];
   overhead?: LocationTest;
   support?: (x: number, z: number, previous?: number) => number | null | undefined;
 };
@@ -110,6 +116,7 @@ export type Section = {
   area: MultiPolygon | { plazaAt: Point } | { ids: string[] };
   wholeBuildings?: boolean;
   paving?: "brick" | "concrete" | "pavers";
+  lawnInfill?: boolean;
   parkTrees?: boolean;
   treeMix?: TreeMix;
   lawnCare?: number;
@@ -134,13 +141,21 @@ export type Neighborhood = {
   extent: Bounds;
   labels: [name: string, x: number, z: number, kind?: "water"][];
   frontage: FrontageStyle;
+  destinations?: [name: string, x: number, z: number, approach?: Point][];
+  shopTenants?: {
+    at: Point;
+    panel: number;
+    cafe?: boolean;
+    merchandise?: "books" | "records";
+    canopy?: "awning" | "valance" | "marquee";
+  }[];
   shopSigns?: {
     generic: number[];
     designs?: Record<number, StoreDesign>;
     addresses: { at: Point; panel: number; design?: StoreDesign }[];
   };
   stairSigns?: Record<string, number>;
-  panels?: [text: string, background: string, ink: string, font?: string][];
+  panels?: [text: string, background: string, ink: string, font?: string, lastInk?: string][];
   crosswalks?: [Point, Point][];
   sections?: Section[];
   landmarks?: Landmark[];

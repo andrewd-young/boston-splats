@@ -356,3 +356,56 @@ test("shop transoms stop at the jamb without coplanar overlap", () => {
     for (const rail of rails) assert.ok(posts.some((post) => post.right === rail.left));
   }
 });
+
+test("restaurant points bind to their own street frontage and respect outdoor seating tags", () => {
+  const rules = { ...garden, patioStyle: "terrace" as const };
+  const restaurant = (outdoor: string) => {
+    const facade = store(),
+      rear = { ...store(), rear: true };
+    planFrontages(
+      [rear, facade],
+      rules,
+      fixtures,
+      () => true,
+      [],
+      [["restaurant", "block-1", "2", "-3", outdoor, "123"]],
+    );
+    assert.ok(!rear.shop);
+    assert.equal(facade.shop?.format, "dining");
+    return facade;
+  };
+  const closed = restaurant("no");
+  forecourts([closed], [], rules, () => true);
+  assert.ok(!closed.courts?.some((c) => c.kind === "patio"));
+  const cafe = restaurant("yes");
+  const plan = forecourts([cafe], [], rules, () => true);
+  const terrace = cafe.courts!.find((c) => c.style === "terrace")!;
+  const stairs = cafe.courts!.find((c) => c.kind === "stairs")!;
+  assert.equal(plan.holes.length, 2);
+  assert.ok(terrace.r < stairs.l);
+  assert.equal(plan.level(5, -7 + (terrace.l + terrace.r) / 2), undefined);
+  assert.equal(plan.level(5 + terrace.front, -7 + (terrace.l + terrace.r) / 2), 0);
+  const tight = restaurant("yes");
+  forecourts([tight], [], rules, (x) => x < 7.6);
+  assert.ok(!tight.courts?.some((c) => c.kind === "patio"));
+});
+
+test("narrow dining returns turn their tables and keep the entrance and through walk clear", () => {
+  const cafe = store();
+  cafe.b = [4, -3.8];
+  planFrontages(
+    [cafe],
+    garden,
+    fixtures,
+    () => true,
+    [],
+    [["restaurant", cafe.id, "3", "-5", "yes", "124"]],
+  );
+  const plan = forecourts([cafe], [], garden, (x) => x <= 8.6);
+  const patio = cafe.courts!.find((c) => c.kind === "patio")!;
+  assert.equal(patio.style, "cafe");
+  assert.equal(patio.front, 2.52);
+  assert.equal(plan.level(5, -4.6), 0);
+  assert.equal(plan.level(7, -6.2), 0);
+  assert.equal(plan.level(5, -6.2), undefined);
+});

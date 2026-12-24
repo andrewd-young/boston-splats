@@ -26,6 +26,7 @@ const layers = [
   "concrete_pavement",
   "forest_leaves_03",
   "ScatteredLeaves009",
+  "hessian_230",
 ];
 
 // Allocate all mip levels once. The CPU only needs the current slice.

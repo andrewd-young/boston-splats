@@ -153,21 +153,25 @@ export function relief(
   for (const polygon of soil) fill(polygon, worn);
   for (const polygon of litter) fill(polygon, wooded);
   // Soften the relief to zero near fixed surfaces and furniture.
-  function clear(x: number, z: number, r: number) {
+  function clear(x: number, z: number, r: number, bare = false) {
     const a = Math.round((x - left) / cell),
       b = Math.round((z - lo) / cell);
     for (let j = Math.max(0, b - r); j <= Math.min(height - 1, b + r); j++)
-      for (let i = Math.max(0, a - r); i <= Math.min(width - 1, a + r); i++)
-        distance[index(i, j)] = 0;
+      for (let i = Math.max(0, a - r); i <= Math.min(width - 1, a + r); i++) {
+        const k = index(i, j);
+        distance[k] = 0;
+        if (bare) cover[k] = 0;
+      }
   }
   for (const site of sites) if (!site.lawn && site.kind !== "reeds") clear(site.x, site.z, 1);
-  for (const { a, b, width } of spans) {
+  for (const { a, b, width, dock } of spans) {
     const n = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]));
     for (let i = 0; i <= n; i++)
       clear(
         a[0] + ((b[0] - a[0]) * i) / n,
         a[1] + ((b[1] - a[1]) * i) / n,
         Math.ceil(width / cell),
+        dock,
       );
   }
   // Sweep whole pages in geographic order. Read neighbours across page

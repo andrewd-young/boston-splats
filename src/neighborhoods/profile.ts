@@ -1,3 +1,5 @@
+import { newbury } from "./back-bay/newbury.ts";
+import { coffee } from "./coffee.ts";
 import { streetRoute } from "./mission-hill/huntington.ts";
 import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
 import clip from "polygon-clipping";
@@ -27,6 +29,9 @@ const coverage = clip.union(
     ],
   ],
 );
+const coffeePanel = fenway.panels!.length + hill.panels!.length;
+const { shops, labels, directories } = coffee(coffeePanel);
+const street = newbury(coffeePanel + 2);
 export const profile: Neighborhood = {
   name: "Boston Unbuilt",
   homes,
@@ -47,16 +52,36 @@ export const profile: Neighborhood = {
   },
   frontage: bay.frontage,
   labels: [...bay.labels, ...fenway.labels, ...hill.labels],
-  landmarks: [...(bay.landmarks ?? []), ...fenway.landmarks, ...hill.landmarks!],
+  landmarks: [...(bay.landmarks ?? []), ...fenway.landmarks, ...hill.landmarks!, ...directories],
   sections: [
     ...(bay.sections ?? []),
     { id: "east-fenway", area: fenway.area, lawnCare: fenway.lawnCare, defaults: fenway.frontage },
     ...fenway.sections,
-    { id: "mission-hill", area: hill.area, defaults: hill.frontage },
+    { id: "mission-hill", area: hill.area, lawnInfill: true, defaults: hill.frontage },
     ...hill.sections!,
   ],
-  panels: [...fenway.panels!, ...hill.panels!],
-  shopSigns: fenway.shopSigns,
+  panels: [
+    ...fenway.panels!,
+    ...hill.panels!,
+    [
+      "DUNKIN’",
+      "#fff7ec",
+      "#ff6900",
+      "900 25px Arial Rounded MT Bold, Arial, sans-serif",
+      "#ef197b",
+    ],
+    ["S H I L L M A N   H A L L", "#24262a", "#fff7e7", "bold 21px Arial"],
+    ...street.panels,
+  ],
+  destinations: [...labels, ...street.labels],
+  shopTenants: [...shops, ...street.shops],
+  shopSigns: {
+    ...fenway.shopSigns!,
+    addresses: [
+      ...fenway.shopSigns!.addresses,
+      { at: [24.6, -964.5], panel: coffeePanel, design: { form: "cafe" } },
+    ],
+  },
   crosswalks: [...(bay.crosswalks ?? []), ...fenway.crosswalks],
   transitSigns: {
     rail: "Green Line   E",

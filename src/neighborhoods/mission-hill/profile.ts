@@ -1,3 +1,4 @@
+import { sweeney } from "./sweeney.ts";
 import { playground, outfield } from "./playground.ts";
 import { basilica } from "./basilica.ts";
 import { fitzgerald, summit } from "./fitzgerald.ts";
@@ -44,8 +45,23 @@ const stops: [string, [number, number], [number, number][]][] = [
 export const profile: LocalProfile = {
   name: "Mission Hill",
   area: [[walk]],
-  frontage: { ...fenway.frontage, courts: undefined, levelFloors: true },
+  frontage: {
+    ...fenway.frontage,
+    courts: undefined,
+    levelFloors: true,
+    counterPanels: [0, 2, 3, 4, 5, 8, 9, 25, 27, 28, 29, 31],
+    retailAxis: [
+      [855, -2742],
+      [922, -2670],
+      [1088, -2508],
+      [1166, -2426],
+      [1246, -2330],
+      [1290, -2264],
+      [1348, -2165],
+    ],
+  },
   labels: [
+    [sweeney.name, ...sweeney.anchor],
     ["McLaughlin Playground", 1492, -2820],
     ["Fitzgerald Park", 1074, -2704],
     ["Mission Church", 1098, -2468],
@@ -70,6 +86,11 @@ export const profile: LocalProfile = {
   ],
   sections: [
     summit,
+    {
+      id: "tremont-retail",
+      area: { ids: ["B029964", "B032570", "B030559", "B030560", "B030842", "B030518"] },
+      frontage: { streetRetail: true },
+    },
     outfield,
     {
       id: "brigham-hospital",
@@ -109,6 +130,7 @@ export const profile: LocalProfile = {
     },
   ],
   landmarks: [
+    sweeney,
     circle,
     basilica,
     playground,

@@ -87,7 +87,7 @@ uniform sampler2DArray earth,earthNR;
 const float tar=0., grass=1., sand=2., loam=3.;
 const float paleClay=4., redClay=5., wornClay=6., brickWalk=7., castStone=8.;
 const float aggregate=9., oxidizedSteel=10., boards=11.;
-const float pebbles=13., rockySoil=14., slab=15.;
+const float pebbles=13., rockySoil=14., slab=15., hessian=18.;
 vec2 metric,slope;
 float patina=0.;
 bool mapped=false;
@@ -275,10 +275,12 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  if(kind==30.||kind==31.)return base;
  if(kind==14.)return pow(texture2D(letters,course.xy*vec2(1.,.75)).rgb,vec3(2.2));
  if(kind==26.){
-   vec2 weave=course.xy*235.;
-   float filterWeight=1.-smoothstep(.12,.55,length(fwidth(weave)));
-   float cloth=sin(weave.x*6.28)*sin(weave.y*6.28);
-   return base*(.91+.13*cloth*filterWeight+.17*noiseAt(course.xy*7.));
+   // Project in metres, including on curved, instanced chair backs.
+   vec3 n=abs(cross(dFdx(world),dFdy(world)));
+   vec2 uv=n.y>max(n.x,n.z)?p:vec2(n.x>n.z?world.z:world.x,world.y);
+   vec3 yarn=layerFinish(hessian,uv/.74,1.14,.92);
+   float weave=clamp(dot(yarn,vec3(1.4,2.2,1.55)),.34,1.62);
+   return base*weave*(.91+.17*noiseAt(uv*5.));
  }
  if(kind==27.)return base;
  if(kind==32.){
@@ -351,11 +353,11 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float keep=1.-smoothstep(.002,.018,length(fwidth(uv)));
    float brush=noiseAt(uv*vec2(175.,6.)+noiseAt(uv*4.)*2.)-.5;
    float worn=smoothstep(.82,.965,noiseAt(uv*vec2(119.,58.))+.21*brush)*keep;
-   metric=uv;
-   mapped=true;
-   slope=vec2(.18*brush,.035*(noiseAt(uv*95.)-.5))*keep;
-   finishRough=.48+.35*worn+.075*brush;
-   return mix(base*(.94+.13*noiseAt(uv*3.)+.32*brush*keep),vec3(.26,.156,.076),.28*worn);
+   vec3 grainMap=layerFinish(boards,uv/vec2(1.64,1.08),.28,.54);
+   slope+=vec2(.18*brush,.035*(noiseAt(uv*95.)-.5))*keep;
+   finishRough+=.24*worn+.075*brush;
+   float grainTone=clamp(.73+1.35*grainMap.g,.68,1.42);
+   return mix(base*(grainTone+.09*noiseAt(uv*3.)+.32*brush*keep),vec3(.26,.156,.076),.28*worn);
  }
  if(kind==11.||(kind>=16.&&kind<=28.)){
    vec2 q=vec2(world.x+.72*world.z,world.y-.63*world.z);

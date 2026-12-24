@@ -308,8 +308,8 @@ const hosta = () => plant("hosta"),
   blue = () => plant("blue"),
   rose = () => plant("rose", 0xf092a6),
   cream = () => plant("cream");
+export const hedge = () => plant("square");
 const shrub = () => plant("round"),
-  hedge = () => plant("square"),
   yew = () => plant("spire");
 export const cultivars = [
   rose,
@@ -344,22 +344,28 @@ export function garden(
 ) {
   const rand = random(key);
   const lowBorder = residential && front - back < 1;
-  const mix = lowBorder ? [cream, hosta, rose] : mixes[Math.floor(rand() * mixes.length)];
+  const mix = mixes[Math.floor(rand() * mixes.length)];
+  const bloom = cultivars[Math.floor(rand() * cultivars.length)];
   if (residential && front - back > 1.3) {
-    const formal = rand() < (planting?.hedgeChance ?? 0.5);
+    const formal = rand() < (planting?.hedgeChance ?? 0.26);
     const a = at(l, 0, 0),
       b = at(r, 0, 0);
     const yaw = Math.atan2(a[2] - b[2], b[0] - a[0]);
     if (formal) {
       const count = Math.ceil((r - l - 0.22) / 0.57),
         step = (r - l - 0.22) / count;
-      const h = 0.66 + rand() * 0.51;
-      for (let i = 0; i < count; i++)
-        models.place(hedge, at(l + 0.11 + step * (i + 0.5), soil, front - 0.42), yaw, 0xd5f6ca, [
-          step / 0.55,
-          h,
-          0.95,
-        ]);
+      const h = 0.58 + rand() * 0.46;
+      const gap = count > 5 && rand() < 0.65 ? 1 + Math.floor(rand() * (count - 2)) : -1;
+      for (let i = 0; i < count; i++) {
+        if (i === gap) continue;
+        models.place(
+          hedge,
+          at(l + 0.11 + step * (i + 0.5), soil, front - 0.39 - 0.07 * rand()),
+          yaw,
+          rand() < 0.5 ? 0xd5f6ca : 0xe2edc1,
+          [step / 0.55, h * (0.87 + 0.23 * rand()), 0.82 + 0.18 * rand()],
+        );
+      }
       front -= 0.74;
     }
     if (front - back > 1.5) {
@@ -367,13 +373,14 @@ export function garden(
       const spires = rand() < (planting?.spireChance ?? 0.4);
       for (let i = 0; i < count; i++) {
         const upright = spires && (i === 0 || i === count - 1);
-        const u = l + ((r - l) * (i + 0.5)) / count;
+        const u = l + ((r - l) * (i + 0.38 + 0.24 * rand())) / count;
+        const spread = 1.1 + 0.52 * rand();
         models.place(
-          upright ? yew : shrub,
-          at(u, soil, back + 0.68),
+          upright ? yew : rand() < 0.26 ? bloom : shrub,
+          at(u, soil, back + 0.52 + 0.24 * rand()),
           rand() * 6.28,
           0xd1ecd8,
-          upright ? [1.24, 0.95 + 0.42 * rand(), 1.24] : [1.62, 1.32 + 0.56 * rand(), 1.62],
+          upright ? [1.24, 0.95 + 0.42 * rand(), 1.24] : [spread, 1.02 + 0.84 * rand(), spread],
         );
       }
       back += 0.94;
@@ -384,6 +391,7 @@ export function garden(
   const rows = Math.max(1, Math.round((front - back) / pitch));
   const cols = Math.max(1, Math.round((r - l) / pitch));
   const phase = rand() * 6.28;
+  const frequency = 0.52 + rand() * 0.94;
   const vigor = 0.84 + 0.37 * rand();
   const tint = rand() < 0.5 ? 0xffefcd : 0xe3fffa;
   if (trunk && rand() < 0.21) return;
@@ -392,7 +400,8 @@ export function garden(
       const u = l + ((i + 0.26 + rand() * 0.48) * (r - l)) / cols;
       const d = back + ((j + 0.35 + rand() * 0.3) * (front - back)) / rows;
       if (trunk && Math.hypot(u, d) < trunk + 0.055) continue;
-      const wave = Math.sin(i * 1.16 + phase + j * 0.58);
+      const wave = Math.sin(i * frequency + phase + j * 0.58);
+      if (cols > 4 && wave < -0.72 && rand() < 0.42) continue;
       const edge = rows > 1 && j === rows - 1;
       const design = mix[wave > 0.52 ? 2 : edge || wave < -0.64 ? 1 : 0];
       const size = Math.min(
@@ -402,7 +411,13 @@ export function garden(
       );
       const height =
         size * (lowBorder ? 0.5 : edge ? 0.77 : 1 + 0.16 * (rows - 1 - j)) * (0.88 + 0.26 * rand());
-      models.place(design, at(u, soil, d), rand() * 6.28, tint, [size, height, size]);
+      models.place(
+        design === rose ? bloom : design,
+        at(u, soil, d),
+        rand() * 6.28,
+        rand() < 0.3 ? 0xd4ebc0 : tint,
+        [size, height, size * (0.8 + 0.28 * rand())],
+      );
     }
 }
 

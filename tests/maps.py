@@ -28,7 +28,7 @@ for _, _, top, base, street, *coords in walls:
     assert len(coords) == 4 and all(-1344 < float(v) < 704 for v in coords)
 for name in ['waterfront.txt','district.txt','back-bay/fixtures.txt']:
     for kind,*v in rows(name):
-        if kind in ('span','ramp','dock'):
+        if kind in ('span','ramp','dock','landing'):
             assert len(v) >= 7 and len(v)%2 == 1 and float(v[0])>0
         elif kind in ('row','grove'):
             assert float(v[3 if kind=='row' else 4])>0

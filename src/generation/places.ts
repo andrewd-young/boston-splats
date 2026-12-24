@@ -1,4 +1,4 @@
-import { assignSigns, continuesWall } from "./architecture.ts";
+import { continuesWall } from "./architecture.ts";
 import clip, { type MultiPolygon } from "polygon-clipping";
 import { grade, surfaceTest, contains, type Lot, type Wall } from "./geography.ts";
 import type { Neighborhood } from "./neighborhood.ts";
@@ -110,6 +110,7 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
       ? []
       : [{ shape: s.shape, care: s.lawnCare, inside: surfaceTest(s.shape) }],
   );
+  const infill = sections.flatMap((s) => (s.lawnInfill ? s.shape : []));
   const treeRules = sections.reverse().filter((section) => section.parkTrees !== undefined);
   const lawnCareAt = (x: number, z: number) => {
     for (let i = lawns.length - 1; i >= 0; i--) if (lawns[i].inside(x, z)) return lawns[i].care;
@@ -140,12 +141,12 @@ export function places(profile: Neighborhood, roofs: Lot[], walls: Wall[], plaza
     facades.splice(i - 1, 2, { ...a, b: b.b, entry: a.entry || b.entry });
     i--;
   }
-  assignSigns(facades, profile.shopSigns);
   return {
     lawns,
     lawnCareAt,
     borderAt,
     mixAt,
+    infill,
     allowParkTree,
     landmarks,
     replaced,

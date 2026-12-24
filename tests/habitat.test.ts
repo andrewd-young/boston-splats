@@ -90,9 +90,15 @@ test("adjacent bank shelves meet from crest to toe and rocks repeat on reload", 
   );
   assert.equal(bare.length, 0);
   const p = shell.positions;
-  for (let i = 0; i < p.length; i += 18) {
-    const next = (i + 18) % p.length;
-    assert.deepEqual(p.slice(i + 9, i + 18), p.slice(next, next + 9));
+  // Both spans now reference the very same three vertices, including the closing seam.
+  assert.equal(shell.indices.length, (p.length / 9) * 12);
+  for (let i = 0; i < p.length; i += 9) {
+    const next = ((i + 9) % p.length) / 3;
+    const start = (i / 9) * 12;
+    assert.deepEqual(
+      [1, 2, 8].map((k) => shell.indices[start + k]),
+      [next, next + 1, next + 2],
+    );
     assert.equal(p[i + 1], grade(p[i], -p[i + 2]));
     assert.ok(p[i + 7] < -0.54);
   }

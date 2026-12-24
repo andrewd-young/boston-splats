@@ -92,7 +92,9 @@ float fieldBox(vec2 p,vec2 halfSize){
   return max(q.x,q.y);
 }
 vec3 pitchColour(vec2 uv,bool football,bool softball){
-  vec2 size=football?vec2(109.73,48.77):vec2(105.,68.);
+  bool lacrosse=uv.x>1.;
+  if(lacrosse)uv.x-=2.;
+  vec2 size=lacrosse?vec2(100.,62.):football?vec2(109.73,48.77):vec2(105.,68.);
   vec2 p=uv*size;
   vec2 q=abs(p), halfSize=size*.5;
   float aa=max(.003,.55*length(fwidth(p)));
@@ -117,6 +119,14 @@ vec3 pitchColour(vec2 uv,bool football,bool softball){
     float arc=abs(length(goal-vec2(11.,0.))-9.15);
     float d=min(min(circle,q.x),min(boxLine,max(arc,16.5-goal.x)));
     paint=max(paint,fieldLine(d,aa)*(1.-smoothstep(0.,aa,edge)));
+  }
+  if(lacrosse){
+    float boundary=abs(fieldBox(p,vec2(50.,27.43)));
+    float restraining=max(abs(q.x-18.29),q.y-27.43);
+    float crease=abs(length(q-vec2(36.58,0.))-2.74);
+    float wings=max(abs(q.y-18.29),q.x-9.14);
+    float line=min(min(boundary,restraining),min(crease,wings));
+    turf=mix(turf,vec3(.93,.57,.055),.9*fieldLine(line,aa));
   }
   if(softball){
     // Both home plates sit on the same touchline. Mirror along the long axis only.
