@@ -1,3 +1,4 @@
+import { surfaceAt } from "../audio/field.ts";
 import { drawStair } from "./stairs.ts";
 import { SurfaceBatch } from "./surfaceBatch.ts";
 import { planPaving, type PavingPlan } from "./paving.ts";
@@ -282,5 +283,5 @@ export function ground(map: District, plan: PavingPlan = planPaving(map)) {
       }
   const onPath = surfaceTest(paths);
   drawCrossings(batch, spans, (x, z) => !onRoad(x, z) && !onPath(x, z));
-  return { batch, details, fringe };
+  return { batch, details, fringe, surface: surfaceAt(map, plan, onPath) };
 }

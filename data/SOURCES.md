@@ -321,3 +321,18 @@ python3 -B scripts/mission_sources.py
 python3 -B scripts/mission.py /path/to/snapshots
 npx prettier --write data/mission-hill/*.json
 ```
+
+## Environmental audio
+
+Original Web Audio synthesis in [src/audio](../src/audio/) (MIT). Canopy rustle and close tire sounds use filtered noise. [American Robin](https://commons.wikimedia.org/wiki/File:American_Robin.ogg) by G. McGrane (North Carolina, 2007) is public domain with no credit required. The local robin.wav contains seven two-second selections, band filtered, noise gated, faded and normalized at 16 kHz mono. These are illustrative calls from outside Boston. Tree positions, road coverage and pavement types come from the district data above.
+
+Two CC0 field recordings supply the longer loops. Both are local mono 16 kHz WAVs with four-second crossfades. Neither requires attribution.
+
+- [Distant Highway Sound](https://freesound.org/people/Tom_Kaszuba/sounds/658451/) by Tom_Kaszuba. The filtered 34-second excerpt in traffic.wav follows lane counts, exposed highway sections and intervening buildings.
+- [Water lapping at shore on McClintock Bay](https://freesound.org/people/SoundsLikeYukon/sounds/758708/) by SoundsLikeYukon, Marsh Lake, Yukon. The filtered 27-second excerpt in shore.wav has softened splash peaks.
+
+Listening references only include [The City Steps at the water](https://www.youtube.com/watch?v=a8pgqE_ugOw&t=770s) and [Fog Forest Ambience at dusk](https://www.youtube.com/watch?v=xU8NHv62b9o&t=1272s). No audio from either video is bundled. Traffic levels, bird timing and water activity are estimates.
+
+[Concrete](https://freesound.org/people/sturmankin/sounds/272263/), [paving slabs](https://freesound.org/people/sturmankin/sounds/273077/) and [wood](https://freesound.org/people/sturmankin/sounds/273374/) sneaker steps by sturmankin are CC0. No credit is required. The local shoe.wav combines eight 300 ms contacts per recording in that order, filtered, trimmed, level matched and faded to mono 24 kHz PCM. Other surfaces use variations of those contacts with different filtering, gain and playback speed.
+
+The local cover.wav contains eight 300 ms contacts each from [soft dry leaves](https://freesound.org/people/Alex_hears_things/sounds/636836/) by Alex_hears_things, [grass](https://freesound.org/people/Yuval/sounds/206030/) by Yuval and [soft gravel](https://freesound.org/people/Colonnades/sounds/856191/) by Colonnades. All three are CC0 and require no credit. Each contact was filtered, trimmed, faded and level matched at 24 kHz mono. The game layers them over the shoe recording. Quieter leaf rustle near water and gravel on sparsely vegetated banks are inferred from terrain coverage.

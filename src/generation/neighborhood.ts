@@ -75,6 +75,7 @@ export type Landmark = {
   // A tiled podium may share its parcel with several independent towers.
   podium?: { buildings: Record<string, number>; draw: FrontageBuilder };
   viewDistance?: number;
+  traffic?: { a: Point; b: Point; lanes: number }[];
   excavation?: Polygon;
   excavations?: MultiPolygon;
   walkways?: MultiPolygon;

@@ -688,6 +688,11 @@ export function district(
     roadLevel,
     onRoad,
     onPath,
+    onGrass,
+    onTurf,
+    onParking,
+    inWater,
+    blocked,
     spans,
     floor,
     // The paving continues beneath equipment. Only movement and map arrivals

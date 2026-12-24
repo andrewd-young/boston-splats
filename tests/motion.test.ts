@@ -60,7 +60,7 @@ test("walking normalizes diagonals, brakes and resets at map jumps across frame 
     assert.ok(Math.abs(Math.hypot(body.x, body.z) - 2 * travel) < 0.001);
     arrive(8, 10, 0.2);
     advance(0.016, 0, 0, false);
-    assert.deepEqual(body, { x: 8, z: 10, level: 0.2, eye: 0.2, bob: 0 });
+    assert.deepEqual(body, { x: 8, z: 10, level: 0.2, eye: 0.2, bob: 0, footfall: 0 });
   }
 });
 test("small steps ease the eye while high ledges stop the body", () => {

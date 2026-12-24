@@ -12,13 +12,13 @@ export function hasClearance(map: Pick<District, "floor">, x: number, z: number,
 }
 
 export function motion(map: Pick<District, "floor" | "contact">) {
-  const body = { x: 0, z: 0, level: 0, eye: 0, bob: 0 },
+  const body = { x: 0, z: 0, level: 0, eye: 0, bob: 0, footfall: 0 },
     target = { x: 0, z: 0 };
   let vx = 0,
     vz = 0,
     phase = 0;
   function stop() {
-    vx = vz = phase = body.bob = 0;
+    vx = vz = phase = body.bob = body.footfall = 0;
   }
   function arrive(x: number, z: number, y: number) {
     stop();
@@ -66,7 +66,13 @@ export function motion(map: Pick<District, "floor" | "contact">) {
       }
     }
     const distance = Math.hypot(body.x - startX, body.z - startZ);
+    // Count only travel accepted by collision checks. A full bob cycle
+    // lands one foot, even when visual bob is disabled for reduced motion.
+    const cycle = Math.floor(phase / (2 * Math.PI));
     phase += distance * (running ? 3 : 4);
+    body.footfall = 0;
+    if (phase >= (cycle + 1) * 2 * Math.PI)
+      body.footfall = (cycle % 2 ? 1 : -1) * (running ? 1 : 0.5);
     const amplitude = Math.min(0.006, (0.0012 * distance) / Math.max(dt, 0.001));
     body.bob += (Math.sin(phase) * amplitude - body.bob) * (1 - Math.exp(-dt * 24));
     body.eye += (body.level - body.eye) * (1 - Math.exp(-dt * 17));

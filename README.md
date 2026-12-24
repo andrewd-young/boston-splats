@@ -15,6 +15,10 @@ npm run dev
 
 Open the local URL printed by the development server.
 
+Click the scene or walk to start audio. Headphones make it easier to hear the direction of birds and nearby roads. The mute setting persists between visits.
+
+Each foot samples the surface where it lands. Listen for the change from paving to grass, fallen leaves or gravel. Leaf litter follows the woodland ground cover and sounds softer along the water.
+
 ## Explore
 
 | Control                            | Action                                                    |
@@ -22,6 +26,7 @@ Open the local URL printed by the development server.
 | **WASD**                           | Walk at 2.2 m/s                                           |
 | **Shift** + **WASD**               | Run at 4.4 m/s                                            |
 | **Drag**                           | Look around                                               |
+| **B**                              | Toggle sound (also available from the speaker button)     |
 | **T**                              | Show or hide the 24-hour time slider                      |
 | **[** / **]**                      | Step backward or forward 15 minutes, wrapping at midnight |
 | **M**                              | Open or close the map                                     |

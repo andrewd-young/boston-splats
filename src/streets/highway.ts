@@ -113,6 +113,9 @@ export function highway(spec: Highway): Landmark {
     name,
     anchor,
     viewDistance: Math.max(...axis.map(([x, z]) => Math.hypot(x - anchor[0], z - anchor[1]))) + 230,
+    traffic: parts
+      .filter((s) => !(bridge && s.distance >= l && s.distance < r))
+      .map(({ a, b }) => ({ a, b, lanes })),
     overhead: rise ? (x, z) => (deck(parts, x, z) ?? 0) > 1 : undefined,
     excavations,
     support(x, z, previous) {

@@ -1,3 +1,4 @@
+import { sound } from "./audio/sound.ts";
 import { footsteps } from "./vegetation/footsteps.ts";
 import { timeControl } from "./viewer/time.ts";
 import { presentation } from "./render/presentation.ts";
@@ -79,6 +80,7 @@ async function boot() {
     seconds,
   );
   const move = walk(camera, renderer.domElement, map, start, prepare);
+  const hear = sound(map, terrain.surface);
   const water = river(map, light);
   if (water) scene.add(water);
 
@@ -118,6 +120,7 @@ async function boot() {
       document.body.classList.toggle("night", light.uniforms.night.value > 0.5);
     }
     const { refresh, streamed, jumped } = update(camera, seconds.value);
+    hear(p.x, p.z, p.level, -camera.rotation.y, p.footfall, light.uniforms.night.value);
     footsteps(p.x, p.z, p.level, seconds.value);
     blades(p.x, p.z, seconds.value);
     illuminate(p.x, p.z);

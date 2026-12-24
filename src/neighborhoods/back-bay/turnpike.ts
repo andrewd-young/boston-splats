@@ -134,6 +134,8 @@ function opening(
   return {
     id,
     name: "Turnpike cut",
+    // Emit along the open rim only. Both sides share the recessed road's energy.
+    traffic: ring.map((a, i) => ({ a, b: ring[(i + 1) % ring.length], lanes: lanes * 0.24 })),
     anchor,
     viewDistance: 440,
     excavation: [ring],
