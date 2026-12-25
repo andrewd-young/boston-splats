@@ -1,0 +1,6 @@
+{
+  "roofs": ["ballpark-roofs.json"],
+  "roofBounds": [[-71.1045, 42.3415, -71.09, 42.35]],
+  "buildings": ["fens.osm"],
+  "streets": "bb-sam.json"
+}

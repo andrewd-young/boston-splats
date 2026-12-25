@@ -10,7 +10,7 @@ import { plantBed } from "../vegetation/planting.ts";
 import { distantFoliage, shadeFoliage } from "../vegetation/leaves.ts";
 import { furniture } from "../streets/furniture.ts";
 import { parkedCar } from "../streets/parking.ts";
-import { planting, distantTree, type Planting } from "../vegetation/trees.ts";
+import { planting, treeFoliage, distantTree, type Planting } from "../vegetation/trees.ts";
 import type { lampKit } from "../streets/lamps.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
@@ -56,6 +56,7 @@ export function tiles(
   scene: T.Scene,
   material: T.Material,
   foliage: T.Material,
+  bark: T.Material,
   glazing: T.Material,
   carGlass: T.Material,
   light: Daylight,
@@ -105,6 +106,8 @@ export function tiles(
   transition(glazing);
   transition(carGlass);
   transition(foliage);
+  transition(bark);
+  const leaves = treeFoliage(light);
   const near = layer(false),
     far = layer(true),
     groundRange = new T.Vector2(55, 76),
@@ -252,7 +255,9 @@ export function tiles(
         const trees = t.sites.filter((s) => s.kind === "tree");
         // A map jump can abandon this scan at any yield. Publish the
         // complete tile only after all its staging work has finished.
-        const grove = trees.length ? yield* planting(trees, near, light, map, models) : undefined;
+        const grove = trees.length
+          ? yield* planting(trees, bark, leaves, b, map, models)
+          : undefined;
         if (b.indices.length) yield;
         t.near = attach(b, near);
         t.panes = attach(panes, glazing);

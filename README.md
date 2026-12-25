@@ -1,6 +1,6 @@
 # Boston Unbuilt
 
-Walk Back Bay, East Fenway, the Back Bay Fens, Northeastern, Mission Hill and the Charles River Esplanade in a desktop browser. Mapped streets, roof outlines and trees anchor the city. Procedural rules fill in details such as windows, storefronts and street furniture. Built with TypeScript, Three.js and WebGL2.
+Walk Back Bay, East Fenway, Fenway Park and Lansdowne Street, the Back Bay Fens, Northeastern, Mission Hill and the Charles River Esplanade in a desktop browser. Mapped streets, roof outlines and trees anchor the city. Procedural rules fill in details such as windows, storefronts and street furniture. Built with TypeScript, Three.js and WebGL2.
 
 ## Run it
 
@@ -41,6 +41,7 @@ To host it, serve `dist/` at the site root. [vercel.json](vercel.json) has the V
 | **T**                           | Show or hide the time slider       |
 | **[** / **]**                   | Step time by 15 minutes            |
 | **B**                           | Toggle sound                       |
+| **F**                           | Show or hide the framerate         |
 | **Escape**                      | Release the mouse or close a panel |
 
 The walk starts on Newbury Street at 16:55. Try searching for **Copley Square**, **Sweeney Field** or **150 Newbury St**.

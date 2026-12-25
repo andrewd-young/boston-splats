@@ -3,6 +3,7 @@ import { retailPrint, printUV, plaque } from "../render/signs.ts";
 import { mansard, lintel, fanlight } from "./rowhouse.ts";
 import { commercial } from "./commercial.ts";
 import { patio } from "./patio.ts";
+import { venueRow } from "./venue.ts";
 import { court, railing } from "./court.ts";
 import {
   baysFor,
@@ -266,7 +267,7 @@ export function frontage(
       box(0, length, top - 0.14, top + 0.09, 0, 0.56, 0x71837a, finish.metal);
       // One block across each bay joint. Twin returns at the same position
       // flicker in motion. Keep the cap below the belt and bury the back.
-      if (near)
+      if (near && !w.venues)
         for (let y = 0.35; y < height - 0.44; y += 0.42)
           for (let i = 0; i <= bays; i++) {
             const u = i * width;
@@ -293,7 +294,9 @@ export function frontage(
         box(u - 0.09, u + 0.09, top - 0.77, top - 0.49, 0.01, 0.27, coping, finish.stone);
     if (kind === "commercial") {
       box(0, length, height - 0.1, height + 0.14, 0, 0.44, coping, finish.stone);
-      box(0.15, length - 0.15, height - 0.35, height - 0.19, 0.19, 1.04, 0x633629, finish.metal);
+      // Bars hang their own signs and awnings here.
+      if (!w.venues)
+        box(0.15, length - 0.15, height - 0.35, height - 0.19, 0.19, 1.04, 0x633629, finish.metal);
     } else if (entry >= 0 && !w.shop) {
       const u = (entry + 0.5) * width;
       const half = Math.min(1.32, width * 0.45);
@@ -342,7 +345,12 @@ export function frontage(
     else box(c.l, c.r, 0, 0.62, c.back, c.front, 0x475027);
   }
   const retail = kind === "commercial";
-  if (retail || w.shop?.format === "counter")
+  if (w.venues) {
+    // The roof trim overhangs a one-storey front, so its sign sits below.
+    const under = floors === 1 ? cornice - base : height;
+    if (under < height) face(0, length, base + under, top, 0, wall, material);
+    venueRow(batch, f, under, w, !!near, wall, material, panes);
+  } else if (retail || w.shop?.format === "counter")
     commercial(batch, f, tenant, height, w, !!near, panes);
   else if (w.shop) {
     if (near) face(0, length, Math.min(3.25, height - 0.55), height, 0, wall, material);

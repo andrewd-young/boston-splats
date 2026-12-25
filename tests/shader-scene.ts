@@ -30,26 +30,27 @@ function checkWind(renderer: T.WebGLRenderer, crowns: T.Texture) {
   camera.position.set(32, 4, 0);
   camera.layers.set(crownLayer);
   function sample(order: number[]) {
-    const roots = new T.DataTexture(
-      new Float32Array(order.flatMap((x) => [x, 0, -3, 0.25])),
-      order.length,
-      1,
-      T.RGBAFormat,
-      T.FloatType,
-    );
-    roots.needsUpdate = true;
-    const group = crownFill(roots, 2, crowns);
-    order.forEach((x, i) => {
+    const fill = crownFill(2, crowns);
+    const group = new T.Group();
+    for (const x of order) {
+      const { mesh } = fill.tree();
+      mesh.position.set(x, 0, -3);
+      mesh.scale.setScalar(4);
       for (let j = 0; j < 2; j++)
-        group.mesh.setMatrixAt(2 * i + j, new T.Matrix4().makeTranslation(x + j * 0.1, 4, -3));
-    });
+        mesh.setMatrixAt(
+          j,
+          new T.Matrix4().makeScale(0.25, 0.25, 0.25).setPosition(j * 0.025, 1, 0),
+        );
+      group.add(mesh);
+    }
     renderer.setRenderTarget(target);
-    renderer.render(group.mesh, camera);
+    renderer.render(group, camera);
     const pixels = new Uint8Array(96 * 96 * 4);
     renderer.readRenderTargetPixels(target, 0, 0, 96, 96, pixels);
     renderer.setRenderTarget(null);
-    group.dispose();
-    roots.dispose();
+    for (const mesh of group.children) (mesh as T.InstancedMesh).dispose();
+    fill.material.dispose();
+    fill.optical.dispose();
     return pixels;
   }
   const single = sample([32]);
@@ -161,14 +162,13 @@ export async function renderShaders() {
   const pane = batch.mesh(transition(glazing));
   pane.castShadow = false;
   scene.add(pane);
-  const roots = new T.DataTexture(new Float32Array([0, 0, -3, 1]), 1, 1, T.RGBAFormat, T.FloatType);
-  roots.needsUpdate = true;
-  const canopy = crownFill(roots, 1, light.crowns.texture);
+  const canopy = crownFill(1, light.crowns.texture).tree();
   canopy.mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0, -3));
   canopy.mesh.setColorAt(0, new T.Color(0x709743));
-  const leaves = shoots(roots, 1, light.crowns.texture);
-  leaves.mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(-0.5, 0, -2));
-  leaves.mesh.setColorAt(0, new T.Color(0x69903b));
+  const leaves = shoots(light.crowns.texture).tree();
+  leaves.count = 1;
+  leaves.setMatrixAt(0, new T.Matrix4().makeTranslation(-0.5, 0, -2));
+  leaves.setColorAt(0, new T.Color(0x69903b));
   const coverage = canopy.coverage;
   const twig = canopy.mesh.material.map!;
   if (
@@ -192,10 +192,10 @@ export async function renderShaders() {
   if (
     coverage.instanceMatrix !== canopy.mesh.instanceMatrix ||
     canopy.mesh.castShadow ||
-    leaves.mesh.castShadow
+    leaves.castShadow
   )
     throw Error("Leaf poses must share one continuous coverage pass");
-  scene.add(canopy.mesh, leaves.mesh);
+  scene.add(canopy.mesh, leaves);
   const props = new Instances();
   props.place(meter, [0, -1, -2], 0);
   props.place(bankPlants.get("shrub")!, [0, 0, -2], 0);

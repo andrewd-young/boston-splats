@@ -9,22 +9,38 @@ export const city = (crowns = read("crowns"), paving = read("lots-paving")) =>
       details: read("details"),
       sidewalks: read("sidewalks"),
       identities: read("identity", "mission-hill/identity"),
-      blocks: read("blocks", "fenway/blocks", "fenway/fens-blocks", "mission-hill/blocks"),
+      blocks: read(
+        "blocks",
+        "fenway/blocks",
+        "fenway/fens-blocks",
+        "lansdowne/blocks",
+        "mission-hill/blocks",
+      ),
       lots: read(
         "lots",
         "back-bay/air-rights",
         "fenway/lots",
         "fenway/fens-lots",
+        "lansdowne/lots",
         "mission-hill/lots",
       ),
       lanes: read("lanes", "mission-hill/lanes"),
       streets:
-        read("district", "fenway/streets", "fenway/fens", "mission-hill/streets") + "\n" + paving,
+        read(
+          "district",
+          "fenway/streets",
+          "fenway/fens",
+          "lansdowne/streets",
+          "mission-hill/streets",
+        ) +
+        "\n" +
+        paving,
       fixtures: read(
         "back-bay/fixtures",
         "back-bay/crosswalks",
         "fenway/plaza",
         "fenway/crosswalks",
+        "lansdowne/crosswalks",
         "mission-hill/crosswalks",
       ),
       trees: read("trees"),

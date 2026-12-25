@@ -5,12 +5,13 @@ from pathlib import Path
 
 from shapely import LineString, STRtree, box, get_parts, union_all
 from campus import coverage
+from lansdowne import lansdowne_area
 from district import highways, local, output, replaced, rules, separate
 from infill import fenway_area, outlines, road_surface
 
 
 def audit(source):
-    bounds = box(*rules['streetBounds']).union(fenway_area.buffer(14)).union(coverage)
+    bounds = box(*rules['streetBounds']).union(fenway_area.buffer(14)).union(coverage).union(lansdowne_area)
     paths, records = [], []
     for item in json.loads((source/'bb-sam.json').read_text())['features']:
         if item['geometry']:
@@ -69,8 +70,8 @@ def panorama(x,z):
 
 def openings():
     # Reserve actual bridge sidewalks and foundations before excavating.
-    streets = road_surface(['district.txt','fenway/streets.txt'])
-    lots = union_all([lot for name in ['lots.txt','back-bay/air-rights.txt','fenway/lots.txt']
+    streets = road_surface(['district.txt','fenway/streets.txt','lansdowne/streets.txt'])
+    lots = union_all([lot for name in ['lots.txt','back-bay/air-rights.txt','fenway/lots.txt','lansdowne/lots.txt']
                       for lot in outlines(name,2)])
     reserve = streets.buffer(3.7).union(lots.buffer(1.6))
     for trench in highways['trenches']:

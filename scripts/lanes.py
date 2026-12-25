@@ -7,6 +7,7 @@ from shapely import Point, LineString, STRtree, box, get_parts, union_all
 from shapely.ops import substring
 from district import avenue, centerline, decks, replaced, separate, local, osm_geometry, output, rules, emit
 from campus import coverage
+from lansdowne import lansdowne_area
 from infill import road_surface
 
 
@@ -137,8 +138,8 @@ def compile_lanes(source, extra):
     dot = inventory((LineString([local(*p[:2]) for p in item['geometry']['coordinates']]),
                      t['STREETNAME'].upper(),t['OBJECTID'],t) for item in data['features']
                     if (t:=item['properties']).get('STREETNAME') and item['geometry']['type']=='LineString')
-    bounds = box(*rules['streetBounds']).union(box(-118,-1555,782,-850)).union(coverage)
-    roads = road_surface(['district.txt','fenway/streets.txt'])
+    bounds = box(*rules['streetBounds']).union(box(-118,-1555,782,-850)).union(coverage).union(lansdowne_area)
+    roads = road_surface(['district.txt','fenway/streets.txt','lansdowne/streets.txt'])
     paths = []
     # Streets meet at the source nodes, before any curb offset.
     nodes = {}
@@ -166,7 +167,7 @@ def compile_lanes(source, extra):
     network = STRtree([p[0] for p in paths])
     # Use the actual compiled crosswalk footprints, including authored overrides.
     crossings=[]
-    for path in ['back-bay','fenway']:
+    for path in ['back-bay','fenway','lansdowne']:
         for row in (output/path/'crosswalks.txt').read_text().splitlines():
             _,x,z,u,v=row.split()
             crossings.append(LineString([(float(x),float(z)),(float(u),float(v))]))

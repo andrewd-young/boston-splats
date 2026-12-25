@@ -123,6 +123,41 @@ export function arch(
       face(x - r * 0.94, x + r * 0.94, v, v + 0.05, 0.062, 0x665349);
   }
 }
+// Wide opening under a shallow arch, with a keystone and stone springers.
+export function segmental(
+  b: Batch,
+  f: Face,
+  x: number,
+  half: number,
+  low: number,
+  spring: number,
+  stone: number,
+  fill: number,
+  kind: number = finish.metal,
+) {
+  const rise = half * 0.32,
+    n = 8,
+    d = 0.05;
+  const point = (i: number, lift: number, out: number) => {
+    const u = -1 + (2 * i) / n;
+    return f.at(x + u * half * (1 + lift * 0.12), spring + rise * (1 - u * u) + lift * 0.36, out);
+  };
+  f.face(x - half, x + half, low, spring, d, fill, kind);
+  for (let i = 0; i < n; i++) {
+    const base = (j: number) => f.at(x + (-1 + (2 * j) / n) * half, spring, d);
+    b.quad(base(i), base(i + 1), point(i + 1, 0, d), point(i, 0, d), fill, kind);
+    b.quad(
+      point(i, 0, 0.17),
+      point(i + 1, 0, 0.17),
+      point(i + 1, 1, 0.17),
+      point(i, 1, 0.17),
+      stone,
+      finish.redBrick,
+    );
+    b.quad(point(i, 0, d), point(i + 1, 0, d), point(i + 1, 0, 0.17), point(i, 0, 0.17), 0x4b3129);
+  }
+  return spring + rise;
+}
 export function hip(
   b: Batch,
   x: number,

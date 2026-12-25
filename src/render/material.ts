@@ -8,12 +8,13 @@ import probe from "../shaders/probe.glsl?raw";
 import vertexShader from "../shaders/meter.vert.glsl?raw";
 import fragmentShader from "../shaders/capture.glsl?raw";
 import { reflections } from "./reflections.ts";
-import { sunVisibility } from "./crown.ts";
+import { sunVisibility, transmitSun } from "./crown.ts";
 import penumbra from "../shaders/penumbra.glsl?raw";
 import { shadowNear, shadowFar } from "./sun.ts";
 import skin from "../shaders/skin.glsl?raw";
 import { lettering } from "./signs.ts";
 import { contact } from "./contact.ts";
+import { finish } from "./geometry.ts";
 import type { District } from "../generation/district.ts";
 import type { Daylight } from "./daylight.ts";
 import * as T from "three";
@@ -232,6 +233,18 @@ export function streetscape(
         .replace("RE_Direct( directLight,", "if (directLight.visible) RE_Direct( directLight,"),
     );
   };
+  // Branches fill a wooded view. A constant finish lets the compiler drop
+  // every other surface from their program.
+  const bark = material.clone();
+  const compile = material.onBeforeCompile;
+  bark.onBeforeCompile = (shader, renderer) => {
+    compile.call(bark, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "centroid varying vec3 vCourse;",
+      `const vec3 vCourse=vec3(0.,0.,${finish.bark}.);`,
+    );
+  };
+  bark.customProgramCacheKey = () => "bark";
   leaves.colorSpace = T.SRGBColorSpace;
   leaves.anisotropy = 4;
   const foliage = material.clone();
@@ -256,9 +269,11 @@ export function streetscape(
         transformed+=lean*max(0.,position.y);`,
         );
     sunVisibility(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
+    transmitSun(shader);
   };
   return {
     foliage,
+    bark,
     material,
     seconds,
     glazing,

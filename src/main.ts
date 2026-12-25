@@ -3,6 +3,8 @@ import { breeze } from "./render/wind.ts";
 import { sound } from "./audio/sound.ts";
 import { footsteps } from "./vegetation/footsteps.ts";
 import { timeControl } from "./viewer/time.ts";
+import { gpuFence, pacing } from "./viewer/pacing.ts";
+import { framerate } from "./viewer/framerate.ts";
 import { presentation } from "./render/presentation.ts";
 import { meadow } from "./vegetation/grass.ts";
 import { river } from "./terrain/river.ts";
@@ -56,7 +58,8 @@ async function boot() {
   const terrain = ground(map, paving);
   await loading("Lighting the city…");
   const street = streetscape(map, light, textures);
-  const { material, foliage, seconds, glazing, carGlass, updateReflections, surroundings } = street;
+  const { material, foliage, bark, seconds, glazing, carGlass, updateReflections, surroundings } =
+    street;
   scene.add(groundCells(terrain.batch.mesh(material)));
   // Detail generators outlive the ground builder. Drop its staging arrays.
   terrain.batch.clear();
@@ -72,6 +75,7 @@ async function boot() {
     scene,
     material,
     foliage,
+    bark,
     glazing,
     carGlass,
     light,
@@ -91,8 +95,13 @@ async function boot() {
     dpr = 0;
   await loading("Opening the view…");
   const atlas = document.querySelector("dialog")!;
+  const rate = framerate();
+  const pace = pacing(),
+    fence = gpuFence(renderer.getContext() as WebGL2RenderingContext);
   document.addEventListener("visibilitychange", () => {
     previous = undefined;
+    rate.reset();
+    pace.reset();
   });
   let restored = false;
   renderer.domElement.addEventListener("webglcontextrestored", () => {
@@ -102,10 +111,14 @@ async function boot() {
   renderer.setAnimationLoop((time) => {
     if (atlas.open) {
       previous = undefined;
+      rate.reset();
+      pace.reset();
       return;
     }
+    if (!pace.due(time, fence.passed)) return;
     const elapsed = previous === undefined ? 0 : (time - previous) * 0.001;
     previous = time;
+    rate.tick(time);
     if (width !== innerWidth || height !== innerHeight || dpr !== devicePixelRatio) {
       width = innerWidth;
       height = innerHeight;
@@ -144,6 +157,7 @@ async function boot() {
       water.visible = profile.waterfront.visible(p.x, p.z);
     }
     display(time, Math.min(0.08, elapsed), reset);
+    fence.mark();
     restored = false;
     if (!status.hidden) {
       performance.mark("First frame submitted");

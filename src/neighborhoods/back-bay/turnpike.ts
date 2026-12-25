@@ -1,6 +1,7 @@
 import roads from "../../../data/back-bay/highways.json" with { type: "json" };
 import cuts from "../../../data/back-bay/cuts.json" with { type: "json" };
 import { highway } from "../../streets/highway.ts";
+import { gauge, rail } from "../../streets/lightRail.ts";
 import clip from "../../generation/clip.ts";
 import { surfaceTest, type Point, type Site } from "../../generation/geography.ts";
 import type { Landmark } from "../../generation/neighborhood.ts";
@@ -129,19 +130,23 @@ function opening(
     [-101.5, -938],
   ],
   lanes = 8,
+  tracks: number[] = [],
+  name = "Turnpike cut",
 ): Landmark {
   const inside = surfaceTest([[ring]]);
   return {
     id,
-    name: "Turnpike cut",
+    name,
     // Emit along the open rim only. Both sides share the recessed road's energy.
-    traffic: ring.map((a, i) => ({ a, b: ring[(i + 1) % ring.length], lanes: lanes * 0.24 })),
+    traffic: lanes
+      ? ring.map((a, i) => ({ a, b: ring[(i + 1) % ring.length], lanes: lanes * 0.24 }))
+      : undefined,
     anchor,
     viewDistance: 440,
     excavation: [ring],
     support: (x, z) => (inside(x, z) ? null : undefined),
     asset(batch) {
-      batch.cap([ring], -7.6, 0x373737, finish.road);
+      batch.cap([ring], -7.6, lanes ? 0x373737 : 0xb8aaa0, lanes ? finish.road : finish.ballast);
       // Clip the sunken carriageway markings to the visible parts of the cut.
       let distance = 0;
       for (let index = 1; index < axisPath.length; index++) {
@@ -150,6 +155,34 @@ function opening(
           const [x, , z] = axis.at(u, 0, d);
           return [x, -z];
         };
+        for (const d of tracks) {
+          const level = (u: number, y: number, e: number) => axis.at(u, y - 7.6, e);
+          // Fit whole panels to each leg so the rails meet at a bend. The
+          // retaining walls trim both ends.
+          const panels = Math.max(1, Math.round(axis.length / 6)),
+            step = axis.length / panels;
+          for (let i = 0; i < panels; i++) {
+            const u = i * step;
+            if (!inside(...offset(u, d)) || !inside(...offset(u + step, d))) continue;
+            for (const side of [-1, 1])
+              rail(batch, level, u, u + step, d + (side * gauge) / 2, -0.16);
+            for (let k = 0.2; k < step - 0.2; k += 0.67)
+              axis.box(
+                u + k,
+                u + k + 0.21,
+                -7.6,
+                -7.51,
+                d - 1.32,
+                d + 1.32,
+                0x695045,
+                finish.timber,
+              );
+          }
+        }
+        if (!lanes) {
+          distance += axis.length;
+          continue;
+        }
         // Carry the median only across exposed pavement.
         const median = [
           offset(0, -0.32),
@@ -213,17 +246,30 @@ function opening(
     },
   };
 }
+const openings = cuts.map(({ route, ring }, index) => {
+  const spec = roads.trenches.find((t) => t.id === route)!;
+  const railway = !spec.lanes;
+  const center = ring.reduce<Point>(
+    (p, [x, z]) => [p[0] + x / ring.length, p[1] + z / ring.length],
+    [0, 0],
+  );
+  const cut = opening(
+    route + "-" + index,
+    center,
+    ring as Point[],
+    spec.axis as Point[],
+    spec.lanes,
+    spec.tracks,
+    railway ? "Railway cut" : undefined,
+  );
+  return { cut, railway };
+});
+// The railway beyond the Turnpike lies outside Back Bay, so Lansdowne owns it.
+export const railway = openings.filter((o) => o.railway).map((o) => o.cut);
 export const turnpike = [
   lyrik,
   ...roads.corridors.map((spec) => highway({ ...spec, axis: spec.axis as Point[] })),
-  ...cuts.map(({ route, ring }, index) => {
-    const spec = roads.trenches.find((t) => t.id === route)!;
-    const center = ring.reduce<Point>(
-      (p, [x, z]) => [p[0] + x / ring.length, p[1] + z / ring.length],
-      [0, 0],
-    );
-    return opening(route + "-" + index, center, ring as Point[], spec.axis as Point[], spec.lanes);
-  }),
+  ...openings.filter((o) => !o.railway).map((o) => o.cut),
   opening(
     "north-cut",
     [-94, -880],

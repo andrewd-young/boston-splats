@@ -1,6 +1,6 @@
 import { baysFor } from "./forecourt.ts";
 import { grade, random, seed, type Lot, type Point, type Wall } from "./geography.ts";
-import type { FrontageStyle, Neighborhood } from "./neighborhood.ts";
+import type { FrontageStyle, Neighborhood, Venue } from "./neighborhood.ts";
 
 type Tenant = NonNullable<Neighborhood["shopTenants"]>[number];
 export type Shop = Pick<Tenant, "canopy" | "merchandise" | "cafe"> & {
@@ -300,6 +300,44 @@ export function planFrontages(
       match.depth = 0;
       match.blade = false;
     }
+  }
+}
+
+// Divide a wall between its bars. Neighbours meet halfway between their doors
+// unless a narrower front leaves masonry between them.
+export function assignVenues(walls: Wall[], venues: Neighborhood["venues"] = []) {
+  const doors = new Map<Wall, { u: number; length: number; venue: Venue }[]>();
+  for (const venue of venues)
+    for (const [x, z] of venue.at) {
+      let best = 3,
+        match: { w: Wall; u: number; length: number } | undefined;
+      for (const w of walls) {
+        if (w.base || (w.kind !== "commercial" && w.shop?.format !== "counter")) continue;
+        const dx = w.b[0] - w.a[0],
+          dz = w.b[1] - w.a[1],
+          length = Math.hypot(dx, dz);
+        const t = ((x - w.a[0]) * dx + (z - w.a[1]) * dz) / length;
+        const u = Math.max(0, Math.min(length, t));
+        const distance = Math.hypot(x - w.a[0] - (dx * u) / length, z - w.a[1] - (dz * u) / length);
+        if (distance < best) {
+          best = distance;
+          match = { w, u, length };
+        }
+      }
+      if (!match) continue;
+      const { w, u, length } = match;
+      if (!doors.has(w)) doors.set(w, []);
+      doors.get(w)!.push({ u, length, venue });
+    }
+  for (const [w, row] of doors) {
+    row.sort((a, b) => a.u - b.u);
+    w.venues = row.map(({ u, length, venue }, i) => {
+      const reach = (venue.width ?? 16) / 2;
+      const low = i ? (row[i - 1].u + u) / 2 : 0,
+        high = i + 1 < row.length ? (row[i + 1].u + u) / 2 : length;
+      return { l: Math.max(low, u - reach), r: Math.min(high, u + reach), venue };
+    });
+    w.panel = row[0].venue.panel;
   }
 }
 

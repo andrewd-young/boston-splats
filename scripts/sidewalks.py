@@ -59,8 +59,8 @@ def compile_walks():
 
     extent = box(-1336, -2450, 1330, 696)
     layers = defaultdict(list)
-    for name in ('district', 'fenway/streets', 'fenway/fens', 'waterfront',
-                 'back-bay/crosswalks', 'fenway/crosswalks'):
+    for name in ('district', 'fenway/streets', 'fenway/fens', 'lansdowne/streets', 'waterfront',
+                 'back-bay/crosswalks', 'fenway/crosswalks', 'lansdowne/crosswalks'):
         for line in Path('data', name+'.txt').read_text().splitlines():
             if line.startswith(('road ', 'cutroad ', 'crosswalk ')):
                 key, *coords = line.split()

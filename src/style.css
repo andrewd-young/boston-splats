@@ -143,6 +143,10 @@ kbd {
 time {
   font-variant-numeric: tabular-nums;
 }
+#framerate span {
+  min-width: 3.6em;
+  font-variant-numeric: tabular-nums;
+}
 #sun {
   gap: 0;
   padding-left: 9px;

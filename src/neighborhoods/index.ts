@@ -4,6 +4,7 @@ import identities from "../../data/identity.txt?url";
 import lanes from "../../data/lanes.txt?url";
 import { backBay, lamps } from "./back-bay/index.ts";
 import { fenway } from "./fenway/index.ts";
+import { lansdowne } from "./lansdowne/index.ts";
 import { profile } from "./profile.ts";
 
 import extraIdentities from "../../data/mission-hill/identity.txt?url";
@@ -32,9 +33,9 @@ export const city = {
       lanes: [lanes, extraLanes],
       identities: [identities, extraIdentities],
       sidewalks: [sidewalks],
-      streets: [...backBay.streets, ...fenway.streets, streets, paving],
-      blocks: [...backBay.blocks, ...fenway.blocks, blocks],
-      lots: [...backBay.lots, ...fenway.lots, lots],
-      fixtures: [...backBay.fixtures, ...fenway.fixtures, fixtures],
+      streets: [...backBay.streets, ...fenway.streets, ...lansdowne.streets, streets, paving],
+      blocks: [...backBay.blocks, ...fenway.blocks, ...lansdowne.blocks, blocks],
+      lots: [...backBay.lots, ...fenway.lots, ...lansdowne.lots, lots],
+      fixtures: [...backBay.fixtures, ...fenway.fixtures, ...lansdowne.fixtures, fixtures],
     }),
 };

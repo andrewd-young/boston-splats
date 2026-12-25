@@ -75,7 +75,8 @@ def compile_park(source):
                   (Point(289,-1709).buffer(5),'fine_gravel')])
     walks = union_all([p for p,_ in paths]+[courts,stands.buffer(.5)]).intersection(park.buffer(5))
     base = Path('data/fenway')
-    occupied = union_all(list(outlines('fenway/lots.txt',2)))
+    # Lansdowne compiles first and owns the surveyed buildings along Boylston.
+    occupied = union_all([p for name in ('fenway/lots.txt','lansdowne/lots.txt') for p in outlines(name,2)])
     streets = streets.difference(occupied.buffer(2))
     footprints, records = [], []
     for key,line in lines.items():

@@ -1,6 +1,7 @@
 import { openGrown, trunkRadius } from "../generation/trees.ts";
 import type { Instances } from "../render/model.ts";
 import { canopy, crownFill, foliageBounds, type distantFoliage } from "./leaves.ts";
+import { forks, shootSlot, shootsPerFork } from "./shoots.ts";
 import { plantBed } from "./planting.ts";
 import type { District } from "../generation/district.ts";
 import type { Daylight } from "../render/daylight.ts";
@@ -11,8 +12,7 @@ import { limb, trunkMesh } from "./wood.ts";
 import { Batch, frame } from "../render/geometry.ts";
 
 const plain = [1, 1, 1] as const;
-const forks = 4,
-  sprays = 4;
+const sprays = 4;
 function taperAt(i: number) {
   return 1 - 0.54 * (i / (limbs - 1)) ** 5;
 }
@@ -22,35 +22,53 @@ export interface Planting {
   dispose(): void;
 }
 
+// Every tile draws its crowns with the same materials.
+export function treeFoliage(light: Daylight) {
+  const crowns = light.crowns.texture;
+  return {
+    blade: canopy(crowns),
+    fill: crownFill(limbs * (forks + 1) * sprays, crowns),
+  };
+}
+
 export function* planting(
   sites: Site[],
-  material: T.Material,
-  light: Daylight,
+  bark: T.Material,
+  { blade, fill }: ReturnType<typeof treeFoliage>,
+  ground: Batch,
   map: District,
   models: Instances,
 ): Generator<void, Planting> {
-  const wood = new Batch(),
-    shoots = 6,
-    anchors = new Float32Array(sites.length * 4),
-    rootTable = new T.DataTexture(anchors, sites.length, 1, T.RGBAFormat, T.FloatType),
-    blade = canopy(rootTable, limbs * forks * shoots, light.crowns.texture);
-  const fill = crownFill(rootTable, limbs * (forks + 1) * sprays, light.crowns.texture);
-  rootTable.needsUpdate = true;
-  let fan = 0;
+  const wood = new Batch();
+  const group = new T.Group();
+  const crowns: { shoots: T.InstancedMesh; fans: T.InstancedMesh }[] = [];
   const matrix = new T.Matrix4(),
+    point = new T.Vector3(),
     scale = new T.Vector3(),
     tint = new T.Color();
-  let index = 0;
   const axis = new T.Vector3(),
     forward = new T.Vector3(1, 0, 0);
   const q = new T.Quaternion(),
     e = new T.Euler();
-  for (const [iTree, site] of sites.entries()) {
+  for (const site of sites) {
     const { x, z, lawn } = site;
     const level = map.terrain.elevation(x, z);
     const { height, root, fork, spread, tips, rand, habit, width } = skeleton(site, level);
-    root.toArray(anchors, iTree * 4);
-    anchors[iTree * 4 + 3] = 1 / (fork.y - root.y + height);
+    // Stand each crown on its root at unit height. The wind reads both from
+    // the object transform, and every tree culls and simplifies by itself.
+    const tall = fork.y - root.y + height;
+    const shoots = blade.tree(),
+      { mesh: fans, coverage } = fill.tree();
+    for (const mesh of [shoots, fans]) {
+      mesh.position.copy(root);
+      mesh.scale.setScalar(tall);
+      group.add(mesh);
+      mesh.updateMatrixWorld();
+    }
+    const pose = (at: T.Vector3, size: number) =>
+      matrix.compose(point.copy(at).sub(root).divideScalar(tall), q, scale.setScalar(size / tall));
+    let fan = 0,
+      index = 0;
     const upright = habit === "fastigiate";
     // Unpruned crowns droop close to the ground at their outer edge.
     const skirt = openGrown(site)
@@ -79,12 +97,9 @@ export function* planting(
         q.setFromEuler(
           e.set(upright ? -0.34 + leaf() * 0.68 : -0.12 - leaf() * 1.48, a, leaf() * 3, "YXZ"),
         );
-        fill.mesh.setMatrixAt(
-          fan,
-          matrix.compose(origin, q, scale.setScalar(size * density * (0.86 + 0.3 * leaf()))),
-        );
+        fans.setMatrixAt(fan, pose(origin, size * density * (0.86 + 0.3 * leaf())));
         const lightness = (0.69 + 0.6 * leaf()) * lit;
-        fill.mesh.setColorAt(
+        fans.setColorAt(
           fan++,
           tint.setRGB(
             tone[0] * (0.076 + (0.1 + 0.17 * shade) * lightness),
@@ -94,7 +109,7 @@ export function* planting(
         );
       }
     }
-    const bed = lawn || site.garden ? undefined : plantBed(wood, site, map, models);
+    const bed = lawn || site.garden ? undefined : plantBed(ground, site, map, models);
     const bank = lawn && map.terrain.shoreline(x, z) > 0.03;
     const roots = random("roots" + x + "," + z);
     for (let i = 0; i < 7 && (lawn || bed); i++) {
@@ -171,7 +186,7 @@ export function* planting(
       if (!lawn && (Math.max(Math.abs(u - x), Math.abs(v - z)) < 0.84 || map.floor(u, v) !== 0))
         continue;
       const h = Math.max(map.terrain.elevation(u, v), map.pavement.elevation(u, v)) + 0.005;
-      const f = frame(wood, [u, v], [u + Math.sin(i), v + Math.cos(i)]);
+      const f = frame(ground, [u, v], [u + Math.sin(i), v + Math.cos(i)]);
       const len = 0.045 + 0.065 * roots();
       const point = (k: number, s: number) =>
         f.at(
@@ -180,7 +195,7 @@ export function* planting(
           s * len * 0.27 * Math.sin(Math.PI * k),
         );
       for (let j = 0; j < 3; j++)
-        wood.quad(
+        ground.quad(
           point(j / 3, -1),
           point((j + 1) / 3, -1),
           point((j + 1) / 3, 1),
@@ -239,7 +254,7 @@ export function* planting(
           0.006,
         );
         cluster(end, width * spread * taper * (0.172 + 0.07 * leaf()), 0.58 + 0.46 * exposure);
-        for (let k = 0; k < shoots; k++) {
+        for (let k = 0; k < shootsPerFork; k++) {
           const a = k * 2.4 + rand(),
             v = upright ? 0.24 + 0.74 * rand() : rand() * 1.65 - 0.7,
             h = Math.sqrt(1 - v * v);
@@ -254,9 +269,11 @@ export function* planting(
             0,
             1,
           );
-          blade.mesh.setMatrixAt(index, matrix.compose(end, q, scale.setScalar(w)));
-          blade.mesh.setColorAt(
-            index++,
+          // Spread neighbours apart so any leading part still fills the crown.
+          const slot = shootSlot(index++);
+          shoots.setMatrixAt(slot, pose(end, w));
+          shoots.setColorAt(
+            slot,
             tint.setRGB(
               tone[0] * (0.018 + (0.066 + 0.082 * hue) * lit),
               tone[1] * (0.049 + 0.182 * lit),
@@ -269,27 +286,31 @@ export function* planting(
         for (let k = 0; k < 39 * 9; k++) rand();
       }
     }
+    foliageBounds(shoots);
+    foliageBounds(fans, coverage);
+    crowns.push({ shoots, fans });
     yield;
   }
-  foliageBounds(blade.mesh);
-  foliageBounds(fill.mesh, fill.coverage);
-  const branches = wood.mesh(material);
-  const group = new T.Group().add(branches, blade.mesh, fill.mesh);
+  const branches = wood.mesh(bark);
+  group.add(branches);
   return {
     group,
     animate(eye) {
-      const distance = blade.mesh.boundingBox!.distanceToPoint(eye);
-      blade.update(distance);
-      // Draw groves from near to far, ahead of the scene at order zero.
-      // Their depth hides costly walls and farther leaves before shading.
-      const order = distance / 1000 - 1;
-      branches.renderOrder = blade.mesh.renderOrder = fill.mesh.renderOrder = order;
+      // Draw crowns from near to far, then the wood they mostly hide, ahead of
+      // the scene at order zero. Their depth hides costly walls and farther
+      // leaves before shading.
+      for (const { shoots, fans } of crowns) {
+        const distance = shoots.boundingBox!.distanceToPoint(eye);
+        blade.update(shoots, distance);
+        shoots.renderOrder = fans.renderOrder = distance / 1000 - 1;
+      }
+      branches.renderOrder = branches.geometry.boundingBox!.distanceToPoint(eye) / 1000 - 0.5;
     },
     dispose() {
-      rootTable.dispose();
+      group.traverse((o) => {
+        if (o instanceof T.InstancedMesh) o.dispose();
+      });
       branches.geometry.dispose();
-      blade.dispose();
-      fill.dispose();
       group.removeFromParent();
     },
   };

@@ -6,6 +6,7 @@ import sys
 from shapely import LineString, Point, box, prepare
 from infill import road_surface
 from campus import coverage, surface_tracks
+from lansdowne import lansdowne_area
 from district import avenue, centerline, emit, local, output, rules, osm_geometry
 
 
@@ -104,9 +105,10 @@ if __name__=='__main__':
     # Keep the two survey extents independent for the standalone Back Bay map.
     bounds = box(*rules['streetBounds'])
     paths = ['district.txt']
-    for path,boundary in [('back-bay',bounds), ('fenway',box(-118,-1555,782,-850).union(coverage).difference(bounds))]:
-        if path=='fenway':
-            paths.append('fenway/streets.txt')
+    for path,boundary in [('back-bay',bounds), ('fenway',box(-118,-1555,782,-850).union(coverage).difference(bounds)),
+                          ('lansdowne',lansdowne_area.difference(bounds))]:
+        if path!='back-bay':
+            paths.append(path+'/streets.txt')
         with (output/path/'crosswalks.txt').open('w') as out:
             roads = road_surface(paths)
             stripes = list(crossings(features,roads,boundary))

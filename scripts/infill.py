@@ -126,6 +126,18 @@ fenway_area = Polygon([(-56,-952),(-56,-1080),(-118,-1260),(157,-1260),(182,-130
                     (680,-850),(494,-902),(398,-949)])
 
 
+def street_trees(source, area, blocked, neighborhood=''):
+    """Yield the City's street trees standing clear of buildings and roads."""
+    obstacles = STRtree(blocked)
+    with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:
+        for row in csv.DictReader(file):
+            if not row['neighborhood'].startswith(neighborhood) or not row['x_longitude'] or not row['y_latitude']:
+                continue
+            p = Point(local(row['x_longitude'],row['y_latitude']))
+            if area.contains(p) and not len(obstacles.query(p,predicate='dwithin',distance=.45)):
+                yield p, round(min(5,2+.11*float(row['dbh'] or 0)),2)
+
+
 def fenway(source):
     survey = osm_geometry([source / "nu-boston.osm"])
     target = output / 'fenway'
@@ -171,16 +183,9 @@ def fenway(source):
         write_buildings(plan, walls, terrain, footprints, records, roads, alleys, set(),
                         dict(pedestrian=pedestrian,custom=[],stone=[],glassAbove=68,shopBandsX=[]))
         trunks=[]
-        obstacles=STRtree(footprints+[existing,roads])
-        with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:
-            for row in csv.DictReader(file):
-                if not row['neighborhood'].startswith('Fenway') or not row['x_longitude']:
-                    continue
-                p=Point(local(row['x_longitude'],row['y_latitude']))
-                if area.contains(p) and not len(obstacles.query(p,predicate='dwithin',distance=.45)):
-                    trunks.append(p)
-                    emit(walls,'tree',p.coords,round(min(5,2+.11*float(row['dbh'] or 0)),2))
-
+        for p, radius in street_trees(source,area,footprints+[existing,roads],'Fenway'):
+            trunks.append(p)
+            emit(walls,'tree',p.coords,radius)
 
     streetscape(terrain,routes,streets,footprints,trunks,box(*rules['streetBounds']))
     extend_campus(source, survey, target, area, terrain, roads, footprints, extend_streets)

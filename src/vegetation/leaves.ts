@@ -1,8 +1,8 @@
 import { limitToRange } from "../render/geometry.ts";
 import { twigTexture } from "./twig.ts";
-import { crownLayer, sunVisibility } from "../render/crown.ts";
+import { keptShoots, merge, share, shootsPerTree, shrink } from "./shoots.ts";
+import { crownLayer, sunVisibility, transmitSun } from "../render/crown.ts";
 import density from "../shaders/density.glsl?raw";
-import transmission from "../shaders/transmission.glsl?raw";
 import { detailRange, transition, viewer } from "../render/lod.ts";
 import * as T from "three";
 import { random } from "../generation/geography.ts";
@@ -88,18 +88,15 @@ function transmit(material: T.MeshLambertMaterial, crowns: T.Texture) {
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
     sunVisibility(shader, crowns, T.ShaderChunk.lights_fragment_begin);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <lights_fragment_end>",
-      "#include <lights_fragment_end>\n" + transmission,
-    );
+    transmitSun(shader);
   };
   transition(material);
 }
-// Instance transforms are in world space. Allow wind displacement at
-// the edges. Only the colour pass fades with distance from the walker.
+// Allow wind displacement at the edges. Only the colour pass fades with
+// distance from the walker.
 export function foliageBounds(mesh: T.InstancedMesh, coverage?: T.InstancedMesh) {
   mesh.computeBoundingBox();
-  const box = mesh.boundingBox!.expandByScalar(0.5);
+  const box = mesh.boundingBox!.applyMatrix4(mesh.matrixWorld).expandByScalar(0.5);
   limitToRange(mesh, box, viewer, detailRange.y);
   if (coverage) {
     coverage.boundingSphere = mesh.boundingSphere;
@@ -110,44 +107,42 @@ export function foliageBounds(mesh: T.InstancedMesh, coverage?: T.InstancedMesh)
 const wind =
   windShader +
   `
-  uniform sampler2D treeRoots;
-  uniform int instancesPerTree;
   uniform vec3 leafEye;
 `;
-function treeWind(roots: T.DataTexture, count: number) {
-  return {
-    ...breeze.uniforms,
-    treeRoots: { value: roots },
-    instancesPerTree: { value: count },
-    leafEye: { value: viewer },
-  };
-}
+const treeWind = { ...breeze.uniforms, leafEye: { value: viewer } };
+// Leaves lie flat by the end of the fold, where the simplified shoot matches
+// them exactly.
+const fold = [13, 23] as const;
 
-export function canopy(roots: T.DataTexture, instancesPerTree: number, crowns: T.Texture) {
-  const count = roots.image.width * instancesPerTree;
+export function canopy(crowns: T.Texture) {
   const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-  const uniforms = treeWind(roots, instancesPerTree);
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, treeWind, {
+      leafFold: { value: new T.Vector2(...fold) },
+      leafMerge: { value: new T.Vector4(...merge, share, shrink) },
+    });
     shader.vertexShader =
       wind +
-      "attribute vec3 flatLeaf;\n" +
+      `uniform vec2 leafFold; uniform vec4 leafMerge; attribute vec3 flatLeaf;
+      const float shootCount=${shootsPerTree}.;
+` +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         "#include <begin_vertex>\n" + leaf.replace("#include <breeze>", bendShader),
       );
   };
   transmit(material, crowns);
-  const mesh = new T.InstancedMesh(geometry, material, count);
-  mesh.receiveShadow = true;
   return {
-    mesh,
-    update(distance: number) {
-      mesh.geometry = distance < (mesh.geometry === geometry ? 30 : 24) ? geometry : simplified;
+    material,
+    tree() {
+      const mesh = new T.InstancedMesh(geometry, material, shootsPerTree);
+      mesh.receiveShadow = true;
+      return mesh;
     },
-    dispose() {
-      mesh.dispose();
-      material.dispose();
+    // Distance to the nearest leaf. Every leaf beyond the fold is flat.
+    update(mesh: T.InstancedMesh, distance: number) {
+      mesh.geometry = distance < fold[1] ? geometry : simplified;
+      mesh.count = keptShoots(distance);
     },
   };
 }
@@ -189,38 +184,44 @@ function distantSpray() {
 const twigMap = twigTexture();
 // Curved sprays overlap inside a branch. Keep the folded shoots around
 // their perimeter for parallax and individual leaf silhouettes.
-const fan = new T.PlaneGeometry(2, 2, 4, 4);
-const vertices = fan.attributes.position;
-for (let i = 0; i < vertices.count; i++) {
-  const x = vertices.getX(i),
-    y = vertices.getY(i);
-  vertices.setZ(i, 0.19 * (1 - x * x - y * y) + 0.13 * Math.sin(7 * x + 3 * y) * Math.cos(6 * y));
+function curvedFan(cells: number) {
+  const plane = new T.PlaneGeometry(2, 2, cells, cells);
+  const vertices = plane.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i),
+      y = vertices.getY(i);
+    vertices.setZ(i, 0.19 * (1 - x * x - y * y) + 0.13 * Math.sin(7 * x + 3 * y) * Math.cos(6 * y));
+  }
+  plane.computeVertexNormals();
+  return plane;
 }
-fan.computeVertexNormals();
+const fan = curvedFan(4);
+// The canopy map's 55 mm texels cannot resolve the fan's finer ripples.
+const shadeFan = curvedFan(2);
 
-export function crownFill(roots: T.DataTexture, instancesPerTree: number, crowns: T.Texture) {
-  const count = roots.image.width * instancesPerTree;
-  const uniforms = treeWind(roots, instancesPerTree);
+export function crownFill(count: number, crowns: T.Texture) {
   const material = new T.MeshLambertMaterial({
     map: twigMap,
     alphaTest: 0.31,
     alphaToCoverage: true,
     side: T.DoubleSide,
   });
+  material.defines = { TWIG_DETAIL: "" };
   const bend = `
-      vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
+      mat4 pose=modelMatrix*instanceMatrix;
+      vec3 p=(pose*vec4(position,1.)).xyz;
       ${bendShader}
-      mat3 basis=mat3(instanceMatrix);
+      mat3 basis=mat3(pose);
       vec3 transformed=position+transpose(basis)*offset/dot(basis[0],basis[0]);`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, treeWind);
     const axis = "varying vec3 twigAxis;\n";
     shader.vertexShader =
       axis +
       wind +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        bend + "twigAxis=normalize(normalMatrix*basis[0]);",
+        bend + "twigAxis=normalize(mat3(viewMatrix)*basis[0]);",
       );
     shader.fragmentShader =
       axis +
@@ -245,8 +246,6 @@ export function crownFill(roots: T.DataTexture, instancesPerTree: number, crowns
         );
   };
   transmit(material, crowns);
-  const mesh = new T.InstancedMesh(fan, material, count);
-  mesh.receiveShadow = true;
   const optical = new T.ShaderMaterial({
     vertexShader:
       wind +
@@ -255,13 +254,13 @@ export function crownFill(roots: T.DataTexture, instancesPerTree: number, crowns
       varying float height;
       void main(){
         ${bend}
-        vec4 world=instanceMatrix*vec4(transformed,1.);
+        vec4 world=pose*vec4(transformed,1.);
         height=world.y;
         tex=uv;
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
     fragmentShader: density,
-    uniforms: { ...uniforms, sprayMap: { value: twigMap } },
+    uniforms: { ...treeWind, sprayMap: { value: twigMap } },
     depthTest: false,
     depthWrite: false,
     side: T.DoubleSide,
@@ -269,18 +268,17 @@ export function crownFill(roots: T.DataTexture, instancesPerTree: number, crowns
     blendSrc: T.OneFactor,
     blendDst: T.OneFactor,
   });
-  const coverage = new T.InstancedMesh(fan, optical, count);
-  coverage.instanceMatrix = mesh.instanceMatrix;
-  coverage.layers.set(crownLayer);
-  mesh.add(coverage);
   return {
-    mesh,
-    coverage,
-    dispose() {
-      coverage.dispose();
-      optical.dispose();
-      mesh.dispose();
-      material.dispose();
+    material,
+    optical,
+    tree() {
+      const mesh = new T.InstancedMesh(fan, material, count);
+      mesh.receiveShadow = true;
+      const coverage = new T.InstancedMesh(shadeFan, optical, count);
+      coverage.instanceMatrix = mesh.instanceMatrix;
+      coverage.layers.set(crownLayer);
+      mesh.add(coverage);
+      return { mesh, coverage };
     },
   };
 }

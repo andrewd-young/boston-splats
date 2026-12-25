@@ -1,7 +1,7 @@
 import { grade } from "../terrain/grade.ts";
 import type { BuildingIdentity } from "./identity.ts";
 import type { Habit, Species } from "./trees.ts";
-import type { FrontageStyle, StoreDesign } from "./neighborhood.ts";
+import type { FrontageStyle, StoreDesign, Venue } from "./neighborhood.ts";
 import type { Run } from "./crossings.ts";
 import type { Court } from "./forecourt.ts";
 import type { Pair, MultiPolygon } from "polygon-clipping";
@@ -23,6 +23,7 @@ export type Wall = {
   elevation?: Elevation;
   panel?: number;
   store?: StoreDesign;
+  venues?: { l: number; r: number; venue: Venue }[];
   oriel?: boolean;
   entry?: boolean;
   entryAt?: number;

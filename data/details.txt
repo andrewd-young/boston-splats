@@ -1105,10 +1105,41 @@ building B018697 0 501 - -
 building B018698 0 499 - -
 building B018700 5 0 - -
 building B018701 0 25 - -
+building B018909 2 2 - -
+building B018910 0 1161 - -
+building B018926 3 132 - -
+building B018927 0 0 -264.94 -1453.07
+building B018928 0 15 - -
+building B018929 0 35 - -
+building B018930 0 41 - -
+building B018931 0 45 - -
+building B018932 0 49 -337.3 -1701.29
+building B018934 0 82 - -
+building B018935 0 2 -175.03 -1606.18
+building B018936 0 0 -183.47 -1632.67
+building B018937 3 1249 - -
+building B018938 3 0 - -
+building B018939 2 0 - -
+building B018940 2 1271 - -
+building B018941 0 1295 - -
+building B018942 0 1250 - -
+building B018955 16 1282 - -
+building B018956 0 1260 - -
+building B019026 18 0 - -
+building B019029 2 1313 - -
+building B019030 13 0 - -
+building B019031 2 0 - -
+building B019032 0 126 - -
+building B019033 0 120 - -
+building B019036 0 100 - -
+building B019037 2 96 - -
+building B019039 2 80 - -
+building B019041 0 4 - -
+building B019043 1 85 - -
+building B102601 1 33 -45.85 -2122.35
+building B102607 0 51 - -
+building B102608 0 61 - -
 building B112584 4 321 - -
-building Fens1008165426 0 174 - -
-building Fens1195940994 0 1260 - -
-building Fens1272611479 0 1161 - -
 building Fens1273158309 0 120 - -
 building Fens1273158310 0 124 - -
 building Fens1273976147 0 2 - -
@@ -1117,7 +1148,6 @@ building Fens212128036 1 0 - -
 building Fens29513267 4 100 - -
 building Fens29513306 0 102 - -
 building Fens29582287 0 400 - -
-building Fens29605152 2 160 - -
 building Fens29610786 0 165 - -
 building Fens29614453 6 0 - -
 building Fens29619230 1 125 - -
@@ -1126,7 +1156,6 @@ building Fens29629944 0 400 - -
 building Fens29637175 6 430 - -
 building Fens29638704 5 133 - -
 building Fens29650557 0 100 - -
-building Fens29650748 2 2 - -
 building Fens29650801 1 129 - -
 building Fens29650820 1 0 - -
 building Fens29650850 0 230 - -
@@ -1134,7 +1163,6 @@ building Fens29650851 4 25 587.57 -2164.36
 building Fens29681036 6 137 - -
 building Fens29707868 5 420 - -
 building Fens29738522 0 16 - -
-building Fens29803680 0 1250 - -
 building Fens29823435 0 106 - -
 building Fens29826232 4 0 - -
 building Fens29829412 0 300 - -
@@ -1142,7 +1170,6 @@ building Fens29865029 0 59 - -
 building Fens29933837 12 401 -189.9 -2254.61
 building Fens29936191 5 0 - -
 building Fens29937944 0 410 - -
-building Fens29938170 1 33 -45.85 -2122.35
 building Fens29942162 0 149 - -
 building Fens29944291 0 131 - -
 building Fens29944987 0 143 - -
@@ -1152,9 +1179,6 @@ building Fens29947325 0 7 - -
 building Fens29949218 1 117 - -
 building Fens29949404 0 137 - -
 building Fens29951810 5 111 - -
-building Fens485213644 3 132 - -
-building Fens485224070 3 0 - -
-building Fens485224071 3 1249 - -
 building Fens693802816 0 125 - -
 building Fens693802817 0 121 - -
 building Fens693802818 0 117 - -
@@ -1170,6 +1194,7 @@ building Fens816310903 0 401 - -
 building Fens835320495 30 0 - -
 building Fens87484522 0 50 - -
 building Fens88454174 0 1 - -
+building N1008165426 0 174 - -
 building N181027879 0 65 - -
 building N181027880 0 420 - -
 building N181027881 0 55 749.34 -1529.17
@@ -1182,9 +1207,12 @@ building N29650811 0 102 - -
 building N29738400 5 90 - -
 building N29741410 0 288 - -
 building N29806084 0 96 - -
+building N29931872 8 0 -262.67 -2004.87
 building N29942264 5 0 672.34 -1301.26
 building N29944923 5 324 663.02 -1237.34
 building N694291733 0 360 710.17 -1299.41
+building N698834553 1 126 - -
+building N698834554 1 0 - -
 building N88150272 5 346 695.23 -1264.27
 building NR15643910 0 981 - -
 building NR15661285 0 10 - -
@@ -3693,6 +3721,7 @@ label -420.01 -326.34 Cardinal%20Cushing%20Hall
 label -417.94 519.61 Zero%20Marlborough
 label -416.43 -71.47 Cushing-Endicott%20House
 label -389.31 -1121.63 Bradley%20Mansion
+label -380.81 -1797.4 Sal%27s%20Pizza
 label -377.07 -1063.59 Ayer%20Mansion
 label -373.68 510.76 9%20Arlington%20Street%20at%20the%20Public%20Garden
 label -373.07 -214.58 Bradbury%20House
@@ -3702,16 +3731,19 @@ label -369.61 -172.38 Worcester%20House
 label -366.67 363.8 First%20Lutheran%20Church
 label -365.89 -914.57 The%20Marlborough
 label -362.94 300.56 First%20Church%20in%20Boston
+label -342.2 -1672.3 Lansdowne%20Garage
 label -329.6 -73.19 Ames-Webster%20Mansion
 label -329.32 318.98 Haddon%20Hall
 label -328.92 -202.28 Hotel%20Agassiz
 label -326.6 -442.87 The%20Coolidge%20House
 label -325.86 -380.35 %CE%A6%CE%9A%CE%98
-label -240.23 -1415.77 The%20Boston%20Conservatory%20at%20Berklee
+label -282.88 -1999.89 Residence%20Inn%20Boston%20Back%20Bay/Fenway
+label -271.87 -1890.41 Fenway%20Johnnies
 label -239.79 -1126.44 Somerset%20Garage
+label -239.16 -1417.23 The%20Boston%20Conservatory%20at%20Berklee
+label -235.88 -1553.28 MGM%20Music%20Hall
 label -227.36 -752.16 Burrage%20House
 label -226.12 476.57 The%20Barclay
-label -202.53 -1476.93 Ipswich%20Street%20Garage
 label -197.15 -2191.14 401%20Park
 label -192.95 305.25 Church%20of%20the%20Covenant
 label -189.47 411.18 Emmanuel%20Church
@@ -3725,8 +3757,11 @@ label -139.39 -364.37 Teazzi
 label -135.84 414.53 American%20Academy%20of%20Arts%20and%20Sciences
 label -135.46 -766.95 Boston%20Architectural%20College
 label -133.39 42.41 Skin%20MD%20-%20Boston
+label -119.3 -1979.88 Van%20Ness
+label -115.21 -1727.07 The%20Verb%20Hotel
 label -105.14 -1116.6 Saint%20Clement%20Eucharistic%20Shrine
 label -104.72 -1005.56 1001%20Boylston
+label -101.17 -1899.0 Fenway%20Carrier%20Annex
 label -99.81 41.81 The%20Abbey%20Building
 label -98.47 390.31 Warren%20Chambers%20Building
 label -97.13 504.92 Arlington%20Street%20Church
@@ -3741,8 +3776,10 @@ label -38.62 -1010.46 Berklee%20Books%20%2B%20Music
 label -38.49 -989.81 Boloco
 label -38.15 -968.39 YGF%20Malatang
 label -36.45 -908.05 Bicycle%20Pavilion
-label -34.09 -2078.06 Star%20Market
-label -33.88 -1685.02 The%20BON
+label -35.1 -1784.89 The%20Viridian
+label -34.04 -1682.62 The%20BON
+label -34.01 -1994.83 The%20Harlo
+label -33.99 -2078.09 Star%20Market
 label -32.81 -246.72 The%20Lenox%20Hotel%20Boston
 label -32.72 -2457.7 Dix%20Hall
 label -25.22 -912.14 Berklee%20Performance%20Center
@@ -3958,6 +3995,21 @@ restaurant B018621 -232.32 -971.75 no 7863138290
 restaurant B018633 -329.52 -970.86 yes 2350330753
 restaurant B018665 -361.42 -972.57 - 7598963517
 restaurant B018701 -453.16 -968.78 yes 2350330758
+restaurant B018928 -301.5 -1555.84 - 1712242953
+restaurant B018934 -341.29 -1775.5 - 7683106145
+restaurant B018935 -186.2 -1600.94 - 7612619650
+restaurant B018955 -41.08 -1810.53 - 7711828650
+restaurant B019026 -45.92 -1966.2 no 7711828640
+restaurant B019027 -41.82 -1917.85 yes 7711828641
+restaurant B019027 -41.38 -1870.19 yes 7711828644
+restaurant B019027 -41.08 -1854.03 yes 7711828645
+restaurant B019030 -150.06 -2011.92 - 14105951701
+restaurant B019030 -144.79 -1935.85 - 11028224472
+restaurant B019030 -91.38 -1935.62 yes 7763953743
+restaurant B019031 -197.53 -2025.7 - 7683041260
+restaurant B019032 -211.57 -2004.73 - 7683106106
+restaurant B102602 -91.37 -2116.03 yes 7468777202
+restaurant B102608 -354.18 -1834.07 no 2350393258
 tree -600.88 555.24 locust 14.0
 tree -599.92 561.58 sweetgum 3.0
 tree -599.16 593.41 linden 15.0
@@ -4357,6 +4409,7 @@ tree -357.68 -438.33 other 4.0
 tree -357.62 -57.74 locust 11.0
 tree -357.28 -740.83 linden 17.0
 tree -356.64 -50.06 locust 16.0
+tree -355.79 -1762.82 ginkgo 3.0
 tree -355.78 -1098.58 linden 17.0
 tree -355.76 -223.63 linden 5.0
 tree -355.48 326.11 linden 22.0
@@ -4365,6 +4418,7 @@ tree -355.14 558.78 other 50.7
 tree -354.94 -726.96 linden 20.0
 tree -354.76 574.7 crab 6.0
 tree -351.88 -1086.62 elm 46.0
+tree -348.87 -1742.59 ginkgo 3.0
 tree -348.26 -1077.91 elm 28.0
 tree -345.61 -1068.17 elm 36.0
 tree -343.47 -608.73 pear 8.0
@@ -4374,6 +4428,7 @@ tree -342.69 138.18 ginkgo 4.0
 tree -342.38 580.22 other 10.0
 tree -341.56 152.48 ginkgo 4.0
 tree -341.3 549.73 elm 34.0
+tree -339.17 -1714.68 ginkgo 3.0
 tree -338.74 -49.22 locust 3.0
 tree -337.96 -33.45 locust 2.0
 tree -337.91 582.61 other 10.0
@@ -4381,19 +4436,23 @@ tree -337.74 -595.43 pear 8.0
 tree -337.6 -438.95 crab 2.0
 tree -337.02 342.14 locust 7.0
 tree -336.62 568.76 crab 19.0
+tree -336.01 -1708.48 ginkgo 3.0
 tree -335.81 -1036.27 elm 51.0
 tree -335.69 -224.25 hackberry 5.0
 tree -335.16 327.42 locust 6.0
 tree -333.85 -609.55 maple 5.0
 tree -333.8 577.77 other 8.0
+tree -332.35 -1698.43 ginkgo 3.0
 tree -331.91 555.68 elm 41.0
 tree -331.76 -1026.38 elm 42.0
 tree -330.77 -236.74 linden 2.0
+tree -330.35 -1690.46 ginkgo 3.0
 tree -329.79 -742.14 oak 3.0
 tree -329.43 138.7 ginkgo 4.0
 tree -329.3 152.7 ginkgo 4.0
 tree -327.86 -1014.42 linden 13.0
 tree -326.65 -224.2 hackberry 4.0
+tree -326.34 -1681.9 ginkgo 3.0
 tree -325.69 -49.29 locust 3.0
 tree -325.63 -55.33 oak 2.0
 tree -325.38 568.69 other 28.2
@@ -4405,15 +4464,19 @@ tree -322.87 -595.49 coffee 2.0
 tree -322.87 555.73 other 60.0
 tree -322.6 -996.27 elm 31.0
 tree -322.11 327.35 locust 7.0
+tree -322.07 -1671.4 ginkgo 3.0
 tree -321.49 -50.15 locust 4.0
 tree -321.25 -56.93 locust 3.0
+tree -320.11 -1875.47 empty 0.0
 tree -320.07 -1159.07 elm 28.0
+tree -319.6 -1660.93 ginkgo 3.0
 tree -318.59 -609.75 pear 7.0
 tree -318.34 -985.78 elm 43.0
 tree -318.15 341.96 other 2.0
 tree -317.8 -425.42 linden 16.0
 tree -316.95 -742.79 zelkova 6.0
 tree -316.12 -237.39 linden 17.0
+tree -315.86 -1882.37 locust 2.0
 tree -315.37 138.93 ginkgo 4.0
 tree -315.29 -976.19 elm 32.0
 tree -313.22 -1141.49 elm 6.0
@@ -4421,6 +4484,7 @@ tree -313.01 -56.58 locust 13.0
 tree -312.43 127.16 other 4.0
 tree -312.27 133.8 other 4.0
 tree -311.94 131.0 other 4.0
+tree -308.48 -1893.08 elm 2.0
 tree -307.51 -1120.83 zelkova 17.0
 tree -306.87 -211.99 linden 22.0
 tree -306.61 -108.41 linden 19.0
@@ -4433,12 +4497,16 @@ tree -305.61 -83.36 linden 22.0
 tree -305.51 -146.27 linden 19.0
 tree -305.47 477.15 plane 25.0
 tree -303.14 -1106.36 zelkova 14.0
+tree -302.09 -1902.77 locust 2.0
 tree -299.62 553.95 elm 44.0
+tree -299.03 -1909.23 elm 4.0
 tree -297.8 -1092.92 elm 4.0
 tree -295.44 -1086.43 elm 5.0
+tree -294.2 -1917.01 elm 6.0
 tree -293.4 -799.53 zelkova 22.0
 tree -293.36 -789.51 zelkova 17.0
 tree -293.17 -630.37 maple 7.0
+tree -293.14 -1586.94 empty 0.0
 tree -293.09 -685.93 elm 8.0
 tree -293.04 -658.51 maple 5.0
 tree -292.95 -696.68 zelkova 14.0
@@ -4629,6 +4697,7 @@ tree -284.3 -343.3 zelkova 14.0
 tree -284.29 169.77 elm 24.0
 tree -284.27 271.44 elm 20.0
 tree -284.26 -55.67 locust 7.0
+tree -284.23 -1600.89 empty 0.0
 tree -284.21 -381.45 elm 33.0
 tree -284.21 509.55 other 18.0
 tree -284.18 90.79 elm 40.0
@@ -4673,7 +4742,10 @@ tree -283.54 -571.67 elm 43.0
 tree -283.54 159.46 elm 17.0
 tree -283.53 -134.21 elm 6.0
 tree -283.52 -276.68 maple 22.0
+tree -282.2 -1558.15 empty 0.0
 tree -281.78 527.39 other 20.0
+tree -278.68 -1831.01 elm 50.0
+tree -277.76 -1943.73 coffee 3.0
 tree -275.0 -55.02 zelkova 12.0
 tree -274.97 484.12 ash 18.0
 tree -274.95 -170.1 zelkova 21.0
@@ -4728,6 +4800,7 @@ tree -273.97 -381.84 oak 3.0
 tree -273.95 -506.93 elm 10.0
 tree -273.91 -799.26 zelkova 21.0
 tree -273.89 -613.32 zelkova 21.0
+tree -273.87 -1949.16 coffee 3.0
 tree -273.84 136.53 oak 13.0
 tree -273.76 89.67 maple 3.0
 tree -273.75 56.23 oak 3.0
@@ -4745,7 +4818,9 @@ tree -272.98 -441.06 elm 29.0
 tree -272.97 316.15 sweetgum 13.0
 tree -272.7 66.55 maple 3.0
 tree -272.42 -543.61 oak 2.0
+tree -271.45 -1528.61 maple 8.0
 tree -271.44 -1015.56 linden 15.0
+tree -269.58 -1954.73 coffee 3.0
 tree -269.1 553.55 other 10.0
 tree -267.91 -1002.12 elm 20.0
 tree -267.5 -69.12 maple 5.0
@@ -4762,6 +4837,7 @@ tree -266.99 -686.06 elm 11.0
 tree -266.99 238.39 elm 23.0
 tree -266.96 390.9 sweetgum 16.0
 tree -266.95 12.95 elm 26.0
+tree -266.89 -1959.72 coffee 3.0
 tree -266.88 -169.02 zelkova 25.0
 tree -266.86 -613.87 zelkova 19.0
 tree -266.84 463.1 sweetgum 14.0
@@ -4853,6 +4929,7 @@ tree -265.05 -789.78 zelkova 15.0
 tree -265.05 -478.73 ash 16.0
 tree -265.05 294.54 elm 20.0
 tree -265.04 303.24 sweetgum 15.0
+tree -265.03 -1512.22 maple 8.0
 tree -265.01 -553.0 zelkova 14.0
 tree -264.97 -189.79 elm 12.0
 tree -264.93 -532.96 elm 11.0
@@ -4871,9 +4948,12 @@ tree -264.57 -543.12 zelkova 26.0
 tree -264.49 65.56 zelkova 17.0
 tree -264.45 260.21 sweetgum 15.0
 tree -264.26 -487.72 zelkova 23.0
+tree -264.2 -1964.72 coffee 3.0
 tree -264.11 -507.16 hackberry 10.0
+tree -263.71 -1507.35 maple 8.0
 tree -262.75 -987.95 elm 4.0
 tree -260.24 554.34 elm 29.7
+tree -260.03 -1495.98 maple 10.0
 tree -259.93 -978.94 locust 12.0
 tree -243.99 -236.22 linden 19.0
 tree -243.54 555.62 elm 41.0
@@ -4888,21 +4968,28 @@ tree -235.95 -236.47 pear 3.0
 tree -235.78 -1145.59 locust 2.0
 tree -235.61 -423.89 empty 0.0
 tree -235.04 -55.52 locust 15.0
+tree -234.0 -1356.29 elm 4.0
 tree -233.48 -48.73 locust 15.0
+tree -231.67 -2015.35 locust 3.0
 tree -229.34 -236.87 pear 11.0
 tree -228.27 -595.8 elm 11.0
 tree -226.28 529.94 other 6.0
 tree -226.27 -50.01 locust 15.0
+tree -225.33 -2027.69 locust 4.0
 tree -225.0 -728.1 other 0.0
 tree -224.53 569.44 oak 36.7
+tree -221.84 -2032.98 locust 3.0
 tree -221.47 554.28 other 35.6
 tree -220.35 584.63 other 50.1
 tree -218.19 -56.3 locust 15.0
 tree -218.09 -236.95 pear 24.0
 tree -217.85 -50.41 locust 11.0
+tree -217.73 -1524.76 crab 2.0
 tree -217.42 -1091.41 linden 2.0
+tree -215.62 -1528.87 crab 2.0
 tree -213.73 -1080.04 linden 2.0
 tree -213.42 555.36 elm 43.0
+tree -210.39 -1536.79 crab 2.0
 tree -210.23 -1067.94 linden 2.0
 tree -209.65 586.77 crab 12.0
 tree -208.13 -963.01 locust 4.0
@@ -4930,23 +5017,50 @@ tree -191.73 -33.15 locust 9.0
 tree -189.71 572.15 birch 12.5
 tree -187.83 -727.58 ash 10.0
 tree -187.14 -236.18 linden 14.0
+tree -184.44 -1552.26 zelkova 2.0
 tree -183.87 -57.43 locust 14.0
 tree -183.46 -48.88 locust 13.0
 tree -182.24 531.97 locust 4.0
 tree -180.99 567.64 elm 49.5
 tree -179.66 581.2 other 15.0
+tree -179.5 -2051.73 elm 3.0
 tree -179.04 -31.76 locust 9.0
 tree -176.51 -236.69 oak 1.0
 tree -176.45 -595.93 locust 10.0
+tree -175.76 -1566.79 zelkova 2.0
+tree -175.48 -1958.88 locust 4.0
+tree -175.27 -2000.43 locust 5.0
+tree -175.07 -2017.23 locust 4.0
+tree -175.03 -2007.2 locust 4.0
+tree -174.88 -1967.13 locust 2.0
+tree -174.86 -1983.19 locust 4.0
+tree -174.29 -1992.76 locust 4.0
 tree -174.07 554.42 maple 19.0
 tree -173.94 223.92 pear 15.0
+tree -173.92 -2045.07 elm 3.0
 tree -173.42 -57.21 locust 4.0
+tree -173.06 -1571.79 zelkova 2.0
 tree -173.06 16.91 locust 10.0
 tree -172.94 4.82 locust 10.0
+tree -172.86 -2026.05 locust 5.0
+tree -172.78 -1795.31 elm 4.0
+tree -172.71 -1901.69 elm 2.0
 tree -172.68 -93.6 locust 5.0
 tree -172.65 -83.59 locust 5.0
 tree -172.64 -74.89 locust 5.0
 tree -172.6 10.72 locust 11.0
+tree -172.46 -1824.18 elm 4.0
+tree -172.46 -1706.46 elm 5.0
+tree -172.38 -1686.42 elm 6.0
+tree -172.36 -1693.78 elm 6.0
+tree -172.35 -1676.39 elm 6.0
+tree -172.31 -1784.11 elm 4.0
+tree -172.3 -1817.55 cherry 5.0
+tree -172.17 -1736.66 elm 5.0
+tree -172.15 -1768.78 empty 0.0
+tree -172.04 -1756.1 elm 3.0
+tree -171.98 -1762.15 empty 0.0
+tree -171.89 -1749.48 elm 6.0
 tree -171.68 595.69 other 12.0
 tree -171.14 500.5 locust 4.0
 tree -170.9 384.69 locust 6.0
@@ -5020,15 +5134,27 @@ tree -168.85 -59.54 locust 2.0
 tree -168.74 -180.66 hackberry 2.0
 tree -168.73 63.5 locust 13.0
 tree -168.7 -792.74 other 2.0
+tree -168.62 -1579.42 zelkova 2.0
 tree -168.62 118.31 ginkgo 2.0
 tree -168.58 -753.99 oak 2.0
 tree -168.51 -196.13 elm 2.0
 tree -168.46 15.9 locust 4.0
 tree -168.37 2.49 pear 5.0
 tree -167.82 597.63 oak 10.0
+tree -165.53 -1584.56 zelkova 2.0
 tree -164.31 576.29 other 10.0
 tree -162.11 558.76 pear 5.0
 tree -160.23 570.12 crab 7.6
+tree -160.16 -1989.87 locust 3.0
+tree -160.13 -1997.24 locust 3.0
+tree -159.95 -2015.36 locust 4.0
+tree -159.94 -1980.59 locust 3.0
+tree -159.92 -2005.34 locust 3.0
+tree -159.92 -1963.21 locust 3.0
+tree -159.75 -1594.69 zelkova 2.0
+tree -158.89 -1954.21 locust 3.0
+tree -158.89 -1945.52 locust 3.0
+tree -158.05 -1935.79 locust 3.0
 tree -156.97 555.55 crab 10.0
 tree -156.32 103.79 locust 9.0
 tree -156.2 58.26 locust 11.0
@@ -5092,6 +5218,7 @@ tree -151.82 165.7 locust 11.0
 tree -151.53 581.67 cherry 13.0
 tree -151.49 87.32 locust 10.0
 tree -151.13 194.88 empty 0.0
+tree -149.12 -1830.68 pear 11.0
 tree -148.99 570.04 crab 10.0
 tree -148.89 153.94 locust 16.0
 tree -148.52 -32.16 locust 8.0
@@ -5102,19 +5229,24 @@ tree -144.71 -48.94 locust 12.0
 tree -144.46 -55.71 locust 2.0
 tree -143.95 158.83 locust 12.0
 tree -143.42 592.76 oak 36.4
+tree -142.68 -1830.34 pear 9.0
 tree -141.32 579.96 elm 62.0
 tree -140.7 -33.0 locust 7.0
 tree -139.08 556.4 elm 28.0
 tree -136.82 -609.69 locust 4.0
+tree -135.05 -1830.44 pear 11.0
+tree -134.45 -1611.92 zelkova 2.0
 tree -133.51 159.04 locust 14.0
 tree -133.01 558.2 plane 10.0
 tree -131.81 -55.64 locust 9.0
 tree -131.25 -49.15 locust 9.0
+tree -130.44 -1612.04 zelkova 2.0
 tree -130.26 589.31 crab 17.0
 tree -130.09 -437.54 pear 15.0
 tree -129.79 -610.23 locust 4.0
 tree -128.44 -32.78 locust 17.0
 tree -127.84 152.29 linden 11.0
+tree -126.81 -1612.03 zelkova 2.0
 tree -126.67 159.22 other 9.0
 tree -124.67 595.98 linden 30.0
 tree -124.42 -48.96 locust 11.0
@@ -5156,32 +5288,50 @@ tree -87.89 571.88 elm 32.0
 tree -87.17 585.0 locust 6.0
 tree -86.91 595.61 linden 19.0
 tree -84.42 153.88 empty 0.0
+tree -82.1 -1900.56 locust 10.0
+tree -79.59 -1955.64 elm 4.0
+tree -79.58 -1946.96 zelkova 2.0
+tree -79.46 -1983.79 elm 4.0
+tree -79.41 -1965.07 elm 4.0
+tree -79.36 -1937.67 elm 4.0
+tree -79.24 -1974.51 elm 4.0
 tree -78.93 282.99 locust 18.0
 tree -78.87 310.4 locust 11.0
 tree -78.66 302.3 locust 9.0
+tree -78.65 -2000.14 zelkova 2.0
 tree -78.65 235.4 locust 5.0
 tree -78.65 319.68 locust 5.0
 tree -78.61 254.11 locust 5.0
 tree -78.58 171.15 empty 0.0
 tree -78.51 291.53 locust 8.0
+tree -78.48 -2051.7 locust 7.0
 tree -78.38 263.4 locust 6.0
 tree -78.37 163.05 empty 0.0
 tree -78.3 225.23 locust 7.0
+tree -78.27 -2101.95 locust 7.0
+tree -78.27 -1992.92 elm 4.0
 tree -78.18 246.6 locust 5.0
 tree -78.13 391.73 elm 6.0
 tree -78.1 3.0 locust 8.0
+tree -78.06 -2143.5 elm 5.0
+tree -78.06 -2110.06 locust 7.0
 tree -78.03 437.86 elm 9.0
+tree -78.0 -2065.26 locust 7.0
 tree -78.0 59.9 plane 16.0
+tree -77.99 -2090.01 locust 7.0
 tree -77.97 205.05 locust 11.0
 tree -77.94 357.55 elm 10.0
 tree -77.94 399.69 elm 9.0
 tree -77.92 383.63 elm 8.0
 tree -77.86 352.84 elm 10.0
 tree -77.86 461.87 elm 8.0
+tree -77.84 -2058.63 locust 7.0
 tree -77.84 -554.22 locust 8.0
 tree -77.83 -545.53 locust 9.0
+tree -77.82 -2074.69 locust 7.0
 tree -77.82 362.86 elm 10.0
 tree -77.81 295.96 locust 11.0
+tree -77.8 -2082.06 locust 7.0
 tree -77.73 -188.36 locust 2.0
 tree -77.71 417.67 elm 6.0
 tree -77.7 66.9 sweetgum 2.0
@@ -5189,6 +5339,7 @@ tree -77.7 426.37 elm 3.0
 tree -77.65 411.63 elm 6.0
 tree -77.65 445.08 elm 8.0
 tree -77.63 471.15 elm 9.0
+tree -77.61 -2116.24 locust 7.0
 tree -77.6 -6.8 locust 9.0
 tree -77.6 405.6 elm 7.0
 tree -77.5 -14.8 plane 8.0
@@ -5200,6 +5351,7 @@ tree -77.39 -686.83 plane 16.0
 tree -77.38 372.73 elm 4.0
 tree -77.37 432.26 coffee 2.0
 tree -77.36 -332.32 elm 3.0
+tree -77.34 -2012.65 ginkgo 2.0
 tree -77.34 -197.2 locust 5.0
 tree -77.32 -246.71 locust 12.0
 tree -77.3 -658.1 locust 8.0
@@ -5244,6 +5396,7 @@ tree -76.7 102.7 maple 3.0
 tree -76.7 112.3 locust 3.0
 tree -76.7 119.7 plane 2.0
 tree -76.67 -278.39 elm 6.0
+tree -76.63 -2008.23 ginkgo 4.0
 tree -76.6 44.0 oak 2.0
 tree -76.53 484.13 elm 6.0
 tree -76.52 -1171.45 oak 7.0
@@ -5264,24 +5417,52 @@ tree -58.57 -521.1 ginkgo 5.0
 tree -58.4 -539.23 ginkgo 3.0
 tree -58.39 -530.54 ginkgo 3.0
 tree -58.39 -497.09 oak 5.0
+tree -57.98 -1984.24 ginkgo 2.0
+tree -57.9 -1804.34 maple 5.0
+tree -57.89 -1795.65 maple 5.0
+tree -57.57 -2084.74 coffee 3.0
 tree -57.56 -176.31 locust 10.0
 tree -57.55 -167.61 locust 10.0
+tree -57.49 -1787.1 maple 5.0
+tree -57.44 -1734.94 maple 5.0
 tree -57.42 -195.75 locust 11.0
+tree -57.29 -1770.44 maple 5.0
+tree -57.25 -1718.28 locust 4.0
 tree -57.2 -186.47 locust 11.0
+tree -57.09 -1711.66 locust 4.0
+tree -57.06 -1743.78 maple 5.0
+tree -57.04 -1953.16 locust 4.0
+tree -56.93 -2091.65 locust 4.0
 tree -56.9 -157.15 locust 11.0
 tree -56.82 -204.0 locust 8.0
+tree -56.75 -1974.66 ginkgo 2.0
+tree -56.71 -2073.68 locust 4.0
+tree -56.71 -1762.63 maple 5.0
 tree -56.7 19.7 maple 5.0
+tree -56.69 -1778.69 maple 4.0
+tree -56.66 -1937.24 locust 4.0
 tree -56.63 -213.43 locust 10.0
 tree -56.6 67.9 maple 4.0
+tree -56.5 -1964.05 ginkgo 2.0
 tree -56.5 60.9 maple 4.0
+tree -56.48 -1753.35 maple 5.0
 tree -56.4 -14.6 maple 6.0
 tree -56.4 6.5 maple 5.0
+tree -56.34 -1890.53 locust 4.0
+tree -56.31 -2115.96 locust 3.0
+tree -56.31 -1880.51 locust 4.0
+tree -56.3 -2107.27 hackberry 2.0
 tree -56.3 -8.5 maple 6.0
+tree -56.22 -1851.77 locust 4.0
 tree -56.2 27.5 maple 4.0
 tree -56.1 -148.75 locust 10.0
 tree -56.1 13.4 maple 5.0
+tree -56.09 -1871.22 locust 4.0
 tree -56.0 34.4 maple 4.0
+tree -55.95 -2059.24 locust 3.0
+tree -55.86 -1861.93 locust 2.0
 tree -55.8 -0.7 maple 5.0
+tree -55.62 -1902.16 locust 4.0
 tree -55.6 42.2 plane 13.0
 tree -55.4 89.8 empty 0.0
 tree -55.3 75.4 maple 4.0
@@ -5291,8 +5472,10 @@ tree -47.76 326.5 elm 2.0
 tree -45.37 -220.88 maple 8.0
 tree -44.34 -1245.38 crab 11.0
 tree -41.39 155.62 locust 3.0
+tree -41.22 -2022.46 locust 4.0
 tree -41.09 -1243.88 crab 8.0
 tree -38.11 327.0 locust 4.0
+tree -36.08 -2034.36 locust 4.0
 tree -33.54 -221.84 maple 7.0
 tree -33.15 155.96 locust 3.0
 tree -30.91 -1087.04 empty 0.0
@@ -5301,6 +5484,7 @@ tree -26.97 -1249.69 oak 30.0
 tree -24.68 325.46 elm 2.0
 tree -23.28 -220.89 maple 7.0
 tree -21.5 155.74 locust 3.0
+tree -21.43 -2035.01 locust 4.0
 tree -17.59 -941.39 locust 10.0
 tree -12.03 -220.97 maple 7.0
 tree -8.67 155.08 locust 3.0

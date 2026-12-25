@@ -3,6 +3,11 @@ import { coffee } from "./coffee.ts";
 import { streetRoute } from "./huntington.ts";
 import { hillShops } from "./mission-hill/shops.ts";
 import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
+import {
+  lansdowneSigns,
+  profile as lansdowne,
+  walk as lansdowneWalk,
+} from "./lansdowne/profile.ts";
 import clip from "../generation/clip.ts";
 import { surfaceTest } from "../generation/geography.ts";
 import type { Neighborhood } from "../generation/neighborhood.ts";
@@ -16,6 +21,7 @@ const coverage = clip.union(
   [walk],
   [campusWalk],
   [fensWalk],
+  [lansdowneWalk],
   [
     [
       [-1308, -1240],
@@ -34,6 +40,7 @@ const coffeePanel = fenway.panels!.length + hill.panels!.length;
 const { shops, labels, directories } = coffee(coffeePanel);
 const street = newbury(coffeePanel + 2);
 const brigham = hillShops(coffeePanel + 2 + street.panels.length);
+const park = lansdowneSigns(coffeePanel + 2 + street.panels.length + brigham.panels.length);
 export const profile: Neighborhood = {
   name: "Boston Unbuilt",
   homes,
@@ -53,12 +60,20 @@ export const profile: Neighborhood = {
     shoreBounds: [-1536, -2368, 640, 704],
   },
   frontage: bay.frontage,
-  labels: [...bay.labels, ...fenway.labels, ...hill.labels],
-  landmarks: [...(bay.landmarks ?? []), ...fenway.landmarks, ...hill.landmarks!, ...directories],
+  labels: [...bay.labels, ...fenway.labels, ...lansdowne.labels, ...hill.labels],
+  landmarks: [
+    ...(bay.landmarks ?? []),
+    ...fenway.landmarks,
+    ...hill.landmarks!,
+    ...directories,
+    ...park.landmarks,
+  ],
   sections: [
     ...(bay.sections ?? []),
     { id: "east-fenway", area: fenway.area, lawnCare: fenway.lawnCare, defaults: fenway.frontage },
     ...fenway.sections,
+    { id: "lansdowne", area: lansdowne.area, defaults: lansdowne.frontage },
+    ...lansdowne.sections!,
     { id: "mission-hill", area: hill.area, lawnInfill: true, defaults: hill.frontage },
     ...hill.sections!,
   ],
@@ -75,9 +90,11 @@ export const profile: Neighborhood = {
     ["S H I L L M A N   H A L L", "#24262a", "#fff7e7", "bold 21px Arial"],
     ...street.panels,
     ...brigham.panels,
+    ...park.panels,
   ],
   destinations: [...labels, ...street.labels],
   shopTenants: [...shops, ...street.shops],
+  venues: [...brigham.venues, ...park.venues],
   shopSigns: {
     ...fenway.shopSigns!,
     addresses: [

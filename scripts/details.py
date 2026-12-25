@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 def tree_records(source, report):
     coords = set()
-    for layer in ['blocks', 'fenway/blocks', 'mission-hill/blocks', 'trees']:
+    for layer in ['blocks', 'fenway/blocks', 'lansdowne/blocks', 'mission-hill/blocks', 'trees']:
         for line in Path('data', layer + '.txt').read_text().splitlines():
             if layer == 'trees' or line.startswith('tree '):
                 fields = line.split()

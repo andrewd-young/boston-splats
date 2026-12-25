@@ -328,7 +328,9 @@ test("commercial signs are unique at an address and spaced along the block", () 
     }));
   // One mapped tenant can span several pieces of its own street wall.
   const { addresses } = profile.shopSigns!;
-  const spans = (panel?: number) => addresses.filter((s) => s.panel === panel).length > 1;
+  const spans = (panel?: number) =>
+    addresses.filter((s) => s.panel === panel).length > 1 ||
+    profile.venues!.some((v) => v.panel === panel && v.at.length > 1);
   const pho = signs.filter((s) => s.panel === 1);
   assert.equal(pho.length, 1);
   assert.ok(Math.hypot(pho[0].x - 106, pho[0].z + 965) < 16);
@@ -1732,6 +1734,7 @@ test("Neighborhood counters and sit-down restaurants keep distinct displays and 
       (w) =>
         w.panel !== undefined &&
         (w.style?.counterPanels?.includes(w.panel) ||
+          w.venues?.some(({ venue }) => venue.panel === w.panel) ||
           profile.shopSigns!.addresses.some((s) => s.panel === w.panel)),
     ),
   );

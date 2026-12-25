@@ -8,7 +8,7 @@
   float forward=max(0.,-dot(geometryViewDir,directLight.direction));
   float rim=forward*forward;
   float scatter=back*(.72+1.24*rim*rim);
-  #ifdef USE_MAP
+  #ifdef TWIG_DETAIL
     // Woody stems and the pale central rib transmit less than the blade.
     scatter*=smoothstep(.08,.27,detail.r)*(1.-.58*smoothstep(.8,.94,detail.r));
   #endif

@@ -2,19 +2,22 @@ import { CanvasTexture } from "three";
 import type { District } from "../generation/district.ts";
 import { finish, type Batch, type frame } from "./geometry.ts";
 
-// The lower three quarters hold equipment and street blades. Keep their original UVs.
+// The lower part holds equipment and street blades. Its UVs run from 0 to 1, and
+// surface.glsl scales them by atlasHeight / sheetHeight.
 export const atlasHeight = 3072;
+const headHeight = 1280;
+export const sheetHeight = atlasHeight + headHeight;
 const shopHeight = 384 / 20;
 const panelStart = 384,
-  artStart = panelStart + 448,
-  panelRows = 35,
+  artStart = panelStart + 704,
+  panelRows = 55,
   panelHeight = (artStart - panelStart) / panelRows;
 // Layout units are shorter than pixels so each sign row covers 16 whole pixels.
 const resolution = 1.25;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = (atlasHeight + 1024) * resolution;
+  canvas.height = sheetHeight * resolution;
   const ctx = canvas.getContext("2d")!;
   ctx.scale(1, resolution);
   ctx.textAlign = "center";
@@ -53,7 +56,7 @@ export function lettering(map: District) {
     ctx.restore();
   });
   printArt(ctx);
-  ctx.translate(0, 1024);
+  ctx.translate(0, headHeight);
   function panel(row: number, background: string, color: string, ...lines: string[]) {
     ctx.fillStyle = background;
     ctx.fillRect(0, row * 256, 512, 256);
@@ -206,7 +209,8 @@ export function shopName(
   const span = length / Math.min(3.08, length - 0.46);
   for (let j = 0; j < 4; j++) {
     batch.courses[start + j * 3] = 0.5 + (j === 0 || j === 3 ? -0.5 : 0.5) * span;
-    batch.courses[start + j * 3 + 1] = 1 - ((row + (j < 2 ? 0.98 : 0.02)) * shopHeight) / 4096;
+    batch.courses[start + j * 3 + 1] =
+      1 - ((row + (j < 2 ? 0.98 : 0.02)) * shopHeight) / sheetHeight;
     batch.courses[start + j * 3 + 2] = finish.lettering;
   }
 }
@@ -219,7 +223,10 @@ export function panelUV(batch: Batch, row: number, vertical = false, monogram = 
     batch.courses[start + 3 * j] =
       (row % 2) * 0.5 + 0.25 + (k === 0 || k === 3 ? -1 : 1) * (monogram ? 12 / 512 : 126 / 512);
     batch.courses[start + 3 * j + 1] =
-      (4096 - panelStart - Math.floor(row / 2) * panelHeight - (k < 2 ? panelHeight - 1 : 1)) /
+      (sheetHeight -
+        panelStart -
+        Math.floor(row / 2) * panelHeight -
+        (k < 2 ? panelHeight - 1 : 1)) /
       atlasHeight;
   }
 }
@@ -305,7 +312,7 @@ export function printUV(b: Batch, index: number, lightMenu = false) {
   for (let j = 0; j < 4; j++) {
     const i = b.courses.length - 12 + j * 3;
     b.courses[i] = (x + (j === 0 || j === 3 ? 2 : w - 2)) / 512;
-    b.courses[i + 1] = (4096 - y - (j < 2 ? h - 2 : 2)) / atlasHeight;
+    b.courses[i + 1] = (sheetHeight - y - (j < 2 ? h - 2 : 2)) / atlasHeight;
   }
 }
 

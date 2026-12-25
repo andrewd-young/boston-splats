@@ -12,7 +12,7 @@ import { crossings, type Run } from "./crossings.ts";
 import { places } from "./places.ts";
 import { forecourts } from "./forecourt.ts";
 import { identifyBuildings } from "./identity.ts";
-import { assignSigns, levelShops, planFrontages } from "./architecture.ts";
+import { assignSigns, assignVenues, levelShops, planFrontages } from "./architecture.ts";
 import { landingPads, streetGrid } from "./grid.ts";
 import { pathField } from "../terrain/path.ts";
 import { populateStreets } from "./streets.ts";
@@ -493,6 +493,7 @@ export function district(
     profile.shopTenants,
     evidence,
   );
+  assignVenues(local.facades, profile.venues);
   assignSigns(local.facades, profile.shopSigns);
   levelShops(local.facades, roofs);
   // Inferred residential lawns can span the entire setback of a shop.

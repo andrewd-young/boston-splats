@@ -2,6 +2,7 @@ import * as T from "three";
 import { shadowSize } from "./sun.ts";
 import { cloudLight } from "./clouds.ts";
 import shadow from "../shaders/cloudShadow.glsl?raw";
+import transmission from "../shaders/transmission.glsl?raw";
 import crown from "../shaders/crown.glsl?raw";
 
 export const crownLayer = 2;
@@ -63,4 +64,12 @@ export function sunVisibility(
             : ""),
       ),
     );
+}
+
+// Leaves of trees and ground plants glow alike when the sun is behind them.
+export function transmitSun(shader: { fragmentShader: string }) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <lights_fragment_end>",
+    "#include <lights_fragment_end>\n" + transmission,
+  );
 }

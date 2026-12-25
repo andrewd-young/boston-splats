@@ -28,6 +28,17 @@ export type StoreDesign = {
   neighbor?: number;
   billboard?: number;
 };
+// A bar, club or music room. Points sit on the walls its frontage faces.
+export type Venue = {
+  at: Point[];
+  panel: number;
+  front: "pub" | "rollup" | "club";
+  paint: number;
+  trim?: number;
+  awning?: number;
+  blade?: boolean;
+  width?: number;
+};
 export type FrontageStyle = {
   levelFloors?: boolean;
   counterPanels?: number[];
@@ -156,6 +167,7 @@ export type Neighborhood = {
     designs?: Record<number, StoreDesign>;
     addresses: { at: Point; panel: number; design?: StoreDesign }[];
   };
+  venues?: Venue[];
   stairSigns?: Record<string, number>;
   panels?: [text: string, background: string, ink: string, font?: string, lastInk?: string][];
   crosswalks?: [Point, Point][];
@@ -189,6 +201,7 @@ export type LocalProfile = Pick<
   | "panels"
   | "railStops"
   | "shopSigns"
+  | "venues"
   | "crosswalks"
   | "sections"
   | "landmarks"
