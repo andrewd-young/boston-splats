@@ -1,6 +1,6 @@
 {
   "roofs": ["fenway-roofs.json"],
-  "streets": "bb-sam.json",
-  "bounds": [-56, -1080, 610, -810],
-  "inferredPrefix": "F"
+  "roofBounds": [[-71.093, 42.339, -71.081, 42.352]],
+  "buildings": ["nu-boston.osm"],
+  "streets": "bb-sam.json"
 }

@@ -3,32 +3,43 @@ import type { Landmark } from "../../generation/neighborhood.ts";
 import type { Point, Site } from "../../generation/geography.ts";
 import { finish, frame } from "../../render/geometry.ts";
 import { panelUV } from "../../render/signs.ts";
+import { corridor } from "../../streets/corridor.ts";
+import survey from "../../../data/fenway/quad.json" with { type: "json" };
 
+const ell = "N88150272";
+
+// The surveyed lawn sets the frame. u runs along Huntington, d away from it.
+const [cx, cz] = survey.center;
 const at = (u: number, d: number): Point => [
-  600 + 0.15132 * u + 0.98848 * d,
-  -1150 - 0.98848 * u + 0.15132 * d,
+  cx + 0.15132 * u + 0.98848 * d,
+  cz - 0.98848 * u + 0.15132 * d,
 ];
+const fronts = survey.fronts.map(([start, end]) =>
+  corridor({ start: start as Point, end: end as Point, crossings: [] }),
+);
 const sites: Site[] = [];
 function place(kind: string, u: number, d: number, angle = 0, radius = 0) {
   const [x, z] = at(u, d);
   sites.push({ kind, x, z, angle, radius });
 }
 const axis = Math.atan2(-0.98848, 0.15132);
+// Beds and lamps stand inside the mapped lawns. The benches are surveyed.
 for (const s of [-1, 1]) {
-  for (const d of [40, 72]) {
-    place("border", 160 + s * 24, d, axis + Math.PI / 2, 5);
-    place("border", 160 + s * 16, d < 56 ? 28 : 81, axis, 6);
-  }
-  place("border", 160 + s * 10, 27, axis, 4);
-  for (const u of [13, 16, 19]) {
-    place("bench", 160 + s * u, 48.8, -axis - Math.PI / 2);
-    place("bench", 160 + s * u, 63.2, -axis + Math.PI / 2);
-  }
-  for (const d of [36, 76]) place("planter", 160 + s * 7, d);
+  place("border", s * 26, -18, axis + Math.PI / 2, 5);
+  place("border", s * 14, -26.5, axis, 6);
+  place("border", s * 14, 20, axis, 5);
+  place("planter", s * 5.4, 21);
+  for (const [u, d] of [
+    [11, -14],
+    [20, -10],
+    [8.5, 14.5],
+  ])
+    place("globe", s * u, d);
 }
 
 // Low flowering strip below the Huntington Avenue sign.
-const [signX, signZ] = at(160, 25.05);
+const signAt = -28.5;
+const [signX, signZ] = at(0, signAt - 0.95);
 sites.push({
   kind: "border",
   x: signX,
@@ -41,20 +52,21 @@ sites.push({
 export const quad: Landmark = {
   id: "krentzman",
   name: "Krentzman Quad",
-  anchor: at(160, 56),
+  anchor: at(0, 0),
   sites,
-  replace: ["quad-dodge", "quad-richards", "quad-ell"],
+  replace: ["N29944923", "N29942264", ell],
   support(x, z) {
-    const u = 0.15132 * (x - 600) - 0.98848 * (z + 1150),
-      d = 0.98848 * (x - 600) + 0.15132 * (z + 1150);
-    if (Math.abs(u - 160) < 5.7 && d > 24.58 && d < 26.53) return null;
-    const front = hallLevel(u - 160, 88 - d);
-    if (front !== undefined) return front;
-    return hallLevel(d - 56, 31 - Math.abs(u - 160));
+    const u = 0.15132 * (x - cx) - 0.98848 * (z - cz),
+      d = 0.98848 * (x - cx) + 0.15132 * (z - cz);
+    if (Math.abs(u) < 5.7 && d > signAt - 1.42 && d < signAt + 0.53) return null;
+    for (const { along, across, length } of fronts) {
+      const level = hallLevel(along(x, z) - length / 2, across(x, z));
+      if (level !== undefined) return level;
+    }
   },
   asset(b, { lots, anchor }) {
-    for (const lot of lots) hall(b, lot, anchor, lot.id === "quad-ell" ? 11 : undefined);
-    const edge = frame(b, at(154.3, 26), at(165.7, 26));
+    for (const lot of lots) hall(b, lot, anchor, lot.id === ell ? 11 : undefined);
+    const edge = frame(b, at(-5.7, signAt), at(5.7, signAt));
     const cap = 0xd4c9b1;
     edge.box(0, 11.4, -0.1, 1.28, -0.42, 0.42, 0x883d30, finish.brick);
     edge.box(-0.05, 11.45, 1.28, 1.42, -0.53, 0.53, cap, finish.stone);
@@ -89,28 +101,10 @@ export const quad: Landmark = {
         b.quad(point(i, a), point(i, c), point(i + 1, c), point(i + 1, a), c[2], finish.metal);
       }
     }
-    const p = (i: number) =>
-      at(160 + 13 * Math.cos((i * Math.PI) / 48), 56 + 13 * Math.sin((i * Math.PI) / 48));
-    for (let i = 0; i < 96; i++) {
-      const rim = frame(b, p(i), p(i + 1));
+    survey.oval.forEach(([x, z], i) => {
+      const [u, v] = survey.oval[(i + 1) % survey.oval.length];
+      const rim = frame(b, [x, z], [u, v]);
       rim.box(0, rim.length, -0.035, 0.09, -0.06, 0.15, cap, finish.granite);
-    }
-  },
-};
-
-// Two further campus wings use the same entrance and stair module.
-export const campusWings: Landmark = {
-  id: "campus-wings",
-  name: "Campus halls",
-  anchor: at(270, 64),
-  replace: ["quad-west", "quad-south"],
-  asset(b, { lots, anchor }) {
-    for (const lot of lots) hall(b, lot, anchor);
-  },
-  support(x, z) {
-    const u = 0.15132 * (x - 600) - 0.98848 * (z + 1150),
-      d = 0.98848 * (x - 600) + 0.15132 * (z + 1150);
-    const west = hallLevel(u - 273, d - 57);
-    return west === undefined ? hallLevel(u - 267.5, 76 - d) : west;
+    });
   },
 };

@@ -2,27 +2,19 @@
 import sys
 from pathlib import Path
 from math import atan2, ceil
-from shapely import box, LineString, Point, Polygon, get_parts, union_all
+from shapely import LineString, Point, Polygon, get_parts, union_all
 from shapely.geometry.polygon import orient
-from district import walk_surfaces, emit, multipolygon, osm_geometry, path_surface, write_buildings
+from district import walk_surfaces, emit, multipolygon, osm_geometry, path_surface, split_holes, write_buildings
+from infill import outlines
 from pitches import playing_area
 
 
 def patches(out, kind, shape, simplify=True):
     # Cut records subtract from the entire district layer. Split loops through
     # their holes so an enclosed island (a court or path) survives that union.
-    pending = list(get_parts(shape.simplify(.12) if simplify else shape))
-    while pending:
-        p = pending.pop()
-        if p.geom_type != 'Polygon' or p.area < .4:
-            continue
-        if p.interiors:
-            x,z,u,v = p.bounds
-            mid = Polygon(p.interiors[0]).representative_point().x
-            for half in [box(x,z,mid,v),box(mid,z,u,v)]:
-                pending.extend(get_parts(p.intersection(half)))
-            continue
-        emit(out, kind, p.exterior.coords[:-1])
+    for p in split_holes(shape.simplify(.12) if simplify else shape):
+        if p.area >= .4:
+            emit(out, kind, p.exterior.coords[:-1])
 
 
 def plots(out, area, walks):
@@ -82,17 +74,8 @@ def compile_park(source):
     paths.extend([(LineString([(289,-1709),(350,-1712)]).buffer(1.55),'fine_gravel'),
                   (Point(289,-1709).buffer(5),'fine_gravel')])
     walks = union_all([p for p,_ in paths]+[courts,stands.buffer(.5)]).intersection(park.buffer(5))
-    # Replace inferred parcels on public land. Retain surveyed buildings.
     base = Path('data/fenway')
-    removed, existing = set(), []
-    for row in (base/'lots.txt').read_text().splitlines():
-        key,_,*v = row.split()
-        p = Polygon(list(zip(map(float,v[::2]),map(float,v[1::2])))).buffer(0)
-        if key.startswith('F') and p.intersection(park).area>1:
-            removed.add(key)
-        elif not key.startswith('Fens'):
-            existing.append(p)
-    occupied = union_all(existing)
+    occupied = union_all(list(outlines('fenway/lots.txt',2)))
     streets = streets.difference(occupied.buffer(2))
     footprints, records = [], []
     for key,line in lines.items():
@@ -151,10 +134,6 @@ def compile_park(source):
         with (base/'fens-lots.txt').open('w') as lots, (base/'fens-blocks.txt').open('w') as walls:
             write_buildings(lots,walls,out,footprints,records,streets,[],set(),
                             dict(custom=[],stone=[],glassAbove=45,shopBandsX=[]))
-    for name,index in [('lots',0),('blocks',1)]:
-        path = base/(name+'.txt')
-        rows = path.read_text().splitlines(True)
-        path.write_text(''.join(row for row in rows if row.split()[index] not in removed))
 
 
 if __name__ == '__main__':

@@ -13,7 +13,7 @@ import { institutional } from "../../buildings/institutional.ts";
 import { westland } from "./westland.ts";
 import { portal } from "../transit.ts";
 import { boulevard, underpass } from "../../streets/corridor.ts";
-import { campusWings, quad } from "./quad.ts";
+import { quad } from "./quad.ts";
 import { reservation } from "../huntington.ts";
 import type { LocalProfile } from "../../generation/neighborhood.ts";
 
@@ -85,7 +85,7 @@ const village = new Set([
 
 const academic = institutional({
   // Narrow stacked lights at the campus crossing by Forsyth.
-  verticalBays: ["Fa4480b3933", "F60fdbad1c3"],
+  verticalBays: ["B015039", "B015022"],
   brick: 0xe5decb,
   trim: 0xd1cbbf,
   sash: 0x425052,
@@ -251,7 +251,6 @@ export const profile = {
     sciencePlaza,
     ...westland,
     quad,
-    campusWings,
     links,
     ...labs,
     scienceGarden,
@@ -266,14 +265,24 @@ export const profile = {
       deck: [122, 161],
       verge: [6.5, 9.2],
     }),
+    // The City's median strip bends at Gainsborough Street.
+    boulevard({
+      id: "huntington-mall-north",
+      name: "Huntington median",
+      start: [553.7, -1040],
+      end: [574.2, -1077.7],
+      verge: [0, 0.8],
+      dividedEdge: 21,
+      crossings: [[32, 43]],
+    }),
     boulevard({
       id: "huntington-mall",
       name: "Huntington median",
-      start: [553, -1040],
+      start: [574.2, -1077.7],
       end: portal,
-      verge: [0, 3.5],
+      verge: [0, 1.5],
       dividedEdge: 21,
-      crossings: [[32, 55]],
+      crossings: [[0, 11.5]],
     }),
     ...reservation("campus", { "Northeastern University": 7 }, { banner: 13, incline: 141 }),
   ],
@@ -389,7 +398,7 @@ export const profile = {
       parkTrees: false,
     },
     { id: "dickson-walk", area: { plazaAt: [336, -1034] }, paving: "brick" },
-    { id: "quad-walks", area: { plazaAt: [680, -1300] }, paving: "brick" },
+    { id: "quad-walks", area: { plazaAt: [667, -1268] }, paving: "brick" },
     {
       id: "stoneholm",
       area: [
@@ -615,8 +624,8 @@ export const profile = {
           sash: 0x3a4042,
           pitch: 3.58,
           storey: 3.5,
-          arches: ["Fa556415860", "F0e722f1217"],
-          red: ["Fdb654f5710", "Fa2dd757232", "F898d7bba78"],
+          arches: ["B014699"],
+          red: ["B014698", "N29871354"],
           redBrick: 0x995641,
         }),
       },

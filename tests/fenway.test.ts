@@ -17,6 +17,21 @@ import { tactile } from "../src/streets/tactile.ts";
 import { Batch, finish, frame } from "../src/render/geometry.ts";
 import { map } from "./city.ts";
 import avenue from "../data/huntington.json" with { type: "json" };
+import quad from "../data/fenway/quad.json" with { type: "json" };
+import type { Point, Site } from "../src/generation/geography.ts";
+import { populateStreets } from "../src/generation/streets.ts";
+
+const survey: [
+  id: string,
+  x: number,
+  z: number,
+  height: number,
+  area: number,
+  name: string | null,
+][] = readFileSync("data/fenway/survey.txt", "utf8")
+  .split("\n")
+  .filter(Boolean)
+  .map((line) => JSON.parse(line));
 
 test("Mass Ave sidewalks, campus streets and the shared map seam remain open", () => {
   for (const z of [-963, -940])
@@ -35,12 +50,59 @@ test("Mass Ave sidewalks, campus streets and the shared map seam remain open", (
   assert.notEqual(map.floor(-100, -1490), undefined);
   assert.equal(map.floor(-300, -1490), undefined);
   assert.ok(map.facades.some((w) => !w.shop && w.kind === "commercial"));
-  assert.ok(map.facades.some((w) => w.kind === "stone" && w.id.startsWith("F")));
-  const lots = map.roofs.filter((l) => l.id.startsWith("F"));
-  assert.ok(lots.length > 250);
-  assert.equal(new Set(lots.map((l) => l.id)).size, lots.length);
-  for (const lot of lots)
-    for (const [x, z] of lot.ring) assert.ok(!contains(map.roads, x, z), lot.id);
+  const surveyed = new Set(survey.map(([id]) => id));
+  assert.ok(map.facades.some((w) => w.kind === "stone" && surveyed.has(w.id)));
+});
+test("every East Fenway building comes from a survey and open ground stays open", () => {
+  // City roofs are B. OSM ways are N or NW and relations NR.
+  const lots = readFileSync("data/fenway/lots.txt", "utf8").trim().split("\n");
+  assert.deepEqual(
+    lots.filter((l) => !/^(B\d+|N[WR]?\d+|church-park-(garage|apartments)) /.test(l)),
+    [],
+  );
+  assert.ok(survey.length > 400);
+  // Authored landmarks and street clearance displace a few. The rest stand on their own ground.
+  const roofs = new Map<string, typeof map.roofs>();
+  for (const l of map.roofs) roofs.set(l.id, [...(roofs.get(l.id) ?? []), l]);
+  const missing = survey.filter(
+    ([id, x, z]) => !roofs.get(id)?.some((l) => contains([[l.ring]], x, z)),
+  );
+  assert.ok(missing.length < survey.length * 0.02, JSON.stringify(missing));
+  for (const [id] of survey)
+    for (const l of roofs.get(id) ?? [])
+      for (const [x, z] of l.ring) assert.ok(!contains(map.roads, x, z), id);
+  // The lot behind Saint Stephen Street, a Fens lawn and a traffic island.
+  for (const [x, z] of [
+    [477, -1299],
+    [470, -1315],
+    [-102, -1232],
+    [-13, -1214],
+  ])
+    assert.ok(!map.roofs.some((l) => contains([[l.ring]], x, z)), [x, z].join());
+  assert.ok(contains(map.parking, 477, -1299));
+  assert.ok(!contains(map.grass, 477, -1299));
+});
+test("the mapped quad meets the entrance of each surveyed hall", () => {
+  const place = map.landmarks.find((l) => l.id === "krentzman")!;
+  assert.deepEqual(place.lots.map((l) => l.id).sort(), ["N29942264", "N29944923", "N88150272"]);
+  assert.equal(quad.fronts.length, 3);
+  assert.ok(contains(map.grass, ...place.anchor));
+  for (const [[ax, az], [bx, bz]] of quad.fronts) {
+    const has = (l: { ring: Point[] }) =>
+      l.ring.some(([x, z], i) => {
+        const [u, v] = l.ring[(i + 1) % l.ring.length];
+        return Math.hypot(x - ax, z - az) < 0.02 && Math.hypot(u - bx, v - bz) < 0.02;
+      });
+    assert.ok(place.lots.some(has));
+    // The landing is level with the door and the foot of the steps meets the walk.
+    const n = Math.hypot(bx - ax, bz - az),
+      out = (d: number): Point => [
+        (ax + bx) / 2 + ((bz - az) / n) * d,
+        (az + bz) / 2 - ((bx - ax) / n) * d,
+      ];
+    assert.ok(Math.abs(map.floor(...out(0.6))! - 1.05) < 0.01);
+    assert.equal(map.floor(...out(4.2)), 0);
+  }
 });
 test("the plaza replaces surveyed roofs, keeps a level pool and leaves both walks open", () => {
   const place = map.landmarks.find((l) => l.id === "christian-science-plaza")!;
@@ -215,14 +277,10 @@ test("planted reservations use the shared lawn and fixture data, with openings a
       (uv[c] - uv[a]) * (uv[d + 1] - uv[a + 1]) - (uv[d] - uv[a]) * (uv[c + 1] - uv[a + 1]);
     assert.ok(Math.abs(area) > 1e-6, "collapsed track texture");
   }
-  const quad = map.landmarks.find((l) => l.id === "krentzman")!;
-  assert.equal(quad.lots.length, 3);
-  assert.notEqual(map.floor(...quad.anchor), undefined);
 });
 
 test("formal lawns preserve the plaza tree line and a clear quad sightline", () => {
   assert.ok(contains(map.grass, 310, -912));
-  assert.ok(contains(map.grass, 240, -1150));
   for (let x = 231; x <= 381; x += 10) {
     assert.ok(map.sites.some((s) => s.kind === "tree" && s.lawn && s.x === x && s.z === -930));
     assert.notEqual(map.floor(x, -933), undefined);
@@ -239,9 +297,9 @@ test("formal lawns preserve the plaza tree line and a clear quad sightline", () 
   assert.ok(contains(map.grass, x, z));
   assert.ok(!map.sites.some((s) => s.kind === "tree" && Math.hypot(x - s.x, z - s.z) < 13));
   for (const [dx, dz, run] of [
-    [0.98848, 0.15132, 32],
-    [0.15132, -0.98848, 31],
-    [-0.15132, 0.98848, 31],
+    [0.98848, 0.15132, 28.4],
+    [0.15132, -0.98848, 33.2],
+    [-0.15132, 0.98848, 30.9],
   ]) {
     let previous = 0;
     for (let i = 4; i > 0.1; i -= 0.05) {
@@ -278,7 +336,7 @@ test("commercial signs are unique at an address and spaced along the block", () 
     for (const b of signs)
       if (a !== b && a.panel === b.panel && !(a.id === b.id && spans(a.panel)))
         assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 32);
-  assert.ok(map.facades.some((w) => w.rear && w.id.startsWith("F")));
+  assert.ok(map.facades.some((w) => w.rear && w.a[1] < -1110 && w.a[0] > 100));
   assert.ok(map.cables.some((c) => c.a[1] < -1100 && c.a[0] > 100));
 });
 
@@ -312,13 +370,33 @@ test("crosswalks cover the grid and skew approaches while reserving parking clea
 });
 
 test("service partitions use lane coordinates and leave the travel lane accessible", () => {
-  const fences = map.sites.filter((s) => s.kind === "stockade");
-  assert.ok(fences.some((s) => s.x > 300 && s.z < -1200));
-  for (const { x, z, angle } of fences) {
-    assert.ok(Number.isFinite(angle));
-    assert.ok(!contains(map.roads, x, z));
-    assert.equal(map.floor(x, z), undefined);
-  }
+  // Surveyed walls now close every gap that held a panel, so exercise the rule on open ground.
+  const panels = (blocked: boolean, onRoad: boolean) => {
+    const sites: Site[] = [];
+    const rows = Array.from({ length: 40 }, (_, i) => [
+      "gapsite",
+      "g" + i,
+      "1",
+      "0.5",
+      `${i * 20}`,
+      "0",
+    ]);
+    populateStreets(
+      rows,
+      sites,
+      [],
+      [],
+      [-10, -10, 900, 10],
+      () => false,
+      () => onRoad,
+      () => blocked,
+    );
+    return sites.filter((s) => s.kind === "stockade");
+  };
+  assert.ok(panels(false, false).length > 5);
+  for (const { angle } of panels(false, false))
+    assert.ok(Math.abs(Math.cos(angle! - Math.atan2(-Math.cos(0.5), -Math.sin(0.5))) - 1) < 1e-9);
+  assert.equal(panels(true, false).length + panels(false, true).length, 0);
   assert.notEqual(map.floor(350.67, -1281.22), undefined);
 });
 
@@ -337,6 +415,16 @@ test("the market faces Dickson Park across Edgerly and the apartment block faces
   const apartments = map.landmarks.find((p) => p.id === "church-park")!;
   assert.ok(market.lots[0].ring.every(([x, z]) => x < 316 && z < -1028));
   assert.ok(apartments.lots[0].ring.every(([, z]) => z > -995));
+  // OSM 536526399 is a round-cornered deck. OSM 536526395 is an eleven-storey slab.
+  assert.equal(market.lots[0].top, 14.2);
+  assert.ok(market.lots[0].ring.length > 20);
+  assert.equal(apartments.lots[0].top, 33);
+  const reach = apartments.lots[0].ring.map(([x]) => x);
+  assert.ok(Math.abs(Math.max(...reach) - Math.min(...reach) - 228) < 1);
+  // Its shops and roof structures share one City parcel.
+  const shops = new Batch();
+  for (const w of map.facades.filter((w) => w.id === "B014532")) w.style!.draw!(shops, w, true);
+  assert.ok(shops.positions.length && shops.positions.every(Number.isFinite));
   assert.ok(contains(map.roads, 338, -1022));
   assert.ok(contains(map.grass, 334, -1035));
   for (const p of [market, apartments, map.landmarks.find((p) => p.id === "dickson-park")!]) {
@@ -351,8 +439,8 @@ test("the market faces Dickson Park across Edgerly and the apartment block faces
   }
 });
 
-test("campus piers wrap complete residence halls while the opposite quad block retains apartments", () => {
-  for (const id of ["Fa556415860", "Fdb654f5710", "Fa2dd757232", "F0e722f1217", "F60fdbad1c3"]) {
+test("campus piers wrap complete buildings while the opposite quad block retains apartments", () => {
+  for (const id of ["N29871354", "B014699", "B014698", "B015022"]) {
     const walls = map.facades.filter((w) => w.id === id);
     const draw = walls[0]?.style?.draw;
     assert.ok(draw, id);
@@ -365,7 +453,7 @@ test("campus piers wrap complete residence halls while the opposite quad block r
       assert.ok(b.positions.every(Number.isFinite));
     }
   }
-  for (const id of ["F346a78ca9c", "F8012bbb33e", "F5323b67af0", "Fc74f2ba9cb"]) {
+  for (const id of ["B014700", "B014723", "B014722", "B014721"]) {
     const row = map.facades.filter((w) => w.id === id);
     assert.ok(
       row.length && row.every((w) => !w.style?.draw && (w.kind === "stone" || w.style?.apartment)),
@@ -584,10 +672,11 @@ test("maintained turf, field gates and markings follow the imported pitch axes",
 test("Huntington sidewalks stay paved along both curbs through the rail district", () => {
   const road = surfaceTest(map.roads),
     grass = surfaceTest(map.grass);
-  for (const [x, z, ex, ez] of [
-    [418, -782, 552, -1037],
-    [553, -1040, 600, -1150],
-    [600, -1150, 698, -1819],
+  for (const [x, z, ex, ez, median] of [
+    [418, -782, 552, -1037, 10],
+    [553.7, -1040, 574.2, -1077.7, 3],
+    [574.2, -1077.7, 600, -1150, 3],
+    [600, -1150, 698, -1819, 10],
   ]) {
     const length = Math.hypot(ex - x, ez - z),
       dx = (ex - x) / length,
@@ -600,7 +689,7 @@ test("Huntington sidewalks stay paved along both curbs through the rail district
           z + dz * u - side * d * dx,
         ];
         // Start outside the planted median and skip open side streets.
-        let d = 10;
+        let d = median;
         if (!road(...at(d))) continue;
         while (d < 25 && road(...at(d))) d += 0.125;
         // At a pointed corner the outer sample is already across the side curb.

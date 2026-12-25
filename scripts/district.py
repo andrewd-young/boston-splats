@@ -26,6 +26,22 @@ def emit(file, kind, coords, *attrs):
     print(kind, *attrs, *(round(v, 2) for p in coords for v in p), file=file)
 
 
+def split_holes(shape):
+    """Yield the polygons of a shape, cut through any hole so each has one outline."""
+    pending = list(get_parts(shape))
+    while pending:
+        p = pending.pop()
+        if p.geom_type != 'Polygon':
+            continue
+        if p.interiors:
+            x,z,u,v = p.bounds
+            mid = Polygon(p.interiors[0]).representative_point().x
+            for half in [box(x,z,mid,v),box(mid,z,u,v)]:
+                pending.extend(get_parts(p.intersection(half)))
+            continue
+        yield p
+
+
 def polygon(file, kind, shape):
     for part in get_parts(shape.intersection(extent)):
         if part.geom_type == 'Polygon' and part.area > .12:

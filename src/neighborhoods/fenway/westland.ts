@@ -1,5 +1,5 @@
 import { retailGarage } from "../../buildings/garage.ts";
-import { stripWindows } from "../../buildings/stripWindows.ts";
+import { stripShops, stripWindows } from "../../buildings/stripWindows.ts";
 import type { Landmark } from "../../generation/neighborhood.ts";
 import { finish, frame } from "../../render/geometry.ts";
 
@@ -7,8 +7,9 @@ export const westland: Landmark[] = [
   {
     id: "church-park",
     name: "Church Park",
-    anchor: [377, -973],
+    anchor: [257, -983],
     replace: ["church-park-apartments"],
+    podium: { buildings: { B014532: 40 }, draw: stripShops },
     asset: (b, { lots }) => stripWindows(b, lots[0]),
   },
   {

@@ -1,4 +1,4 @@
-"""Extend East Fenway with surveyed campus parcels beyond the inferred blocks."""
+"""Extend East Fenway with surveyed campus parcels beyond its street blocks."""
 import csv
 import json
 from pathlib import Path
@@ -16,7 +16,7 @@ coverage = Polygon([(520,-1550),(595,-1880),(875,-1880),(992,-1764),(1200,-1734)
                     (1350,-1700),(1280,-1620),(1220,-1310),(1100,-810),(935,-708),(675,-710),(630,-810),(620,-1120)])
 
 
-# Include the older inferred blocks but leave the authored Krentzman garden intact.
+# Include the East Fenway blocks but leave the authored Krentzman garden intact.
 courts = Polygon([(600,-1550),(660,-1785),(858,-1810),(1000,-1620),(991,-1410),
                   (886,-1200),(806,-1090),(638,-1100),(638,-1230),(778,-1230),
                   (778,-1370),(607,-1370)])

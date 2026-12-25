@@ -1,5 +1,28 @@
 import type { Lot } from "../generation/geography.ts";
+import type { FrontageBuilder } from "../generation/neighborhood.ts";
 import { finish, frame, type Batch } from "../render/geometry.ts";
+
+const stone = 0xd3c4ad,
+  dark = 0x343637;
+
+// Single-storey shops at the foot of the slab, and the blank plant rooms on its roof.
+export const stripShops: FrontageBuilder = (b, { a, b: end, base, top }) => {
+  const { face, box, length: w } = frame(b, a, end);
+  if (base) {
+    face(0, w, base, top, 0, stone, finish.concrete);
+    return;
+  }
+  const count = Math.max(1, Math.round(w / 2.1)),
+    head = top - 0.95;
+  face(0, w, -0.18, head, 0, 0x344550, finish.glass);
+  box(0, w, -0.18, 0.32, -0.05, 0.12, dark, finish.concrete);
+  for (let i = 0; i <= count; i++) {
+    const u = Math.max(0.04, Math.min(w - 0.04, (i * w) / count));
+    box(u - 0.04, u + 0.04, 0.32, head, -0.02, 0.09, dark, finish.metal);
+  }
+  box(0, w, 2.72, 2.8, -0.02, 0.09, dark, finish.metal);
+  box(0, w, head, top + 0.12, -0.2, 0.3, stone, finish.concrete);
+};
 
 // Projecting concrete grid with shop windows set behind a column line.
 export function stripWindows(b: Batch, { ring, top }: Lot) {
@@ -9,10 +32,8 @@ export function stripWindows(b: Batch, { ring, top }: Lot) {
   b.cap([ring], top, 0x918779);
   for (const [i, a] of ring.entries()) {
     const { face, box, length: w } = frame(b, a, ring[(i + 1) % ring.length]);
-    const count = Math.round(w / 6.3),
+    const count = Math.max(1, Math.round(w / 6.3)),
       width = w / count;
-    const stone = 0xd3c4ad,
-      dark = 0x343637;
     face(0, w, -0.18, top, 0, 0x344550, finish.glass);
     box(0, w, base - 0.82, base, 0, 1.16, stone, finish.concrete);
     for (let k = 0; k <= count; k++) {

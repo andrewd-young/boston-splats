@@ -14,7 +14,8 @@ export function retailGarage(b: Batch, lot: Lot, address: Point, panel: number) 
     const [x, , z] = f.at(f.length / 2, 0, 0);
     return Math.hypot(x - address[0], z + address[1]);
   };
-  const front = edges.filter((f) => f.length > 7).sort((a, b) => distance(a) - distance(b))[0];
+  // A curved corner has only short facets. The sign and canopy run past them on the tangent.
+  const front = edges.toSorted((a, b) => distance(a) - distance(b))[0];
   for (const f of edges) {
     const { face, box, length: w } = f;
     const bays = Math.max(1, Math.round(w / 1.48));
@@ -36,7 +37,8 @@ export function retailGarage(b: Batch, lot: Lot, address: Point, panel: number) 
     if (f === front) {
       face(w / 2 - 3.45, w / 2 + 3.45, base + 0.3, base + 1.3, 0.06, 0xffffff, 14);
       panelUV(b, panel);
-      box(0.05, w - 0.05, 3.53, 3.71, 0, 1.35, 0x365851, finish.metal);
+      const half = Math.max(w / 2 - 0.05, 3.45);
+      box(w / 2 - half, w / 2 + half, 3.53, 3.71, -0.3, 1.35, 0x365851, finish.metal);
       for (const x of [w / 2 - 1.24, w / 2])
         box(x, x + 1.19, 0, 2.64, 0, 0.12, 0x213238, finish.glass);
     }
