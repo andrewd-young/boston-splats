@@ -3,7 +3,7 @@ import { profile } from "../src/neighborhoods/profile.ts";
 import { district } from "../src/generation/district.ts";
 const read = (...names: string[]) =>
   names.map((name) => readFileSync("data/" + name + ".txt", "utf8")).join("\n");
-export const city = (crowns = read("crowns")) =>
+export const city = (crowns = read("crowns"), paving = read("lots-paving")) =>
   district(
     {
       details: read("details"),
@@ -18,7 +18,8 @@ export const city = (crowns = read("crowns")) =>
         "mission-hill/lots",
       ),
       lanes: read("lanes", "mission-hill/lanes"),
-      streets: read("district", "fenway/streets", "fenway/fens", "mission-hill/streets"),
+      streets:
+        read("district", "fenway/streets", "fenway/fens", "mission-hill/streets") + "\n" + paving,
       fixtures: read(
         "back-bay/fixtures",
         "back-bay/crosswalks",

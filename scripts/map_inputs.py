@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
-from shapely import LineString
+from shapely import LineString, Polygon, union_all
 from shapely.affinity import affine_transform
 
 
@@ -25,6 +25,12 @@ def project(geometry):
     """Convert a longitude and latitude shape to local metres."""
     (x, z), (a, b), (c, d) = local(0, 0), local(1, 0), local(0, 1)
     return affine_transform(geometry, [a-x, c-x, b-z, d-z, x, z])
+
+
+def saved_ground(name='ground'):
+    """Read the ground saved by ground.ts and a function that joins one of its layers."""
+    saved = json.loads(Path(f'target/{name}.json').read_text())
+    return saved, lambda layer: union_all([Polygon(rings[0], rings[1:]).buffer(0) for rings in saved[layer]])
 
 
 def osm_geometry(files):

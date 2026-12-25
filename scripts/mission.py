@@ -16,7 +16,7 @@ from details import business_points
 from shapely.ops import nearest_points, substring
 from shapely.geometry.polygon import orient
 from shapely.affinity import affine_transform
-from district import avenue, local, emit, streetscape, write_buildings, osm_geometry, path_surface
+from district import avenue, local, emit, polygon_rows as polygons, streetscape, write_buildings, osm_geometry, path_surface
 import paved
 from crowns import Crowns, hill, is_tree, tree_row
 from infill import outlines
@@ -238,14 +238,6 @@ def buildings(roads,identities,existing,lookup,fronts,skyline):
             yield key,shape,h,None
 
 
-def polygons(file,kind,geometry):
-    for part in get_parts(set_precision(geometry,.01)):
-        if part.geom_type!='Polygon' or part.area<1: continue
-        emit(file,kind,list(part.exterior.coords)[:-1])
-        for hole in part.interiors:
-            emit(file,'cut'+kind,list(hole.coords)[:-1])
-
-
 def mission_playground(file,lines,courts):
     # The mapped play area includes the whole terrace. Fit the renovated court
     # across its downhill edge, with the ball screen on the first sideline.
@@ -333,19 +325,16 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels,deep,ledges,crown
     walks=set_precision(walks.simplify(.16),.01)
     yards=yards.difference(access.difference(public).simplify(.16))
     # Parks and mapped lots keep their own fitted surfaces.
-    yards,asphalt,concrete=paved.lay(paving,yards,union_all([public,forest,hard,access,entries,ledges]),roads)
+    yards,asphalt,concrete=paved.fit_yards(paving,yards,union_all([public,forest,hard,access,entries,ledges]),roads)
     # Overlap the lawn slightly so no seam opens beside it. Ground left over
     # between lawns, lots and streets is already drawn as concrete.
     polygons(file,'lotPaving',set_precision(paved.resize(asphalt,.12).simplify(.06),.05))
     ground,wide=paved.reached(asphalt,hard,roads)
     taken=union_all([hard,entries])
-    rows=list(paved.stalls(wide,taken,roads))
+    rows,parked=paved.fit_cars(asphalt,ground,wide,taken,roads,house_lots(houses,parcels))
     for x,z,angle in rows:
         site(file,'stall',(x,z),angle)
-        if Random(f'lot:{x:.0f}:{z:.0f}').random()<.62: site(file,'lotCar',(x,z),angle)
-    # A car in a drive sits clear of the sidewalk.
-    drives=asphalt.intersection(ground).difference(union_all([union_all(wide).buffer(1),taken,roads.buffer(5.4)]))
-    parked=list(paved.drive_cars(drives,house_lots(houses,parcels)))
+        if paved.occupied(x,z): site(file,'lotCar',(x,z),angle)
     for x,z,angle in parked: site(file,'lotCar',(x,z),angle)
     print(round(asphalt.area),'m2 surveyed asphalt',round(concrete.area),'concrete',len(rows),'stalls',len(parked),'cars in drives')
     courts=[]

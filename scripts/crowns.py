@@ -12,7 +12,7 @@ import numpy as np
 from shapely import LineString, MultiLineString, MultiPoint, Point, Polygon, STRtree, clip_by_rect, get_parts, prepare, union_all
 from shapely.geometry import GeometryCollection
 from shapely.ops import nearest_points
-from map_inputs import city_layer, local
+from map_inputs import city_layer, local, saved_ground
 
 service = ('https://gisportal.boston.gov/arcgis/rest/services/BPRD/'
            'Tree_Canopy_Data_2024/FeatureServer/12')
@@ -113,9 +113,7 @@ class Crowns:
 
 
 def plant_city(target=Path('data/crowns.txt')):
-    ground = json.loads(Path('target/ground.json').read_text())
-    def layer(name):
-        return union_all([Polygon(rings[0], rings[1:]).buffer(0) for rings in ground[name]])
+    ground, layer = saved_ground()
     roads, walks, roofs = layer('roads'), layer('walks'), layer('roofs')
     city = union_all([layer('coverage'), layer('grass'), roofs.buffer(15)]).difference(hill)
     prepare(city)

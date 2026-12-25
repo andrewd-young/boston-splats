@@ -14,6 +14,7 @@ import lots from "../../data/mission-hill/lots.txt?url";
 import blocks from "../../data/mission-hill/blocks.txt?url";
 
 import { records } from "./records.ts";
+import paving from "../../data/lots-paving.txt?url";
 import sidewalks from "../../data/sidewalks.txt?url";
 export const city = {
   async paving(): Promise<PavingPlan | undefined> {
@@ -31,7 +32,7 @@ export const city = {
       lanes: [lanes, extraLanes],
       identities: [identities, extraIdentities],
       sidewalks: [sidewalks],
-      streets: [...backBay.streets, ...fenway.streets, streets],
+      streets: [...backBay.streets, ...fenway.streets, streets, paving],
       blocks: [...backBay.blocks, ...fenway.blocks, blocks],
       lots: [...backBay.lots, ...fenway.lots, lots],
       fixtures: [...backBay.fixtures, ...fenway.fixtures, fixtures],

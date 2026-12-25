@@ -1,24 +1,26 @@
 """Lay the drives, walks, patios and lots the City surveyed as paved ground.
 
-Run `paved.py` to save the snapshot before the Mission Hill compiler. Another
-neighborhood can pass its own bounds and snapshot.
+Run `paved.py fetch` to save the snapshot before the Mission Hill compiler, which
+lays its own lots. For every other neighborhood, `paved.py lay` reads the ground
+saved by `ground.ts bare` after their compilers and writes data/lots-paving.txt.
 """
 import json
+import sys
 from math import atan2, pi
 from pathlib import Path
 from random import Random
-from shapely import LineString, Point, Polygon, STRtree, clip_by_rect, get_parts, make_valid, prepare, set_precision, union_all
+from shapely import LineString, MultiPoint, Point, Polygon, STRtree, clip_by_rect, get_parts, make_valid, prepare, set_precision, union_all
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 from shapely.ops import nearest_points
-from map_inputs import city_layer, project
+from map_inputs import city_layer, osm_geometry, project, saved_ground
 
 service = 'https://services.arcgis.com/sFnw0xNflSi8J0uh/arcgis/rest/services/Impervious_Surface/FeatureServer/0'
 snapshot = Path('target/paved.json')
 
 
-def fetch(bounds='-71.112,42.3225,-71.0935,42.3415', target=snapshot):
-    city_layer(service, target, 'FID', ['TYPE'], bounds)
+def fetch(bounds='-71.112,42.3225,-71.0598,42.3625'):
+    city_layer(service, snapshot, 'FID', ['TYPE'], bounds)
 
 
 def areas(region):
@@ -48,12 +50,12 @@ def cells(region, bounds, size=60):
         yield from cells(clip_by_rect(region, *half), half, size)
 
 
-def surveyed(area, built, roads, source=snapshot):
+def surveyed(area, built, roads):
     """Return the paving outside streets and buildings, closed against the fitted walls."""
     ground = area.difference(union_all([built, roads]))
     prepare(ground)
     paving = []
-    for f in json.loads(source.read_text())['features']:
+    for f in json.loads(snapshot.read_text())['features']:
         if f['geometry'] and f['properties']['TYPE'] != 'IM-STRUCTURE':
             # Curves arrive with a point every few centimetres.
             for cell in cells(project(shape(f['geometry'])), area.bounds):
@@ -68,6 +70,7 @@ def surveyed(area, built, roads, source=snapshot):
 def forecourts(buildings, roads):
     """Return the walk before each street wall of a shop or apartment block."""
     strips = []
+    prepare(roads)
     for building in buildings:
         coords = list(orient(building).exterior.coords)
         for a, b in zip(coords, coords[1:]):
@@ -76,9 +79,11 @@ def forecourts(buildings, roads):
                 continue
             u, v = (b[0]-a[0])/length, (b[1]-a[1])/length
             wall = Point((a[0]+b[0])/2, (a[1]+b[1])/2)
+            if not roads.dwithin(wall, 9):
+                continue
             gap = wall.distance(roads)
             # A wall facing the street gets closer to it a step outside.
-            if gap < 9 and Point(wall.x+v, wall.y-u).distance(roads) < gap-.6:
+            if Point(wall.x+v, wall.y-u).distance(roads) < gap-.6:
                 strips.append(Polygon([a, b, (b[0]+v*4.7, b[1]-u*4.7), (a[0]+v*4.7, a[1]-u*4.7)]))
     return union_all(strips)
 
@@ -93,7 +98,7 @@ def surfaces(paving, roads):
     return asphalt, paving.difference(asphalt)
 
 
-def lay(paving, yards, reserved, roads):
+def fit_yards(paving, yards, reserved, roads):
     """Fit the paving around reserved ground. Return the lawns, asphalt and concrete."""
     paving = resize(paving.difference(reserved), -.12, .12).simplify(.03)
     lawns = resize(yards.difference(paving), -.3, .3, join_style='mitre')
@@ -103,16 +108,19 @@ def lay(paving, yards, reserved, roads):
     return set_precision(lawns.simplify(.12), .05), asphalt, concrete
 
 
-def mouths(asphalt, roads):
-    """Return the strip each drive crosses to the curb, which stays clear of parked cars."""
-    strips = []
+def entrances(asphalt, roads):
+    """Yield the outer edge, curb point and width of each drive that meets a street."""
     for edge in areas(asphalt.intersection(roads.buffer(4.2))):
         # A lot can run along a whole block. Its entrance is not recorded.
         width = edge.area/.6
         if 1.5 < width < 9:
             curb, _ = nearest_points(roads, edge.centroid)
-            strips.append(LineString([edge.centroid, curb]).buffer(width/2, cap_style='flat'))
-    return strips
+            yield edge.centroid, curb, width
+
+
+def mouths(asphalt, roads):
+    """Return the strip each drive crosses to the curb, which stays clear of parked cars."""
+    return [LineString([edge, curb]).buffer(width/2, cap_style='flat') for edge, curb, width in entrances(asphalt, roads)]
 
 
 def reached(asphalt, mapped, roads):
@@ -188,5 +196,77 @@ def drive_cars(drives, parcels):
                 yield q.x, q.y, atan2(u, -v)+(pi if reverse else 0)
 
 
+def fit_cars(asphalt, ground, lots, taken, roads, parcels):
+    """Return the stalls in each lot and the cars standing in drives."""
+    # A car in a drive sits clear of the sidewalk.
+    drives = asphalt.intersection(ground).difference(union_all([union_all(lots).buffer(1), taken, roads.buffer(5.4)]))
+    return list(stalls(lots, taken, roads)), list(drive_cars(drives, parcels))
+
+
+def vehicle_ways(files):
+    """Read alleys, the ground other service ways and mapped lots cover, and public streets."""
+    ways, lines, _ = osm_geometry(files)
+    alleys, served, streets = [], [], []
+    for key, line in lines.items():
+        tags = ways[key][1]
+        if tags.get('tunnel', 'no') != 'no' or tags.get('covered') == 'yes' or tags.get('bridge', 'no') != 'no':
+            continue
+        way, service = tags.get('highway'), tags.get('service')
+        if way == 'service':
+            if service == 'alley':
+                alleys.append(line)
+            # Cars park on both sides of an aisle. Other drives serve their own width.
+            served.append(line.buffer({'alley': 20, 'parking_aisle': 8.5}.get(service, 4), quad_segs=2))
+        elif way in ('primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'trunk', 'motorway'):
+            streets.append(line.buffer(6.5, quad_segs=2))
+        elif tags.get('amenity') == 'parking' and tags.get('parking', 'surface') == 'surface' and line.is_ring:
+            served.append(Polygon(line).buffer(0))
+    return union_all(alleys), union_all(served), union_all(streets)
+
+
+def lay_city(files, target=Path('data/lots-paving.txt')):
+    """Pave the ground vehicles reach outside the hill. A plaza or a court looks the
+    same in the survey, so an alley, a service way or a mapped lot must serve it."""
+    # These read other compiled inputs, and the hill compiler imports this module.
+    from assessments import snapshot as assessed
+    from crowns import hill
+    from district import polygon_rows
+    from hill_sites import site
+    from identity import parcels
+    tree, _ = parcels(json.loads(assessed.read_text()))
+    saved, layer = saved_ground('ground-bare')
+    roads, built = layer('roads'), layer('roofs')
+    alleys, served, public = vehicle_ways(files)
+    lanes = alleys.buffer(4)
+    streets = roads.difference(lanes)
+    area = layer('coverage').difference(hill)
+    paving = surveyed(area, built, union_all([streets.buffer(2.5), roads]))
+    fronts = forecourts([Polygon(rings[0]) for rings in saved['roofs']], streets)
+    # A lamp, bench or pole already placed marks ground no car uses.
+    fixtures = MultiPoint(saved['fixtures']).buffer(.8, quad_segs=1)
+    kept = union_all([fronts, public, fixtures, *map(layer, ('parks', 'walks', 'slabs', 'water', 'parking', 'pitches', 'landings'))])
+    asphalt, _ = surfaces(paving.difference(kept), streets)
+    lots = areas(asphalt.intersection(served))
+    # A piece must open onto an alley, or onto a street through its own sidewalk.
+    asphalt = union_all([p for p in lots if p.area > 11 and p.distance(roads) < 5])
+    mapped = roads.intersection(alleys.buffer(8))
+    ground, wide = reached(asphalt, mapped, roads)
+    rows, parked = fit_cars(asphalt, ground, wide, union_all([roads, fixtures]), streets, tree.geometries)
+    with target.open('w') as file:
+        polygon_rows(file, 'lotPaving', set_precision(asphalt.simplify(.06), .05))
+        for x, z, angle in rows:
+            site(file, 'stall', (x, z), angle)
+        for x, z, angle in [r for r in rows if occupied(*r[:2])]+parked:
+            site(file, 'lotCar', (x, z), angle)
+        # The curb rows are already written, so name the ground their cars leave open.
+        for _, curb, width in entrances(asphalt, streets):
+            print('mouth', *[round(v, 2) for v in (curb.x, curb.y, width/2)], file=file)
+    print(round(asphalt.area), 'm2 asphalt', len(rows), 'stalls', len(parked), 'cars in drives')
+
+
+def occupied(x, z):
+    return Random(f'lot:{x:.0f}:{z:.0f}').random() < .62
+
+
 if __name__ == '__main__':
-    fetch()
+    {'fetch': fetch, 'lay': lambda *files: lay_city(files)}[sys.argv[1]](*sys.argv[2:])

@@ -31,7 +31,11 @@ export function populateStreets(
   const records = (key: string) =>
     rules.filter(([k]) => k === key).map(([, ...args]) => args.map(Number));
   const [fill, inset, alleyFill] = records("parking")[0] ?? [0, 0, 0],
-    gaps = records("gap");
+    // A car centred within half its length of a lot entrance would block it.
+    gaps = [
+      ...records("gap"),
+      ...rows.flatMap(([k, x, z, half]) => (k === "mouth" ? [[+x, +z, +half + 2.4]] : [])),
+    ];
   const infill = records("infill")[0] ?? [Infinity, 0, 0];
   const avenueInfill = records("avenueInfill")[0] ?? infill;
   const avenues = records("avenue");

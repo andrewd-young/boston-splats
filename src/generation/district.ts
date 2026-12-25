@@ -206,7 +206,8 @@ export function district(
   // grove and shoreline rules. Urban lawn polygons receive park infill.
   const surfaceRows = [...streetRows, ...rows(river)];
   for (const [row, [kind, ...args]] of [...surfaceRows, ...fixtureRows].entries()) {
-    if (["rear", "wire", "drop", "gapsite", "bay", "pole", "curb"].includes(kind)) continue;
+    if (["rear", "wire", "drop", "gapsite", "bay", "pole", "curb", "mouth"].includes(kind))
+      continue;
     if (kind === "pathAxis") {
       const [id, mapped, width, ...coords] = args;
       const [a, b] = points(coords.map(Number));

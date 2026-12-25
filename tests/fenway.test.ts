@@ -1938,6 +1938,43 @@ test("surveyed paving reaches lots across the hill and fills the lots behind hou
   assert.ok(near("car") >= 5, `${near("car")} cars`);
 });
 
+test("lots off alleys and service roads are paved while plazas and sidewalks stay walkable", () => {
+  const near = (kind: string, x: number, z: number, r: number) =>
+    map.sites.filter((s) => s.kind === kind && Math.hypot(s.x - x, s.z - z) < r).length;
+  // Mapped lots off Arlington Street and Ipswich Street.
+  for (const [x, z] of [
+    [248, 502],
+    [-132, -1158],
+  ]) {
+    assert.ok(near("stall", x, z, 45) >= 8, `${x}, ${z}: ${near("stall", x, z, 45)} stalls`);
+    assert.ok(near("car", x, z, 45) >= 4, `${x}, ${z}: ${near("car", x, z, 45)} cars`);
+  }
+  // Curb cars leave the entrance of each lot open.
+  const mouths = readFileSync("data/lots-paving.txt", "utf8")
+    .split("\n")
+    .filter((s) => s.startsWith("mouth "));
+  assert.ok(mouths.length > 100, `${mouths.length} entrances`);
+  for (const row of mouths) {
+    const [x, z, half] = row.split(" ").slice(1).map(Number);
+    assert.equal(near("car", x, z, half + 1), 0, row);
+  }
+  // City sidewalks and front doors never fall inside a lot.
+  for (const { a, b, entry, tight, rear } of map.walls) {
+    if (!entry || tight || rear) continue;
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]),
+      x = (a[0] + b[0]) / 2 + (b[1] - a[1]) / length,
+      z = (a[1] + b[1]) / 2 - (b[0] - a[0]) / length;
+    if (x < 600 || z > -1780) assert.ok(!map.onParking(x, z), [x, z].join());
+  }
+  for (const [ring] of map.inventory.known) {
+    const x = ring.reduce((n, p) => n + p[0], 0) / ring.length,
+      z = ring.reduce((n, p) => n + p[1], 0) / ring.length;
+    if (contains([[ring]], x, z)) assert.ok(!map.onParking(x, z), [x, z].join());
+  }
+  const plaza = map.landmarks.find((l) => l.id === "christian-science-plaza")!;
+  assert.ok(!map.onParking(plaza.anchor![0], plaza.anchor![1]));
+});
+
 test("measured crowns fill yards and woodland without blocking walls, roads or play", () => {
   const measured = map.sites.filter((s) => s.kind === "tree" && s.crown);
   assert.ok(measured.length > 15000);

@@ -34,6 +34,15 @@ def polygon(file, kind, shape):
                 emit(file, 'cut'+kind, list(hole.coords)[:-1])
 
 
+def polygon_rows(file, kind, shape):
+    """Write every part of at least a square metre with its holes."""
+    for part in get_parts(set_precision(shape, .01)):
+        if part.geom_type == 'Polygon' and part.area >= 1:
+            emit(file, kind, list(part.exterior.coords)[:-1])
+            for hole in part.interiors:
+                emit(file, 'cut'+kind, list(hole.coords)[:-1])
+
+
 def walk_surfaces(paving, routes):
     # Keep the connected footprint for planting and clearance. Assign the
     # pavement separately so a junction cannot erase the incoming surfaces.
