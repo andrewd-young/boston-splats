@@ -13,6 +13,8 @@ import { profile as fenway } from "../fenway/profile.ts";
 
 export const walk = boundary as Point[];
 export const homes = houses;
+// A generic plan on Hillside Street tests stairs, porches and stacked flats.
+export const interiors = ["B030999"];
 const stations = ["Museum of Fine Arts", "Longwood Medical Area", "Brigham Circle"];
 export const profile: LocalProfile = {
   name: "Mission Hill",

@@ -133,6 +133,8 @@ export type TransitRoute = {
 };
 export type Neighborhood = {
   homes?: Record<string, Home>;
+  // Houses with walkable rooms, by building ID.
+  interiors?: string[];
   routes?: TransitRoute[];
   stationNames?: string[];
   railStops?: string[];

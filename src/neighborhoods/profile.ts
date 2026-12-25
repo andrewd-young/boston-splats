@@ -2,7 +2,7 @@ import { newbury } from "./back-bay/newbury.ts";
 import { coffee } from "./coffee.ts";
 import { streetRoute } from "./huntington.ts";
 import { hillShops } from "./mission-hill/shops.ts";
-import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
+import { profile as hill, walk, homes, interiors } from "./mission-hill/profile.ts";
 import clip from "../generation/clip.ts";
 import { surfaceTest } from "../generation/geography.ts";
 import type { Neighborhood } from "../generation/neighborhood.ts";
@@ -37,6 +37,7 @@ const brigham = hillShops(coffeePanel + 2 + street.panels.length);
 export const profile: Neighborhood = {
   name: "Boston Unbuilt",
   homes,
+  interiors,
   start: bay.start,
   bounds: [-1308, -3360, 1740, 594],
   extent: [-1600, -3456, 1856, 740],

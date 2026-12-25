@@ -1,6 +1,6 @@
 # Boston Unbuilt interiors plan
 
-> Status: proposal, December 24, 2026. Nothing here is built. Code notes describe commit `bf8f47c`.
+> Status, December 25, 2026: the gray-box triple-decker (step 2) is walkable and in its second round of playtesting. Window daylight and ceiling lamps light its rooms. It has no indoor materials, furniture or enclosed rear stair. Everything after it is a proposal. The code notes below describe the city before that work.
 
 ## Goal
 
@@ -16,6 +16,8 @@ Build four pilots first. Expand only if they pass the gates below.
 | Boston Public Library     | McKim entrance, main stair, Bates Hall, `B014353` | A recognizable landmark built from references          |
 
 The triple-decker has a plain rectangular lot of about 8.3 × 18.5 m. The current generator already gives it a rear porch at the main floor. Only 257 of the 519 generated houses get one. The address is the nearest record to the footprint, so confirm it on site.
+
+City outlines place 85 Hillside directly against its entry side. That shared wall has no windows, so the middle room there becomes a den.
 
 The interior at 87 Hillside must stay generic. It is a private home, and the plan does not try to reproduce it.
 
@@ -95,9 +97,11 @@ Hide interior geometry when neither a window nor door can reveal it. Hide the ci
 
 ### 4. Lighting
 
-Sunlight should enter through the same openings used by the plan. Add a small set of baked light probes per room for bounce, plus a few emissive fixtures. Do not add a real-time shadow light for each lamp.
+Each open house has one light volume with cells of about 25 cm that follow its walls. A worker solves it once from the plan in about two seconds, starting 540 m away. Light enters through the real windows, less what the neighbors hide, then passes through doorways and the stairwell and bounces. The house stays closed until its volume is ready.
 
-The existing exposure meter should handle the change from street to room. Test noon and night at the doorway before adding a special case.
+The front, rear and two sides are solved separately, as are the evening lamps and the ones in windowless halls. A new time of day only mixes them, which takes about 10 ms. Direct sun still comes from the shadow map. No lamp adds a real-time light.
+
+The exposure meter covers a narrow range, so [roomLight.ts](src/render/roomLight.ts) compresses daylight to stand in for the eye adapting. Before opening many houses, store the solved volumes or solve several at once.
 
 ### 5. Materials and props
 

@@ -4,6 +4,7 @@ import wind from "../shaders/wind.glsl?raw";
 import garden from "../shaders/garden.glsl?raw";
 import { responsivePlants } from "../vegetation/footsteps.ts";
 import * as terrain from "../terrain/grade.ts";
+import indoor from "../shaders/indoor.glsl?raw";
 import probe from "../shaders/probe.glsl?raw";
 import vertexShader from "../shaders/meter.vert.glsl?raw";
 import fragmentShader from "../shaders/capture.glsl?raw";
@@ -173,6 +174,9 @@ export function streetscape(
     shader.fragmentShader =
       vary +
       probe +
+      "#ifdef INDOOR\n" +
+      indoor +
+      "#endif\n" +
       shader.fragmentShader
         .replace(
           "#include <normalmap_pars_fragment>",
@@ -214,8 +218,13 @@ export function streetscape(
         .replace(
           "#include <aomap_fragment>",
           `#include <aomap_fragment>
-        reflectedLight.indirectDiffuse*=streetLight(vWorld,inverseTransformDirection(nonPerturbedNormal,viewMatrix));
-        #ifdef USE_COLOR_ALPHA
+        vec3 facingWorld=inverseTransformDirection(nonPerturbedNormal,viewMatrix);
+        #ifdef INDOOR
+          reflectedLight.indirectDiffuse=BRDF_Lambert(material.diffuseColor)*indoorIrradiance(vWorld,facingWorld);
+        #else
+          reflectedLight.indirectDiffuse*=streetLight(vWorld,facingWorld);
+        #endif
+        #if defined(USE_COLOR_ALPHA)&&!defined(INDOOR)
           // MSAA can extrapolate beyond a thin window reveal at a pixel
           // centre. Keep sky occlusion bounded before the fourth power.
           float shelter=clamp(vColor.a,0.,1.);
@@ -229,9 +238,27 @@ export function streetscape(
       light.crowns.texture,
       T.ShaderChunk.lights_fragment_begin
         .replace("getShadow( directionalShadowMap", "streetShadow( directionalShadowMap")
+        // Streetlights cast no shadows, so they stay outside the rooms.
+        .replace(
+          "getPointLightInfo( pointLight, geometryPosition, directLight );",
+          `getPointLightInfo( pointLight, geometryPosition, directLight );
+          #ifdef INDOOR
+            directLight.visible=false;
+          #endif`,
+        )
         .replace("RE_Direct( directLight,", "if (directLight.visible) RE_Direct( directLight,"),
     );
   };
+  // Rooms share every finish with the street but read their own light.
+  function indoors(uniforms: Record<string, T.IUniform>) {
+    const lit = material.clone();
+    lit.defines = { ...lit.defines, INDOOR: "" };
+    lit.onBeforeCompile = (shader, renderer) => {
+      material.onBeforeCompile(shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+    };
+    return lit;
+  }
   leaves.colorSpace = T.SRGBColorSpace;
   leaves.anisotropy = 4;
   const foliage = material.clone();
@@ -260,6 +287,7 @@ export function streetscape(
   return {
     foliage,
     material,
+    indoors,
     seconds,
     glazing,
     carGlass,

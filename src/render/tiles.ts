@@ -336,6 +336,8 @@ export function tiles(
         }
         for (const lot of t.roofs) {
           const house = map.houses.get(lot);
+          // Open houses switch between a closed and an open shell on their own.
+          if (map.interiors.has(lot)) continue;
           if (house) house.draw(fixed, false);
           else fixed.cap([lot.ring], lot.top, 0x665e56, 0, lot.datum);
         }

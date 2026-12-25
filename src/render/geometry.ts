@@ -193,6 +193,31 @@ export class Batch {
     return mesh;
   }
 }
+export type Hole = { left: number; right: number; low: number; high: number };
+// Cover one band of a wall in rectangles that leave its openings clear.
+export function fillAround(
+  length: number,
+  low: number,
+  high: number,
+  holes: Hole[],
+  draw: (piece: Hole) => void,
+) {
+  const cuts = [0, length, ...holes.flatMap((h) => [h.left, h.right])].sort((a, b) => a - b);
+  for (let i = 1; i < cuts.length; i++) {
+    const left = cuts[i - 1],
+      right = cuts[i],
+      mid = (left + right) / 2;
+    if (right - left < 0.001) continue;
+    let y = low;
+    for (const hole of holes
+      .filter((h) => mid > h.left && mid < h.right && h.high > low && h.low < high)
+      .sort((a, b) => a.low - b.low)) {
+      if (hole.low > y) draw({ left, right, low: y, high: hole.low });
+      y = Math.max(y, hole.high);
+    }
+    if (y < high) draw({ left, right, low: y, high });
+  }
+}
 // Lot rings run counterclockwise. Their outward normal in map space is (dz,-dx).
 export function frame(
   batch: Batch,
