@@ -209,7 +209,7 @@ export function planTrees(sites: Site[], spans: Span[], blocked: Check, mixAt: M
 
 // Nobody prunes these for traffic or headroom.
 export function openGrown(site: Site) {
-  return !!site.crown && !site.crown.crowded && !site.mapped;
+  return !!site.crown && !site.crown.crowded && !site.mapped && !site.designed;
 }
 
 export function trunkRadius(site: Site) {

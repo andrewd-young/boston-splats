@@ -17,7 +17,7 @@ from shapely.ops import substring
 from shapely.geometry.polygon import orient
 from shapely.affinity import affine_transform
 from district import avenue, local, emit, streetscape, write_buildings, osm_geometry, path_surface
-from crowns import Crowns, hill
+from crowns import Crowns, hill, is_tree, tree_row
 from infill import outlines
 from elevation import terrain
 
@@ -416,12 +416,6 @@ def understory(file,canopy):
                 site(file,'shrub',q.coords[0],rng.uniform(0,2*pi),rng.uniform(.8,1.9))
 
 
-def plant(file,p,size,crown=None,height=None,kind=None,wild=False):
-    # The nominal size keeps spacing and shade rules. A measured crown sets the form.
-    if crown: size=min(6,max(1.2,crown/1.7))
-    measured=[round(crown,1),round(height,1),kind or '-',*(['wild'] if wild else [])] if crown else []
-    print('tree',round(size,2),round(p.x,2),round(p.y,2),*measured,file=file)
-
 
 def compile_map(streets,blocks,lots,lanes,crossings,identities):
     routes,pads,paths = network(streets,lanes,crossings)
@@ -568,7 +562,7 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
             size=round(min(5,max(1.65,float(t['dbh'] or 9)*.2)),2)
             empty=any(w in t['spp_com'].lower() for w in ('vacant','empty pit','scheduled','stump'))
             crown=None if empty else crowns.claim(surveyed)
-            plant(blocks,p,size,*crown or ())
+            print(tree_row(p,*crown) if crown else f'tree {round(size,2)} {round(p.x,2)} {round(p.y,2)}',file=blocks)
             trunks.append(p)
     street=len(trunks)
     open_ground=infill.difference(union_all([roads.buffer(.5),built.buffer(.7),excluded,stops.buffer(.9),
@@ -578,10 +572,10 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
     prepare(play)
     # Collect first. The search reads the trunk list while it runs.
     for p,radius,height,kind,wild in list(crowns.plant(trunks,open_ground,woodland,play,known)):
-        if radius<1.6 or height<3.6:
+        if not is_tree(radius,height):
             site(streets,'shrub',p.coords[0],size=min(1.9,radius))
             continue
-        plant(blocks,p,radius/1.7,radius,height,kind,wild)
+        print(tree_row(p,radius,height,kind,wild),file=blocks)
         trunks.append(p)
     print(street,'surveyed trees',len(trunks)-street,'more from crowns')
     streetscape(streets,routes,pads,shapes,trunks+drives+list(get_parts(hard)),existing)

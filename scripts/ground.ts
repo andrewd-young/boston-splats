@@ -1,8 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { map } from "./city.ts";
+import { city } from "./city.ts";
 
 // The resolved city ground, saved for the crown compiler. Trunks stay off the
 // solid layers. Surveyed trees, planned rows and the hillside trees keep their positions.
+// Leave out the last crowns, which would block their own replacements.
+const map = city("");
 const trees = map.sites.filter((s) => s.kind === "tree");
 const flat = (sites: typeof trees) => sites.map((s) => [s.x, s.z]);
 mkdirSync("target", { recursive: true });

@@ -341,7 +341,7 @@ Baseball diamonds and play equipment remain approximate or absent. Google Street
 
 The [USGS 3DEP](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) public domain export described above also covers the hill. The inset samples a 12 m window every 8 m, applies three smoothing passes and blends into the coarse field over 128 m. The viewer packs half-metre lawn and shoreline samples into occupied 32 m pages.
 
-Save the two linked map extracts as `target/hill.osm` and `target/hill-north.osm` respectively. To rebuild with Python 3, Shapely 2, NumPy and Pillow, put the citywide `bb-sam.json` and `bbtrees.csv` snapshots in a directory and run the commands below from the project root. The first run needs network access for missing elevation and assessment inputs and for the roof query. Later snapshots may differ. Emptying `crowns.txt` keeps the previously planted trees from blocking their own replacements.
+Save the two linked map extracts as `target/hill.osm` and `target/hill-north.osm` respectively. To rebuild with Python 3, Shapely 2, NumPy and Pillow, put the citywide `bb-sam.json` and `bbtrees.csv` snapshots in a directory and run the commands below from the project root. The first run needs network access for missing elevation and assessment inputs and for the roof query. Later snapshots may differ.
 
 ```sh
 python3 -B scripts/mission_sources.py
@@ -349,7 +349,6 @@ python3 -B scripts/crowns.py fetch
 python3 -B scripts/mission.py /path/to/snapshots
 npx prettier --write data/mission-hill/*.json
 python3 -B scripts/details.py /path/to/snapshots
-: > data/crowns.txt
 node scripts/ground.ts
 python3 -B scripts/crowns.py plant
 ```

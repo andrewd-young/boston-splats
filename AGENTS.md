@@ -49,7 +49,7 @@ Keep generation, per-object allocation and unused passes out of the frame loop. 
 
 ## Review before committing
 
-Before each code commit, use `code-simplifier` and `js-perf-notes` together once. Keep the review in this session and reuse its findings through fixes and checks. Otherwise use these skills only when requested. If your harness does not discover them automatically, read both `~/.agents/skills/code-simplifier/SKILL.md` and `~/.agents/skills/js-perf-notes/SKILL.md` and resolve their references relative to each skill directory.
+Before each code commit, use `code-simplifier` and `js-perf-notes` together once. Start the three `code-simplifier` reviewers, Reuse, Quality and Efficiency, as parallel subagents. Efficiency also applies `js-perf-notes`. Make the fixes in this session and reuse the findings through later checks. Otherwise use these skills only when requested. If your harness does not discover them automatically, read both `~/.agents/skills/code-simplifier/SKILL.md` and `~/.agents/skills/js-perf-notes/SKILL.md` and resolve their references relative to each skill directory.
 
 Review the files going into the commit, including older code around the affected paths. Look for existing helpers, repeated work and avoidable allocations. Measure performance changes on representative inputs. Keep fixes related to the task and flag significant unrelated issues briefly. Skip generated files and broad repository sweeps.
 

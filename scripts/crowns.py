@@ -32,6 +32,18 @@ parks = ['maple']*4+['linden']*4+['oak']*4+['elm']*3+['locust']*2+['plane']*2+['
 woods = ['oak']*5+['maple']*4+['cherry']*2+['heaven']*2+['locust']*2+['birch', 'ash', 'elm']
 
 
+def is_tree(radius, height):
+    """Smaller crowns are shrubs."""
+    return radius >= 1.6 and height >= 3.6
+
+
+def tree_row(p, radius, height, kind=None, wild=False):
+    """Write the row `treeSite` reads. The nominal size keeps spacing and shade
+    rules, and the measured crown sets the form."""
+    return ' '.join(map(str, ['tree', round(min(6, max(1.2, radius/1.7)), 2), round(p.x, 2), round(p.y, 2),
+                              round(radius, 1), round(height, 1), kind or '-', *(['wild'] if wild else [])]))
+
+
 def fetch(bounds='-71.1202,42.3240,-71.0598,42.3735'):
     def query(**params):
         area = dict(geometry=bounds, inSR=4326, geometryType='esriGeometryEnvelope',
@@ -78,7 +90,7 @@ class Crowns:
 
     def woods(self, mapped):
         """Outline closed canopy at least 14 m across, and any over mapped woodland."""
-        crowns = [p.buffer(r+3, quad_segs=3) for p, r, h in self.items if r >= 1.6 and h >= 3.6]
+        crowns = [p.buffer(r+3, quad_segs=3) for p, r, h in self.items if is_tree(r, h)]
         # Bridge the gaps between crowns, then drop street rows and lone trees.
         cover = union_all(crowns).buffer(-3, quad_segs=3)
         closed = cover.buffer(-7, quad_segs=3).buffer(7, quad_segs=3)
@@ -154,11 +166,10 @@ def plant_city(target=Path('data/crowns.txt')):
                 claims += 1
                 print('claim', x, z, *[round(v, 1) for v in crown], file=file)
         for q, radius, height, kind, _ in list(crowns.plant(trunks, open_ground, nowhere, grounds=grounds)):
-            if radius < 1.6 or height < 3.6:
+            if not is_tree(radius, height):
                 continue
             count += 1
-            print('tree', round(min(6, max(1.2, radius/1.7)), 2), round(q.x, 2), round(q.y, 2), round(radius, 1),
-                  round(height, 1), kind, *(['wild'] if pruned.intersects(q) else []), file=file)
+            print(tree_row(q, radius, height, kind, pruned.intersects(q)), file=file)
     print(claims, 'surveyed trees measured', count, 'more from', len(crowns.items), 'crowns')
 
 

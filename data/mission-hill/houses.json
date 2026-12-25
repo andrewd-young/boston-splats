@@ -2800,7 +2800,7 @@
     "finish": "M",
     "rightWall": [12.52, 0.0, 12.81, 0.78, 14.55, 0.78],
     "cover": "A",
-    "setback": 0,
+    "setback": 2.1,
     "left": true
   },
   "B031201": {
