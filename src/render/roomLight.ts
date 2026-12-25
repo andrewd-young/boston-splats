@@ -6,8 +6,8 @@ import type { Daylight } from "./daylight.ts";
 // Eyes adapt as they move from a window to an inner hall. The display meter
 // covers a narrow range, so compress the daylight here: a tenth of the open
 // sky reads almost like daylight, and a hundredth stays legible.
-const adaptation = 5,
-  compression = 0.35;
+const adaptation = 4.2,
+  compression = 0.5;
 const plaster = new T.Color(1.06, 1, 0.9);
 const lampColor = new T.Color(1, 0.7, 0.42);
 // The display brightens the night, so lamps need less power then.

@@ -79,7 +79,7 @@ async function boot() {
     kit,
     seconds,
   );
-  const rooms = interiors(map, scene, light, street);
+  const rooms = interiors(map, scene, light, street, renderer);
   const move = walk(camera, renderer.domElement, map, start, prepare);
   const hear = sound(map, terrain.surface);
   const water = river(map, light);

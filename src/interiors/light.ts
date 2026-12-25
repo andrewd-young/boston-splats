@@ -19,6 +19,9 @@ const target = 0.25,
   directions = 48,
   bounces = 4,
   glass = 0.7;
+// Walls closer than this share a cell boundary. It stays below half a wall's
+// thickness, so each wall face still reads the cells on its own side.
+const merge = 0.05;
 const albedo = { wall: 0.72, floor: 0.27, ceiling: 0.8 };
 // Four sides of the house, then the evening lamps and the ones lit all day.
 export const daylightChannels = 4,
@@ -88,8 +91,7 @@ const sides: Spot[] = [
 function divide(from: number, to: number, walls: number[]) {
   const stops = [from];
   for (const w of [...walls].sort((a, b) => a - b)) {
-    // Two walls a few centimeters apart share one boundary.
-    if (w > stops.at(-1)! + 0.12 && w < to - 0.12) stops.push(w);
+    if (w > stops.at(-1)! + merge && w < to - merge) stops.push(w);
   }
   stops.push(to);
   const edges = [from - target];
@@ -233,7 +235,7 @@ export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField 
             prior === room[c]
               ? partitions.filter(({ a, b }) => {
                   const line = axis ? a[1] : a[0];
-                  return (a[0] === b[0]) !== !!axis && Math.abs(line - (axis ? ft : fs)) < 0.121;
+                  return (a[0] === b[0]) !== !!axis && Math.abs(line - (axis ? ft : fs)) <= merge;
                 })
               : undefined;
           if (crossed && !crossed.length) continue;
@@ -295,12 +297,15 @@ export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField 
       }
   }
 
+  // Fewer than three open taps of nine close a face. A doorway that fills only
+  // part of one still lets light through.
+  const openFace = 0.3;
   // Outer walls stay unmarked because the border cells repeat the rooms.
   const closed = new Uint8Array(count);
   for (let c = 0; c < count; c++)
     for (let axis = 0; axis < 3; axis++) {
       const upper = c + stride[axis];
-      if (upper >= count || !room[c] || !room[upper] || pass[axis][upper] >= 0.5) continue;
+      if (upper >= count || !room[c] || !room[upper] || pass[axis][upper] >= openFace) continue;
       closed[c] |= 2 << (axis * 2);
       closed[upper] |= 1 << (axis * 2);
     }

@@ -8,10 +8,12 @@ import { hasClearance, motion } from "../src/viewer/motion.ts";
 import { Batch } from "../src/render/geometry.ts";
 import { Instances } from "../src/render/model.ts";
 import { drawInterior } from "../src/interiors/draw.ts";
+import { decoration, roomFinish } from "../src/interiors/finishes.ts";
+import { entablature, ledge, sweep, type Face } from "../src/interiors/molding.ts";
 import { bakeLight, channels, lightJob } from "../src/interiors/light.ts";
 import { roomLight } from "../src/render/roomLight.ts";
 import { deckerPlan } from "../src/interiors/decker.ts";
-import { slabThickness, type Plan, type Spot } from "../src/interiors/plan.ts";
+import { partitionThickness, slabThickness, type Plan, type Spot } from "../src/interiors/plan.ts";
 
 // Walk outward from the sidewalk with the same step and clearance rules as the player.
 function explore({ shell }: Plan) {
@@ -268,6 +270,11 @@ test("daylight enters through the windows and lamps light the inner halls", () =
       later += bounced[i];
     }
     assert.ok(later > 0.3 * first && later < 3 * first, `${later / first}`);
+    // A cell boundary farther off would light a strip of one room from the next.
+    for (const { a, b } of levels.flatMap((l) => l.partitions)) {
+      const axis = a[0] === b[0] ? 0 : 1;
+      assert.ok(edges[axis].some((e) => Math.abs(e - a[axis]) < partitionThickness / 2));
+    }
     // Decode the lookup rows as the shader does. They must find every cell.
     const light = {
       uniforms: { night: { value: 0 }, sunlight: { value: new T.Color(1, 1, 1) } },
@@ -326,4 +333,42 @@ test("side windows give way only where a neighbor covers them", () => {
     removed += +(here < all);
   }
   assert.ok(kept > 0 && removed > 0 && kept > removed, `${kept} kept, ${removed} removed`);
+});
+
+test("houses differ in their finishes while each one stays consistent", () => {
+  const looks = new Set<string>(),
+    heads = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const house = decoration(`house-${i}`, 3);
+    assert.deepEqual(house, decoration(`house-${i}`, 3));
+    const trims = [house.stair, house.rail, ...house.flats.map(({ trim }) => trim)];
+    for (const surface of [roomFinish.stain, roomFinish.trim])
+      assert.ok(
+        new Set(trims.filter((t) => t.surface === surface).map((t) => t.color)).size <= 1,
+        "one stain and one white run through a house",
+      );
+    assert.equal(new Set(house.flats.map(({ kitchen }) => kitchen)).size, 3);
+    if (house.heads === "plain")
+      assert.ok(house.flats.every(({ trim }) => trim.surface === roomFinish.trim));
+    heads.add(house.heads);
+    looks.add(JSON.stringify(house));
+  }
+  assert.equal(heads.size, 3);
+  assert.ok(looks.size > 180, `${looks.size} different houses out of 200`);
+});
+
+test("a molding turns back to the wall at both ends", () => {
+  const paint = { color: 0, surface: roomFinish.trim },
+    face: Face = (u, v, d) => [u, v, d];
+  const profile = entablature(0.13);
+  const [plain, returned] = [new Batch(), new Batch()];
+  sweep(
+    plain,
+    profile,
+    (w, d) => face(0, w, d),
+    (w, d) => face(1, w, d),
+    paint,
+  );
+  ledge(returned, face, profile, 0, 1, 0, 0.022, paint);
+  assert.equal(returned.indices.length, plain.indices.length * 3);
 });

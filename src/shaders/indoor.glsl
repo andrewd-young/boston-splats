@@ -10,7 +10,8 @@ float indoorCell(float metres,bool back){
   vec2 cell=back?row.ba:row.rg;
   return cell.x+entry*.08+cell.y*(metres-(entry+.5)*.02);
 }
-vec3 indoorIrradiance(vec3 world,vec3 n){
+// Light around a surface: its mean, and how much each channel leans on the axes.
+void indoorSample(vec3 world,vec3 n,out vec3 mean,out vec3 toward){
   // Step off the surface, clear of the trim and the thickness of the wall.
   vec3 at=(indoorPlace*vec4(world+n*.13,1.)).xyz;
   at.xy=clamp(vec2(indoorCell(at.x,false),indoorCell(at.y,true)),vec2(.5),indoorSize.xy-.5);
@@ -23,8 +24,7 @@ vec3 indoorIrradiance(vec3 world,vec3 n){
   at=mix(at,max(at,cell+.5),low);
   at=mix(at,min(at,cell+.5),high);
   vec3 uvw=at/vec3(indoorSize.xy,indoorSize.z*2.+1.);
-  vec3 mean=textureLod(indoorLight,uvw,0.).rgb;
+  mean=textureLod(indoorLight,uvw,0.).rgb;
   uvw.z+=indoorSize.z/(indoorSize.z*2.+1.);
-  vec3 toward=textureLod(indoorLight,uvw,0.).rgb;
-  return mean*max(.12,1.+dot(toward,n));
+  toward=textureLod(indoorLight,uvw,0.).rgb;
 }

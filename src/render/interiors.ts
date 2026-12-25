@@ -5,6 +5,9 @@ import { grade } from "../generation/geography.ts";
 import { drawInterior } from "../interiors/draw.ts";
 import { lightJob, type LightField, type LightJob } from "../interiors/light.ts";
 import { roomLight } from "./roomLight.ts";
+import { brass, roomFinish } from "../interiors/finishes.ts";
+import { border, knob, lathe, panelMold, round, type Face } from "../interiors/molding.ts";
+import { loadRooms } from "./textures.ts";
 import type { Daylight } from "./daylight.ts";
 import type { streetscape } from "./material.ts";
 
@@ -12,6 +15,8 @@ import type { streetscape } from "./material.ts";
 // stops a house at the edge from switching back and forth.
 const openAt = 34,
   closeAt = 42,
+  // Scans load and rooms take shape over this approach, clear of the door.
+  readyAt = 150,
   // Closed shells appear with the detailed tiles around them. See tiles.ts.
   resident = 540;
 
@@ -22,6 +27,7 @@ export function interiors(
   scene: T.Scene,
   light: Daylight,
   { material, glazing, indoors }: ReturnType<typeof streetscape>,
+  renderer: T.WebGLRenderer,
 ) {
   type Leaf = { mesh: T.Mesh; x: number; z: number; y: number; yaw: number; swing: number };
   const houses = [...map.interiors].map(([lot, plan]) => {
@@ -39,6 +45,8 @@ export function interiors(
       stale: true,
       field: undefined as ReturnType<typeof roomLight> | undefined,
       lining: undefined as T.Material | undefined,
+      // The rooms stay in memory while the walker is around the house.
+      rooms: undefined as T.Mesh | undefined,
       open: undefined as { group: T.Group; leaves: Leaf[] } | undefined,
     };
   });
@@ -56,7 +64,6 @@ export function interiors(
       worker.onmessage = ({ data }: MessageEvent<LightField>) => {
         const item = queue.shift()!;
         item.field = roomLight(data, item.plan.shell, light);
-        item.lining = indoors(item.field.uniforms);
         send();
       };
       // A house without light stays closed. The rest must not wait for it.
@@ -82,43 +89,63 @@ export function interiors(
     scene.add(mesh);
   }
   let mixAt = 0;
+  let scans: Awaited<ReturnType<typeof loadRooms>> | undefined,
+    fetchAt = 0;
   function dispose(root: T.Object3D) {
     root.removeFromParent();
     root.traverse((o) => {
       if (o instanceof T.Mesh) o.geometry.dispose();
     });
   }
-  function build({ house, plan, lining }: House) {
+  function build({ house, plan, lining, rooms }: House) {
     const { shell } = plan;
     const solid = new Batch(),
-      rooms = new Batch(),
       panes = new Batch();
     house.draw(solid, false, undefined, panes);
-    drawInterior(rooms, plan);
     const group = new T.Group();
     const glass = panes.mesh(glazing);
     glass.castShadow = false;
-    group.add(solid.mesh(material), rooms.mesh(lining!), glass);
+    group.add(solid.mesh(material), rooms!, glass);
     const leaves = shell.openings
       .filter((o) => o.door)
       .map(({ a, b, low, high }): Leaf => {
         const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const leaf = new Batch();
-        const { box } = frame(leaf, [0, 0], [1, 0], false, 0);
+        // The street lights the outer half and the rooms light the inner one.
+        const [outside, inside] = [new Batch(), new Batch()];
+        const [street, room] = [outside, inside].map((b) => frame(b, [0, 0], [1, 0], false, 0));
         const color = shell.accent;
-        box(0, width, 0, high - low, -0.045, 0, color, finish.paintedWood);
+        street.box(0, width, 0, high - low, -0.022, 0, color, finish.paintedWood);
+        room.box(0, width, 0, high - low, -0.045, -0.022, color, roomFinish.trim);
         for (const [y, Y] of [
           [0.2, 0.85],
           [1.02, 1.95],
         ])
           for (const u of [0.1, width / 2 + 0.04])
-            for (const d of [0, -0.057])
-              box(u, u + width / 2 - 0.14, y, Y, d, d + 0.012, color, finish.wood);
-        for (const d of [0, -0.105])
-          box(width - 0.1, width - 0.05, 0.94, 1, d, d + 0.06, 0xc19d65, finish.metal);
-        const mesh = leaf.mesh(material);
-        // Its authored bounds stop matching once it turns.
-        mesh.frustumCulled = false;
+            street.box(u, u + width / 2 - 0.14, y, Y, 0, 0.012, color, finish.wood);
+        street.box(width - 0.1, width - 0.05, 0.94, 1, 0, 0.06, 0xc19d65, finish.metal);
+        // Five flat panels inside, the usual door of these houses.
+        const face: Face = (u, v, d) => room.at(u, v, -0.045 - d);
+        const rail = 0.11,
+          panel = (high - low - rail * 6.6) / 5;
+        for (let i = 0; i < 5; i++) {
+          const y = rail * 1.6 + i * (panel + rail);
+          border(inside, face, panelMold, [rail, width - rail, y, y + panel], {
+            color,
+            surface: roomFinish.trim,
+          });
+        }
+        lathe(inside, round, knob, (a, b, d) => face(width - 0.06 + a, 0.97 + b, d), brass);
+        const mesh = outside.mesh(material);
+        const back = inside.mesh(lining!);
+        back.castShadow = false;
+        mesh.add(back);
+        // Their authored bounds stop matching once they turn.
+        const reach = new T.Sphere(
+          new T.Vector3(a[0], shell.datum + (low + high) / 2, -a[1]),
+          Math.hypot(width + 0.1, (high - low) / 2),
+        );
+        for (const half of [mesh, back])
+          half.intersectsFrustum = (frustum) => frustum.intersectsSphere(reach);
         const yaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
         mesh.position.set(a[0], shell.datum + low, -a[1]);
         mesh.rotation.y = yaw;
@@ -134,6 +161,16 @@ export function interiors(
       });
     scene.add(group);
     return { group, leaves };
+  }
+  function fetchScans() {
+    fetchAt = Infinity;
+    loadRooms(renderer).then(
+      (textures) => (scans = textures),
+      (error) => {
+        console.error("Room materials did not load. Houses stay closed for now.", error);
+        fetchAt = performance.now() + 15_000;
+      },
+    );
   }
   return (x: number, z: number, level: number, dt: number, relit: boolean) => {
     let changed = false,
@@ -153,6 +190,7 @@ export function interiors(
         continue;
       }
       if (distance < resident && !item.solving) solve(item);
+      if (distance < readyAt && !scans && performance.now() >= fetchAt) fetchScans();
       if (distance < resident && !item.closed) {
         const batch = new Batch();
         item.house.draw(batch, false);
@@ -165,17 +203,30 @@ export function interiors(
       }
       if (distance > resident + 40 && item.field) {
         item.field.dispose();
-        item.lining!.dispose();
-        item.field = item.lining = undefined;
+        item.lining?.dispose();
+        item.rooms?.geometry.dispose();
+        item.field = item.lining = item.rooms = undefined;
         item.solving = false;
         item.stale = true;
       }
-      if (distance < openAt && item.field && !item.stale && !item.open) {
+      if (distance < readyAt && item.field && scans && !item.rooms) {
+        item.lining = indoors({
+          ...item.field.uniforms,
+          earth: { value: scans[0] },
+          earthNR: { value: scans[1] },
+        });
+        const batch = new Batch();
+        drawInterior(batch, item.plan);
+        item.rooms = batch.mesh(item.lining);
+        continue;
+      }
+      if (distance < openAt && item.rooms && !item.stale && !item.open) {
         item.open = build(item);
         item.plan.shut = false;
         item.closed!.visible = false;
         changed = true;
       } else if (distance > closeAt && item.open) {
+        item.open.group.remove(item.rooms!);
         dispose(item.open.group);
         item.open = undefined;
         item.plan.shut = true;

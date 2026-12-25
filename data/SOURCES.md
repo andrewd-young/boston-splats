@@ -136,6 +136,23 @@ Photo references only. [Newbury shops](https://shop.cometoboston.com/boutiques-o
 
 The linear 1K `relief.webp` packs the [Bricks074](https://ambientcg.com/view?id=Bricks074) and [Bricks097](https://ambientcg.com/view?id=Bricks097) displacement maps in red and green. Source byte ranges 126–179 and 112–185 are stretched to full range. Blue estimates height from the existing [brick_wall_02](https://polyhaven.com/a/brick_wall_02) normal slopes by regularized integration. The packed map uses WebP quality 95. All three inputs use the CC0 licenses above. The 12 mm maximum parallax depth is an artist estimate and fades with pixel footprint.
 
+#### Rooms
+
+These ten sets cover room surfaces. All are CC0 under the [Poly Haven](https://polyhaven.com/license) and [ambientCG](https://docs.ambientcg.com/license/) licenses, with optional attribution. Each 1K JPG set was resampled to 1024 square. Color was multiplied by 0.7 + 0.3 × ambient occlusion where the set has it, then encoded as sRGB WebP at quality 89. Linear WebP at quality 92 packs OpenGL normal X and Y with roughness in blue. They load only near an open house. [finishes.ts](../src/interiors/finishes.ts) assigns them by a stable house seed. Repeats that differ from the source are artist estimates.
+
+| Source                                                     | Author                         | Use and repeat                                                                 |
+| ---------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------ |
+| [WoodFloor051](https://ambientcg.com/view?id=WoodFloor051) | Lennart Demes                  | Oak strip floors at 1.8 m                                                      |
+| [WoodFloor046](https://ambientcg.com/view?id=WoodFloor046) | Lennart Demes                  | Dark strip floors, 1.3 m source at 1.6 m                                       |
+| [wood_floor_worn](https://polyhaven.com/a/wood_floor_worn) | Dimitrios Savva                | Pine floors, 2 m source at 1.15 m for narrower boards                          |
+| [floor_tiles_06](https://polyhaven.com/a/floor_tiles_06)   | Rob Tuytel                     | Checkered lobbies and kitchens, 3 m source at 1.24 m                           |
+| [linoleum_brown](https://polyhaven.com/a/linoleum_brown)   | Rob Tuytel                     | Kitchens at 2 m                                                                |
+| [floor_tiles_08](https://polyhaven.com/a/floor_tiles_08)   | Rob Tuytel                     | Kitchens at 1.5 m                                                              |
+| [interior_tiles](https://polyhaven.com/a/interior_tiles)   | Charlotte Baglioni             | Kitchens at 1.9 m                                                              |
+| [Tiles133A](https://ambientcg.com/view?id=Tiles133A)       | Lennart Demes                  | Bathroom floors at an estimated 1.2 m                                          |
+| [Carpet016](https://ambientcg.com/view?id=Carpet016)       | Lennart Demes                  | Stair runners, 1.7 m source at 1.1 m, dyed by the shader                       |
+| [beige_wall_001](https://polyhaven.com/a/beige_wall_001)   | Dimitrios Savva, Rico Cilliers | Plaster and painted trim, 3 m source at 2.4 m and 0.9 m, painted by the shader |
+
 ### Street façades and entrances
 
 [Back Bay oriel details](https://sarahscales.com/2025/08/07/historic-home-design-in-boston-back-bay/), [South End windows](https://www.livewarrenave.com/Gallery.aspx) and [Charles Street shops](https://www.bostonbonvivant.com/home/2016/9/1/shopsmall) guided the sash, trim and shop paint. The room shader and painted wood grain are original. Room dimensions, wear and occupancy are inferred.

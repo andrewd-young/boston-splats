@@ -91,13 +91,19 @@ vec2 normalSlope(vec2 encoded){
   vec2 xy=encoded*2.-1.;
   return xy*inversesqrt(max(.25,1.-dot(xy,xy)));
 }
-vec3 layerFinish(float layer,vec2 uv,float relief,float dry){
+vec3 layerSample(float layer,vec2 uv,float relief,out float rough){
   metric=uv;
   mapped=true;
   vec3 data=texture(earthNR,vec3(uv,layer)).rgb;
   slope=normalSlope(data.rg)*relief;
-  finishRough=mix(dry,data.b,.43);
+  rough=data.b;
   return texture(earth,vec3(uv,layer)).rgb;
+}
+vec3 layerFinish(float layer,vec2 uv,float relief,float dry){
+  float rough;
+  vec3 color=layerSample(layer,uv,relief,rough);
+  finishRough=mix(dry,rough,.43);
+  return color;
 }
 // Intersect a shallow height field in metres. Keep derivatives on the
 // original face so the lip of a joint never pulls in a blurry mip.

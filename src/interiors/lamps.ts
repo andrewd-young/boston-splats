@@ -1,7 +1,8 @@
 import { random } from "../generation/geography.ts";
-import { slabThickness, type Plan, type Spot } from "./plan.ts";
+import { slabThickness, type Plan, type RoomKind, type Spot } from "./plan.ts";
 
 export type Lamp = {
+  kind: RoomKind;
   spot: Spot;
   // Height of the diffuser's center above the main floor.
   y: number;
@@ -23,6 +24,7 @@ export function ceilingLamps({ shell, levels }: Plan): Lamp[] {
       // A long hall needs a row of fixtures.
       const count = Math.max(1, Math.round((back - front) / 5));
       return Array.from({ length: count }, (_, i) => ({
+        kind,
         spot: [(left + right) / 2, front + ((back - front) * (i + 0.5)) / count] as Spot,
         y: (floor + 1) * storey - slabThickness - 0.07,
         daytime,

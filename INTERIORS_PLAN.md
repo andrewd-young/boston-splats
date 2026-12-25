@@ -1,6 +1,6 @@
 # Boston Unbuilt interiors plan
 
-> Status, December 25, 2026: the gray-box triple-decker (step 2) is walkable and in its second round of playtesting. Window daylight and ceiling lamps light its rooms. It has no indoor materials, furniture or enclosed rear stair. Everything after it is a proposal. The code notes below describe the city before that work.
+> Status, December 25, 2026: the unfurnished triple-decker (step 2) is walkable and in its second round of playtesting. Window daylight and ceiling lamps light its rooms. Scanned wood, tile, plaster and carpet cover its surfaces. Casings, sills, baseboards, stairs and rails are swept from rounded profiles. Each house draws its trim, stain, floors and paint from one of three histories: kept, painted over or renovated. It has no furniture or enclosed rear stair. Everything after it is a proposal. The code notes below describe the city before that work.
 
 ## Goal
 
