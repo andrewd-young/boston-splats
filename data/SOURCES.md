@@ -368,3 +368,61 @@ The user’s lagoon screenshot and [Charles River Esplanade photographs](https:/
 [Trident Booksellers & Cafe](https://tridentbookscafe.com/hours-location-0) and [Newbury Comics](https://www.newburycomics.com/pages/locations) list their addresses at 338 and 348 Newbury Street. [Massachusetts Film Office location views](https://rs.locationshub.com/Home/LocationDetail?rsLocationId=065-10047136) and [Boston University’s Newbury guide](https://www.bu.edu/articles/2026/getting-to-know-your-neighborhood-newbury-street/) informed the book display, dark storefronts, record window and arched transom. Signs are typeset locally and sleeve designs are generated.
 
 The [Church of the Covenant nomination](https://www.cotcbos.org/uploads/5/7/8/2/5782445/centralcongregational.pdf) describes the 236-foot octagonal spire, puddingstone walls with sandstone trim, Berkeley Street triple portal and Newbury Street tower. [Emmanuel Church’s illustrated service booklet](https://www.emmanuelboston.org/wp-content/uploads/2022/11/2022-11-06-Proper-27-FINAL.pdf#page=1) informed the connected roofs, gables and lancets. Models reuse city roof outlines B016193 and B016127. Elevations, window spacing, door positions and roof profiles are approximations. These references were viewed only. No illustrations or photographs are distributed.
+
+## Interior studies
+
+Local visual references for the [interiors plan](../INTERIORS_PLAN.md). No reuse license established. Credits identify publishers where creators are unknown. The images and local gallery are excluded from Git and the browser build. The [catalog](../references/interiors/catalog.csv) records each image's subject and source page. Files retain their source encoding with corrected extensions.
+
+- [This Old House · Mike Casey (photos), plans uncredited](https://www.thisoldhouse.com/this-old-house/season-42/dorchester-triple-decker/dorchester-triple-decker-reveal-all-in-it-together)
+- [This Old House · Meg Reinhardt (photos)](https://www.thisoldhouse.com/this-old-house/season-42/dorchester-triple-decker/restoring-a-triple-decker-with-family-history)
+- [Ryan Painting · Roxbury and Mission Hill portfolio, individual sites unverified](https://www.ryanpaintingco.com/neighborhoods-boston/roxbury-mission-hill-painter)
+- [Boston Globe · Dan Cutrona, Dorchester Victorian](https://www.bostonglobe.com/magazine/2018/10/12/with-sleek-italian-cabinets-dorchester-kitchen-remodel-exudes-sophistication/Jpc5Aug3zuBOB8QTtUXP5O/story.html)
+- [Solid Ground Café · Joe Coffee directory](https://joe.coffee/locations/ma/boston/solid-ground-cafe-boston/)
+- [Farmers Horse · Menukitly, Massachusetts Ave](https://farmershorsecoffee.menukitly.com/)
+- [Pavement Coffeehouse · Newbury](https://pavementcoffeehouse.com/pages/newbury)
+- [Pavement Coffeehouse via Daily Coffee News · Brighton](https://dailycoffeenews.com/2018/07/03/pavement-coffeehouse-opens-5000-square-foot-roastery-cafe-in-boston/)
+- [Tatte · Boylston St](https://tattebakery.com/locations/ma/boston/399-boylston-st/)
+- [Chesley McCarty · Tatte in Washington DC, comparison only](https://chesleyjmccarty.com/journal/tatte-bakery)
+- [Fish Design and Architecture · Maggie Hall (photos), Kohi in Brighton](https://www.fishdesignlab.com/kohi-1)
+- [Hector R. via Yelp and Eater Boston · Tradesman downtown](https://boston.eater.com/2019/1/4/18168171/tradesman-coffee-shop-lounge-open-boston)
+- [Dunkin’ · Quincy concept store](https://news.dunkindonuts.com/blog/get-an-inside-look-at-our-next-generation-concept-store-in-quincy-ma)
+- [Auburn Construction · Dunkin’ on Congress Street](https://www.auburn.biz/our-work/project/dunkin%27-buildout)
+- [JDL Corporate Interiors · Shillman Hall](https://jdlcorporateinteriors.com/projects/northeastern-university-shillman-hall-classrooms/)
+- [Ruby Wallau · Northeastern Global News, West Village E](https://news.northeastern.edu/2020/04/09/northeastern-opens-residence-hall-to-boston-police-and-emergency-workers-on-the-front-lines-of-the-covid-19-pandemic/)
+- [Northeastern Housing · West Village F](https://housing.northeastern.edu/west-village-f/)
+- [Liz Hanson · Apartment Therapy, South End](https://www.apartmenttherapy.com/house-tour-a-colorful-and-cozy-boston-apartment-225141)
+- [Ryan Mahue via Fish Design and Architecture · West Village H](https://www.fishdesignlab.com/northeastern-university-wvh)
+
+### Mission Hill apartment references
+
+Public sublet photos viewed through Google Images. The posters identify the neighborhood. Photographers and reuse rights are unverified. Some local copies are search previews. Keep all images out of Git and the runtime. Letters match the [catalog](../references/interiors/catalog.csv).
+
+- [A · Instagram](https://www.instagram.com/p/DfcNbRUCCNj/)
+- [B · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1xz0qj3/furnished_private_room_in_mission_hill/)
+- [C · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1qvv7xf/summer_sublet_available_in_mission_hill_july_1/)
+- [D · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1y701dc/sublet_1550mo_furnished_private_bedroom_in/)
+- [E · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1xzsyk8/sublet_825mo_furnished_private_room_in_mission/)
+- [F · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1yk3wgr/subletting_room_starting_jan_1st_1300month/)
+- [G · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1sehdru/mission_hill_summer_sublet_available_calumet_st/)
+- [H · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1pe5m1l/mission_hill_3b1b_sublease_jan_1_aug_31_1300mo/)
+- [I · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1jwps18/looking_for_sublet_mayjune_mission_hill_perfect/)
+- [J · r/bostonhousing](https://www.reddit.com/r/bostonhousing/comments/1gv1lay/mission_hill_lease_for_sep_2025_to_aug_2026_1500/)
+
+### Lobbies and Prudential Center interiors
+
+Local visual study only. Credits identify the project or publisher when the photographer is unknown. Reuse rights are unverified. Event furnishings and recent renovations are comparisons. The [catalog](../references/interiors/catalog.csv) records each view.
+
+- [Boston University Housing · 60 Bay State Road](https://www.bu.edu/housing/residence/east-campus-graduate-apartments/60-bay-state-road/)
+- [Boston University Housing · 845 Beacon](https://www.bu.edu/housing/residence/south-campus-graduate-apartments/845-beacon-street/)
+- [Boston University Housing · 852 Beacon](https://www.bu.edu/housing/residence/south-campus-graduate-apartments/852-beacon-street/)
+- [Boston University Housing · 850 Beacon](https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/850-beacon-street/)
+- [DREAM Collaborative · The Kenzi, Roxbury](https://dreamcollaborative.com/portfolio/the-kenzi-at-lot-d/)
+- [The Lagasse Group · Back Bay brownstone office](https://thelagassegroup.com/portfolio-item/back-bay-brownstone/)
+- [Gensler · 75–101 Federal Street](https://www.gensler.com/projects/75-101-federal-street)
+- [SST Lighting · 100 Federal Street](https://sstlighting.com/100-federal-lobby-renovation/)
+- [Hilton Boston Back Bay via Boston.com · 2026 renovation](https://www.boston.com/travel/local-news/2026/06/16/hilton-boston-back-bay-renovation/)
+- [Boston Public Library · McKim visitor guide](https://www.bpl.org/central-library-points-of-interest/)
+- [Boston Public Library · McKim event setup](https://www.bpl.org/mckim-lobby/)
+- [Gensler · Prudential Center retail renovation](https://www.gensler.com/projects/prudential-center-repositioning)
+- [Commodore Builders · Prudential Center master plan](https://commodorebuilders.com/portfolio/commercial/prudential-center-master-plan/)
+- [Elevator World · Prudential Tower modernization](https://elevatorworld.com/article/prudential-tower/)
