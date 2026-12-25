@@ -8,16 +8,14 @@ import json
 import sys
 from pathlib import Path
 from random import Random
-from urllib.parse import urlencode
-from urllib.request import urlopen
 import numpy as np
 from shapely import LineString, MultiLineString, MultiPoint, Point, Polygon, STRtree, clip_by_rect, get_parts, prepare, union_all
 from shapely.geometry import GeometryCollection
 from shapely.ops import nearest_points
-from map_inputs import local
+from map_inputs import city_layer, local
 
 service = ('https://gisportal.boston.gov/arcgis/rest/services/BPRD/'
-           'Tree_Canopy_Data_2024/FeatureServer/12/query')
+           'Tree_Canopy_Data_2024/FeatureServer/12')
 snapshot = Path('target/tree-crowns.json')
 foot = .3048
 # Mission Hill below the campus that owns the pavement and planting at the join.
@@ -45,26 +43,8 @@ def tree_row(p, radius, height, kind=None, wild=False):
 
 
 def fetch(bounds='-71.1202,42.3240,-71.0598,42.3735'):
-    def query(**params):
-        area = dict(geometry=bounds, inSR=4326, geometryType='esriGeometryEnvelope',
-                    spatialRel='esriSpatialRelIntersects')
-        with urlopen(service+'?'+urlencode({**area, **params}), timeout=60) as response:
-            page = json.load(response)
-        if 'error' in page:
-            raise ValueError(page['error'])
-        return page
-    listed = set(query(where='1=1', returnIdsOnly='true', f='json')['objectIds'])
-    rows, last = {}, -1
-    # Offset paging repeats some rows and skips others. Continue from the last ID.
-    while batch := query(where=f'objectid>{last}', orderByFields='objectid', resultRecordCount=1000,
-                         outFields='objectid,height,radius', outSR=4326, f='geojson')['features']:
-        rows.update((f['properties']['objectid'], f) for f in batch)
-        last = batch[-1]['properties']['objectid']
     # The service lists about one percent of IDs that it never returns.
-    print(len(rows), 'crowns', len(listed-set(rows)), 'listed without a record')
-    if len(listed-set(rows)) > .02*len(listed):
-        raise ValueError('Incomplete crown download')
-    snapshot.write_text(json.dumps(dict(type='FeatureCollection', features=[rows[k] for k in sorted(rows)])))
+    city_layer(service, snapshot, 'objectid', ['height', 'radius'], bounds, missing=.02)
 
 
 def tiles(shape, size=64):

@@ -597,7 +597,7 @@
     "finish": "10",
     "rightWall": [20.31, 0.65],
     "setback": 6,
-    "left": false,
+    "left": true,
     "deep": true
   },
   "B030850": {
@@ -2800,7 +2800,7 @@
     "finish": "M",
     "rightWall": [12.52, 0.0, 12.81, 0.78, 14.55, 0.78],
     "cover": "A",
-    "setback": 2.1,
+    "setback": 0,
     "left": true
   },
   "B031201": {
@@ -3076,7 +3076,7 @@
     "cover": "A",
     "chimney": true,
     "setback": 6,
-    "left": true,
+    "left": false,
     "deep": true
   },
   "B031245": {
@@ -3651,7 +3651,7 @@
     "rightWall": [2.4, 1.23, 7.97, 1.23, 8.26, 0.0, 13.82, 0.0, 14.12, 0.51, 15.29, 0.51],
     "cover": "A",
     "setback": 6,
-    "left": false,
+    "left": true,
     "deep": true
   },
   "B031321": {
@@ -3965,7 +3965,7 @@
     "rightWall": [13.31, 0.0, 13.6, 0.72, 15.96, 0.72],
     "cover": "A",
     "setback": 6,
-    "left": true,
+    "left": false,
     "porch": "plain",
     "shutters": true,
     "deep": true
@@ -4232,7 +4232,7 @@
     "rightWall": [16.39, 0.0, 16.99, 1.02],
     "cover": "C",
     "setback": 6,
-    "left": true,
+    "left": false,
     "deep": true
   },
   "B031405": {
@@ -4788,7 +4788,7 @@
     "cover": "C",
     "chimney": true,
     "setback": 6,
-    "left": false,
+    "left": true,
     "deep": true
   },
   "B031491": {

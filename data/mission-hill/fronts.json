@@ -21,8 +21,7 @@
   },
   "B031355": {
     "porch": "plain",
-    "shutters": true,
-    "yard": "paved"
+    "shutters": true
   },
   "B031354": {
     "porch": "plain",
@@ -95,43 +94,7 @@
     "left": true,
     "envelope": [1393.6, -2798.5, 1399, -2791.8, 10.9]
   },
-  "B030710": {
-    "yard": "paved"
-  },
-  "B030947": {
-    "yard": "paved"
-  },
-  "B031168": {
-    "yard": "paved"
-  },
-  "B031244": {
-    "yard": "paved"
-  },
-  "B031486": {
-    "yard": "paved"
-  },
-  "B031488": {
-    "yard": "paved"
-  },
-  "B031546": {
-    "yard": "paved"
-  },
-  "B030846": {
-    "yard": "walk"
-  },
-  "B030850": {
-    "yard": "walk"
-  },
-  "B030942": {
-    "yard": "walk"
-  },
-  "B031237": {
-    "yard": "walk"
-  },
-  "B031376": {
-    "yard": "walk"
-  },
-  "B031422": {
-    "yard": "walk"
+  "B031542": {
+    "yard": "worn"
   }
 }

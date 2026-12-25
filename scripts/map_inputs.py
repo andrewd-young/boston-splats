@@ -1,8 +1,11 @@
 """Read geographic inputs without depending on compiled neighborhood files."""
 import json
 from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 from shapely import LineString
+from shapely.affinity import affine_transform
 
 
 output = Path('data')
@@ -16,6 +19,12 @@ def local(lon, lat):
     east = (float(lon) - lon0) * 82390
     north = (float(lat) - lat0) * 111100
     return (scale * (axis_x * east - axis_z * north), scale * (axis_z * east + axis_x * north))
+
+
+def project(geometry):
+    """Convert a longitude and latitude shape to local metres."""
+    (x, z), (a, b), (c, d) = local(0, 0), local(1, 0), local(0, 1)
+    return affine_transform(geometry, [a-x, c-x, b-z, d-z, x, z])
 
 
 def osm_geometry(files):
@@ -53,3 +62,28 @@ def osm_routes(files):
                 elif tags.get('public_transport') == 'stop_area':
                     areas[key] = tags.get('name'), members
     return nodes, routes, list(areas.values())
+
+
+def city_layer(service, target, key, fields, bounds, missing=0):
+    """Save one ArcGIS layer inside the bounds as GeoJSON. Accept at most the
+    given share of listed records that the service fails to return."""
+    def query(**params):
+        area = dict(geometry=bounds, inSR=4326, geometryType='esriGeometryEnvelope',
+                    spatialRel='esriSpatialRelIntersects')
+        with urlopen(service+'/query?'+urlencode({**area, **params}), timeout=60) as response:
+            page = json.load(response)
+        if 'error' in page:
+            raise ValueError(page['error'])
+        return page
+    listed = set(query(where='1=1', returnIdsOnly='true', f='json')['objectIds'])
+    rows, last = {}, -1
+    # Offset paging repeats some rows and skips others. Continue from the last ID.
+    while batch := query(where=f'{key}>{last}', orderByFields=key, resultRecordCount=1000,
+                         outFields=','.join([key, *fields]), outSR=4326, f='geojson')['features']:
+        rows.update((f['properties'][key], f) for f in batch)
+        last = batch[-1]['properties'][key]
+    lost = len(listed-set(rows))
+    print(len(rows), 'records', lost, 'listed without a record')
+    if lost > missing*len(listed):
+        raise ValueError('Incomplete download')
+    target.write_text(json.dumps(dict(type='FeatureCollection', features=[rows[k] for k in sorted(rows)])))

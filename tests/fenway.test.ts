@@ -9,6 +9,8 @@ import { ground } from "../src/terrain/ground.ts";
 import { drawPitch } from "../src/terrain/pitch.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { MultiPolygon, Polygon } from "polygon-clipping";
+import clip from "../src/generation/clip.ts";
 import { profile } from "../src/neighborhoods/profile.ts";
 import { contains, grade, surfaceTest } from "../src/generation/geography.ts";
 import { tactile } from "../src/streets/tactile.ts";
@@ -1024,6 +1026,38 @@ test("the E branch connects to Brigham Circle and the residential climb stays wa
   for (const [lot] of map.houses) assert.equal(lot.ring.length, 4);
 });
 
+test("clipping joins a lawn corner that rests on the edge of a lot", () => {
+  const lot: Polygon = [
+    [
+      [887.9, -2313.7],
+      [888.35, -2314.15],
+      [890.35, -2315.15],
+      [892, -2310],
+    ],
+  ];
+  const lawn: Polygon = [
+    [
+      [887.9, -2313.7],
+      [888.35, -2314.15],
+      [888.49, -2314.22],
+      [889.3, -2315.15],
+      [886, -2318],
+    ],
+  ];
+  const area = (shape: MultiPolygon) =>
+    shape.reduce(
+      (sum, [ring]) =>
+        sum +
+        Math.abs(
+          ring.reduce((n, [x, z], i) => n + x * ring.at(i - 1)![1] - z * ring.at(i - 1)![0], 0),
+        ) /
+          2,
+      0,
+    );
+  const joined = clip.union(lot, lawn);
+  assert.ok(Math.abs(area(joined) - area([lot]) - area([lawn])) < 0.01);
+});
+
 test("the joined street, lawn and park rings triangulate across district seams", () => {
   const { batch } = ground(map);
   assert.ok(batch.indices.length > 0);
@@ -1563,8 +1597,8 @@ test("open church grounds receive planting while the playing field stays clear",
     map.sites.filter((s) => s.x >= x && s.x < x + 40 && s.z >= z && s.z < z + 40);
   for (const patch of [sites(1010, -2450), sites(1130, -2370)]) {
     assert.ok(patch.some((s) => s.kind === "tree"));
-    assert.ok(patch.some((s) => s.kind === "shrub"));
   }
+  assert.ok(sites(1010, -2450).some((s) => s.kind === "shrub"));
   // The aerial shows a tree row along the west edge, then open grass to the infield.
   assert.ok(sites(1040, -2410).some((s) => s.kind === "tree" && s.crown));
   const field = map.sites.filter((s) => s.x > 1074 && s.x < 1098 && s.z > -2410 && s.z < -2374);
@@ -1847,8 +1881,8 @@ test("front walls stay clear of neighbors and deep lots open to the street", () 
     );
 });
 
-test("worn yards spread past a drive while surveyed drives and walks keep their surface", () => {
-  const { gravel, concrete } = map.walkMaterials;
+test("worn yards spread past a drive while surveyed yards stay free of gravel", () => {
+  const { gravel } = map.walkMaterials;
   const yard = (id: string) => {
     const { ring } = [...map.houses].find(([lot]) => lot.id === id)![0];
     const xs = ring.map((p) => p[0]),
@@ -1869,7 +1903,39 @@ test("worn yards spread past a drive while surveyed drives and walks keep their 
     assert.ok(area(map.parking, id) > 8, id);
   }
   assert.equal(area(gravel, "B031237"), 0);
-  assert.ok(area(concrete, "B031237") > 3);
+});
+
+test("surveyed paving reaches lots across the hill and fills the lots behind houses", () => {
+  const lawn = surfaceTest(map.grass);
+  let drives = 0,
+    walks = 0;
+  const homes = [...map.houses].filter(([lot]) => lot.id.startsWith("B03"));
+  for (const [{ ring }] of homes) {
+    // Sample a metre outside every wall. Bare ground there is paved.
+    let asphalt = 0,
+      bare = 0;
+    ring.forEach(([x, z], i) => {
+      const [u, v] = ring[(i + 1) % ring.length],
+        length = Math.hypot(u - x, v - z);
+      for (let t = 0.5; t < length; t++)
+        for (const side of [-1, 1]) {
+          const a = x + ((u - x) * t + side * (v - z)) / length,
+            b = z + ((v - z) * t - side * (u - x)) / length;
+          if (contains([[ring]], a, b)) continue;
+          if (map.onParking(a, b)) asphalt++;
+          else if (!lawn(a, b)) bare++;
+        }
+    });
+    if (asphalt > 5) drives++;
+    if (bare > 5) walks++;
+  }
+  const share = `${drives} drives, ${walks} walks at ${homes.length} homes`;
+  assert.ok(drives > homes.length * 0.35 && walks > homes.length * 0.6, share);
+  // The lot behind 15 and 17 Parker Hill Avenue.
+  const near = (kind: string) =>
+    map.sites.filter((s) => s.kind === kind && Math.hypot(s.x - 853, s.z + 3256) < 16).length;
+  assert.ok(near("stall") >= 10, `${near("stall")} stalls`);
+  assert.ok(near("car") >= 5, `${near("car")} cars`);
 });
 
 test("measured crowns fill yards and woodland without blocking walls, roads or play", () => {

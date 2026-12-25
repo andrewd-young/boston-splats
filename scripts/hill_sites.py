@@ -55,7 +55,7 @@ def parking(file, lines, lots, hospitals, limits, bus, obstacles, walks):
     return surface.union(access.intersection(limits).difference(union_all([obstacles,walks])))
 
 
-def approach(at, doors, lot, roads, obstacles, widths=(1.45,.98,.7)):
+def approach(at, doors, lot, roads, obstacles):
     """Fit a drive from a porch set deep in its lot to the nearest open curb.
 
     Returns the chosen door, its route and the outline, or None behind a full row.
@@ -64,7 +64,7 @@ def approach(at, doors, lot, roads, obstacles, widths=(1.45,.98,.7)):
     verge=roads.buffer(3)
     own=(lot.buffer(.5) if lot else Point(at(doors[0],0)).buffer(100)).union(verge)
     curb=roads.boundary
-    for half in widths:
+    for half in (1.45,.98,.7):
         best=None
         for door in doors:
             foot=at(door,2.2)
@@ -129,11 +129,14 @@ def lot_wall(file, parcel, roads, clear):
     return runs
 
 
-def backyards(file, houses, parcels, yards, roads, deep, blocked, ledges, crowns):
+def backyards(file, houses, parcels, yards, concrete, roads, deep, blocked, ledges, crowns):
     # Node shared lot lines once. Clip away the street, walks and porch returns.
     boundaries, bins, open_fronts, walls = [], [], [], []
     litter, dirt = [], []
     prepare(yards)
+    # Bins stand on soil or paving.
+    standing=yards.union(concrete)
+    prepare(standing)
     # Loose groups with unplanted gaps. Share clearance across adjacent lots.
     occupied={}
     def bed(base,end,rng,parcel=None,side=1):
@@ -196,7 +199,7 @@ def backyards(file, houses, parcels, yards, roads, deep, blocked, ledges, crowns
         x,z = rear.interpolate(.24,normalized=True).coords[0]
         u,v = (d[0]-c[0])/rear.length,(d[1]-c[1])/rear.length
         p=Point(x+v*1.52,z-u*1.52)
-        if parcel.contains(p.buffer(.95)) and yards.contains(p.buffer(.86)):
+        if parcel.contains(p.buffer(.95)) and standing.contains(p.buffer(.86)):
             bins.append(p)
             site(file,'carts',p.coords[0],atan2(u,v))
         # Project the back wall through the parcel. Side strips and front

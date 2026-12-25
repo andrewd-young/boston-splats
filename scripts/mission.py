@@ -13,10 +13,11 @@ import numpy as np
 from shapely import set_precision, Polygon, LineString, Point, STRtree, get_parts, union_all
 from identity import parcels, match, evidence
 from details import business_points
-from shapely.ops import substring
+from shapely.ops import nearest_points, substring
 from shapely.geometry.polygon import orient
 from shapely.affinity import affine_transform
 from district import avenue, local, emit, streetscape, write_buildings, osm_geometry, path_surface
+import paved
 from crowns import Crowns, hill, is_tree, tree_row
 from infill import outlines
 from elevation import terrain
@@ -270,7 +271,7 @@ def mission_playground(file,lines,courts):
     polygons(file,'walkway',apron.simplify(.12))
 
 
-def parkland(file,yards,roads,buildings,entries,houses,parcels,deep,ledges,crowns):
+def parkland(file,yards,roads,buildings,entries,houses,parcels,deep,ledges,crowns,paving):
     ways,lines,_ = osm_geometry([cache/'hill.osm',cache/'hill-north.osm'])
     parks,woods,play,paths = [],[],[],[]
     axes=[]
@@ -320,8 +321,8 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels,deep,ledges,crown
     forest=union_all(woods)
     hospital=union_all(hospitals)
     # A sidewalk along a lot has no street to supply its paving.
-    paved=union_all(lots)
-    paths+=[line.buffer(1.1,quad_segs=3) for line in sidewalks if line.distance(paved)<3]
+    lot_area=union_all(lots)
+    paths+=[line.buffer(1.1,quad_segs=3) for line in sidewalks if line.distance(lot_area)<3]
     access=union_all([*paths,gate]).intersection(infill)
     hard=parking(file,services,lots,hospital,limits,union_all(bus),
                  union_all([roads,buildings.buffer(.25),forest,public,entries]),access)
@@ -331,6 +332,22 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels,deep,ledges,crown
     walks=access.intersection(public.union(forest).buffer(.8)).intersection(yards.buffer(.65))
     walks=set_precision(walks.simplify(.16),.01)
     yards=yards.difference(access.difference(public).simplify(.16))
+    # Parks and mapped lots keep their own fitted surfaces.
+    yards,asphalt,concrete=paved.lay(paving,yards,union_all([public,forest,hard,access,entries,ledges]),roads)
+    # Overlap the lawn slightly so no seam opens beside it. Ground left over
+    # between lawns, lots and streets is already drawn as concrete.
+    polygons(file,'lotPaving',set_precision(paved.resize(asphalt,.12).simplify(.06),.05))
+    ground,wide=paved.reached(asphalt,hard,roads)
+    taken=union_all([hard,entries])
+    rows=list(paved.stalls(wide,taken,roads))
+    for x,z,angle in rows:
+        site(file,'stall',(x,z),angle)
+        if Random(f'lot:{x:.0f}:{z:.0f}').random()<.62: site(file,'lotCar',(x,z),angle)
+    # A car in a drive sits clear of the sidewalk.
+    drives=asphalt.intersection(ground).difference(union_all([union_all(wide).buffer(1),taken,roads.buffer(5.4)]))
+    parked=list(paved.drive_cars(drives,house_lots(houses,parcels)))
+    for x,z,angle in parked: site(file,'lotCar',(x,z),angle)
+    print(round(asphalt.area),'m2 surveyed asphalt',round(concrete.area),'concrete',len(rows),'stalls',len(parked),'cars in drives')
     courts=[]
     mission_playground(file,lines,courts)
     for key,sport,poly in fields:
@@ -375,14 +392,14 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels,deep,ledges,crown
     polygons(file,'park',public.intersection(yards))
     polygons(file,'grass',planting.difference(walks))
     residential=open_ground.difference(public).difference(entries.buffer(.4))
-    soil,litter,fences=backyards(file,houses,parcels,residential,roads,deep,
+    soil,litter,fences=backyards(file,houses,parcels,residential,concrete,roads,deep,
                           union_all([buildings.buffer(.6),access,entries.buffer(.3),ledges]),ledges,crowns)
     soil=soil.union(landings.buffer(2.4,quad_segs=2))
     polygons(file,'yardSoil',soil.intersection(residential).simplify(.18))
     # Woods are where the measured crowns close over ground nobody mows. The
     # mapped woodland outlines are coarse, so they only help where crowns stand.
-    lawns=union_all([buildings.buffer(5),union_all(play),*house_lots(houses,parcels)])
-    wooded=crowns.woods(forest).intersection(yards).difference(lawns)
+    tended=union_all([buildings.buffer(5),union_all(play),*house_lots(houses,parcels)])
+    wooded=crowns.woods(forest).intersection(yards).difference(tended)
     # Clearing the lots leaves slivers too small to read as woods.
     wooded=union_all([p for p in get_parts(wooded.buffer(-1.5).buffer(1.5)) if p.area>300])
     canopy=wooded.difference(walks.buffer(1.3))
@@ -391,11 +408,14 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels,deep,ledges,crown
     canopy=canopy.difference(verge)
     polygons(file,'litter',wooded.difference(verge).union(litter.intersection(residential)).simplify(.18))
     understory(file,canopy)
-    return hard,access,courts,canopy,union_all(play),fences
+    return hard,asphalt,concrete,access,courts,canopy,union_all(play),fences
 def house_lots(houses,parcels):
+    seen=set()
     for _,house in houses:
         quality,scores=match(house,parcels)
-        if quality=='matched' and parcels.geometries[scores[0][1]].area<=1100:
+        if quality!='matched' or scores[0][1] in seen: continue
+        seen.add(scores[0][1])
+        if parcels.geometries[scores[0][1]].area<=1100:
             yield parcels.geometries[scores[0][1]]
 
 
@@ -432,8 +452,8 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
     roads = union_all(pads + adjoining).difference(raised)
     # Carriageways, turn lanes and the track bed overlap at odd angles. Pave the
     # wedges left between them, which are too narrow for a curbed island.
-    paved = union_all([roads,raised,tracks.buffer(4.5,cap_style='flat')])
-    for part in get_parts(paved):
+    streetbed = union_all([roads,raised,tracks.buffer(4.5,cap_style='flat')])
+    for part in get_parts(streetbed):
         for ring in part.interiors:
             hole = Polygon(ring)
             if hole.area<60 and hole.buffer(-1.3).is_empty:
@@ -487,7 +507,13 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
     built=union_all([*shapes,existing])
     around=built.buffer(.15)
     prepare(around)
-    fitted_yards,ledges,deep={'paved':[],'walk':[],'worn':[]},[],set()
+    ledges,deep,loose,walks=[],set(),[],[]
+    # The City surveyed drives, walks, patios and rear lots on every parcel.
+    paving=paved.surveyed(infill,built,roads.buffer(2.5))
+    # Each piece that meets a street gives a porch its way out.
+    prepare(roads)
+    routes_out=union_all([p for p in paved.areas(paving) if roads.dwithin(p,3)])
+    prepare(routes_out)
     for key,poly,at,center,length,gap in yarded:
         ledge=LineString([at(0,homes[key]['setback']),at(length,homes[key]['setback'])])
         if gap-2.46<=6 and not ledge.intersects(built):
@@ -501,39 +527,42 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
         lot=parcel_index.geometries[scores[0][1]] if quality=='matched' else None
         # An observed entry side or a garage fixes the door.
         fixed='left' in fronts.get(key,{}) or homes[key].get('garage')
-        # Aerial imagery shows some of these surfaces. The rest stay unpaved.
-        surface=fronts.get(key,{}).get('yard','worn')
-        fitted=approach(at,[center] if fixed else [center,length-center],lot,roads,around,
-                        (.7,) if surface=='walk' else (1.45,.98,.7))
-        if not fitted:
-            print('no drive for',key)
-            entries.append(LineString([at(center,0),at(center,4.5)]).buffer(.98,cap_style='flat'))
-            continue
-        door,route,drive=fitted
+        doors=[center] if fixed else [center,length-center]
+        observed=fronts.get(key,{}).get('yard')
+        steps=[LineString([at(door,0),at(door,2.2)]) for door in doors]
+        near=min(range(len(doors)),key=lambda i:steps[i].distance(routes_out))
+        if observed!='worn' and steps[near].distance(routes_out)<3.2:
+            door=doors[near]
+            walk=LineString([at(door,0),at(door,2.2),nearest_points(routes_out,Point(at(door,2.2)))[0].coords[0]])
+            walks.append(walk.buffer(.7,cap_style='flat',join_style='mitre'))
+        else:
+            # The yard is seen to be gravel, or no surveyed paving reaches the porch.
+            fitted=approach(at,doors,lot,roads,around)
+            if not fitted:
+                print('no drive for',key)
+                entries.append(LineString([at(center,0),at(center,4.5)]).buffer(.98,cap_style='flat'))
+                continue
+            door,route,drive=fitted
+            loose.append(worn_yard(key,route,drive,lot,roads,around))
         if door!=center: homes[key]['left']=not homes[key]['left']
-        if surface=='worn': drive=worn_yard(key,route,drive,lot,roads,around)
-        drives.append(drive)
-        fitted_yards[surface].append(drive)
     (out/'houses.json').write_text(json.dumps(homes,separators=(',',':'))+'\n')
     # Paved forecourt inside the Tremont/Calumet fork and Judge parking court.
     plaza=Polygon([(853,-2785),(872,-2796),(895,-2765),(879,-2739),(862,-2749)]).union(raised.intersection(box(848,-2790,870,-2760)).buffer(2.4))
     apron=Polygon([(1354,-2776),(1377,-2795),(1386,-2785),(1363,-2766)])
-    paving=plaza.union(apron).difference(built).difference(roads)
+    paving_court=plaza.union(apron).difference(built).difference(roads)
     emit(streets,'pathAxis',[(880,-2764),(907,-2776.4)],'brigham',1,2.72)
     polygons(streets,'walkway',plaza.difference(built))
     polygons(streets,'walkBlocks',plaza.difference(built).difference(roads))
     polygons(streets,'lotPaving',apron.difference(built).difference(roads))
     polygons(streets,'walkway',paths)
     polygons(streets,'walkGravel',paths.difference(roads))
-    # The sidewalk crosses in front of these drives.
-    crossed=union_all([roads.buffer(2.5),built,paths,paving])
-    # Tuck each surface under the simplified lawn edge so no sidewalk shows between.
-    asphalt,concrete,worn=[union_all(fitted_yards[k]).buffer(.25,join_style='mitre').difference(crossed)
-                           for k in ('paved','walk','worn')]
-    polygons(streets,'lotPaving',asphalt.difference(union_all([concrete,worn])))
-    polygons(streets,'walkway',concrete.union(worn))
-    polygons(streets,'walkConcrete',concrete)
-    polygons(streets,'walkGravel',worn.difference(concrete))
+    # The sidewalk crosses in front of these drives. Tuck each surface under
+    # the simplified lawn edge so no sidewalk shows between.
+    crossed=union_all([roads.buffer(2.5),built,paths,paving_court])
+    worn=union_all(loose).buffer(.25,join_style='mitre').difference(crossed)
+    polygons(streets,'walkway',worn)
+    polygons(streets,'walkGravel',worn)
+    paving=union_all([paving,*walks]).difference(union_all([crossed,worn]))
     # Shrubs along the wooded edge of the Judge footway.
     rng=Random('judge:understory')
     for x,z,spacing,kind in [(1367,-2790,2.34,'shrub'),(1385,-2794,1.36,'hedge')]:
@@ -543,13 +572,15 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
             along+=spacing*rng.uniform(.62,1.66)
             if q.distance(built)>1.3 and q.distance(paths)>.65:
                 site(streets,kind,q.coords[0],rng.random()*6.28,rng.uniform(.94,1.94))
-    entries=union_all(entries+drives+[paths,paving])
+    forecourt=paved.forecourts([p for (key,_),p in zip(records,shapes) if key not in homes],roads)
+    entries=union_all(entries+drives+loose+[paths,paving_court,forecourt.intersection(paving)])
     yards=infill.buffer(-4).difference(union_all([roads.buffer(2.6),built.buffer(.48),entries,stops]))
     houses=[(key,poly) for (key,_),poly in zip(records,shapes) if key in homes]
     crowns=Crowns(infill)
-    hard,access,courts,woodland,play,fences=parkland(streets,yards,roads,built,entries,houses,parcel_index,deep,union_all(ledges),crowns)
+    hard,asphalt,concrete,access,courts,woodland,play,fences=parkland(streets,yards,roads,built,entries,houses,parcel_index,deep,union_all(ledges),crowns,paving)
     grade(courts)
-    excluded=union_all([hard,access,entries]).buffer(.5)
+    # Street trees stand in pits cut through the surveyed concrete.
+    excluded=union_all([union_all([hard,access,entries]).buffer(.5),paved.resize(asphalt,.3)])
     prepare(excluded)
     trunks = []
     for t in csv.DictReader((source/'bbtrees.csv').open(encoding='utf-8-sig')):
@@ -565,7 +596,7 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
             print(tree_row(p,*crown) if crown else f'tree {round(size,2)} {round(p.x,2)} {round(p.y,2)}',file=blocks)
             trunks.append(p)
     street=len(trunks)
-    open_ground=infill.difference(union_all([roads.buffer(.5),built.buffer(.7),excluded,stops.buffer(.9),
+    open_ground=infill.difference(union_all([roads.buffer(.5),built.buffer(.7),excluded,concrete,stops.buffer(.9),
                                                 union_all(courts).buffer(1),fences.buffer(.45)]))
     known=json.loads((out/'trees.json').read_text())
     prepare(woodland)
@@ -578,7 +609,7 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
         print(tree_row(p,radius,height,kind,wild),file=blocks)
         trunks.append(p)
     print(street,'surveyed trees',len(trunks)-street,'more from crowns')
-    streetscape(streets,routes,pads,shapes,trunks+drives+list(get_parts(hard)),existing)
+    streetscape(streets,routes,pads,shapes,trunks+drives+loose+list(get_parts(hard))+paved.areas(asphalt)+paved.mouths(asphalt,roads),existing)
     for key,_,line,width,_,_ in routes:
         if width>5.3 or line.length<25: continue
         last = None
