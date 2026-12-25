@@ -218,6 +218,62 @@ vec3 looseFinish(float layer,vec2 uv,float strength,float dry){
   finishRough=mix(dry,data.b,.43);
   return colour;
 }
+// Crushed stone in metres. Blend the three pieces by height so whole stones
+// cover their neighbors, then march the same heights for parallax.
+vec3 crushedStone(vec2 metres,out float height){
+  const float repeat=2.1;
+  vec2 uv=metres/repeat;
+  vec2 grid=vec2(uv.x-.57735*uv.y,1.1547*uv.y)*1.65;
+  vec2 cell=floor(grid),f=fract(grid);
+  float side=1.;
+  if(f.x+f.y>1.){cell+=1.;f=1.-f;side=-1.;}
+  vec3 w=vec3(1.-f.x-f.y,f);
+  w*=w*w;
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  vec2 at[3];
+  for(int i=0;i<3;i++){
+    vec2 id=cell+side*vec2(i==1,i==2);
+    at[i]=uv+vec2(grain(id),grain(id+37.));
+  }
+  vec3 n=normalize(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)));
+  vec3 view=normalize(vViewPosition)*getTangentFrame(-vViewPosition,n,metres);
+  float nearWeight=1.-smoothstep(.003,.02,length(fwidth(metres)));
+  float lod=log2(max(length(dx),length(dy))*float(textureSize(earthNR,0).x));
+  vec2 stepUV=-view.xy/max(.27,view.z)*.036*nearWeight/repeat;
+  vec2 shift=vec2(0.);
+  if(nearWeight>.001){
+    float previous=0.;
+    for(int i=0;i<=5;i++){
+      float z=float(i)*.2;
+      vec3 h;
+      for(int j=0;j<3;j++)h[j]=textureLod(earthNR,vec3(at[j]+stepUV*z,pebbles),lod).b;
+      vec3 k=w*exp2(9.*h);
+      float gap=1.-dot(k,h)/dot(k,vec3(1.))-z;
+      if(gap<=0.){
+        shift=(z+.2*gap/max(.0001,previous-gap))*stepUV;
+        break;
+      }
+      previous=gap;
+    }
+  }
+  vec3 colours[3],data[3];
+  vec3 h;
+  for(int i=0;i<3;i++){
+    colours[i]=textureGrad(earth,vec3(at[i]+shift,pebbles),dx,dy).rgb;
+    data[i]=textureGrad(earthNR,vec3(at[i]+shift,pebbles),dx,dy).rgb;
+    h[i]=data[i].b;
+  }
+  vec3 k=w*exp2(9.*h);
+  k/=dot(k,vec3(1.));
+  height=dot(k,h);
+  mapped=true;
+  metric=metres;
+  slope=normalSlope(k.x*data[0].rg+k.y*data[1].rg+k.z*data[2].rg)*1.6;
+  finishRough=.95;
+  // Little sky reaches the gaps between stones.
+  float cavity=mix(.86,.2+.86*smoothstep(.12,.66,height),nearWeight);
+  return (k.x*colours[0]+k.y*colours[1]+k.z*colours[2])*cavity;
+}
 #include <ground_skin>
 vec3 surface(vec3 base,vec3 course,vec3 world){
  float kind=floor(course.z+.5);
@@ -441,7 +497,11 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float footprint=length(fwidth(p));
    float fleck=soilWave(p,.082,footprint)+.63*soilWave(p,.024,footprint);
    float wear=.49*age+.52*patchiness+.34*fleck;
-   float dirt=kind==56.?1.:smoothstep(.015,.235,verge*(1.+.82*wear));
+   // Soil creeps in from the lawn by uneven amounts instead of tracing its outline.
+   float creep=soilWave(p,.52,footprint)+.62*soilWave(p,.15,footprint)+.3*fleck;
+   float dirt=kind==56.?1.:smoothstep(.07,.4,verge*(1.+2.1*creep+.5*wear));
+   // Wheels push stone aside in broad open areas and leave packed earth between.
+   if(kind==55.)dirt=max(dirt,.85*smoothstep(.1,.3,soilWave(p,3.4,footprint)+.4*soilWave(p,.9,footprint)+.2*creep));
    float loose=smoothstep(.08,.88,.64-.52*dirt+wear);
    vec2 drift=vec2(noiseAt(p*.73),noiseAt(p*.86+41.))-.5;
    vec2 tread=p+.38*drift;
@@ -453,12 +513,16 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    slope*=1.-.38*fines;
    vec2 dirtSlope=slope;
    float dry=finishRough;
-   vec3 stones=looseFinish(pebbles,tread/1.26,1.18,.95);
    metric=p;
-   vec3 tint=base*mix(vec3(1.),vec3(.65,.59,.52),dirt);
-   vec3 path=mix(soil,stones,loose)*tint*(1.86+.36*age+.26*patchiness);
+   float height;
+   vec3 stones=crushedStone(p,height);
+   // Fines fill the gaps first. The tallest stones stay clear of them.
+   loose=smoothstep(.28,.72,loose+.75*(height-.5));
+   soil=mix(soil,stones*vec3(3.6,3.45,3.3),loose);
    slope=mix(dirtSlope,slope,loose);
    finishRough=mix(dry,finishRough,loose);
+   vec3 tint=base*mix(vec3(1.),vec3(.65,.59,.52),dirt);
+   vec3 path=soil*tint*(1.86+.36*age+.26*patchiness);
    if(kind==55.)verge=max(0.,(verge-.31)/.69);
    if(verge==0.)return contact*path;
    vec2 pathSlope=slope;

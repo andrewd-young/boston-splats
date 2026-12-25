@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { skeleton } from "../src/vegetation/skeleton.ts";
 import { patioPlan } from "../src/generation/forecourt.ts";
 import { hasClearance } from "../src/viewer/motion.ts";
 import { bodyRadius } from "../src/generation/contacts.ts";
@@ -91,7 +93,8 @@ test("the median reserves both tracks, opens the crossings and ramps to each pla
     assert.ok(
       lamps.length >= 2 && lamps.every((s) => s.banner !== undefined && profile.panels?.[s.banner]),
     );
-    assert.ok(walk.filter((s) => s.kind === "tree").length >= 5);
+    // The street survey lists only three beside the campus.
+    assert.ok(walk.filter((s) => s.kind === "tree" && (s.mapped || s.crown)).length >= 3);
     assert.ok(walk.some((s) => s.kind === "hydrant"));
     for (const { x, z } of walk) {
       assert.equal(map.floor(x, z), 0);
@@ -1070,6 +1073,59 @@ test("McLaughlin keeps a level gated court, a field and a wooded slope", () => {
   assert.equal(map.walkFloor(fence.x, fence.z), undefined);
 });
 
+test("lawns and furniture stay off every public stair", () => {
+  const onStair = surfaceTest(map.stairPads);
+  for (const s of map.stairways) {
+    for (let u = 0.2; u < s.span; u += 0.4)
+      for (const side of [-0.8, 0, 0.8])
+        assert.ok(!map.onGrass(...s.at(u, side * s.width)), s.id + " " + u);
+  }
+  for (const s of map.sites)
+    if (["bin", "bench", "tree", "shrub", "rack"].includes(s.kind))
+      assert.ok(!onStair(s.x, s.z), s.kind + " " + s.x + "," + s.z);
+});
+
+test("a mapped lot keeps its paving where a footway runs into it", () => {
+  // Behind the Tremont Street shops, off the end of way 972938463.
+  assert.ok(map.onParking(975.6, -2742.6));
+  // The sidewalk along the same lot has no street beside it.
+  assert.ok(!map.onGrass(948, -2756.2) && !map.onParking(948, -2756.2));
+});
+
+test("curb landings lower the lawn and trail with the sidewalk", () => {
+  const { batch } = ground(map);
+  const nearby: number[][] = [];
+  for (let i = 0; i < batch.indices.length; i += 3) {
+    const face = [0, 1, 2].map((k) => 3 * batch.indices[i + k]);
+    const [x, , z] = batch.positions.slice(face[0], face[0] + 3);
+    if (Math.abs(x + 280) < 60 && Math.abs(z - 31) < 60) nearby.push(face);
+  }
+  // Top of the ground at a point, relative to the surveyed grade.
+  const drawn = (x: number, z: number) => {
+    let top = -Infinity;
+    const p = batch.positions;
+    for (const [a, b, c] of nearby) {
+      const d = (p[b + 2] - p[c + 2]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 2] - p[c + 2]);
+      if (Math.abs(d) < 1e-9) continue;
+      const u = ((p[b + 2] - p[c + 2]) * (x - p[c]) + (p[c] - p[b]) * (-z - p[c + 2])) / d,
+        v = ((p[c + 2] - p[a + 2]) * (x - p[c]) + (p[a] - p[c]) * (-z - p[c + 2])) / d;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      top = Math.max(top, u * p[a + 1] + v * p[b + 1] + (1 - u - v) * p[c + 1]);
+    }
+    return top - grade(x, z);
+  };
+  // Commonwealth Avenue Mall at Dartmouth, either side of the sidewalk edge.
+  let lowered = 0;
+  for (let z = -34.4; z < -28; z += 0.4)
+    for (const x of [-266.1, -265.9, -293.1, -293.3]) {
+      if (map.onRoad(x, z)) continue;
+      const level = map.ramp(x, z);
+      if (level < -0.02) lowered++;
+      assert.ok(Math.abs(drawn(x, z) - level) < 0.025, [x, z, drawn(x, z), level].join());
+    }
+  assert.ok(lowered > 12);
+});
+
 test("stair landings connect walkable paths, with railings on both sides", () => {
   const entrance = map.stairways.find((s) => s.id === "469231857")!;
   assert.ok(entrance.flights.length >= 3);
@@ -1509,7 +1565,10 @@ test("open church grounds receive planting while the playing field stays clear",
     assert.ok(patch.some((s) => s.kind === "tree"));
     assert.ok(patch.some((s) => s.kind === "shrub"));
   }
-  assert.equal(sites(1050, -2410).length, 0);
+  // The aerial shows a tree row along the west edge, then open grass to the infield.
+  assert.ok(sites(1040, -2410).some((s) => s.kind === "tree" && s.crown));
+  const field = map.sites.filter((s) => s.x > 1074 && s.x < 1098 && s.z > -2410 && s.z < -2374);
+  assert.equal(field.length, 0);
 });
 
 test("Parker Street garage supports one level field and a continuous climb through its gate", () => {
@@ -1728,4 +1787,160 @@ test("downhill house walls show a basement storey instead of bare foundation", (
     assert.ok(rooms > 0, id);
   }
   assert.ok(walkouts > 5);
+});
+
+test("pavement meets both sides of the Huntington reservation without open shafts", () => {
+  const excavated = surfaceTest(map.excavations);
+  for (const [i, { start, end, curbs }] of avenue.sections.entries()) {
+    // The portal incline is the only shaft along the avenue.
+    if (!i) continue;
+    const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const dx = (end[0] - start[0]) / length,
+      dz = (end[1] - start[1]) / length;
+    const limit = Math.min(...curbs.flatMap((row) => row.slice(1)));
+    for (let u = 0.5; u < length; u += 1.5)
+      for (const side of [-1, 1])
+        for (let d = 4.55; d < limit; d += 0.1) {
+          const x = start[0] + dx * u + dz * side * d,
+            z = start[1] + dz * u - dx * side * d;
+          assert.ok(!excavated(x, z), `${i} ${u} ${side * d}`);
+        }
+  }
+});
+
+test("front walls stay clear of neighbors and deep lots open to the street", () => {
+  const homes = map.profile.homes!;
+  let walls = 0;
+  for (const [{ id, ring }] of map.houses) {
+    const { setback, deep } = homes[id];
+    if (deep || setback <= 1.55) continue;
+    walls++;
+    const [a, b] = ring,
+      length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const dx = (b[0] - a[0]) / length,
+      dz = (b[1] - a[1]) / length;
+    for (let u = 0.1; u < length; u += 0.4)
+      assert.ok(!map.blocked(a[0] + dx * u + dz * setback, a[1] + dz * u - dx * setback), id);
+  }
+  assert.ok(walls > 100);
+  const stone = map.sites.filter((s) => s.kind === "lotWall");
+  assert.ok(stone.length > 40);
+  for (const { x, z, angle = 0, radius } of stone) {
+    const u = x + (Math.sin(angle) * radius) / 2,
+      v = z + (Math.cos(angle) * radius) / 2;
+    assert.ok(!map.onRoad(u, v));
+    assert.equal(map.walkFloor(u, v), undefined);
+  }
+  // 17 Parker Hill Avenue sits behind the corner of its neighbor.
+  const [{ ring }] = [...map.houses].find(([lot]) => lot.id === "B031542")!;
+  const [a, b] = ring;
+  const { left } = homes.B031542;
+  const width = Math.hypot(b[0] - a[0], b[1] - a[1]),
+    door = left ? 2 : width - 2;
+  const dx = (b[0] - a[0]) / width,
+    dz = (b[1] - a[1]) / width;
+  for (let d = 2.4; d < 18; d += 0.25)
+    assert.notEqual(
+      map.walkFloor(a[0] + dx * door + dz * d, a[1] + dz * door - dx * d),
+      undefined,
+      String(d),
+    );
+});
+
+test("worn yards spread past a drive while surveyed drives and walks keep their surface", () => {
+  const { gravel, concrete } = map.walkMaterials;
+  const yard = (id: string) => {
+    const { ring } = [...map.houses].find(([lot]) => lot.id === id)![0];
+    const xs = ring.map((p) => p[0]),
+      zs = ring.map((p) => p[1]);
+    return [Math.min(...xs) - 9, Math.max(...xs) + 9, Math.min(...zs) - 14, Math.max(...zs) + 14];
+  };
+  const area = (shape: typeof gravel, id: string) => {
+    const [l, r, b, t] = yard(id),
+      on = surfaceTest(shape);
+    let hits = 0;
+    for (let x = l; x < r; x += 0.5) for (let z = b; z < t; z += 0.5) if (on(x, z)) hits++;
+    return hits / 4;
+  };
+  // A 2.9 m strip over the same route would cover about 55 square metres.
+  assert.ok(area(gravel, "B031542") > 80);
+  for (const id of ["B031244", "B030710", "B031355"]) {
+    assert.equal(area(gravel, id), 0, id);
+    assert.ok(area(map.parking, id) > 8, id);
+  }
+  assert.equal(area(gravel, "B031237"), 0);
+  assert.ok(area(concrete, "B031237") > 3);
+});
+
+test("measured crowns fill yards and woodland without blocking walls, roads or play", () => {
+  const measured = map.sites.filter((s) => s.kind === "tree" && s.crown);
+  assert.ok(measured.length > 15000);
+  assert.ok(measured.filter((s) => s.mapped).length > 1700);
+  for (const { x, z, crown, mapped, designed } of measured) {
+    assert.ok(!map.onRoad(x, z), [x, z].join());
+    assert.ok(!map.blocked(x, z), [x, z].join());
+    // Surveyed saplings keep their size. Smaller unsurveyed crowns become shrubs.
+    assert.ok(crown!.height < 32 && crown!.radius >= (mapped || designed ? 0.5 : 0.9));
+  }
+  // Every neighborhood draws on the survey, and guesses stay outside its reach.
+  for (const [x, z, r] of [
+    [-278, -300, 150],
+    [300, -930, 150],
+    [100, -1500, 200],
+    [500, -300, 200],
+    [1330, -2690, 200],
+  ]) {
+    const near = map.sites.filter((s) => s.kind === "tree" && Math.hypot(s.x - x, s.z - z) < r);
+    assert.ok(near.filter((s) => s.crown).length > 0.6 * near.length, [x, z].join());
+    assert.ok(
+      near.every((s) => s.crown || s.mapped || s.designed || s.garden),
+      [x, z].join(),
+    );
+  }
+  // No genus should dominate the way the old random scatter did.
+  const forms = new Map<unknown, number>();
+  for (const { species } of measured) forms.set(species, (forms.get(species) ?? 0) + 1);
+  assert.ok(forms.size >= 14);
+  assert.ok(Math.max(...forms.values()) < 0.3 * measured.length);
+  // The open-grown elm beside 17 Parker Hill Avenue.
+  const elm = measured.find((s) => Math.hypot(s.x - 858.2, s.z + 3222.3) < 3.5)!;
+  assert.equal(elm.species!.habit, "vase");
+  const { root, tips } = skeleton(elm, 0);
+  // A street elm of this size is limbed up. This one branches low over the drive.
+  const low = (points: typeof tips) => Math.min(...points.map((t) => t.y));
+  assert.ok(low(tips) + 1 < low(skeleton({ ...elm, crown: undefined }, 0).tips));
+  assert.ok(Math.abs(Math.max(...tips.map((t) => t.y)) - root.y - elm.crown!.height) < 3);
+});
+
+test("the finished city keeps the measured trees and an even woodland understory", () => {
+  const rows = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), "utf8")
+      .split("\n")
+      .map((line) => line.split(" "));
+  const trees = new Set<string>();
+  for (const s of map.sites) if (s.kind === "tree") trees.add(s.x + "," + s.z);
+  for (const [path, limit] of [
+    ["../data/mission-hill/blocks.txt", 12],
+    ["../data/crowns.txt", 24],
+  ] as const) {
+    // A row with a crown size records a tree the survey measured.
+    const measured = rows(path).filter((r) => r[0] === "tree" && r[4]);
+    const lost = measured.filter(([, , x, z]) => !trees.has(+x + "," + +z));
+    assert.ok(lost.length < limit, path + ": " + lost.length);
+  }
+  // Woods continue past the old hand-drawn outlines, below the hospital lot
+  // and around the summit field, without shrubs packed into strips.
+  const shrubs = map.sites.filter((s) => s.kind === "shrub");
+  for (const [x, z] of [
+    [1430, -2950],
+    [1540, -2850],
+    [1015, -2680],
+  ]) {
+    const near = shrubs.filter((s) => Math.hypot(s.x - x, s.z - z) < 22);
+    assert.ok(near.length > 12 && near.length < 90, [x, z, near.length].join());
+    const crowded = near.filter(
+      (s) => near.filter((o) => Math.hypot(o.x - s.x, o.z - s.z) < 2.6).length > 5,
+    );
+    assert.ok(crowded.length < 0.1 * near.length, [x, z, crowded.length].join());
+  }
 });

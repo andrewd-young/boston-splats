@@ -7,6 +7,8 @@ import { type Batch, finish, frame } from "../render/geometry.ts";
 
 export type Home = {
   setback: number;
+  // Too far back for a sidewalk wall of its own. The compiler fits one to the lot.
+  deep?: boolean;
   left: boolean;
   floors: number;
   roof: string;
@@ -102,7 +104,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     leftSide = outline(0, 1, home.leftWall);
   const footprint = [a, b, ...rightSide, ...leftSide.slice().reverse()];
   const ledge = home.setback;
-  const garden = ledge > 1.55 && (high - ground > 0.52 || hash % 3 !== 0);
+  const garden = !home.deep && ledge > 1.55 && (high - ground > 0.52 || hash % 3 !== 0);
   const wings = [
     [0.05, door - 1.04],
     [door + 1.04, width - 0.05],

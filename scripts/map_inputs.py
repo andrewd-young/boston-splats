@@ -35,3 +35,21 @@ def osm_geometry(files):
     lines = {k: LineString([nodes[n] for n in refs]) for k, (refs, _) in ways.items()
              if len(refs) > 1 and all(n in nodes for n in refs)}
     return ways, lines, relations
+
+
+def osm_routes(files):
+    """Read nodes, route relations by ID and the stop areas that name stations."""
+    nodes, routes, areas = {}, {}, {}
+    for path in files:
+        for obj in ET.parse(path).getroot():
+            key = obj.get('id')
+            tags = {t.get('k'): t.get('v') for t in obj.findall('tag')}
+            if obj.tag == 'node':
+                nodes[key] = local(obj.get('lon'), obj.get('lat')), tags
+            elif obj.tag == 'relation':
+                members = [(m.get('type'), m.get('ref'), m.get('role')) for m in obj.findall('member')]
+                if tags.get('type') == 'route':
+                    routes[key] = members
+                elif tags.get('public_transport') == 'stop_area':
+                    areas[key] = tags.get('name'), members
+    return nodes, routes, list(areas.values())

@@ -42,6 +42,7 @@ export function populateParks(
   allowTree: Check = () => true,
   infill: MultiPolygon = [],
   available: Check = () => false,
+  measured: Check = () => false,
 ) {
   const key = (x: number, z: number) => Math.floor(x / 16) + "," + Math.floor(z / 16);
   const cells = new Map<string, Site[]>();
@@ -87,7 +88,13 @@ export function populateParks(
         const rand = random("lawn tree:" + i + "," + j);
         const x = (i + 0.13 + 0.74 * rand()) * step,
           z = (j + 0.13 + 0.74 * rand()) * step;
-        if (!contains(shape, x, z) || !clear(x, z) || !allowTree(x, z) || !room(x, z, true))
+        if (
+          !contains(shape, x, z) ||
+          !clear(x, z) ||
+          !allowTree(x, z) ||
+          measured(x, z) ||
+          !room(x, z, true)
+        )
           continue;
         if (
           ![-1.15, 1.15].every((u) =>
@@ -137,6 +144,27 @@ export function populateParks(
     }
   }
 
+  const openPad = (x: number, z: number, eligible: Check) =>
+    [-3, 0, 3].every((a) => [-3, 0, 3].every((b) => eligible(x + a, z + b)));
+  function underplant(x: number, z: number, rand: () => number, eligible: Check) {
+    const angle = rand() * 6.28;
+    for (let k = 0; k < 4; k++) {
+      const a = angle + k * 0.39,
+        r = 2.3 + rand() * 0.76;
+      const u = x + Math.cos(a) * r,
+        v = z + Math.sin(a) * r;
+      if (eligible(u, v))
+        place({
+          kind: k === 2 ? "tuft" : "shrub",
+          x: u,
+          z: v,
+          radius: 0.85 + rand() * 0.56,
+          angle: a,
+        });
+    }
+  }
+  const grown = sites.filter((s) => s.kind === "tree" && s.crown);
+
   // Sparse groups on ordinary open ground outside mapped parks. Sample
   // the complete planting pad, keeping service aisles and narrow yards clear.
   for (const polygon of infill) {
@@ -153,25 +181,17 @@ export function populateParks(
         const rand = random("grounds:" + i + "," + j);
         const x = (i + 0.12 + 0.76 * rand()) * step,
           z = (j + 0.12 + 0.76 * rand()) * step;
-        if (!eligible(x, z) || !room(x, z, true)) continue;
-        if (![-3, 0, 3].every((a) => [-3, 0, 3].every((b) => eligible(x + a, z + b)))) continue;
+        if (!eligible(x, z) || measured(x, z) || !room(x, z, true)) continue;
+        if (!openPad(x, z, eligible)) continue;
         place({ kind: "tree", x, z, radius: 2.3 + rand() * 1.65 });
-        if (rand() < 0.52) continue;
-        const angle = rand() * 6.28;
-        for (let k = 0; k < 4; k++) {
-          const a = angle + k * 0.39,
-            r = 2.3 + rand() * 0.76;
-          const u = x + Math.cos(a) * r,
-            v = z + Math.sin(a) * r;
-          if (eligible(u, v))
-            place({
-              kind: k === 2 ? "tuft" : "shrub",
-              x: u,
-              z: v,
-              radius: 0.85 + rand() * 0.56,
-              angle: a,
-            });
-        }
+        if (rand() >= 0.52) underplant(x, z, rand, eligible);
       }
+    // A measured tree gathers the same planting where open ground surrounds it.
+    for (const { x, z, crown } of grown) {
+      if (!crown || crown.crowded || !eligible(x, z)) continue;
+      const rand = random("underplanting:" + x + "," + z);
+      if (rand() < 0.52 || !openPad(x, z, eligible)) continue;
+      underplant(x, z, rand, eligible);
+    }
   }
 }

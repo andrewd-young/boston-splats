@@ -1,4 +1,13 @@
-import { deck, random, type Site, type Span, type Wall } from "./geography.ts";
+import type { Polygon } from "polygon-clipping";
+import {
+  deck,
+  random,
+  surfaceTest,
+  type Point,
+  type Site,
+  type Span,
+  type Wall,
+} from "./geography.ts";
 
 export type Habit = "round" | "oval" | "vase" | "column" | "fastigiate";
 export type TreeMix = {
@@ -15,6 +24,8 @@ export type Species = {
   fill: number;
   lift: number;
   warmth: number;
+  // Leaf color relative to the common green.
+  tone?: readonly [number, number, number];
 };
 function form(
   habit: Habit,
@@ -23,8 +34,9 @@ function form(
   fill: number,
   lift: number,
   warmth: number,
+  tone?: Species["tone"],
 ): Species {
-  return { habit, spread, height, fill, lift, warmth };
+  return { habit, spread, height, fill, lift, warmth, tone };
 }
 const species: Record<string, Species> = {
   locust: form("round", 1.03, 0.95, 0.82, 0.32, 1.14),
@@ -38,7 +50,51 @@ const species: Record<string, Species> = {
   sweetgum: form("oval", 0.92, 1.1, 1, 0.2, 0.73),
   plane: form("round", 1.07, 1.1, 0.98, 0.55, 0.91),
   ash: form("oval", 1, 1, 0.91, 0.27, 0.68),
+  hackberry: form("round", 1.02, 1.04, 0.9, 0.24, 0.83, [1.02, 1, 0.82]),
+  cherry: form("vase", 1.04, 0.84, 0.93, -0.38, 0.77, [1.03, 0.92, 0.91]),
+  crab: form("round", 1.07, 0.8, 1.03, -0.62, 0.7, [0.94, 0.95, 1.04]),
+  hornbeam: form("oval", 0.93, 1.02, 1.09, -0.27, 0.66, [0.88, 0.97, 0.79]),
+  coffee: form("vase", 0.96, 1.12, 0.77, 0.45, 0.71, [0.83, 0.95, 1.13]),
+  tulip: form("column", 0.95, 1.14, 0.98, 0.34, 1.02, [1.1, 1.06, 0.8]),
+  heaven: form("vase", 0.98, 1.06, 0.8, 0.38, 1.05, [1.12, 1.05, 0.86]),
+  birch: form("oval", 0.87, 1.1, 0.78, 0.12, 1, [1.15, 1.09, 0.89]),
+  // The purple Norway maple cultivar planted along many older yards.
+  crimson: form("round", 1, 0.98, 1.1, -0.13, 0.42, [1.52, 0.41, 0.89]),
 };
+// Compiled rows hold the nominal size and position. Measured trees add their
+// crown radius, height and a likely species, or "-" where the survey names it.
+export function treeSite([size, x, z, radius, height, name, wild]: string[]): Site {
+  const site: Site = { kind: "tree", x: +x, z: +z, radius: +size };
+  if (radius) {
+    site.crown = { radius: +radius, height: +height, crowded: !!wild };
+    site.species = species[name];
+    // Open-grown trunks thicken with both height and crown width.
+    site.trunkRadius = Math.max(0.05, Math.min(0.54, 0.0085 * +height + 0.022 * +radius));
+  }
+  return site;
+}
+// The city crown survey sizes surveyed trunks and adds the trees no inventory
+// lists. Return a test for the ground it covers.
+export function measuredTrees(sites: Site[], records: string[][], clear: Check) {
+  const trunks = new Map<string, Site>();
+  for (const site of sites) if (site.kind === "tree") trunks.set(site.x + "," + site.z, site);
+  const reach: Polygon[] = [];
+  for (const [kind, ...args] of records) {
+    if (kind === "measured") {
+      const ring: Point[] = [];
+      for (let i = 0; i < args.length; i += 2) ring.push([+args[i], +args[i + 1]]);
+      reach.push([ring]);
+    } else if (kind === "claim") {
+      const [x, z, radius, height] = args.map(Number);
+      const trunk = trunks.get(x + "," + z);
+      if (trunk) trunk.crown = { radius, height, crowded: false };
+    } else {
+      const site = treeSite(args);
+      if (clear(site.x, site.z)) sites.push(site);
+    }
+  }
+  return surfaceTest(reach);
+}
 export function inventoryTrees(sites: Site[], records: string[][]) {
   const trees = new Map<string, Site>();
   for (const site of sites)
@@ -52,7 +108,7 @@ export function inventoryTrees(sites: Site[], records: string[][]) {
       vacant.add(tree);
       continue;
     }
-    tree.species = species[name];
+    tree.species = species[name] ?? tree.species;
     tree.mapped = true;
     // DBH is a diameter in inches. Bound unreliable measurements and saplings.
     if (+diameter > 0) tree.trunkRadius = Math.max(0.065, Math.min(0.54, +diameter * 0.0127));
@@ -99,6 +155,7 @@ export function courtyardTrees(
 export function treeHabit(s: Site, mix?: TreeMix, underDeck = false): Habit {
   if (s.garden) return "round";
   const id = s.x + "," + s.z;
+  if (!underDeck && s.crown && s.species) return s.species.habit;
   if (!underDeck && s.radius >= 2) {
     if (s.stripWidth !== undefined && s.stripWidth < 3) return "fastigiate";
     if (s.species) return s.species.habit;
@@ -133,7 +190,7 @@ export function planTrees(sites: Site[], spans: Span[], blocked: Check, mixAt: M
           s.z - reach <= r.maxZ,
       );
       const mix = mixAt(s.x, s.z);
-      if (!s.lawn || nearby.length || mix)
+      if (!s.lawn || s.crown || nearby.length || mix)
         s.crownSpace = Array.from({ length: 16 }, (_, i) => {
           const a = (i * Math.PI) / 8;
           const dx = Math.cos(a),
@@ -148,6 +205,11 @@ export function planTrees(sites: Site[], spans: Span[], blocked: Check, mixAt: M
         });
       s.habit = treeHabit(s, mix, nearby.length > 0);
     }
+}
+
+// Nobody prunes these for traffic or headroom.
+export function openGrown(site: Site) {
+  return !!site.crown && !site.crown.crowded && !site.mapped;
 }
 
 export function trunkRadius(site: Site) {

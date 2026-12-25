@@ -3,7 +3,7 @@ import clip from "../generation/clip.ts";
 import type { District } from "../generation/district.ts";
 import { finish } from "../render/geometry.ts";
 import { surfaceTest } from "../generation/geography.ts";
-import { flat, flare } from "../generation/grid.ts";
+import { flat, flare, landingPads } from "../generation/grid.ts";
 
 type Layer = [color: number, kind: number, shape: MultiPolygon];
 export type PavingPlan = ReturnType<typeof planPaving>;
@@ -19,6 +19,7 @@ export function planPaving({
   parking,
   grass,
   trails: paths,
+  trailLandings,
   turf,
   stairPads,
   excavations,
@@ -85,14 +86,7 @@ export function planPaving({
     X,
     ...avenues.flatMap(({ u, w }) => [u - w - 1, u - w, u, u + w, u + w + 1]),
   ].sort((a, b) => a - b);
-  const pads = corners.map(([a, b]): Polygon => [
-    [
-      [a - flare, b - flare],
-      [a + flare, b - flare],
-      [a + flare, b + flare],
-      [a - flare, b + flare],
-    ],
-  ]);
+  const pads = landingPads(corners);
   function finishes(
     area: MultiPolygon,
     draw: (shape: MultiPolygon, color: number, kind: number) => void,
@@ -121,16 +115,38 @@ export function planPaving({
   const ramps: Layer[] = [];
   // Clip the inventory only once for all landings. The pads never overlap.
   const landings = corners.map((): { shape: Polygon; color: number; kind: number }[] => []);
-  if (pads.length)
-    finishes(clip.intersection(walk, pads), (parts, color, kind) => {
-      for (const shape of parts) {
-        const [u, v] = shape[0][0];
-        const index = corners.findIndex(
-          ([a, b]) => Math.abs(a - u) <= flare + 0.001 && Math.abs(b - v) <= flare + 0.001,
-        );
-        if (index >= 0) landings[index].push({ shape, color, kind });
-      }
-    });
+  function land(parts: MultiPolygon, color: number, kind: number) {
+    for (const shape of parts) {
+      const [u, v] = shape[0][0];
+      const index = corners.findIndex(
+        ([a, b]) => Math.abs(a - u) <= flare + 0.001 && Math.abs(b - v) <= flare + 0.001,
+      );
+      if (index >= 0) landings[index].push({ shape, color, kind });
+    }
+  }
+  // Lawns follow the slope beside the paving. Record only the ones a landing cuts.
+  const lawnCuts: [index: number, rest: MultiPolygon][] = [];
+  if (pads.length) {
+    finishes(clip.difference(clip.intersection(walk, pads), trailLandings), land);
+    land(trailLandings, 0xffffff, finish.path);
+    for (const [i, lawn] of grass.entries()) {
+      const xs = lawn[0].map((p) => p[0]),
+        zs = lawn[0].map((p) => p[1]);
+      const left = Math.min(...xs) - flare,
+        right = Math.max(...xs) + flare,
+        low = Math.min(...zs) - flare,
+        high = Math.max(...zs) + flare;
+      const near = pads.filter((_, j) => {
+        const [a, b] = corners[j];
+        return a > left && a < right && b > low && b < high;
+      });
+      if (!near.length) continue;
+      const sloped = clip.intersection([lawn], near);
+      if (!sloped.length) continue;
+      land(sloped, 0x738343, finish.grass);
+      lawnCuts.push([i, clip.difference([lawn], near)]);
+    }
+  }
   for (const [i, landing] of landings.entries()) {
     const [a, b] = corners[i];
     if (!landing.length) continue;
@@ -158,6 +174,7 @@ export function planPaving({
           ]))
             if (
               avenues.length &&
+              kind !== finish.grass &&
               Math.max(Math.abs(l - a), Math.abs(r - a), Math.abs(s - b), Math.abs(t - b)) <
                 flat + 0.001
             )
@@ -194,5 +211,5 @@ export function planPaving({
 
     return depth;
   });
-  return { pavedAreas, ramps, strips, depths, trails: paths };
+  return { pavedAreas, ramps, strips, depths, trails: paths, lawnCuts };
 }

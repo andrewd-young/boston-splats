@@ -21,7 +21,7 @@ const layers = [
   "Metal024",
   "weathered_planks",
   "Grass004",
-  "Gravel022",
+  "gravel_stones",
   "Ground110",
   "concrete_pavement",
   "forest_leaves_03",

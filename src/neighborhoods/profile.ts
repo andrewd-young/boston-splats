@@ -1,6 +1,6 @@
 import { newbury } from "./back-bay/newbury.ts";
 import { coffee } from "./coffee.ts";
-import { streetRoute } from "./mission-hill/huntington.ts";
+import { streetRoute } from "./huntington.ts";
 import { hillShops } from "./mission-hill/shops.ts";
 import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
 import clip from "../generation/clip.ts";

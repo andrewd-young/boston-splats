@@ -26,6 +26,7 @@ export const map = district(
       "mission-hill/crosswalks",
     ),
     trees: read("trees"),
+    crowns: read("crowns"),
     core: read("square-ids"),
     skyline: read("cambridge"),
     river: read("waterfront"),

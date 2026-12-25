@@ -72,7 +72,9 @@ export function ground(map: District, plan: PavingPlan = planPaving(map)) {
   surface(plan.strips, 0, 0x494849, finish.road);
   for (let j = firstRoad; j < batch.positions.length; j += 3)
     batch.positions[j + 1] += roadLevel(batch.positions[j]);
-  surface(grass, 0, 0x738343, finish.grass);
+  const cuts = new Map(plan.lawnCuts);
+  const lawns = grass.flatMap((lawn, i) => cuts.get(i) ?? [lawn]);
+  surface(lawns, 0, 0x738343, finish.grass);
   // Negative distance marks the footprint beneath the streamed pavement.
   const footprint = batch.courses.length;
   surface(paths, 0, 0xffffff, finish.path);
@@ -112,7 +114,7 @@ export function ground(map: District, plan: PavingPlan = planPaving(map)) {
             ids[k] = b.positions.length / 3;
             const a = x + i * cell,
               c = z + j * cell;
-            b.positions.push(a, h + grade(a, c), -c);
+            b.positions.push(a, h + ramp(a, c) + grade(a, c), -c);
             b.colors.push(0.16, 0.21, 0.07);
             b.courses.push(a, c, finish.grass);
           }

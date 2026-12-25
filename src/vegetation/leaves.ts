@@ -142,8 +142,7 @@ export function canopy(roots: T.DataTexture, instancesPerTree: number, crowns: T
   mesh.receiveShadow = true;
   return {
     mesh,
-    update(eye: T.Vector3) {
-      const distance = mesh.boundingBox!.distanceToPoint(eye);
+    update(distance: number) {
       mesh.geometry = distance < (mesh.geometry === geometry ? 30 : 24) ? geometry : simplified;
     },
     dispose() {
@@ -313,8 +312,16 @@ export function distantFoliage() {
     colors: number[] = [],
     indices: number[] = [];
   return {
-    cluster(x: number, y: number, z: number, r: number, a: number, tint: number) {
-      const col = new T.Color(tint),
+    cluster(
+      x: number,
+      y: number,
+      z: number,
+      r: number,
+      a: number,
+      tint: number,
+      [red, green, blue]: readonly number[] = [1, 1, 1],
+    ) {
+      const col = new T.Color(tint).multiply(new T.Color(red, green, blue)),
         i = vertices.length / 3;
       for (const [u, v] of [
         [-1, -1],

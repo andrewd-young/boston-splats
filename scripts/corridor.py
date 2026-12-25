@@ -1,32 +1,20 @@
-"""Fit Huntington Avenue and its track reservation to City curbs and OSM."""
+"""Fit a street with a median track reservation to City curbs and OSM routes.
+
+Usage: corridor.py SNAPSHOTS [NAME]. Each entry in data/corridors.json names the
+street, one OSM route relation per direction and the authored tunnel approach.
+Tracks, platforms, stations, stops and street running follow from the relations.
+"""
 import json
 import sys
 from pathlib import Path
 from statistics import median
-from shapely import LineString, Point, STRtree
+from shapely import LineString, Point, Polygon, STRtree
 from shapely.ops import linemerge
-from map_inputs import local, osm_geometry
+from map_inputs import local, osm_geometry, osm_routes, output
 
-out = Path('data/huntington.json')
 cache = Path('target')
-# Tracks from the portal to the local boundary, one list for each direction.
-inbound = ['832390269', '832390270', '832390273', '218004436']
-outbound = ['832390268', '832390271', '832390272', '9267575']
-portal = (600, -1150)
-# The planted mall between the Symphony underpass and the portal.
-mall = (553, -1040)
-join = -2778
-boundary = -3297
+# Half width of the paired track bed.
 bed = 4.5
-# The tracks climb out of the tunnel here, so nothing crosses them.
-incline = 141
-stations = {
-    'Northeastern University': ['117737230', '117737240'],
-    'Museum of Fine Arts': ['534711751', '534711754'],
-    'Longwood Medical Area': ['534708149', '534708150'],
-    'Brigham Circle': ['534708146', '534708147'],
-}
-stops = {'Fenwood Road': '69483568', 'Mission Park': '1176681869'}
 
 
 class Axis:
@@ -113,23 +101,38 @@ def reduce(rows, tolerance=.12):
     return reduce(rows[:i+1], tolerance)[:-1]+reduce(rows[i:], tolerance)
 
 
-def compile_avenue(source):
-    ways, lines, _ = osm_geometry([source/'nu-boston.osm', cache/'hill-north.osm', cache/'hill.osm'])
-    pair = [linemerge([lines[k] for k in keys]) for keys in (inbound, outbound)]
-    pair[1] = lines['9267575'].union(pair[1])
-    first = pair[0]
-    if first.coords[0][1] < first.coords[-1][1]:
-        first = first.reverse()
+def surface_track(route, ways, lines, portal):
+    """Join a route's running rails outside the tunnel, starting at the portal."""
+    rails = [ref for kind, ref, role in route if kind == 'way' and not role and ref in lines]
+    tunnel = [k for k in rails if ways[k][1].get('tunnel')]
+    track = linemerge([lines[k] for k in rails if k not in tunnel])
+    track = min(getattr(track, 'geoms', [track]), key=Point(portal).distance)
+    if Point(portal).distance(Point(track.coords[0])) > Point(portal).distance(Point(track.coords[-1])):
+        track = track.reverse()
+    # The authored portal has to stay near the mapped end of the tunnel.
+    mouth = Point(track.coords[0])
+    assert Point(portal).distance(mouth) < 15 and min(lines[k].distance(mouth) for k in tunnel) < .1
+    return track
+
+
+def compile_corridor(corridor, source):
+    site = json.loads((output/'corridors.json').read_text())[corridor]
+    street_name, portal, mall, incline = (site[k] for k in ('street', 'portal', 'approach', 'incline'))
+    files = [source/'nu-boston.osm', cache/'hill-north.osm', cache/'hill.osm']
+    ways, lines, _ = osm_geometry(files)
+    nodes, routes, areas = osm_routes(files)
+    pair = [routes[str(k)] for k in site['routes']]
+    first, second = (surface_track(r, ways, lines, portal) for r in pair)
+    region = Polygon(json.loads((output/site['boundary']).read_text()))
     center = []
     for s in range(0, int(first.length), 3):
         p = first.interpolate(s)
-        q = pair[1].interpolate(pair[1].project(p)) if pair[1].geom_type == 'LineString' else min(
-            (g.interpolate(g.project(p)) for g in pair[1].geoms), key=p.distance)
-        if p.y < boundary-12:
-            break
+        q = second.interpolate(second.project(p))
         center.append(((p.x+q.x)/2, (p.y+q.y)/2))
-    split = next(i for i, p in enumerate(center) if p[1] < join)
-    axis = Axis([portal, *center[:split+1]])
+    # Follow the tracks until they leave the last neighborhood on the route.
+    inside = [region.contains(Point(p)) for p in center]
+    entry = inside.index(True)
+    center = center[:next(i for i in range(entry, len(center)) if not inside[i])]
 
     curbs = [LineString([local(*p[:2]) for p in f['geometry']['coordinates']])
              for f in json.loads((cache/'sidewalks/6.json').read_text())]
@@ -139,6 +142,43 @@ def compile_avenue(source):
         origin = Point(line.at(u, 0))
         found = [origin.distance(ray.intersection(curbs[i])) for i in index.query(ray, predicate='intersects')]
         return min(found, default=None)
+
+    # The reservation ends at the junction beyond its last inner curb.
+    # A stop without a platform is a street stop.
+    tracks = Axis(center)
+    last = max(u for u in range(0, int(tracks.length), 2)
+               if any(hits(tracks, u, side, 3.2, 9.4) for side in (-1, 1)))
+    own = {n for refs, t in ways.values() if t.get('highway') and t.get('name') == street_name for n in refs}
+    cross = {n for refs, t in ways.values() if t.get('highway') and t.get('footway') is None
+             and t.get('name') not in (None, street_name) for n in refs}
+    # Side streets meet the two carriageways at different points. Wait for both.
+    met = {-1: [], 1: []}
+    for n in own & cross:
+        u, d = tracks.locate(nodes[n][0])
+        if u > last and abs(d) < 20:
+            met[1 if d > 0 else -1].append(u)
+    junction = max(min(us) for us in met.values())
+    split = next(i for i, p in enumerate(center) if tracks.line.project(Point(p)) > junction)
+    print('street running from', [round(v) for v in center[split]], 'last inner curb', round(last), 'junction', round(junction))
+    axis = Axis([portal, *center[:split+1]])
+
+    served = {ref for route in pair for _, ref, _ in route}
+    stations, stops = {}, {}
+    for title, members in areas:
+        title = site.get('signs', {}).get(title, title)
+        halts = [ref for kind, ref, role in members if kind == 'node' and not role]
+        keys = sorted(ref for kind, ref, role in members if role == 'platform' and ref in served and ref in lines)
+        if not any(ref in served for _, ref, _ in members) or not halts or halts[0] not in nodes:
+            continue
+        place = Point(nodes[halts[0]][0])
+        if tracks.line.distance(place) > 20 or not 0 < tracks.line.project(place) < tracks.length:
+            continue
+        if keys:
+            stations[title] = keys
+        else:
+            stops[title] = place
+    stations = dict(sorted(stations.items(), key=lambda s: axis.line.project(lines[s[1][0]].centroid)))
+    stops = dict(sorted(stops.items(), key=lambda s: tracks.line.project(s[1])))
 
     # The mall has a single road edge on each side. The reservation also has
     # an inner curb, which stops at every opening for cross traffic.
@@ -161,7 +201,7 @@ def compile_avenue(source):
     walks = []
     for key, line in lines.items():
         t = ways[key][1]
-        if not t.get('highway') or t.get('tunnel') or t.get('name') == 'Huntington Avenue' or not line.crosses(axis.line):
+        if not t.get('highway') or t.get('tunnel') or t.get('name') == street_name or not line.crosses(axis.line):
             continue
         for p in getattr(line.intersection(axis.line), 'geoms', [line.intersection(axis.line)]):
             u, along = axis.line.project(p), line.project(p)
@@ -264,24 +304,22 @@ def compile_avenue(source):
                       for i, v in enumerate(edge[name][side])]
         ring[side] = LineString(ring[side]).simplify(.1).coords
     road = [[r2(v) for v in p] for p in [*ring[1], *reversed(ring[-1])]]
-    replace = []
+    # Replace the SAM segments that this surface covers.
+    run = LineString([mall, *axis.line.coords])
+    surface = Polygon(road)
+    segments = []
     for f in json.loads((source/'bb-sam.json').read_text())['features']:
         t = f['properties']
-        if t['st_name'] != 'Huntington' or not f['geometry'] or t['f_zlev'] or t['t_zlev']:
-            continue
-        line = LineString([local(*p[:2]) for p in f['geometry']['coordinates']])
-        if join < line.centroid.y < mall[1]:
-            replace.append(t['segment_id'])
+        if f['geometry'] and t['st_name'] == street_name.rsplit(' ', 1)[0]:
+            segments.append((t, LineString([local(*p[:2]) for p in f['geometry']['coordinates']])))
+    replace = [t['segment_id'] for t, line in segments if not t['f_zlev'] and not t['t_zlev']
+               and line.intersection(surface).length > line.length/2]
 
     # North of the mall each carriageway keeps its SAM line. Measure the curb on
     # its right, past the inner walls of the Massachusetts Avenue underpass.
     outer = {}
-    for f in json.loads((source/'bb-sam.json').read_text())['features']:
-        t = f['properties']
-        if t['st_name'] != 'Huntington' or not f['geometry'] or t['segment_id'] in replace:
-            continue
-        line = LineString([local(*p[:2]) for p in f['geometry']['coordinates']])
-        if line.centroid.y < mall[1] or line.length < 20:
+    for t, line in segments:
+        if t['segment_id'] in replace or run.project(line.centroid) or line.length < 20:
             continue
         reach = 5 if t['cfcc'] == 'A60' else 11.6
         rows = []
@@ -299,23 +337,21 @@ def compile_avenue(source):
         outer[str(t['segment_id'])] = [[r2(u), r2(d)] for u, d in kept]
 
     # Beyond the circle both tracks share the carriageway. Stops stay vertices.
-    street = LineString([vertex[-1], *[p for p in center[split+1:] if p[1] >= boundary]])
-    nodes = {}
-    import xml.etree.ElementTree as xml
-    for path in (cache/'hill-north.osm', cache/'hill.osm'):
-        for e in xml.parse(path).getroot().iter('node'):
-            if e.get('id') in stops.values():
-                nodes[e.get('id')] = local(float(e.get('lon')), float(e.get('lat')))
-    halts = {name: street.project(Point(nodes[key])) for name, key in stops.items()}
+    street = LineString([vertex[-1], *center[split+1:]])
+    halts = {name: street.project(p) for name, p in stops.items()}
     marks = [0, *sorted(halts.values()), street.length]
     route = [vertex[-1]]
     for a, b in zip(marks, marks[1:]):
         part = LineString([street.interpolate(a), *[Point(p) for p in street.coords
                            if a < street.project(Point(p)) < b], street.interpolate(b)]).simplify(.2)
         route += [[r2(v) for v in p] for p in part.coords[1:]]
-    data = dict(replace=sorted(replace), outer=outer, road=road, sections=sections, street=route,
+    # The carriageways merge where the one-way pair ends.
+    merged = min(min(tracks.line.project(Point(p)) for p in lines[k].coords) for k, (_, t) in ways.items() if k in lines and t.get('highway') and t.get('name') == street_name
+                 and t.get('oneway') != 'yes')
+    divided = sum(tracks.line.project(Point(p)) < merged for p in route)
+    data = dict(replace=sorted(replace), outer=outer, road=road, sections=sections, street=route, divided=divided,
                 stops={name: [r2(v) for v in street.interpolate(u).coords[0]] for name, u in halts.items()})
-    out.write_text(json.dumps(data, indent=1)+'\n')
+    (output/f'{corridor}.json').write_text(json.dumps(data, indent=1)+'\n')
     print('largest offset from the tracks', round(max(LineString(vertex).distance(axis.line.interpolate(u)) for u in range(10, int(axis.length))), 2))
     print(len(sections), 'sections', len(replace), 'segments', len(road), 'curb points', len(route), 'street points')
     print('openings', [(round(a), round(b), round(axis.line.interpolate((a+b)/2).y)) for a, b in openings])
@@ -324,4 +360,5 @@ def compile_avenue(source):
 
 
 if __name__ == '__main__':
-    compile_avenue(Path(sys.argv[1]))
+    for corridor in sys.argv[2:] or json.loads((output/'corridors.json').read_text()):
+        compile_corridor(corridor, Path(sys.argv[1]))

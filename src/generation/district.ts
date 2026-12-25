@@ -6,14 +6,14 @@ import { sidewalkInventory } from "./sidewalks.ts";
 import { amenities } from "./amenities.ts";
 import { pitch, type Pitch, type Track } from "./pitches.ts";
 import { joinApproaches, lanePlan } from "../streets/lanes.ts";
-import { courtyardTrees, inventoryTrees, planTrees } from "./trees.ts";
+import { courtyardTrees, inventoryTrees, measuredTrees, planTrees, treeSite } from "./trees.ts";
 import { planCrosswalks } from "./crosswalks.ts";
 import { crossings, type Run } from "./crossings.ts";
 import { places } from "./places.ts";
 import { forecourts } from "./forecourt.ts";
 import { identifyBuildings } from "./identity.ts";
 import { assignSigns, levelShops, planFrontages } from "./architecture.ts";
-import { streetGrid } from "./grid.ts";
+import { landingPads, streetGrid } from "./grid.ts";
 import { pathField } from "../terrain/path.ts";
 import { populateStreets } from "./streets.ts";
 import { populateParks } from "./parks.ts";
@@ -59,6 +59,7 @@ export function district(
     river = "",
     fixtures,
     trees = "",
+    crowns = "",
   }: DistrictData,
   profile: Neighborhood,
   bakedTrails?: MultiPolygon,
@@ -103,7 +104,9 @@ export function district(
   const entries = new Map<string, Wall>();
   const length = (w: Wall) => Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]);
   for (const [kind, ...args] of rows(blocks)) {
-    if (args.length <= 3) {
+    if (kind === "tree") {
+      sites.push(treeSite(args));
+    } else if (args.length <= 3) {
       const [z, x, radius = 0] = args.map(Number).reverse();
       const site = { kind, x, z, radius };
       sites.push(site);
@@ -324,10 +327,10 @@ export function district(
     return clip.difference(clip.union(first, ...rest), ...(layers["cut" + kind] ?? []));
   };
   const corridors = profile.landmarks?.flatMap((l) => (l.road ? [l.road] : [])) ?? [];
-  for (const { lawns, sites: plantings } of corridors) {
+  for (const { lawns, paved, sites: plantings } of corridors) {
     (layers.grass ??= []).push(...lawns);
-    (layers.cutroad ??= []).push(...lawns);
-    for (const site of plantings) sites.push({ ...site });
+    (layers.cutroad ??= []).push(...lawns, ...paved);
+    for (const site of plantings) sites.push({ ...site, designed: true });
   }
   const lines = profile.landmarks?.flatMap((l) => (l.transit ? [l.transit] : [])) ?? [];
   for (const line of lines) (layers.road ??= []).push(line.median);
@@ -358,8 +361,19 @@ export function district(
     decks = merge("deck"),
     publicParks = merge("park"),
     plazas = merge("plaza"),
+    stairPads: MultiPolygon = stairways.map((s) => [s.ring]),
     parking = clip.difference(merge("lotPaving"), roads, water, paths, walkways, turf, decks),
-    parks = clip.difference(merge("grass"), parking, paths, walkways, roads, water, decks, turf),
+    parks = clip.difference(
+      merge("grass"),
+      parking,
+      paths,
+      walkways,
+      roads,
+      water,
+      decks,
+      turf,
+      stairPads,
+    ),
     // Formal lawns have deliberate tree rows and clear sightlines.
     lawns = [
       ...parks,
@@ -373,6 +387,7 @@ export function district(
         turf,
         parking,
         parks,
+        stairPads,
       ),
     ];
   const local = places(profile, roofs, walls, plazas);
@@ -396,9 +411,8 @@ export function district(
   const { asphalt, concrete, brick, blocks: units, gravel, packed } = walkMaterials;
 
   for (const stair of stairways) indexStairs(stair, stair.ring);
-  const stairPads: MultiPolygon = stairways.map((s) => [s.ring]);
   // Production ships the clipped trails with the paving instead of the full sidewalk survey.
-  const trails =
+  const mappedTrails =
     bakedTrails ??
     clip.difference(
       clip.union(
@@ -412,8 +426,9 @@ export function district(
     );
   const onRoad = surfaceTest(roads);
   for (const place of local.landmarks)
-    for (const site of place.sites ?? []) sites.push({ ...site });
+    for (const site of place.sites ?? []) sites.push({ ...site, designed: true });
   const onParking = surfaceTest(parking);
+  const onStair = surfaceTest(stairPads);
   const onPath = surfaceTest([...paths, ...walkways]);
   const inWater = surfaceTest(water);
   const onPlaza = surfaceTest(plazas);
@@ -428,6 +443,7 @@ export function district(
     !onParking(x, z) &&
     !onTurf(x, z) &&
     !onRoad(x, z) &&
+    !onStair(x, z) &&
     deck(spans, x, z) === undefined;
   identifyBuildings(
     local.facades,
@@ -501,7 +517,7 @@ export function district(
     : lawns;
   const onGrass = surfaceTest(grass);
   const onSurface = (x: number, z: number) =>
-    onRoad(x, z) || onPath(x, z) || inWater(x, z) || onParking(x, z);
+    onRoad(x, z) || onPath(x, z) || inWater(x, z) || onParking(x, z) || onStair(x, z);
   // Preserve inventory points off the walking surface. Inferred rows must
   // also clear intersecting streets and cross paths.
   for (let i = sites.length - 1; i >= 0; i--) {
@@ -515,21 +531,34 @@ export function district(
       }
     } else if (onSurface(x, z) && site.level === undefined) sites.splice(i, 1);
   }
+  for (const [, u, v, d] of rows(trees)) {
+    const x = Number(u),
+      z = Number(v);
+    if (
+      !blocked(x, z) &&
+      !onSurface(x, z) &&
+      !sites.some((s) => s.kind === "tree" && Math.hypot(s.x - x, s.z - z) < 2)
+    )
+      sites.push({ kind: "tree", x, z, radius: Math.min(5, 2 + Number(d) * 0.11) });
+  }
   for (const row of treeRows) {
-    const [a, b, c, d, e, f] = row;
-    const [dx, dz, step, radius] = row.length === 5 ? [0, c - b, d, e] : [c - a, d - b, e, f];
+    const [a, b, c, d, step, radius] = row;
+    const dx = c - a,
+      dz = d - b;
     const length = Math.hypot(dx, dz);
     if (!length || step <= 0) continue;
     for (let u = 0; u <= length; u += step) {
       const x = a + (dx * u) / length,
         z = b + (dz * u) / length;
       if (onGrass(x, z) && !blocked(x, z) && !sites.some((s) => Math.hypot(x - s.x, z - s.z) < 2)) {
-        const site = { kind: "tree", x, z, radius };
+        const site = { kind: "tree", x, z, radius, designed: true };
         sites.push(site);
         inferred.add(site);
       }
     }
   }
+  // Measured crowns claim their ground before any inferred planting.
+  const measured = measuredTrees(sites, rows(crowns), (x, z) => !blocked(x, z) && !onSurface(x, z));
   // Inferred grove trees stay on grass, clear of paths, decks and the river.
   for (const [left, lo, right, hi, step] of groves) {
     const rand = random(profile.groveSeed ?? profile.name + " grove");
@@ -543,16 +572,6 @@ export function district(
           inferred.add(site);
         }
       }
-  }
-  for (const [, u, v, d] of rows(trees)) {
-    const x = Number(u),
-      z = Number(v);
-    if (
-      !blocked(x, z) &&
-      !onSurface(x, z) &&
-      !sites.some((s) => s.kind === "tree" && Math.hypot(s.x - x, s.z - z) < 2)
-    )
-      sites.push({ kind: "tree", x, z, radius: Math.min(5, 2 + Number(d) * 0.11) });
   }
   const vacant = inventoryTrees(sites, evidence);
   const access = (x: number, z: number) =>
@@ -568,6 +587,11 @@ export function district(
     blocked,
     inventory.landings,
   );
+  // A landing carries its paths down to the curb with the sidewalk. A raised
+  // trail there would stand clear of the slope. Baked trails are already split.
+  const pads = landingPads(corners);
+  const trailLandings = bakedTrails ? [] : clip.intersection(mappedTrails, pads);
+  const trails = bakedTrails ?? clip.difference(mappedTrails, pads);
   mappedFurniture(
     sites,
     evidence,
@@ -604,6 +628,7 @@ export function district(
         !publicGround(x, z) &&
         !managed(x, z) &&
         !supports.some((l) => l.support?.(x, z) !== undefined),
+      measured,
     );
   joinApproaches(spans, laneRuns, roadLevel);
   const crosswalks = planCrosswalks(profile, fixtureRows, { avenues, crosses }, onRoad);
@@ -633,10 +658,14 @@ export function district(
   );
   // Clear inferred and mapped fixtures from the stage and reserved sightlines
   // after generation to preserve the seed sequence elsewhere.
+  // Within the crown survey, a tree without a record or a designed form is a guess.
+  const invented = (s: Site) =>
+    !s.mapped && !s.crown && !s.garden && !s.designed && measured(s.x, s.z);
   for (let i = sites.length - 1; i >= 0; i--) {
     const { kind, x, z } = sites[i];
     if (
       vacant.has(sites[i]) ||
+      (kind === "tree" && invented(sites[i])) ||
       onTurf(x, z) ||
       ((kind === "tree" ||
         kind === "globe" ||
@@ -645,7 +674,7 @@ export function district(
         kind === "planter") &&
         ramp(x, z) < 0) ||
       (kind === "tree" &&
-        ((!sites[i].lawn && !local.allowParkTree(x, z)) ||
+        ((!sites[i].lawn && !sites[i].crown && !local.allowParkTree(x, z)) ||
           local.landmarks.some((l) => l.overhead?.(x, z)))) ||
       (sites[i].level === undefined && supports.some((l) => l.support?.(x, z) !== undefined))
     )
@@ -695,8 +724,7 @@ export function district(
   const contact = contacts(sites);
   // Stockades are centred on their pivot. Iron panels start at a post.
   for (const { kind, x, z, angle = 0, radius } of sites) {
-    if (kind !== "stockade" && kind !== "fence" && kind !== "wirepanel" && kind !== "yardFence")
-      continue;
+    if (!["stockade", "fence", "wirepanel", "yardFence", "lotWall"].includes(kind)) continue;
     const u = Math.sin(angle),
       v = Math.cos(angle);
     const a = kind === "stockade" ? -1.17 : -0.05,
@@ -763,6 +791,7 @@ export function district(
     passages,
     excavations: [...cuts, ...corridors.flatMap((c) => c.cuts)],
     trails,
+    trailLandings,
     stairways,
     stairPads,
     walls,

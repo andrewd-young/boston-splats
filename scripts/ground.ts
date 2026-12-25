@@ -1,0 +1,35 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { map } from "./city.ts";
+
+// The resolved city ground, saved for the crown compiler. Trunks stay off the
+// solid layers. Surveyed trees, planned rows and the hillside trees keep their positions.
+const trees = map.sites.filter((s) => s.kind === "tree");
+const flat = (sites: typeof trees) => sites.map((s) => [s.x, s.z]);
+mkdirSync("target", { recursive: true });
+writeFileSync(
+  "target/ground.json",
+  JSON.stringify({
+    coverage: map.profile.coverage,
+    grass: map.grass,
+    parks: map.publicParks,
+    roads: map.roads,
+    walks: [...map.paths, ...map.walkways],
+    water: map.water,
+    parking: map.parking,
+    pitches: map.turf,
+    roofs: map.roofs.map((r) => [r.ring]),
+    spans: map.spans.map((s) => [s.a, s.b, s.width]),
+    doors: map.walls.flatMap(({ a, b, entryAt: t }) =>
+      t === undefined ? [] : [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]],
+    ),
+    surveyed: flat(trees.filter((s) => s.mapped)),
+    designed: flat(trees.filter((s) => s.designed && !s.mapped)),
+    planted: flat(trees.filter((s) => s.crown && !s.mapped && !s.designed)),
+    fences: map.sites
+      .filter((s) => ["fence", "wirepanel", "yardFence", "lotWall"].includes(s.kind))
+      .map(({ x, z, angle = 0, radius }) => [
+        [x, z],
+        [x + radius * Math.sin(angle), z + radius * Math.cos(angle)],
+      ]),
+  }),
+);

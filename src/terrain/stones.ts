@@ -4,6 +4,8 @@ import { patchSize, stride } from "./skin.ts";
 import project from "../shaders/stones.vert.glsl?raw";
 
 const cap = new T.SphereGeometry(1, 14, 7, 0, 2 * Math.PI, 0, 2.18);
+// Loose gravel is only a few pixels across, so spend far fewer triangles on it.
+const chip = new T.SphereGeometry(1, 6, 4, 0, 2 * Math.PI, 0, 2);
 const material = new T.MeshStandardMaterial({ roughness: 0.83 });
 const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
 for (const pass of [material, depth])
@@ -43,13 +45,14 @@ for (const pass of [material, depth])
       *(1.+.74*(fleck-.5)*(1.-smoothstep(.002,.009,length(fwidth(surfacePoint)))));`,
       );
   };
-export function stones(data: Float32Array, x: number, z: number) {
+export function stones(data: Float32Array, x: number, z: number, loose = false) {
+  const shape = loose ? chip : cap;
   const g = new T.InstancedBufferGeometry();
-  g.setAttribute("position", cap.getAttribute("position").clone());
+  g.setAttribute("position", shape.getAttribute("position").clone());
   // Unit directions double as normals. Without this attribute Three forces
   // flat shading and ignores the analytic gradient from the vertex stage.
   g.setAttribute("normal", g.getAttribute("position"));
-  g.setIndex(cap.index!.clone());
+  g.setIndex(shape.index!.clone());
   const samples = new T.InstancedInterleavedBuffer(data, stride);
   g.setAttribute("site", new T.InterleavedBufferAttribute(samples, 4, 0));
   g.setAttribute("radii", new T.InterleavedBufferAttribute(samples, 3, 4));
@@ -60,7 +63,8 @@ export function stones(data: Float32Array, x: number, z: number) {
     patchSize * 0.8,
   );
   const mesh = new T.Mesh(g, material);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = !loose;
+  mesh.receiveShadow = true;
   mesh.customDepthMaterial = depth;
   return mesh;
 }

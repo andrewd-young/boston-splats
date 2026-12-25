@@ -1,3 +1,4 @@
+import type { Polygon } from "polygon-clipping";
 import type { Point, Site } from "./geography.ts";
 import type { Check } from "./parks.ts";
 
@@ -5,6 +6,16 @@ import type { Check } from "./parks.ts";
 export const flat = 1.94,
   flare = 3.64,
   crossingOffset = 2.5;
+// The ground a landing slopes, whatever its surface.
+export const landingPads = (corners: Point[]) =>
+  corners.map(([a, b]): Polygon => [
+    [
+      [a - flare, b - flare],
+      [a + flare, b - flare],
+      [a + flare, b + flare],
+      [a - flare, b + flare],
+    ],
+  ]);
 
 // Optional avenue/cross records describe an orthogonal street grid in local coordinates.
 export function streetGrid(

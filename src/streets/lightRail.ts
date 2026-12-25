@@ -178,12 +178,24 @@ export function lightRail(spec: Alignment): Landmark {
   const paneled = (u: number) => panels.some(([a, c]) => u >= a && u <= c);
   const platform = (u: number, side: number) =>
     platforms.find((p) => p.side === side && u >= p.range[0] && u <= p.range[1]);
+  const rampLength = 5;
+  const height = ({ range: [lo, hi], ends }: Platform, u: number) =>
+    -0.14 +
+    0.39 *
+      Math.max(
+        0,
+        Math.min(1, ends[0] ? (u - lo) / rampLength : 1, ends[1] ? (hi - u) / rampLength : 1),
+      );
+  // Distance up a ramp to where it clears the pavement beside it.
+  const toe = 2.1;
   // The strip between the fence and the median curb is paved. Plant it
   // where the survey leaves room for a tree pit.
   for (const side of [-1, 1]) {
     const cuts = breaks(
       ...spec.median.map(([u]) => Math.max(0, Math.min(length, u))),
-      ...platforms.flatMap((p) => (p.side === side ? p.range : [])),
+      ...platforms.flatMap(({ side: s, range: [lo, hi], ends }) =>
+        s === side ? [lo, hi, ends[0] ? lo + toe : lo, ends[1] ? hi - toe : hi] : [],
+      ),
     );
     for (let i = 1; i < cuts.length; i++) {
       const a = cuts[i - 1],
@@ -194,20 +206,22 @@ export function lightRail(spec: Alignment): Landmark {
         near = stop?.outer ?? bed;
       const [l, r] = [median(a, side), median(b, side)];
       if (Math.max(l, r) < near + 0.05) continue;
-      const strip: Polygon = [
+      const strip = (from: number): Polygon => [
         [
-          point(a, side * near),
-          point(b, side * near),
+          point(a, side * from),
+          point(b, side * from),
           point(b, side * Math.max(near, r)),
           point(a, side * Math.max(near, l)),
         ],
       ];
       const width = (l + r) / 2 - near;
       if (stop || width < 1.9) {
-        road.cuts.push(strip);
+        // Tuck the back curb under the platform or fence. The foot of a ramp
+        // is too low to hide it, so asphalt runs up to the ramp there.
+        if (!stop || height(stop, mid) > 0) road.paved.push(strip(near - 0.4));
         continue;
       }
-      road.lawns.push(strip);
+      road.lawns.push(strip(near));
       for (let u = Math.ceil(a / 10) * 10; u < b; u += 10) {
         if ([-3, 3].some((d) => u + d < 0 || u + d > length || crossing(u + d))) continue;
         const [x, z] = point(u, side * (near + width / 2));
@@ -223,14 +237,6 @@ export function lightRail(spec: Alignment): Landmark {
     }
   }
   const rise = (u: number) => (incline ? Math.min(0, 6.1 * (u / incline - 1)) : 0);
-  const rampLength = 5;
-  const height = ({ range: [lo, hi], ends }: Platform, u: number) =>
-    -0.14 +
-    0.39 *
-      Math.max(
-        0,
-        Math.min(1, ends[0] ? (u - lo) / rampLength : 1, ends[1] ? (hi - u) / rampLength : 1),
-      );
   return {
     id,
     name,

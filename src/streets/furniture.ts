@@ -99,6 +99,18 @@ export function furniture(
         finish.timber,
       );
     }
+  } else if (kind === "lotWall") {
+    // Roughly coursed stone with an uneven row of upright coping stones.
+    box(0, radius, -0.3, 0.72, -0.2, 0.2, 0x8b8479, finish.stone);
+    for (let u = 0; u < radius - 0.05;) {
+      const v = Math.min(radius, u + 0.16 + rand() * 0.22);
+      const tint = [0x9a9488, 0x857e74, 0xa39b8c][Math.floor(rand() * 3)];
+      box(u, v - 0.012, 0.7, 0.8 + rand() * 0.13, -0.17, 0.17, tint, finish.stone);
+      u = v;
+    }
+  } else if (kind === "lotPier") {
+    box(-0.29, 0.29, -0.3, 1.06, -0.29, 0.29, 0x7f786e, finish.stone);
+    box(-0.35, 0.35, 1.06, 1.18, -0.35, 0.35, 0xa89a86, finish.granite);
   } else if (kind === "pedestrianSignal") {
     post(0, 0, 0, 2.79, 0.065);
     post(0, 0, 0, 0.24, 0.13, iron, 0.092);

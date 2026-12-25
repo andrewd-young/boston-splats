@@ -3,12 +3,11 @@ import { playground, outfield } from "./playground.ts";
 import { basilica } from "./basilica.ts";
 import { fitzgerald, summit } from "./fitzgerald.ts";
 import { circle, shoppingCenter } from "./brigham.ts";
-import { streetTracks } from "./huntington.ts";
 import boundary from "../../../data/mission-hill/boundary.json" with { type: "json" };
 import houses from "../../../data/mission-hill/houses.json" with { type: "json" };
 import type { Point } from "../../generation/geography.ts";
 import type { LocalProfile } from "../../generation/neighborhood.ts";
-import { reservation } from "../huntington.ts";
+import { reservation, streetTracks } from "../huntington.ts";
 import { green } from "../transit.ts";
 import { profile as fenway } from "../fenway/profile.ts";
 
