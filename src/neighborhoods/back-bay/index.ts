@@ -8,6 +8,7 @@ import streets from "../../../data/district.txt?url";
 import river from "../../../data/waterfront.txt?url";
 import fixtures from "../../../data/back-bay/fixtures.txt?url";
 import trees from "../../../data/trees.txt?url";
+import crowns from "../../../data/crowns.txt?url";
 import lamps from "../../../assets/back-bay-lamps.glb?url";
 export const backBay = {
   blocks: [blocks],
@@ -18,5 +19,6 @@ export const backBay = {
   river: [river],
   fixtures: [fixtures, crossings],
   trees: [trees],
+  crowns: [crowns],
 };
 export { lamps };

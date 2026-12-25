@@ -45,6 +45,9 @@ export function corridor({
     [...new Set([0, length, ...crossings.flat(), ...extra])].sort((a, b) => a - b);
   const lawns: Polygon[] = [],
     sites: Site[] = [],
+    // Raised out of the carriageway and finished like the sidewalk.
+    paved: Polygon[] = [],
+    // Open shafts, with neither road nor pavement over them.
     cuts: Polygon[] = [];
   function plant(a: number, b: number) {
     if (!verge || b - a < 6) return;
@@ -143,7 +146,8 @@ export function corridor({
           return p;
         }
         const width = busBike?.width ?? 0;
-        const inner = (u: number) => median(u, s) + 0.21;
+        // Clear the 38 cm gutter beside the median curb.
+        const inner = (u: number) => median(u, s) + 0.45;
         // Only split the asphalt left after the median and reserved lane.
         for (let u = Math.ceil(a / 9) * 9; u < b; u += 9) {
           const v = Math.min(u + 3, b);
@@ -217,7 +221,7 @@ export function corridor({
     crossings,
     breaks,
     plant,
-    road: { lawns, sites, cuts, lanes, furnish },
+    road: { lawns, sites, paved, cuts, lanes, furnish },
   };
 }
 

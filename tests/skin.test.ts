@@ -188,3 +188,22 @@ test("woodland and worn yards thin grass without changing support or painting op
     assert.ok(shaded.density(x, 4) < dry.density(x, 4));
   }
 });
+
+test("loose stones cover gravel only and stay small", () => {
+  const mask = new Uint8ClampedArray(samples * samples * 4);
+  // Gravel on the inland half, lawn beside it.
+  for (let i = 0; i < mask.length; i += 4) {
+    mask[i + 3] = 255;
+    if (Math.floor(i / 4 / samples) >= samples / 2) mask[i + 2] = 255;
+  }
+  const tread = groundSkin(field, -8, 0, mask, true);
+  assert.ok(tread.length / stride > 40);
+  for (let i = 0; i < tread.length; i += stride) {
+    assert.ok(-tread[i + 2] >= 3.9);
+    assert.ok(tread[i + 4] < 0.08);
+  }
+  // Banks and lawn keep their own stones out of the gravel.
+  const banks = groundSkin(field, -8, 0, mask);
+  for (let i = 0; i < banks.length; i += stride) assert.ok(-banks[i + 2] < 4.1);
+  assert.deepEqual(tread, groundSkin(field, -8, 0, mask, true));
+});

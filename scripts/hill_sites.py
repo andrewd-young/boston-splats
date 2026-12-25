@@ -1,7 +1,7 @@
 """Fit service paving, stalls and residential boundaries to surveyed ground."""
 from math import atan2, ceil, pi
 from random import Random
-from shapely import LineString, Point, Polygon, get_parts, union_all, prepare
+from shapely import LineString, Point, Polygon, get_parts, union_all, prepare, line_merge
 from shapely.ops import nearest_points
 from district import emit
 from identity import match
@@ -11,7 +11,7 @@ def site(file, kind, p, angle=0, size=0):
     emit(file,'walksite',[p],kind,round(size,2),round(angle,5))
 
 
-def parking(file, lines, lots, hospitals, limits, bus, obstacles):
+def parking(file, lines, lots, hospitals, limits, bus, obstacles, walks):
     access, aisles, pads = [], [], []
     for key,line,service in lines:
         aisle = service=='parking_aisle'
@@ -22,8 +22,10 @@ def parking(file, lines, lots, hospitals, limits, bus, obstacles):
             # Hospital campuses often have aisle lines but no surface-lot ring.
             pads.append(line.buffer(8.1,cap_style='flat').intersection(hospitals))
     access = union_all(access)
-    surface = union_all([*pads,*lots]).intersection(limits).difference(obstacles)
-    room = surface.difference(access.buffer(-.18)).difference(bus)
+    # A mapped lot keeps its own paving where a footway runs into it. Stalls
+    # leave that route open, and a walk interrupts every inferred surface.
+    surface = union_all([union_all(pads).difference(walks),*lots]).intersection(limits).difference(obstacles)
+    room = surface.difference(access.buffer(-.18)).difference(union_all([bus,walks]))
     prepare(room)
     used = {}
     for key,line in aisles:
@@ -50,13 +52,87 @@ def parking(file, lines, lots, hospitals, limits, bus, obstacles):
                     if rand.random()<.69:
                         site(file,'lotCar',(x,z),angle+(pi if rand.random()<.27 else 0))
     print(sum(map(len,used.values())),'stalls')
-    return surface.union(access.intersection(limits).difference(obstacles))
+    return surface.union(access.intersection(limits).difference(union_all([obstacles,walks])))
 
 
-def backyards(file, houses, parcels, yards):
+def approach(at, doors, lot, roads, obstacles, widths=(1.45,.98,.7)):
+    """Fit a drive from a porch set deep in its lot to the nearest open curb.
+
+    Returns the chosen door, its route and the outline, or None behind a full row.
+    """
+    # Crossing a neighbor's yard costs more than a longer drive.
+    verge=roads.buffer(3)
+    own=(lot.buffer(.5) if lot else Point(at(doors[0],0)).buffer(100)).union(verge)
+    curb=roads.boundary
+    for half in widths:
+        best=None
+        for door in doors:
+            foot=at(door,2.2)
+            for depth in (3.2,6):
+                for shift in range(-10,11,2):
+                    turn=at(door+shift,depth)
+                    along=curb.project(Point(turn))
+                    for slide in range(-12,13,2):
+                        q=curb.interpolate(along+slide)
+                        run=LineString([foot,turn,(q.x,q.y)])
+                        cost=run.length+abs(shift)
+                        if best and cost>=best[0]: continue
+                        drive=run.buffer(half,cap_style='flat',join_style='mitre')
+                        if obstacles.intersects(drive) or run.intersection(roads).length>.3: continue
+                        cost+=3*run.difference(own).length
+                        if not best or cost<best[0]: best=cost,door,run,drive
+        if best: return best[1:]
+
+
+def worn_yard(key, route, drive, lot, roads, obstacles):
+    """Spread a loose drive over the open yard where cars turn and park.
+
+    The mouth stays as narrow as the drive. Seeded lobes widen toward the
+    house, so the edge never runs parallel to the route.
+    """
+    rng=Random('yard:'+key)
+    reach=route.length
+    lobes=[drive]
+    s=1.5
+    while s<reach:
+        p=route.interpolate(s)
+        spread=min(1,max(0,p.distance(roads)-4)/5)
+        if spread:
+            q=route.interpolate(min(reach,s+.2))
+            u,v=(q.x-p.x)/.2,(q.y-p.y)/.2
+            side=rng.uniform(-2.6,2.6)*spread
+            lobes.append(Point(p.x-v*side,p.y+u*side).buffer(1.5+rng.uniform(.6,2.9)*spread,quad_segs=5))
+        s+=rng.uniform(1.1,2.1)
+    # Round the notches between lobes, then keep the part joined to the drive.
+    yard=union_all(lobes).buffer(1.1).buffer(-1.1)
+    if lot: yard=yard.intersection(lot.buffer(.3))
+    yard=yard.difference(obstacles.buffer(.45)).buffer(-.35).buffer(.35).union(drive)
+    return max(get_parts(yard),key=lambda part:part.intersection(drive).area)
+
+
+def lot_wall(file, parcel, roads, clear):
+    """Follow the sidewalk with a low stone wall, leaving the drive open."""
+    line=roads.buffer(max(2.6,parcel.distance(roads)+.2)).boundary.intersection(parcel)
+    runs=[]
+    for run in get_parts(line_merge(line).difference(clear).simplify(.12)):
+        if run.geom_type!='LineString' or run.length<1.6: continue
+        for end in (run.coords[0],run.coords[-1]):
+            site(file,'lotPier',end)
+        for a,b in zip(run.coords,list(run.coords)[1:]):
+            length=Point(a).distance(Point(b))
+            angle=atan2(b[0]-a[0],b[1]-a[1])
+            panels=ceil(length/3)
+            for i in range(panels):
+                p=LineString([a,b]).interpolate(i/panels,normalized=True)
+                site(file,'lotWall',p.coords[0],angle,length/panels)
+        runs.append(run)
+    return runs
+
+
+def backyards(file, houses, parcels, yards, roads, deep, blocked, ledges, crowns):
     # Node shared lot lines once. Clip away the street, walks and porch returns.
-    boundaries, bins = [], []
-    litter, dirt, trees = [], [], []
+    boundaries, bins, open_fronts, walls = [], [], [], []
+    litter, dirt = [], []
     prepare(yards)
     # Loose groups with unplanted gaps. Share clearance across adjacent lots.
     occupied={}
@@ -105,6 +181,14 @@ def backyards(file, houses, parcels, yards):
         boundary=parcel.boundary.difference(front.buffer(4))
         boundaries.append(boundary)
         litter.append(boundary.buffer(.78,quad_segs=2))
+        if key in deep:
+            # The yard before a deep house stays open to its neighbors.
+            u,v=(b[0]-a[0])/front.length,(b[1]-a[1])/front.length
+            def before(s,t): return a[0]+u*s+v*t,a[1]+v*s-u*t
+            reach=front.length+20
+            open_fronts.append(Polygon([before(s,t) for s,t in [(-20,0),(reach,0),(reach,60),(-20,60)]])
+                               .intersection(parcel))
+            walls+=lot_wall(file,parcel,roads,blocked)
         rng=Random('hedge:'+key)
         if rng.random()<.61:
             bed(a,b,rng,parcel)
@@ -124,17 +208,9 @@ def backyards(file, houses, parcels, yards):
         rng=Random('yard-ground:'+key)
         if rng.random()<.72:
             dirt.append(rear_lot)
-        rng=Random('yard-tree:'+key)
-        if rng.random()<.78:
-            for _ in range(12):
-                q=Point(behind(*c,rng.uniform(-1,rear.length+1),rng.uniform(3,14)))
-                if not parcel.contains(q.buffer(1)) or not yards.contains(q.buffer(1.4)): continue
-                if any(q.distance(other)<5 for other in trees): continue
-                trees.append(q)
-                radius=rng.uniform(2.1,3.65)
-                site(file,'tree',q.coords[0],size=radius)
-                litter.append(q.buffer(radius*1.45,quad_segs=3).intersection(rear_lot))
-                break
+        for i in crowns.index.query(rear_lot,predicate='intersects'):
+            q,radius,_=crowns.items[i]
+            litter.append(q.buffer(min(5.5,radius),quad_segs=3).intersection(rear_lot))
         # Litter collects along boundaries and worn earth stays exposed by the door.
         if Random('yard-edge:'+key).random()<.66:
             litter.append(rear_lot.intersection(parcel.boundary.buffer(1.38,quad_segs=2)))
@@ -145,8 +221,10 @@ def backyards(file, houses, parcels, yards):
                 if not parcel.contains(q) or not yards.contains(q.buffer(.66)): continue
                 if parcel.boundary.distance(q)<1.8:
                     site(file,rng.choice(['shrub','shrub','yew']),q.coords[0],rng.random()*6.28,rng.uniform(.84,1.62))
-    edges = union_all(boundaries).intersection(yards.buffer(-.27).difference(union_all(bins).buffer(1)))
-    count=0
+    edges = union_all(boundaries).intersection(yards.buffer(-.27).difference(
+        union_all([ledges.buffer(.3),*[p.buffer(1) for p in bins],*[p.buffer(.3) for p in open_fronts],
+                   *[run.buffer(.45) for run in walls]])))
+    count,fences=0,[]
     for edge in get_parts(edges):
         if edge.length<2.4: continue
         for a,b in zip(edge.coords,list(edge.coords)[1:]):
@@ -154,12 +232,13 @@ def backyards(file, houses, parcels, yards):
             if length<1.6: continue
             angle=atan2(b[0]-a[0],b[1]-a[1])
             panels=ceil(length/6)
+            fences.append(LineString([a,b]))
             for i in range(panels):
                 p=LineString([a,b]).interpolate(i/panels,normalized=True)
                 site(file,'yardFence',p.coords[0],angle,length/panels)
                 count+=1
-    print(count,'yard panels',len(bins),'cart pairs',len(trees),'yard trees')
-    return union_all(dirt),union_all(litter)
+    print(count,'yard panels',len(bins),'cart pairs',len(walls),'lot walls')
+    return union_all(dirt),union_all(litter),union_all(fences+walls)
 
 
 def street_tree(p,roads,buildings,excluded):

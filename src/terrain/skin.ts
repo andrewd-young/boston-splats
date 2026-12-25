@@ -18,11 +18,19 @@ function hash(x: number, z: number, salt: number) {
 // Pack the implicit surface parameters once per stone. The vertex shader
 // projects a shared cap onto the exposed part of the field.
 export const stride = 11;
-export function groundSkin(field: Field, x: number, z: number, mask: Uint8ClampedArray) {
+// The mask marks lawn in black, loose path shoulders in red and gravel in blue.
+// With `tread`, scatter loose stones over the gravel instead of the banks.
+export function groundSkin(
+  field: Field,
+  x: number,
+  z: number,
+  mask: Uint8ClampedArray,
+  tread = false,
+) {
   const data: number[] = [];
   const cell = patchSize / samples;
   const open = (i: number, j: number) => mask[4 * (i + j * samples) + 3] === 255;
-  for (const step of [8, 4, 2]) {
+  for (const step of tread ? [2, 1] : [8, 4, 2]) {
     const spacing = cell * step;
     const salt = step * 13;
     for (let j = 0; j < samples; j += step)
@@ -39,19 +47,26 @@ export function groundSkin(field: Field, x: number, z: number, mask: Uint8Clampe
         // Red-only cells are on the loose path shoulder. Use the two
         // smaller classes here, including inland patches away from water.
         const pixel = 4 * (ix + iz * samples);
+        if (tread !== (mask[pixel + 2] > 0 && mask[pixel] === 0)) continue;
         const margin = mask[pixel] > 0 && mask[pixel + 1] === 0;
         if (margin && step === 8) continue;
-        const bank = margin ? 0 : field.shoreline(px, pz);
-        if (!bank && !margin) continue;
-        const exposed = margin ? 1 : 1 - field.density(px, pz);
+        const bank = margin || tread ? 0 : field.shoreline(px, pz);
+        if (!bank && !margin && !tread) continue;
+        const exposed = margin || tread ? 1 : 1 - field.density(px, pz);
         if (exposed < 0.19) continue;
         const patch = 0.16 + 1.48 * noise(px / (spacing * 6) + step, pz / (spacing * 6) - step);
-        const share = margin
-          ? patch * (step === 4 ? 0.16 : 0.13)
-          : exposed * exposed * bank * (step === 8 ? 0.92 : step === 4 ? 1.05 : 1.32);
-        if (hash(a, b, salt + 2) > patch * share) continue;
+        const share = tread
+          ? step === 2
+            ? 0.07
+            : 0.19
+          : margin
+            ? patch * (step === 4 ? 0.16 : 0.13)
+            : exposed * exposed * bank * (step === 8 ? 0.92 : step === 4 ? 1.05 : 1.32);
+        // Traffic sweeps loose stones into drifts.
+        if (hash(a, b, salt + 2) > (tread ? patch * patch : patch) * share) continue;
         const rim = step === 8 ? Math.max(0, bank - 0.86) * 6 : 0;
-        const rx = (margin ? 0.76 : 1) * spacing * (0.175 + 0.2 * hash(a, b, salt + 3)) * (1 + rim);
+        const rx =
+          (margin || tread ? 0.76 : 1) * spacing * (0.175 + 0.2 * hash(a, b, salt + 3)) * (1 + rim);
         const pad = Math.ceil(rx / cell);
         if (
           (ix >= pad && !open(ix - pad, iz)) ||
@@ -65,9 +80,10 @@ export function groundSkin(field: Field, x: number, z: number, mask: Uint8Clampe
         const rotation = 6.283 * hash(a, b, salt + 6),
           co = Math.cos(rotation),
           si = Math.sin(rotation);
-        const power = 2 + 2 * hash(a, b, salt + 7);
+        // Exponents near one leave the flat faces of crushed stone.
+        const power = (tread ? 1.15 : 2) + (tread ? 0.7 : 2) * hash(a, b, salt + 7);
         const base = field.elevation(px, pz);
-        const tint = hash(a, b, salt + 8);
+        const tint = (tread ? 0.7 : 0) + (tread ? 1.3 : 1) * hash(a, b, salt + 8);
         const moss = bank * hash(a, b, salt + 9);
         data.push(px, base + grade(px, pz) - 0.18 * ry, -pz, power, rx, ry, rz, co, si, tint, moss);
       }

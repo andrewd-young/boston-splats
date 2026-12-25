@@ -16,6 +16,7 @@ const posts = new Map(
     signal: 0.13,
     pedestrianSignal: 0.09,
     junction: 0.09,
+    lotPier: 0.3,
   }),
 );
 

@@ -45,7 +45,13 @@ export type Site = {
   habit?: Habit;
   species?: Species;
   trunkRadius?: number;
+  // Crown radius and total height measured from LiDAR, in metres. A crowded tree
+  // lacks the low limbs of an open yard tree, whether woodland neighbors shade
+  // them out or crews prune them over a street or walk.
+  crown?: { radius: number; height: number; crowded: boolean };
   mapped?: boolean;
+  // Part of a planned row or landmark layout that holds its position.
+  designed?: boolean;
   // Source position, when a mapped site had to move to clear ground.
   surveyed?: Point;
   treeRun?: number;

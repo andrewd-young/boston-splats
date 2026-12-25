@@ -3,7 +3,9 @@ import type { FrontageStyle } from "./neighborhood.ts";
 import { seed, indexSite, tileKey, tileSize, type Site, type Wall } from "./geography.ts";
 
 // Inferred street furniture gives way to a surveyed stop, dock or entrance.
-const yields = new Set(["car", "globe", "lamp", "rack", "bin", "bench", "planter"]);
+const movable = new Set(["car", "globe", "lamp", "rack", "bin", "bench", "planter"]);
+const yields = ({ kind, mapped, treeRun }: Site) =>
+  !mapped && (movable.has(kind) || (kind === "tree" && treeRun !== undefined));
 
 // Local +Z faces the street. Store half extents with each assembly so
 // placement, contact shadows and the walker agree even across tile edges.
@@ -66,7 +68,7 @@ export function amenities(
                   ? other.radius
                   : 0.58;
           if (!inside(site, other.x, other.z, margin)) continue;
-          if (!crowded || other.mapped || !yields.has(other.kind)) return false;
+          if (!crowded || !yields(other)) return false;
           displaced.add(other);
         }
       }

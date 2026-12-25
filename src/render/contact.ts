@@ -50,7 +50,12 @@ export function contact(map: District) {
       const bed = new Path2D();
       bed.rect(-radius, -depth / 2, 2 * radius, depth);
       edges.addPath(bed, new DOMMatrix().translate(x, z).rotate((angle * 180) / Math.PI));
-    } else if (kind === "fence" || kind === "yardFence" || kind === "stockade") {
+    } else if (
+      kind === "fence" ||
+      kind === "yardFence" ||
+      kind === "lotWall" ||
+      kind === "stockade"
+    ) {
       const dx = Math.sin(angle),
         dz = Math.cos(angle);
       const l = kind === "stockade" ? -1 : 0,
@@ -153,6 +158,7 @@ export function contact(map: District) {
         if (
           site.kind === "stall" ||
           site.kind === "yardFence" ||
+          site.kind === "lotWall" ||
           site.kind === "warning" ||
           site.kind === "border" ||
           site.kind === "fence" ||
@@ -224,7 +230,7 @@ export function contact(map: District) {
       ctx.save();
       ctx.clip(loose, "evenodd");
       ctx.lineJoin = "round";
-      for (const width of [1.04, 0.78, 0.55]) {
+      for (const width of [1.5, 1, 0.55]) {
         ctx.lineWidth = width;
         ctx.strokeStyle = "rgba(0,0,255,.13)";
         ctx.stroke(lawns);

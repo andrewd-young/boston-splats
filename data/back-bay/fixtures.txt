@@ -20,9 +20,6 @@ thicket -637.1 -937.8
 thicket -628.5 -931.4
 thicket -626.8 -925.2
 thicket -633.7 -922.7
-# rows x z0 z1 spacing radius
-row -286 -1100 520 20 4.83
-row -270 -1100 520 20 4.83
 # moorings x z angle
 boat -770 -236 1.2
 boat -816 -278 1.32

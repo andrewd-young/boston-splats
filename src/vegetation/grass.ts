@@ -54,6 +54,7 @@ export function meadow(map: District, scene: T.Scene) {
     return spatial(polygons.map(outline), (p) => [p.left - 1, p.low - 1, p.right + 1, p.high + 1]);
   }
   const lawns = masks(map.grass);
+  const treads = masks(map.walkMaterials.gravel);
   const paths = masks([...map.walkMaterials.gravel, ...map.walkMaterials.packed]);
   const fixtures = spatial(map.sites, (s) => {
     const r = s.kind === "border" ? s.radius + 5 : 6;
@@ -152,7 +153,8 @@ export function meadow(map: District, scene: T.Scene) {
   }
   function patch(x: number, z: number) {
     const turf = nearby(lawns, x, z, 0.55);
-    if (!turf) return null;
+    const gravel = nearby(treads, x, z, 0);
+    if (!turf && !gravel) return null;
     const loose = nearby(paths, x, z, 0);
     mask.resetTransform();
     mask.clearRect(0, 0, samples, samples);
@@ -160,7 +162,12 @@ export function meadow(map: District, scene: T.Scene) {
     mask.setTransform(scale, 0, 0, scale, -x * scale, -z * scale);
     // Paint the path side of the margin in red before the normal lawn
     // and fixture masks. Include adjoining lawn tiles so strokes cross seams.
-    if (loose) {
+    if (gravel) {
+      mask.fillStyle = "#0000ff";
+      mask.fill(gravel, "evenodd");
+      mask.fillStyle = "#000000";
+    }
+    if (loose && turf) {
       mask.save();
       mask.clip(loose, "evenodd");
       mask.lineJoin = "round";
@@ -171,7 +178,7 @@ export function meadow(map: District, scene: T.Scene) {
       }
       mask.restore();
     }
-    mask.fill(turf, "evenodd");
+    if (turf) mask.fill(turf, "evenodd");
     mask.globalCompositeOperation = "destination-out";
     for (const site of fixtures(x, z)) {
       const reach = site.kind === "border" ? site.radius + 5 : 6;
@@ -218,11 +225,11 @@ export function meadow(map: District, scene: T.Scene) {
     }
     const rim = random("margin" + x + "," + z);
     const cut = 1 - 0.48 * map.lawnCareAt(x + patchSize / 2, z + patchSize / 2);
-    for (let i = 0; i < attempts; i++) {
+    for (let i = 0; turf && i < attempts; i++) {
       const u = rand() * patchSize,
         v = rand() * patchSize;
       const pixel = (Math.floor(v * scale) * samples + Math.floor(u * scale)) * 4;
-      if (data[pixel + 3] < 254) continue;
+      if (data[pixel + 3] < 254 || (data[pixel + 2] && !data[pixel])) continue;
       const edge = data[pixel] / 255;
       const pick = edge ? rim : rand;
       const density = edge
@@ -239,7 +246,13 @@ export function meadow(map: District, scene: T.Scene) {
       matrix
         .makeRotationY(pick() * 6.28)
         .scale(scaleVector.set(h * 0.84, h, h * 0.84))
-        .setPosition(...xyz(x + u, map.terrain.elevation(x + u, z + v) - 0.006, z + v));
+        .setPosition(
+          ...xyz(
+            x + u,
+            map.terrain.elevation(x + u, z + v) + map.ramp(x + u, z + v) - 0.006,
+            z + v,
+          ),
+        );
       const group = groups[Math.floor(u / cellSize) + cells * Math.floor(v / cellSize)];
       group.bounds.expandByPoint(root.setFromMatrixPosition(matrix));
       matrix.toArray(group.transforms, group.count * 16);
@@ -265,16 +278,23 @@ export function meadow(map: District, scene: T.Scene) {
       meshes.push(mesh);
       scene.add(mesh);
     }
-    const skin = groundSkin(map.terrain, x, z, data);
-    const ground = skin.length ? stones(skin, x, z) : null;
-    if (ground) scene.add(ground);
+    const rocks: T.Mesh[] = [];
+    for (const tread of gravel ? [false, true] : [false]) {
+      const skin = groundSkin(map.terrain, x, z, data, tread);
+      if (!skin.length) continue;
+      const mesh = stones(skin, x, z, tread);
+      rocks.push(mesh);
+      scene.add(mesh);
+    }
     return () => {
       for (const mesh of meshes) {
         mesh.removeFromParent();
         mesh.dispose();
       }
-      ground?.removeFromParent();
-      ground?.geometry.dispose();
+      for (const mesh of rocks) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+      }
     };
   }
   return (x: number, z: number) => {

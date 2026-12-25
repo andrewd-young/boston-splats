@@ -1,0 +1,11 @@
+{
+  "huntington": {
+    "street": "Huntington Avenue",
+    "routes": [2887653, 9709937],
+    "approach": [553, -1040],
+    "portal": [600, -1150],
+    "incline": 141,
+    "boundary": "mission-hill/boundary.json",
+    "signs": { "Northeastern": "Northeastern University" }
+  }
+}

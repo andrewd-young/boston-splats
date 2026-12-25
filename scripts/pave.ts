@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { map } from "./city.ts";
+import { city } from "./city.ts";
 import { planPaving } from "../src/terrain/paving.ts";
 
 // The district still needs cutbacks and landing points for placement.
@@ -9,5 +9,5 @@ const sidewalks = readFileSync("data/sidewalks.txt", "utf8")
   .filter((row) => row.startsWith("landing ") || row.startsWith("cutroad "))
   .join("\n");
 mkdirSync("target", { recursive: true });
-writeFileSync("target/paving.json", JSON.stringify(planPaving(map)));
+writeFileSync("target/paving.json", JSON.stringify(planPaving(city())));
 writeFileSync("target/curbs.txt", sidewalks);

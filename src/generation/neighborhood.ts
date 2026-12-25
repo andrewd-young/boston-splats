@@ -17,6 +17,7 @@ export type DistrictData = {
   core?: string;
   river?: string;
   trees?: string;
+  crowns?: string;
 };
 
 type Bounds = [minX: number, minZ: number, maxX: number, maxZ: number];
@@ -101,6 +102,7 @@ export type Landmark = {
   road?: {
     lawns: Polygon[];
     sites: Site[];
+    paved: Polygon[];
     cuts: Polygon[];
     furnish: (onRoad: LocationTest, place: (site: Site) => boolean) => void;
     lanes: (batch: Batch, onRoad: LocationTest, roadLevel: (x: number) => number) => void;

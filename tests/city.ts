@@ -1,1 +1,2 @@
-export { map } from "../scripts/city.ts";
+import { city } from "../scripts/city.ts";
+export const map = city();

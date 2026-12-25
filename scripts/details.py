@@ -22,7 +22,11 @@ def tree_records(source, report):
                 coords.add((float(x), float(z)))
     families = {'gleditsia': 'locust', 'zelkova': 'zelkova', 'tilia': 'linden', 'pyrus': 'pear',
                 'acer': 'maple', 'ulmus': 'elm', 'ginkgo': 'ginkgo', 'quercus': 'oak',
-                'platanus': 'plane', 'liquidambar': 'sweetgum', 'fraxinus': 'ash'}
+                'platanus': 'plane', 'liquidambar': 'sweetgum', 'fraxinus': 'ash',
+                'celtis': 'hackberry', 'prunus': 'cherry', 'malus': 'crab', 'crataegus': 'crab',
+                'syringa': 'crab', 'amelanchier': 'crab', 'cornus': 'crab', 'carpinus': 'hornbeam',
+                'ostrya': 'hornbeam', 'gymnocladus': 'coffee', 'liriodendron': 'tulip',
+                'ailanthus': 'heaven', 'betula': 'birch', 'robinia': 'locust', 'sophora': 'locust'}
     with (source / 'bbtrees.csv').open(encoding='utf-8-sig') as file:
         rows = [row for row in csv.DictReader(file) if row['x_longitude']]
     surveyed = [tuple(round(v, 2) for v in local(row['x_longitude'], row['y_latitude'])) for row in rows]
@@ -51,7 +55,7 @@ def tree_records(source, report):
         name = row['spp_com'].lower()
         genus = row['spp_bot'].lower().partition(' ')[0]
         empty = any(t in name for t in ['vacant', 'empty pit', 'scheduled planting', 'stump'])
-        group = 'empty' if empty else families.get(genus, 'other')
+        group = 'empty' if empty else 'crimson' if 'crimson king' in name else families.get(genus, 'other')
         report['trees'][group] += 1
         yield 'tree', x, z, group, float(row['dbh'] or 0)
 

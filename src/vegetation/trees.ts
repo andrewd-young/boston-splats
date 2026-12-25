@@ -1,4 +1,4 @@
-import { trunkRadius } from "../generation/trees.ts";
+import { openGrown, trunkRadius } from "../generation/trees.ts";
 import type { Instances } from "../render/model.ts";
 import { canopy, crownFill, foliageBounds, type distantFoliage } from "./leaves.ts";
 import { plantBed } from "./planting.ts";
@@ -10,6 +10,7 @@ import { grade, random, type Site } from "../generation/geography.ts";
 import { limb, trunkMesh } from "./wood.ts";
 import { Batch, frame } from "../render/geometry.ts";
 
+const plain = [1, 1, 1] as const;
 const forks = 4,
   sprays = 4;
 function taperAt(i: number) {
@@ -51,11 +52,16 @@ export function* planting(
     root.toArray(anchors, iTree * 4);
     anchors[iTree * 4 + 3] = 1 / (fork.y - root.y + height);
     const upright = habit === "fastigiate";
+    // Unpruned crowns droop close to the ground at their outer edge.
+    const skirt = openGrown(site)
+      ? 0.8 + 0.05 * spread
+      : (site.garden ? 1.12 : lawn ? 1.8 : 2.48) + 0.25 * spread;
     const trunk = trunkRadius(site);
     const leaf = random("leaf:" + x + "," + z);
     const branching = random("branches:" + x + "," + z);
     const warmth = upright ? 0.39 : habit === "column" ? 0.52 : habit === "vase" ? 0.78 : 1;
     const shade = leaf() * (site.species?.warmth ?? warmth);
+    const tone = site.species?.tone ?? plain;
     const density = (0.79 + 0.25 * leaf()) * (site.species?.fill ?? 1);
     function cluster(center: T.Vector3, size: number, lit: number) {
       // Fill the gaps between ascending branches with overlapping sprays.
@@ -81,9 +87,9 @@ export function* planting(
         fill.mesh.setColorAt(
           fan++,
           tint.setRGB(
-            0.076 + (0.1 + 0.17 * shade) * lightness,
-            0.159 + 0.333 * lightness,
-            0.044 + (0.083 - 0.052 * shade) * lightness,
+            tone[0] * (0.076 + (0.1 + 0.17 * shade) * lightness),
+            tone[1] * (0.159 + 0.333 * lightness),
+            tone[2] * (0.044 + (0.083 - 0.052 * shade) * lightness),
           ),
         );
       }
@@ -224,7 +230,7 @@ export function* planting(
               width * spread * 0.53 * taper,
             ),
           );
-        end.y = Math.max(end.y, root.y + (site.garden ? 1.12 : lawn ? 1.8 : 2.48) + 0.25 * spread);
+        end.y = Math.max(end.y, root.y + skirt);
         limb(
           wood,
           j % 2 ? tip : joint.clone().lerp(tip, 0.32 + 0.38 * branching()),
@@ -252,9 +258,9 @@ export function* planting(
           blade.mesh.setColorAt(
             index++,
             tint.setRGB(
-              0.018 + (0.066 + 0.082 * hue) * lit,
-              0.049 + 0.182 * lit,
-              0.021 + 0.032 * lit,
+              tone[0] * (0.018 + (0.066 + 0.082 * hue) * lit),
+              tone[1] * (0.049 + 0.182 * lit),
+              tone[2] * (0.021 + 0.032 * lit),
             ),
           );
         }
@@ -271,7 +277,14 @@ export function* planting(
   const group = new T.Group().add(branches, blade.mesh, fill.mesh);
   return {
     group,
-    animate: blade.update,
+    animate(eye) {
+      const distance = blade.mesh.boundingBox!.distanceToPoint(eye);
+      blade.update(distance);
+      // Draw groves from near to far, ahead of the scene at order zero.
+      // Their depth hides costly walls and farther leaves before shading.
+      const order = distance / 1000 - 1;
+      branches.renderOrder = blade.mesh.renderOrder = fill.mesh.renderOrder = order;
+    },
     dispose() {
       rootTable.dispose();
       branches.geometry.dispose();
@@ -318,6 +331,7 @@ export function distantTree(
             : i < 8
               ? 0x718b43
               : 0x8ca45a,
+        site.species?.tone,
       );
   }
 }

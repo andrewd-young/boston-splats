@@ -328,6 +328,7 @@ function start(snapshot: Snapshot) {
 }
 
 worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+  status.removeAttribute("aria-busy");
   if (data.type === "ready") start(data.snapshot);
   else if (data.type === "failed") status.textContent = "Generation failed: " + data.message;
   else if (data.type === "samples") {
@@ -344,6 +345,7 @@ worker.onmessage = ({ data }: MessageEvent<Reply>) => {
     );
 };
 worker.onerror = (e) => {
+  status.removeAttribute("aria-busy");
   status.textContent = "Generation failed: " + (e.message || "the worker could not load");
 };
 
