@@ -99,28 +99,45 @@ export const circle: Landmark = {
   id: "brigham-plaza",
   name: "One Brigham Circle",
   anchor: [863, -2761],
+  // OSM marked crossings. The two over the tracks belong to the reservation.
   crosswalks: [
+    // Way 1115313724 Tremont Street.
     [
-      [834, -2756],
-      [842, -2769],
+      [849.8, -2773.9],
+      [839.9, -2760.6],
     ],
+    // Way 1115313726 right turn from Tremont.
     [
-      [851, -2740],
-      [865, -2751],
+      [838.7, -2756],
+      [837.8, -2745.5],
     ],
+    // Way 1285054023 Huntington, south side.
     [
-      [841, -2782],
-      [856, -2780],
+      [815.7, -2802.5],
+      [839.1, -2798.2],
     ],
+    // Way 1285054025 Calumet Street.
     [
-      [809, -2792],
-      [834, -2788],
+      [844.6, -2791.1],
+      [852.1, -2780.9],
+    ],
+    // Way 1285054026 Francis Street.
+    [
+      [805.8, -2796.1],
+      [803, -2785.7],
+    ],
+    // Way 1303297956 Francis turn lane.
+    [
+      [802.5, -2783.6],
+      [800.9, -2776.5],
     ],
   ],
   sites: [
-    { kind: "signal", x: 835, z: -2766, angle: -1.65, radius: 0 },
+    { kind: "signal", x: 839.6, z: -2757.6, angle: -1.65, radius: 0 },
     { kind: "signal", x: 856, z: -2778, angle: -1.35, level: 0, radius: 0 },
     { kind: "signal", x: 804, z: -2764, angle: 1.65, radius: 0 },
+    { kind: "signal", x: 806.5, z: -2797.7, angle: 1.65, radius: 0 },
+    { kind: "signal", x: 841.2, z: -2797.4, angle: -1.4, radius: 0 },
     { kind: "lamp", level: 0, x: 860, z: -2753, radius: 0 },
     { kind: "lamp", level: 0, x: 859, z: -2775, radius: 0 },
     ...[

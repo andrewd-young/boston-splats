@@ -13,14 +13,22 @@ if(finishId==3.||finishId==43.){
   vec3 r=reflect(ray,n);
   float fresnel=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
 
-  // Project the reflected ray into the local capture for depth along the sidewalk.
   float range=distance(cameraPosition,vWorld);
+  // Sashes sit slightly out of plane and old panes ripple, so a building
+  // breaks up from one window to the next.
+  vec2 pane=vec2(floor((vCourse.x+.5)*.5),floor(vWorld.y*.3));
+  vec2 tilt=finishId==43.?vec2(grain(pane),grain(pane+31.))-.5:vec2(0.);
   float wobble=noiseAt(vCourse.xy*1.3)-.5;
-  r.y+=.008*wobble;
-  vec3 reflected=streetReflection(r,.75+1.65*smoothstep(14.,90.,range),paneParallax);
+  r+=(.022*tilt.x+.009*wobble)*cross(n,vec3(0.,1.,0.));
+  r.y+=.016*tilt.y+.008*wobble;
+  float lod=probeLod(r,.35+1.8*smoothstep(14.,90.,range));
+  // Parallax is lost in the blur on small panes down the street.
+  vec3 reflected=range<90.?streetReflection(vWorld,r,lod):softReflection(r,lod);
   if(finishId==43.){
-    vec3 inside=roomLight(vCourse.xy,ray,n);
-    outgoingLight=mix(inside,.52*outgoingLight,smoothstep(32.,72.,range));
+    float away=smoothstep(32.,72.,range);
+    outgoingLight*=.52;
+    // Skip the room trace once the flat pane has replaced it completely.
+    if(away<1.)outgoingLight=mix(roomLight(vCourse.xy,ray,n),outgoingLight,away);
   }else{
     float height=vWorld.y-vGrade;
     float blinds=smoothstep(.65,.98,fract(vCourse.y*10.))*step(4.,height);
@@ -45,8 +53,9 @@ if(finishId==40.||finishId==11.||finishId==16.||finishId==17.||polished||finishI
   vec3 r=reflect(ray,n);
   bool glazing=finishId==17.||finishId==24.;
   bool coat=finishId==40.;
-  float gloss=coat?.82:glazing?1.05:finishId==16.?1.55:polished?2.5:3.9;
-  vec3 light=streetReflection(r,gloss+patina*.3,0.);
+  float gloss=coat?.7:glazing?.9:finishId==16.?2.3:polished?3.2:4.9;
+  float lod=probeLod(r,gloss+patina*.3);
+  vec3 light=coat||glazing?streetReflection(vWorld,r,lod):softReflection(r,lod);
   float strength=coat?.055:glazing?.23:polished?.38:finishId==16.?.078:.055;
   // Laminated windshields retain a dark backing beneath sky reflections.
   if(finishId==17.)strength=.129;
@@ -63,7 +72,7 @@ if(finishId==30.){
   float tint=(grain(floor(panel))-.5)*detail;
   r.y+=.009*tint;
   vec3 sky=mix(skyLow,skyHigh,smoothstep(.01,.82,r.y));
-  vec3 view=streetReflection(r,.65+1.65*smoothstep(.04,.65,footprint),0.);
+  vec3 view=streetReflection(vWorld,r,.5+2.6*smoothstep(.04,.65,footprint));
   vec3 reflected=mix(view,sky,.14+.61*smoothstep(.06,.53,r.y));
   outgoingLight=(.08*outgoingLight+reflected*vec3(.34,.52,.66))*(.89+.14*tint-.67*seam);
   float office=grain(floor(panel/vec2(4.,1.)));
@@ -89,7 +98,7 @@ if(finishId==31.){
   vec3 n=normalize(vec3(slope.x,1.,slope.y));
   vec3 r=reflect(ray,n);
   float fresnel=pow(1.-max(.0,dot(-ray,n)),3.);
-  vec3 env=streetReflection(r,1.6+abs(rings),0.);
+  vec3 env=softReflection(r,2.6+abs(rings));
   float caustic=pow(1.-abs(noiseAt(p*5.+drift+wave)-.5),13.);
   vec3 bed=outgoingLight*.36+vec3(.061,.075,.077)*(.58+.42*caustic)*(1.-night);
   env=mix(env,vec3(dot(env,vec3(.24,.65,.11))),.45);
@@ -102,7 +111,7 @@ if(finishId==31.){
 if(finishId==34.||finishId==35.){
   vec3 n=inverseTransformDirection(nonPerturbedNormal,viewMatrix);
   vec3 ray=normalize(vWorld-cameraPosition);
-  vec3 reflected=streetReflection(reflect(ray,n),1.35,0.);
+  vec3 reflected=streetReflection(vWorld,reflect(ray,n),2.35);
   float grazing=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
   vec2 pane=vec2(vWorld.x+vWorld.z,vWorld.y);
   float cell=grain(floor(pane*vec2(2.,1.24)));

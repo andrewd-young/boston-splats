@@ -1,4 +1,5 @@
-import clip, { type MultiPolygon, type Polygon } from "polygon-clipping";
+import type { MultiPolygon, Polygon } from "polygon-clipping";
+import clip from "../generation/clip.ts";
 import type { District } from "../generation/district.ts";
 import { finish } from "../render/geometry.ts";
 import { surfaceTest } from "../generation/geography.ts";
@@ -108,7 +109,7 @@ export function planPaving({
       tagged.length ? clip.difference(shape, tagged) : shape;
     draw(fallback(clip.intersection(area, brick)), 0xb06c51, finish.paving);
     draw(fallback(clip.intersection(area, pavers)), 0xc4beb6, finish.pavers);
-    draw(fallback(clip.intersection(area, bitumen)), 0x63605b, finish.road);
+    draw(fallback(clip.intersection(area, bitumen)), 0xffffff, finish.path);
     draw(fallback(clip.difference(area, brick, pavers, bitumen)), 0xcabfb2, finish.concrete);
   }
 
@@ -193,5 +194,5 @@ export function planPaving({
 
     return depth;
   });
-  return { pavedAreas, ramps, strips, depths };
+  return { pavedAreas, ramps, strips, depths, trails: paths };
 }

@@ -47,7 +47,7 @@ const entrances: Portal[] = [
 const entranceBarriers = entrances.map(portalBarrier);
 export const profile: Neighborhood = {
   name: "Back Bay",
-  start: { x: -168.2, z: -103, yaw: 0.018, pitch: 0.09 },
+  start: { x: -168.2, z: -101.4, yaw: 0.018, pitch: 0.09 },
   bounds: [-1308, -1240, 654, 594],
   extent: [-1600, -1400, 740, 740],
   stationNames: ["Copley", "Arlington", "Hynes Convention Center"],

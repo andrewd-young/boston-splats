@@ -57,6 +57,7 @@ export function tiles(
   material: T.Material,
   foliage: T.Material,
   glazing: T.Material,
+  carGlass: T.Material,
   light: Daylight,
   lamps: Awaited<ReturnType<typeof lampKit>>,
   seconds: T.IUniform,
@@ -102,6 +103,7 @@ export function tiles(
     return transition(m, far, range);
   }
   transition(glazing);
+  transition(carGlass);
   transition(foliage);
   const near = layer(false),
     far = layer(true),
@@ -262,7 +264,7 @@ export function tiles(
           scene.add(grove.group);
           active.add(grove);
         }
-        models.attach(t.posts, near, foliage);
+        models.attach(t.posts, near, foliage, carGlass);
       } else if (closest > detailRange.y + 21 && t.posts) {
         t.posts.traverse((o) => {
           if (o instanceof T.InstancedMesh) o.dispose();

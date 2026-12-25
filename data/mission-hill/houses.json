@@ -9,14 +9,6 @@
     "left": false
   },
   "B030558": { "floors": 3, "roof": "F", "finish": "10", "setback": 0.95, "left": true },
-  "B030579": {
-    "floors": 3,
-    "roof": "F",
-    "finish": "09",
-    "leftWall": [20.56, 0.0, 20.87, 1.75],
-    "setback": 0,
-    "left": false
-  },
   "B030580": {
     "floors": 3,
     "roof": "F",

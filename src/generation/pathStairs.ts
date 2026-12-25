@@ -7,7 +7,7 @@ export function pathStairs(
   a: Point,
   b: Point,
   radius: number,
-  mapped: boolean,
+  mapped: boolean | "divided",
   height = grade,
 ) {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -27,7 +27,8 @@ export function pathStairs(
   }
   return runs.flatMap(({ start, end, direction }) => {
     // Leave turning room where two paths meet at an acute angle.
-    const inset = Math.min(radius * 1.7, (end - start) * step * 0.22);
+    const divided = mapped === "divided";
+    const inset = divided ? 0.38 : Math.min(radius * 1.7, (end - start) * step * 0.22);
     const low = start * step + inset,
       high = end * step - inset;
     const origin = point(direction > 0 ? low : high),
@@ -78,7 +79,7 @@ export function pathStairs(
     const lower = approach(0, 1),
       upper = approach(span, -1);
     const run = upper.join - lower.join;
-    const count = Math.max(1, Math.round(run / 6));
+    const count = divided ? 2 : Math.max(1, Math.round(run / 6));
     const flights: {
       first: number;
       last: number;
@@ -112,6 +113,7 @@ export function pathStairs(
       const u = (x - origin[0]) * ux + (z - origin[1]) * uz;
       const d = (x - origin[0]) * uz - (z - origin[1]) * ux;
       if (u < -1e-7 || u > span + 1e-7 || Math.abs(d) > width) return;
+      if (divided && u >= lower.join && u <= upper.join && Math.abs(d) < 0.06) return null;
       if (Math.abs(d) > clear) return null;
       if (u <= lower.join) return lower.surface(u, d) - height(x, z);
       if (u >= upper.join) return upper.surface(u, d) - height(x, z);
@@ -121,7 +123,7 @@ export function pathStairs(
           return f.bottom + k * f.rise - height(x, z);
         }
     }
-    return [{ id, origin, target, at, width, span, ring, flights, lower, upper, support }];
+    return [{ id, divided, origin, target, at, width, span, ring, flights, lower, upper, support }];
   });
 }
 export type PathStair = ReturnType<typeof pathStairs>[number];

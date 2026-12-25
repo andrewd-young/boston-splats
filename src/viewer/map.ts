@@ -38,7 +38,7 @@ export function streetMap(
               color: transit.color,
               underground: false,
               points: [transit.a, transit.b],
-              stops: [[name, transit.stop]],
+              stops: transit.stop ? [[name, transit.stop]] : [],
             },
           ]
         : [],

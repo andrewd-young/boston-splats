@@ -5,22 +5,21 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from math import ceil, sin
+import numpy as np
 from shapely import set_precision, prepare, LineString, Point, Polygon, box, get_parts, union_all, line_merge, STRtree
 from shapely.geometry.polygon import orient
+from map_inputs import output, rules, scale, lon0, lat0, axis_x, axis_z, local, osm_geometry
 
 
-output = Path('data')
-rules = json.loads((output / 'back-bay.json').read_text())
-scale = rules['scale']
-lon0, lat0 = rules['origin']
-axis_x, axis_z = rules['axis']
 extent = box(-1336, -1336, 696, 696)
 
 
-def local(lon, lat):
-    east = (float(lon) - lon0) * 82390
-    north = (float(lat) - lat0) * 111100
-    return (scale * (axis_x * east - axis_z * north), scale * (axis_z * east + axis_x * north))
+def centerline(item):
+    # SAM lines can sit beside the surveyed carriageway. Offsets move them to
+    # the midpoint of the City curb lines without changing junction topology.
+    dx, dz = rules.get('streetOffsets', {}).get(item['properties']['st_name'], (0, 0))
+    return LineString([(x + dx, z + dz) for x, z in
+                       (local(*p[:2]) for p in item['geometry']['coordinates'])])
 
 
 def emit(file, kind, coords, *attrs):
@@ -79,25 +78,6 @@ def path_surface(line, tags, widths):
             return Polygon(list(edge(shape.exterior)),
                            [list(edge(hole)) for hole in shape.interiors]).buffer(0).simplify(.026)
     return line.buffer(radius, quad_segs=3)
-
-
-def osm_geometry(files):
-    nodes, ways, relations = {}, {}, {}
-    for path in files:
-        for obj in ET.parse(path).getroot():
-            key = obj.get('id')
-            if obj.tag == 'node':
-                nodes[key] = local(obj.get('lon'), obj.get('lat'))
-                continue
-            tags = {t.get('k'): t.get('v') for t in obj.findall('tag')}
-            if obj.tag == 'way':
-                ways[key] = ([n.get('ref') for n in obj.findall('nd')], tags)
-            elif obj.tag == 'relation' and tags.get('type') == 'multipolygon':
-                relations[key] = ([(m.get('ref'), m.get('role')) for m in obj.findall('member')
-                                   if m.get('type') == 'way'], tags)
-    lines = {k: LineString([nodes[n] for n in refs]) for k, (refs, _) in ways.items()
-             if len(refs) > 1 and all(n in nodes for n in refs)}
-    return ways, lines, relations
 
 
 def multipolygon(lines, parts):
@@ -306,17 +286,17 @@ def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, squ
             u,v = (b[0]-a[0])/edge.length, (b[1]-a[1])/edge.length
             if key in square_ids:
                 continue
-            # Probe just outside the wall. Split wherever a neighbour starts
+            # Probe just outside the wall. Split wherever a neighbor starts
             # or ends so a partial overlap cannot erase an exposed return.
             probe = LineString([(x+v*.025, z-u*.025) for x,z in (a,b)])
             cuts = {0., edge.length}
-            neighbours = []
+            neighbors = []
             if passage:
                 for section in get_parts(edge.intersection(opening)):
                     if section.length > .01:
                         l,r = sorted(edge.project(Point(c)) for c in (section.coords[0],section.coords[-1]))
                         cuts.update((l,r))
-                        neighbours.append((l,r,clearance))
+                        neighbors.append((l,r,clearance))
             for j in tree.query(probe, predicate='intersects'):
                 if footprints[j] is shape:
                     continue
@@ -325,10 +305,10 @@ def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, squ
                         continue
                     l,r = sorted(probe.project(Point(c)) for c in (part.coords[0],part.coords[-1]))
                     cuts.update((l,r))
-                    neighbours.append((l,r,records[j][1]))
+                    neighbors.append((l,r,records[j][1]))
             spans = []
             for left,right in zip(sorted(cuts),sorted(cuts)[1:]):
-                base = max((y for l,r,y in neighbours if l < (left+right)/2 < r),default=0)
+                base = max((y for l,r,y in neighbors if l < (left+right)/2 < r),default=0)
                 if spans and spans[-1][2] == base:
                     spans[-1] = (spans[-1][0], right, base)
                 else:
@@ -339,7 +319,8 @@ def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, squ
                 n = ceil((right-left)/12)
                 for i in range(n):
                     start,end,mid = [edge.interpolate(left+(right-left)*t/n) for t in (i,i+1,i+.5)]
-                    face = LineString([mid,(mid.x+v*18,mid.y-u*18)]).intersects(roads)
+                    reach = buildings.get('deepFrontage', {}).get(key, 18)
+                    face = LineString([mid,(mid.x+v*reach,mid.y-u*reach)]).intersects(roads)
                     if key in buildings.get('pedestrian', ()) and i == n//2:
                         face = True
                     style = 'stone' if key in buildings['stone'] else 'brick'
@@ -363,8 +344,29 @@ def write_buildings(plan, lots, terrain, footprints, records, roads, alleys, squ
 # lower carriageway outside the covered area, independent of its name.
 decks = [d for g in rules['gradeSeparations'] for d in g['decks']]
 deck_edges = {d['segments'][0]: d['lanes'][2:4] for d in decks}
-replaced = {key for deck in decks for key in deck['segments']}
+# Huntington follows its surveyed curbs instead of a buffered centerline.
+avenue = json.loads((output/'huntington.json').read_text())
+replaced = {key for deck in decks for key in deck['segments']} | set(avenue['replace'])
 covered = {key: box(*g['cover']) for g in rules['gradeSeparations'] for key in g['lower']}
+
+
+def street_area(line, part, key, width):
+    # Fit the right-hand edge to surveyed curbs where the avenue lists them.
+    edge = avenue['outer'].get(str(key))
+    if not edge:
+        return part.buffer(width, quad_segs=3)
+    along, reach = zip(*edge)
+    stops = sorted({0, part.length, *(u-line.project(Point(part.coords[0])) for u in along)})
+    stops = [u for u in stops if 0 <= u <= part.length]
+    curb = []
+    for u in stops:
+        a, b = part.interpolate(max(0, u-.5)), part.interpolate(min(part.length, u+.5))
+        p, n = part.interpolate(u), a.distance(b)
+        d = float(np.interp(line.project(p), along, reach))
+        curb.append((p.x+(b.y-a.y)/n*d, p.y-(b.x-a.x)/n*d))
+    right = Polygon([*part.coords, *reversed(curb)]).buffer(0)
+    return union_all([part.buffer(width, single_sided=True, quad_segs=3), right,
+                      part.buffer(min(width, *reach), quad_segs=3)])
 
 
 highways = json.loads((output/'back-bay/highways.json').read_text())
@@ -411,7 +413,7 @@ def city():
         if not item['geometry']:
             continue
         name = item['properties']['st_name']
-        line = LineString([local(*p[:2]) for p in item['geometry']['coordinates']])
+        line = centerline(item)
         if not district.intersects(line) or line.length < .1:
             continue
         for part in get_parts(line.intersection(district)):
@@ -422,11 +424,11 @@ def city():
             if key in replaced or separate(attrs):
                 continue
             if key in covered:
-                streets.append(part.buffer(widths.get(name, 5.6), quad_segs=3).difference(covered[key]))
+                streets.append(street_area(line, part, key, widths.get(name, 5.6)).difference(covered[key]))
                 continue
             alley = attrs['cfcc'] in parking['serviceClasses']
             width = parking['serviceHalfWidth'] if alley else widths.get(name, 5.6 if name else 3.2)
-            streets.append(part.buffer(width, quad_segs=3))
+            streets.append(street_area(line, part, key, width))
             # Roof outlines include eaves and elevated structures. Keep a
             # margin for trim at street level, including in service alleys.
             if (alley or attrs['cfcc'] in rules['surfaceClasses']) and not (

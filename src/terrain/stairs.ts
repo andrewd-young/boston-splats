@@ -23,6 +23,16 @@ export function drawStair(batch: Batch, stair: PathStair, gate?: number) {
     finishY: number,
     approach?: PathStair["lower"],
   ) {
+    if (stair.divided && !approach) {
+      rail(l, r, start + 0.94, finishY + 0.94, 0);
+      const posts = Math.ceil((r - l) / 1.8);
+      for (let i = 0; i <= posts; i++) {
+        if (i === 0 && l > lower.join) continue;
+        const u = l + ((r - l) * i) / posts,
+          h = start + ((finishY - start) * i) / posts;
+        box(u - 0.03, u + 0.03, h - 0.13, h + 0.94, -0.03, 0.03, iron, finish.metal);
+      }
+    }
     for (const side of [-1, 1]) {
       const d = side * (width - 0.08);
       const y = approach?.surface(l, d) ?? start,

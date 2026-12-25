@@ -4,6 +4,8 @@ Build an explorable, photorealistic Boston that holds up at walking height. Keep
 
 ## Start with the place
 
+Do not use a headless browser for maps or Street View. It does not work reliably. Open maps and Street View in the in-app side browser with visible: true so the user can see them.
+
 Read the relevant README section, data/SOURCES.md and the code that produces the affected view. For a visual change, find a real reference for the location or a close Boston equivalent. Identify what makes it recognizable. Look at proportions, ground contact, materials, light, wear and the spacing of ordinary objects. Pick a view that exposes the problem.
 
 Trace the live path from map input through generation, tile ownership and GPU submission to the displayed frame. Follow the current checkout when older notes disagree. For a regression, inspect the last useful revision before replacing working ideas.
@@ -47,7 +49,7 @@ Keep generation, per-object allocation and unused passes out of the frame loop. 
 
 ## Review before committing
 
-Before each code commit, use `code-simplifier` and `js-perf-notes` together once. Keep the review in this session and reuse its findings through fixes and checks. Otherwise use these skills only when requested.
+Before each code commit, use `code-simplifier` and `js-perf-notes` together once. Keep the review in this session and reuse its findings through fixes and checks. Otherwise use these skills only when requested. If your harness does not discover them automatically, read both `~/.agents/skills/code-simplifier/SKILL.md` and `~/.agents/skills/js-perf-notes/SKILL.md` and resolve their references relative to each skill directory.
 
 Review the files going into the commit, including older code around the affected paths. Look for existing helpers, repeated work and avoidable allocations. Measure performance changes on representative inputs. Keep fixes related to the task and flag significant unrelated issues briefly. Skip generated files and broad repository sweeps.
 

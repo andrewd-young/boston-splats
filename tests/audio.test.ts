@@ -86,6 +86,7 @@ test("foot contacts use clipped ramps, paving, lawn, path and road", () => {
       ramps: [[0, finish.gravel, square(3)]],
       strips: [],
       depths: [],
+      trails: [],
     },
     (x) => x > 6 && x < 7,
   );

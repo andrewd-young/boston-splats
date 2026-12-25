@@ -6,7 +6,7 @@ import sys
 from shapely import LineString, Point, box, prepare
 from infill import road_surface
 from campus import coverage, surface_tracks
-from district import emit, local, output, rules, osm_geometry
+from district import avenue, centerline, emit, local, output, rules, osm_geometry
 
 
 def junctions(features, boundary):
@@ -17,13 +17,17 @@ def junctions(features, boundary):
         if not item['geometry'] or not name or attrs['cfcc'] not in rules['parking']['classes'] + ['A25']:
             continue
         coords = [local(*p[:2]) for p in item['geometry']['coordinates']]
-        for path,level in [(coords,attrs['f_zlev']), (coords[::-1],attrs['t_zlev'])]:
-            if level or not boundary.contains(Point(path[0])):
+        center = list(centerline(item).coords)
+        surveyed = attrs['segment_id'] in avenue['replace']
+        width = 4.6 if surveyed else rules['streetHalfWidths'].get(name,5.6)
+        for node,path,level in [(coords[0],center,attrs['f_zlev']), (coords[-1],center[::-1],attrs['t_zlev'])]:
+            if level or not boundary.contains(Point(node)):
                 continue
-            key = tuple(round(v,1) for v in path[0])
-            nodes[key].append((name, LineString(path), rules['streetHalfWidths'].get(name,5.6)))
+            # Streets meet at the source node, before any curb offset.
+            key = tuple(round(v,1) for v in node)
+            nodes[key].append((name, LineString(path), width, surveyed))
     for key,arms in sorted(nodes.items()):
-        if len(arms)>=3 and len({name for name,_,_ in arms})>=2:
+        if len(arms)>=3 and len({arm[0] for arm in arms})>=2:
             yield arms
 
 
@@ -31,10 +35,16 @@ def crossings(features, roads, boundary):
     prepare(roads)
     used = []
     for arms in junctions(features,boundary):
-        for name,line,w in arms:
+        for name,line,w,surveyed in arms:
+            if surveyed:
+                continue  # Its own crossings come with the track reservation.
             # Step past the flare until both ends meet a curb. A divided
             # carriageway or skew junction may need a larger setback.
-            start = max(width for other,_,width in arms if name!=other)+2.5
+            # Measure from the crossing street's own centerline.
+            tip = line.interpolate(1)
+            x,z = line.coords[0]
+            start = max(width+(path.coords[0][0]-x)*(tip.x-x)+(path.coords[0][1]-z)*(tip.y-z)
+                        for other,path,width,_ in arms if name!=other)+2.5
             for step in range(10):
                 u = start+step
                 if u>line.length/2:

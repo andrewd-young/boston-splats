@@ -5,12 +5,13 @@
   "streetBounds": [-606, -1260, 680, 604],
   "treeNeighborhood": "Back Bay",
   "clearZones": [[-283.5, -1110, -275, 518]],
+  "streetOffsets": { "Commonwealth": [-1.09, 0] },
   "streetHalfWidths": {
     "Boylston": 8,
     "Beacon": 7.4,
     "Marlborough": 5.0,
     "Newbury": 5.4,
-    "Commonwealth": 6.4,
+    "Commonwealth": 5.3,
     "Massachusetts": 10,
     "Huntington": 10,
     "James J Storrow Memorial": 7.2,
@@ -92,6 +93,7 @@
   "parkPlan": "ground.txt",
   "buildings": {
     "custom": ["B014369"],
+    "deepFrontage": { "B018625": 20.2 },
     "stone": ["B014353", "B014366"],
     "glassAbove": 68,
     "shopBandsX": [

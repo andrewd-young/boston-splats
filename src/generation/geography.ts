@@ -46,6 +46,8 @@ export type Site = {
   species?: Species;
   trunkRadius?: number;
   mapped?: boolean;
+  // Source position, when a mapped site had to move to clear ground.
+  surveyed?: Point;
   treeRun?: number;
   stripWidth?: number;
   crownSpace?: number[];

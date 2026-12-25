@@ -25,7 +25,9 @@ const report = {
       kind,
       {
         candidates: fixtures.filter((r) => r[3] === kind).length,
-        placed: map.sites.filter((s) => s.mapped && s.kind === kind).length,
+        placed: map.sites.filter(
+          (s) => s.mapped && (s.kind === kind || (kind === "globe" && s.kind === "lamp")),
+        ).length,
       },
     ]),
   ),

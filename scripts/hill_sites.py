@@ -58,44 +58,56 @@ def backyards(file, houses, parcels, yards):
     boundaries, bins = [], []
     litter, dirt, trees = [], [], []
     prepare(yards)
-    # Foundation beds fit the actual leftover strip, even where the whole
-    # front setback is concrete. Leave the middle of wider side yards open.
+    # Loose groups with unplanted gaps. Share clearance across adjacent lots.
     occupied={}
-    for key,house in houses:
-        a,b,c,d = list(house.exterior.coords)[:4]
-        for j,(base,end) in enumerate([(b,c),(d,a)]):
-            rng=Random('foundation:'+key+str(j))
-            length=Point(base).distance(Point(end))
-            u,v=(end[0]-base[0])/length,(end[1]-base[1])/length
+    def bed(base,end,rng,parcel=None,side=1):
+        length=Point(base).distance(Point(end))
+        u,v=(end[0]-base[0])/length,(end[1]-base[1])/length
+        front=parcel is not None
+        limit=length if front else min(length,8)
+        along=rng.uniform(.4,1.7)
+        while along<limit:
             kind=rng.choice(['shrub','shrub','yew','hedge'])
-            for i in range(9):
-                along=(i*.76-.54) if j==0 else length-(i*.76-.54)
-                q=Point(base[0]+u*along+v*1.04,base[1]+v*along-u*1.04)
-                if not yards.contains(q.buffer(.33)) or rng.random()<.17: continue
+            depth=rng.uniform(.9,1.8)
+            for _ in range(rng.randint(1,4)):
+                if along>=limit: break
+                offset=side*(depth+rng.uniform(-.31,.31))
+                q=Point(base[0]+u*along+v*offset,base[1]+v*along-u*offset)
+                along+=rng.uniform(.73,1.34)
+                if front and not parcel.contains(q): continue
+                if not yards.contains(q.buffer(.43)): continue
                 cell=int(q.x//2),int(q.y//2)
-                if any(q.distance(other)<.68 for m in range(-1,2) for n in range(-1,2)
+                if any(q.distance(other)<.75 for m in range(-1,2) for n in range(-1,2)
                        for other in occupied.get((cell[0]+m,cell[1]+n),[])): continue
                 occupied.setdefault(cell,[]).append(q)
-                size=rng.uniform(.72,1.04) if kind=='yew' else rng.uniform(.92,1.49)
-                site(file,kind,q.coords[0],atan2(v,u),size)
+                form=kind if rng.random()<.75 else 'shrub'
+                size=rng.uniform(.64,1.08) if form=='yew' else rng.uniform(.78,1.55)
+                angle=atan2(v,u) if form=='hedge' else rng.uniform(0,2*pi)
+                site(file,form,q.coords[0],angle,size)
+                dirt.append(q.buffer(.55+.38*size,quad_segs=2))
+            along+=rng.uniform(1.1,3.2)
+
+    for key,house in houses:
+        a,b,c,d = list(house.exterior.coords)[:4]
+        for j,(base,end) in enumerate([(b,c),(a,d)]):
+            # Traverse both walls from the street with the normal facing out.
+            rng=Random('foundation:'+key+str(j))
+            wall=LineString([base,end])
+            dirt.append(wall.buffer(rng.uniform(1.2,2.15),cap_style='flat'))
+            if rng.random()<.57:
+                bed(base,end,rng,side=1 if j==0 else -1)
         quality,scores = match(house,parcels)
         if quality!='matched': continue
         parcel = parcels.geometries[scores[0][1]]
         if parcel.area>1100: continue
         a,b,c,d = list(house.exterior.coords)[:4]
         front = LineString([a,b])
-        boundaries.append(parcel.boundary.difference(front.buffer(4)))
-        # A clipped row of low shrubs follows the front wall, stopping at
-        # the walkway. Keep the door, drive and unplanted narrow yards clear.
+        boundary=parcel.boundary.difference(front.buffer(4))
+        boundaries.append(boundary)
+        litter.append(boundary.buffer(.78,quad_segs=2))
         rng=Random('hedge:'+key)
-        if rng.random()<.88:
-            u,v=(b[0]-a[0])/front.length,(b[1]-a[1])/front.length
-            depth=rng.uniform(1.1,2.1)
-            kind=rng.choice(['shrub','shrub','yew','hedge'])
-            for i in range(1,int(front.length/.78)):
-                q=Point(a[0]+u*i*.78+v*depth,a[1]+v*i*.78-u*depth)
-                if parcel.contains(q) and yards.contains(q.buffer(.46)):
-                    site(file,kind,q.coords[0],atan2(v,u),rng.uniform(1.22,1.68) if kind!='yew' else rng.uniform(.8,1.08))
+        if rng.random()<.61:
+            bed(a,b,rng,parcel)
         rear = LineString([c,d])
         x,z = rear.interpolate(.24,normalized=True).coords[0]
         u,v = (d[0]-c[0])/rear.length,(d[1]-c[1])/rear.length

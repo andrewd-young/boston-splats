@@ -1,8 +1,9 @@
 import { newbury } from "./back-bay/newbury.ts";
 import { coffee } from "./coffee.ts";
 import { streetRoute } from "./mission-hill/huntington.ts";
+import { hillShops } from "./mission-hill/shops.ts";
 import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
-import clip from "polygon-clipping";
+import clip from "../generation/clip.ts";
 import { surfaceTest } from "../generation/geography.ts";
 import type { Neighborhood } from "../generation/neighborhood.ts";
 import { routes } from "./transit.ts";
@@ -32,6 +33,7 @@ const coverage = clip.union(
 const coffeePanel = fenway.panels!.length + hill.panels!.length;
 const { shops, labels, directories } = coffee(coffeePanel);
 const street = newbury(coffeePanel + 2);
+const brigham = hillShops(coffeePanel + 2 + street.panels.length);
 export const profile: Neighborhood = {
   name: "Boston Unbuilt",
   homes,
@@ -72,6 +74,7 @@ export const profile: Neighborhood = {
     ],
     ["S H I L L M A N   H A L L", "#24262a", "#fff7e7", "bold 21px Arial"],
     ...street.panels,
+    ...brigham.panels,
   ],
   destinations: [...labels, ...street.labels],
   shopTenants: [...shops, ...street.shops],
@@ -80,6 +83,7 @@ export const profile: Neighborhood = {
     addresses: [
       ...fenway.shopSigns!.addresses,
       { at: [24.6, -964.5], panel: coffeePanel, design: { form: "cafe" } },
+      ...brigham.addresses,
     ],
   },
   crosswalks: [...(bay.crosswalks ?? []), ...fenway.crosswalks],

@@ -9,7 +9,7 @@ void main(){
   for(int y=0;y<6;y++)for(int x=0;x<8;x++){
     vec2 uv=(vec2(x,y)+.5)/vec2(8.,6.);
     vec3 ray=(inverseProjection*vec4(uv*2.-1.,1.,1.)).xyz;
-    vec3 radiance=textureLod(surroundings,mat3(cameraWorld)*ray,4.).rgb;
+    vec3 radiance=textureLod(surroundings,mat3(cameraWorld)*ray,5.).rgb;
     float luminance=dot(radiance,vec3(.2126,.7152,.0722));
     sum+=clamp(log2(max(luminance,.004)),-8.,2.);
   }

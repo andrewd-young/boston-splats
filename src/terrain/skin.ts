@@ -7,7 +7,7 @@ export const patchSize = 8;
 export const samples = 128;
 
 // One independently seeded grid per size. Rejecting a stone never advances
-// the random sequence for a neighbour or the next level.
+// the random sequence for a neighbor or the next level.
 function hash(x: number, z: number, salt: number) {
   let n = Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ Math.imul(salt, 83492791);
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d);

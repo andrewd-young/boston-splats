@@ -22,9 +22,9 @@ def parcels(rows):
     return STRtree(shapes), list(groups.values())
 
 
-def footprints():
+def footprints(layers=('lots', 'back-bay/air-rights', 'fenway/lots', 'fenway/fens-lots')):
     parts = defaultdict(list)
-    for name in ['lots', 'back-bay/air-rights', 'fenway/lots', 'fenway/fens-lots']:
+    for name in layers:
         for line in Path('data', name + '.txt').read_text().splitlines():
             if not line.strip():
                 continue

@@ -11,10 +11,10 @@ import { labs } from "./labs.ts";
 import type { Point } from "../../generation/geography.ts";
 import { institutional } from "../../buildings/institutional.ts";
 import { westland } from "./westland.ts";
-import { green, portal } from "../transit.ts";
+import { portal } from "../transit.ts";
 import { boulevard, underpass } from "../../streets/corridor.ts";
 import { campusWings, quad } from "./quad.ts";
-import { lightRail } from "../../streets/lightRail.ts";
+import { reservation } from "../huntington.ts";
 import type { LocalProfile } from "../../generation/neighborhood.ts";
 
 import { sciencePlaza } from "./plaza.ts";
@@ -44,7 +44,10 @@ export const campusWalk: Point[] = [
   [555, -1780],
   [615, -1835],
   [858, -1835],
-  [1065, -1650],
+  // Meet Mission Hill along the Southwest Corridor and Tremont Street.
+  [985, -1765],
+  [1200, -1735],
+  [1285, -1803],
   [1240, -1590],
   [1182, -1320],
   [1050, -866],
@@ -82,7 +85,7 @@ const village = new Set([
 
 const academic = institutional({
   // Narrow stacked lights at the campus crossing by Forsyth.
-  verticalBays: ["Fa4480b3933", "F3ddbcb7643"],
+  verticalBays: ["Fa4480b3933", "F60fdbad1c3"],
   brick: 0xe5decb,
   trim: 0xd1cbbf,
   sash: 0x425052,
@@ -272,35 +275,7 @@ export const profile = {
       dividedEdge: 21,
       crossings: [[32, 55]],
     }),
-    lightRail({
-      canopy: 0x993e32,
-      verge: [4.53, 7.15],
-      dividedEdge: 19.5,
-      busBike: { width: 3.35 },
-      banner: 13,
-      id: "huntington-e",
-      name: "Northeastern University",
-      start: portal,
-      color: green,
-      end: [704, -1830],
-      incline: 141,
-      crossings: [
-        [151, 169],
-        [298, 335],
-        [467, 519],
-      ],
-      // OSM pedestrian ways 1285054060, 1285054059 and 1285054058.
-      // The central opening at Forsyth carries vehicles between two walks.
-      walks: [
-        [160.4, 0.34],
-        [302.5, -0.2],
-        [331.3, -0.11],
-        // Forsyth Way to Parker Street, OSM 1285054056.
-        [508, -1],
-      ],
-      platform: [169, 297],
-      panel: 7,
-    }),
+    ...reservation("campus", { "Northeastern University": 7 }, { banner: 13, incline: 141 }),
   ],
   sections: [
     {

@@ -17,6 +17,12 @@ export function floorCount(w: Wall, style: FrontageStyle) {
   return Math.max(1, Math.round(h / style.floorHeight));
 }
 
+// Storeys a slope uncovers below the main floor. The first needs enough height
+// for its window sills to clear the ground.
+export function exposedStoreys(drop: number, storey: number, first: number) {
+  return Math.max(0, Math.floor((drop - first) / storey) + 1);
+}
+
 // The same bay divisions drive the facade, its entry clearance and walking.
 export function baysFor(w: Wall, style: FrontageStyle, length: number) {
   const target =
@@ -205,7 +211,7 @@ export function forecourts(
         [center + gap, length - 0.18],
       ].sort(([a, b], [c, d]) => d - c - (b - a));
       // Rotate a single two-top on narrow returns. Try the full fence line
-      // first, then pull it away from a tree or the neighbouring steps.
+      // first, then pull it away from a tree or the neighboring steps.
       const roomy =
         preferred === "brasserie"
           ? "brasserie"

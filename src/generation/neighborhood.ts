@@ -105,7 +105,7 @@ export type Landmark = {
     furnish: (onRoad: LocationTest, place: (site: Site) => boolean) => void;
     lanes: (batch: Batch, onRoad: LocationTest, roadLevel: (x: number) => number) => void;
   };
-  transit?: { color: string; a: Point; b: Point; stop: Point; cut: Polygon; median: Polygon };
+  transit?: { color: string; a: Point; b: Point; stop?: Point; cut: Polygon; median: Polygon };
   // Height above grade, null blocks passage, undefined leaves ground unchanged.
   rooftopField?: Point[];
   overhead?: LocationTest;

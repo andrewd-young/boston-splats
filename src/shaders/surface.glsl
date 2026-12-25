@@ -22,15 +22,6 @@ uniform float night,seconds;
 uniform vec3 skyLow,skyHigh;
 float pool=0.;
 uniform vec2 shadeOrigin;
-uniform vec3 captureOrigin,previousOrigin;
-uniform samplerCube streetView,previousView;
-uniform float reflectionBlend;
-vec3 streetReflection(vec3 ray,float lod,float parallax){
-  vec3 current=textureLod(streetView,probeDirection(ray,(vWorld-captureOrigin)*parallax),lod).rgb;
-  if(reflectionBlend>=1.)return current;
-  vec3 previous=textureLod(previousView,probeDirection(ray,(vWorld-previousOrigin)*parallax),lod).rgb;
-  return mix(previous,current,reflectionBlend);
-}
 uniform sampler2D skyField;
 uniform vec3 skyBounds;
 uniform vec3 streetSun,streetBeam;
@@ -499,8 +490,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    vec3 paving=base*cement*vec3(1.91,2.26,2.84)*(.91+.86*variation-.53*seam+.14*age+.15*patchiness);
    return contact*mix(paving,vec3(.09,.073,.037),verge*(.26+.38*seam));
  }
- // The flat footprint under the raised path exposes soil at worn margins.
- if(kind==7. && course.x<0. && distance(cameraPosition,world)<54.)kind=15.;
+ // The flat footprint stays asphalt at hard joins. The raised mesh carries soft shoulders.
  if(kind==7.){
    vec3 gravel=layerFinish(tar,p/1.52,1.65,.98);
    float grit=noiseAt(p*97.)-.5;

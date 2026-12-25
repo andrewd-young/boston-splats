@@ -2,6 +2,9 @@ import { baysFor } from "./forecourt.ts";
 import type { FrontageStyle } from "./neighborhood.ts";
 import { seed, indexSite, tileKey, tileSize, type Site, type Wall } from "./geography.ts";
 
+// Inferred street furniture gives way to a surveyed stop, dock or entrance.
+const yields = new Set(["car", "globe", "lamp", "rack", "bin", "bench", "planter"]);
+
 // Local +Z faces the street. Store half extents with each assembly so
 // placement, contact shadows and the walker agree even across tile edges.
 export function amenities(
@@ -9,7 +12,8 @@ export function amenities(
   walls: Wall[],
   rows: string[][],
   defaults: FrontageStyle,
-  clear: (x: number, z: number) => boolean,
+  // Surveyed fixtures may stand on a mapped plaza or walk with room to pass.
+  clear: (x: number, z: number, crowded?: boolean) => boolean,
   road: (x: number, z: number) => boolean,
 ) {
   const cells = new Map<string, Site[]>();
@@ -33,10 +37,14 @@ export function amenities(
     h: number,
     walk: number,
     variant = 0,
+    surveyed = false,
+    crowded = false,
   ) {
     const c = Math.cos(angle),
       d = Math.sin(angle);
     const site: Site = { kind, x, z, angle, radius: 0, footprint: [w, h], variant };
+    if (surveyed) site.mapped = true;
+    const displaced = new Set<Site>();
     for (const i of [-tileSize, 0, tileSize])
       for (const j of [-tileSize, 0, tileSize]) {
         for (const other of cells.get(tileKey(x + i, z + j)) ?? []) {
@@ -49,13 +57,17 @@ export function amenities(
           const margin = other.footprint
             ? Math.hypot(...other.footprint) + 0.25
             : other.kind === "tree"
-              ? 1
+              ? crowded
+                ? 0.6
+                : 1
               : other.kind === "car"
                 ? 1.15
                 : other.kind === "border"
                   ? other.radius
                   : 0.58;
-          if (inside(site, other.x, other.z, margin)) return false;
+          if (!inside(site, other.x, other.z, margin)) continue;
+          if (!crowded || other.mapped || !yields.has(other.kind)) return false;
+          displaced.add(other);
         }
       }
     const n = Math.ceil(w * 3),
@@ -64,8 +76,12 @@ export function amenities(
       for (let j = 0; j <= m; j++) {
         const u = w * ((2 * i) / n - 1),
           v = -h + Math.min(0, walk) + ((2 * h + Math.abs(walk)) * j) / m;
-        if (!clear(x + c * u + d * v, z + d * u - c * v)) return false;
+        if (!clear(x + c * u + d * v, z + d * u - c * v, crowded)) return false;
       }
+    if (displaced.size) {
+      for (const list of [sites, ...cells.values()])
+        for (let i = list.length - 1; i >= 0; i--) if (displaced.has(list[i])) list.splice(i, 1);
+    }
     sites.push(site);
     indexSite(cells, site);
     return true;
@@ -84,13 +100,18 @@ export function amenities(
           : kind === "shelter"
             ? [2, 0.78]
             : [0.24, 0.21];
+    // Look for open pavement first. On a crowded walk, stand closer to trees,
+    // move inferred furniture, and let a dock sit behind the tree row.
     search: for (let i = 0; i <= 32; i++)
-      for (const offset of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2]) {
-        const shift = Math.ceil(i / 2) * (i % 2 ? 1 : -1);
-        const x = +a + c * shift + d * offset,
-          z = +b + d * shift - c * offset;
-        if (!road(x + d * (h + 1.4), z - c * (h + 1.4))) continue;
-        if (fit(kind, x, z, angle, w, h, -1.5, +id)) break search;
+      for (const crowded of [false, true]) {
+        const reach = h + (crowded && kind === "cycle" ? 2.4 : 1.4);
+        for (const offset of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2]) {
+          const shift = Math.ceil(i / 2) * (i % 2 ? 1 : -1);
+          const x = +a + c * shift + d * offset,
+            z = +b + d * shift - c * offset;
+          if (!road(x + d * reach, z - c * reach)) continue;
+          if (fit(kind, x, z, angle, w, h, crowded ? -1.2 : -1.5, +id, true, crowded)) break search;
+        }
       }
   }
   for (const { kind, x, z, angle = 0 } of sites) {

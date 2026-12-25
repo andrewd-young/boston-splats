@@ -144,7 +144,7 @@ export function commercial(
       box(x, x + 0.21, 0, head, -0.52, 0.34, pier, marquee ? finish.redBrick : finish.litStone);
     if (id !== undefined) {
       const bottom = marquee ? head + 1.03 : head + 0.09;
-      const high = marquee ? Math.min(cap - 0.35, bottom + 1.54) : cap - 0.14;
+      const high = Math.min(cap - (marquee ? 0.35 : 0.14), bottom + (marquee ? 1.54 : 1.15));
       const half = Math.min(
         width * 0.44,
         marquee ? 2.65 : cafe || w.shop?.format === "counter" ? (high - bottom) * 3.2 : 5.5,

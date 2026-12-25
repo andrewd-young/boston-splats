@@ -1,3 +1,4 @@
+import { pathField } from "../src/terrain/path.ts";
 import { pathStairs } from "../src/generation/pathStairs.ts";
 import { housePlan } from "../src/buildings/decker.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
@@ -224,4 +225,35 @@ test("gable follows the upper wall and each projecting bay has a separate roof",
         porch,
       );
   }
+});
+
+test("the same trail can meet concrete and grass along one edge", () => {
+  const field = pathField(
+    [
+      [
+        [
+          [2, 2],
+          [12, 2],
+          [12, 6],
+          [2, 6],
+          [2, 2],
+        ],
+      ],
+    ],
+    (x, z) => x > 7 && z < 2,
+  );
+  let soil = false,
+    hard = false;
+  field.triangles(0, 0, (...points) => {
+    for (const p of points) {
+      if (p.z !== 2) continue;
+      if (p.x > 8 && p.x < 11) soil ||= p.soft;
+      if (p.x > 3 && p.x < 6) {
+        assert.ok(!p.soft);
+        assert.ok(Math.abs(p.d) < 1e-9);
+        hard = true;
+      }
+    }
+  });
+  assert.ok(soil && hard);
 });

@@ -8,13 +8,15 @@ import json
 from math import atan2, ceil
 from pathlib import Path
 import sys
+import xml.etree.ElementTree as ET
 import numpy as np
 from shapely import set_precision, Polygon, LineString, Point, STRtree, get_parts, union_all
 from identity import parcels, match, evidence
+from details import business_points
 from shapely.ops import substring
 from shapely.geometry.polygon import orient
 from shapely.affinity import affine_transform
-from district import local, emit, streetscape, write_buildings, osm_geometry, path_surface
+from district import avenue, local, emit, streetscape, write_buildings, osm_geometry, path_surface
 from infill import outlines
 from elevation import terrain
 
@@ -25,7 +27,7 @@ infill = area.intersection(Polygon([(600,-1840),(850,-1840),(1000,-1780),
                                     (1300,-1820),(1850,-1840),(1850,-3500),(600,-3500)]))
 source = Path(sys.argv[1])
 cache = Path('target')
-tracks = LineString(json.loads((out/'rail.json').read_text()))
+tracks = LineString([s['start'] for s in avenue['sections']]+[avenue['sections'][-1]['end']])
 
 
 def grade(courts):
@@ -62,11 +64,6 @@ def assessment(index,groups):
 
 def network(file,lanes,crossings):
     routes, streets, paths = [], [], []
-    # One continuous reservation replaces the closely spaced paired SAM
-    # segments. Keep the through road clear of parking and median islands.
-    pads = tracks.buffer(14.5, cap_style='flat')
-    streets.append(pads)
-    emit(file,'road',list(pads.exterior.coords)[:-1])
     # Close the seam between the reservation and split carriageways.
     throat=LineString([tracks.coords[-1],(825,-2795)]).buffer(4,cap_style='square')
     streets.append(throat)
@@ -77,7 +74,8 @@ def network(file,lanes,crossings):
         line = LineString([local(*p[:2]) for p in f['geometry']['coordinates']])
         if not area.intersects(line): continue
         name = t['st_name']
-        if name=='Huntington' and line.centroid.y > -2778: continue
+        # SAM carries Wait Street uphill over the public staircase.
+        if t['segment_id'] in avenue['replace'] or t['segment_id']==27178: continue
         width = {'Tremont':7,'Parker':5.8,'Huntington':7.6,'Saint Alphonsus':5.2}.get(name,4.25)
         if t['cfcc']=='A35': width=6.1
         if t['cfcc'] in ('A73','A74','A60'): width=2.7
@@ -95,11 +93,49 @@ def network(file,lanes,crossings):
                 paths.append(substring(part,27,part.length).buffer(1.65))
                 part=substring(part,0,27)
                 width=3.25
-            road = part.buffer(width,quad_segs=4)
+            # Stop the asphalt short of the bottom landing.
+            if t['segment_id']==17371:
+                part=substring(part,0,part.length-1.6)
+                road=part.buffer(width,cap_style='flat')
+            else:
+                road = part.buffer(width,quad_segs=4)
             routes.append((t['segment_id'],len(streets),part,width,False,0))
             streets.append(road)
             emit(file,'road',list(road.exterior.coords)[:-1])
     return routes,streets,union_all(paths)
+
+
+def curbside(file,roads):
+    """Place mapped bike docks and bus stops at the nearest curb, facing it."""
+    reach=area.union(tracks.buffer(45))
+    seen,pads=set(),[]
+    for path in (source/'nu-boston.osm',cache/'hill-north.osm',cache/'hill.osm'):
+        for node in ET.parse(path).getroot().iter('node'):
+            tags={t.get('k'):t.get('v') for t in node.findall('tag')}
+            kind=('cycle' if tags.get('amenity')=='bicycle_rental' else
+                  'bus' if tags.get('highway')=='bus_stop' else None)
+            if not kind or node.get('id') in seen: continue
+            seen.add(node.get('id'))
+            p=Point(local(node.get('lon'),node.get('lat')))
+            if not reach.contains(p): continue
+            if kind=='bus' and tags.get('shelter')=='yes': kind='shelter'
+            q=roads.boundary.interpolate(roads.boundary.project(p))
+            gap=p.distance(q)
+            if not .01<gap<14: continue
+            # Local +Z faces the street from either side of the curb line.
+            side=-1 if roads.contains(p) else 1
+            u,v=side*(q.x-p.x)/gap,side*(q.y-p.y)/gap
+            # Docks stand behind the street trees.
+            back={'cycle':2.6,'shelter':1.7,'bus':.75}[kind]
+            # Variant 1 leaves the route panel blank. The lettered one is Route 1.
+            emit(file,'amenity',[],kind,round(q.x-u*back,2),round(q.y-v*back,2),
+                 round(atan2(u,-v),4),0 if kind=='cycle' else 1)
+            # Pave behind the dock or shelter so people can pass it.
+            half={'cycle':5.2,'shelter':4.5,'bus':0}[kind]
+            if half:
+                pads.append(Polygon([(q.x-u*d-v*w,q.y-v*d+u*w) for w,d in
+                                     [(-half,0),(half,0),(half,5),(-half,5)]]))
+    return union_all(pads)
 
 
 def side_walls(roof,a,b,width,depth):
@@ -152,6 +188,7 @@ def buildings(roads,identities,existing,lookup,fronts,skyline):
         for poly,level,oid in sections[1:]:
             if poly.area>=95 and poly.intersection(main).area<.1*poly.area:
                 parts.append((f'{key}-{oid}',poly,level))
+    tenants = STRtree([Point(x,z) for x,z,_ in business_points([cache/'hill-north.osm',cache/'hill.osm']).values()])
     clearance = union_all([roads.buffer(1.55),tracks.buffer(16.85),existing.buffer(.08)])
     for key,roof,h in parts:
         shape = max(get_parts(roof.simplify(.52).difference(clearance)),key=lambda p:p.area,default=None)
@@ -181,7 +218,8 @@ def buildings(roads,identities,existing,lookup,fronts,skyline):
             yield key,rect,h,dict(floors=3,roof=pitch or 'F',finish=finish)
             continue
         wood = finish in ('M','F','W','09','C','A','10','P') or (not finish and kind in ('DK','TF','CV'))
-        if (wood and key[1:].isdigit() and 5.2<width<16 and 8<depth<33 and 5<h<17 and shape.area>.64*rect.area
+        # A mapped ground-floor tenant needs a storefront instead of a porch.
+        if (wood and not len(tenants.query(shape,predicate='contains')) and key[1:].isdigit() and 5.2<width<16 and 8<depth<33 and 5<h<17 and shape.area>.64*rect.area
                 and rect.distance(roads)>1.35 and rect.distance(tracks)>16.65):
             floors = 3 if kind=='DK' or use=='R3' else min(3,max(2,round((h-1)/3.1)))
             # Condo unit floors do not describe the building. A half floor
@@ -236,6 +274,7 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
     ways,lines,_ = osm_geometry([cache/'hill.osm',cache/'hill-north.osm'])
     parks,woods,play,paths = [],[],[],[]
     axes=[]
+    public_steps={}
     # The upper loop and east entrance have a broad, step-free asphalt walk.
     summit={'354670424','354670425','354670426','1115313736','1115313737','1115313738'}
     gate=LineString([(1164.06,-2687.6),(1157.78,-2693.32)]).buffer(2.72,cap_style='flat')
@@ -246,11 +285,13 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
         tags = ways[key][1]
         if not limits.intersects(line) or tags.get('tunnel') or tags.get('bridge'): continue
         highway=tags.get('highway')
-        if key=='8641589': continue  # Fitted to the Judge street end above.
+        # Judge Street and the wider Brigham plaza stair have fitted geometry.
+        if key in ('8641589','972938481'): continue
         if highway=='service':
             services.append((key,line,tags.get('service')))
         elif highway in ('path','footway','steps','cycleway') and tags.get('footway') not in ('sidewalk','crossing'):
             widths={'path':.78,'footway':1.1,'cycleway':1.65,'steps':1.42 if key=='469231857' else 1.2}
+            if key=='835332907': widths['steps']=1.96
             if key in summit: widths['path']=1.32
             path=path_surface(line,tags,widths)
             paths.append(path)
@@ -259,6 +300,8 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
                     and tags.get('access') not in ('private','no')):
                 radius=min(widths[highway],path.area/(2*line.length))
                 axes.append((key,line,highway=='steps',radius))
+                if highway=='steps' and line.length>=4 and not line.intersects(buildings):
+                    public_steps[key]=path
         elif line.is_ring:
             poly=Polygon(line).buffer(0)
             if tags.get('leisure')=='park': parks.append(poly)
@@ -299,26 +342,36 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
     open_ground=yards.difference(planting).difference(walks)
     polygons(file,'lawn',open_ground.difference(union_all([p for _,s,p in fields if s=='basketball'])))
     polygons(file,'path',walks)
+    # The inset between a stair flight and the end of its mapped way is
+    # a concrete landing. Avoid extending asphalt over that short strip.
+    landings=union_all(list(public_steps.values()))
+    polygons(file,'walkConcrete',walks.intersection(landings).simplify(.04))
     polygons(file,'walkBlocks',gate.intersection(walks))
     # Preserve walk direction before the pavement union loses its centerlines.
     # Stop at junctions so rails never span an intersecting footway.
     nodes=Counter(node for key,_,_,_ in axes for node in ways[key][0])
+    # Public flights can join two sidewalks outside a park. Keep concrete
+    # approaches free of the rounded asphalt caps used for park trails.
     for key,line,mapped,radius in axes:
+        surface=walks
+        if key in public_steps:
+            surface=public_steps[key].intersection(infill).difference(roads)
         start=0
         for i,node in enumerate(ways[key][0]):
             if i==0 or (nodes[node]<2 and i+1<len(line.coords)): continue
             run=LineString(line.coords[start:i+1])
             start=i
-            for part in get_parts(run.intersection(walks)):
+            for part in get_parts(run.intersection(surface)):
                 if part.length<2 or key in summit: continue
                 pts=list(part.simplify(.32).coords)
                 for a,b in zip(pts,pts[1:]):
                     if Point(a).distance(Point(b))>=2:
-                        emit(file,'pathAxis',[a,b],key,int(mapped),round(radius,2))
+                        emit(file,'pathAxis',[a,b],key,'divided' if key=='835332907' else int(mapped),round(radius,2))
     polygons(file,'park',public.intersection(yards))
     polygons(file,'grass',planting.difference(walks))
     residential=open_ground.difference(public).difference(entries.buffer(.4))
     soil,litter=backyards(file,houses,parcels,residential)
+    soil=soil.union(landings.buffer(2.4,quad_segs=2))
     polygons(file,'yardSoil',soil.intersection(residential).simplify(.18))
     # Fill the wooded southern slope below the ballfields and the mapped
     # woodland polygons. Keep the sports terraces and trail margins open.
@@ -353,9 +406,29 @@ def parkland(file,yards,roads,buildings,entries,houses,parcels):
     return hard,access,courts
 def compile_map(streets,blocks,lots,lanes,crossings,identities):
     routes,pads,paths = network(streets,lanes,crossings)
+    # Refuges where the mapped crossings pause at Brigham Circle (OSM ways
+    # 1115313727 and 1303297957), and the plaza corner where the Tremont and
+    # Calumet crossings land. Their outlines are inferred from those ends.
+    raised=[LineString([(839.9,-2760.6),(838.7,-2756)]).buffer(1.8,cap_style='flat'),
+            LineString([(803,-2785.7),(802.5,-2783.6)]).buffer(1.6,cap_style='flat'),
+            Polygon([(849.9,-2773.9),(852.2,-2780.8),(858.5,-2783),(860,-2776),(856,-2768)])]
+    for shape in raised: emit(streets,'cutroad',list(shape.exterior.coords)[:-1])
+    raised=union_all(raised)
     # Clip against both sides of the seam, including the earlier curb returns.
     adjoining = [p for p in outlines('fenway/streets.txt',1,{'road'}) if area.intersects(p)]
-    roads = union_all(pads + adjoining)
+    roads = union_all(pads + adjoining).difference(raised)
+    # Carriageways, turn lanes and the track bed overlap at odd angles. Pave the
+    # wedges left between them, which are too narrow for a curbed island.
+    paved = union_all([roads,raised,tracks.buffer(4.5,cap_style='flat')])
+    for part in get_parts(paved):
+        for ring in part.interiors:
+            hole = Polygon(ring)
+            if hole.area<60 and hole.buffer(-1.3).is_empty:
+                wedge = hole.buffer(.05,join_style='mitre').difference(raised)
+                for piece in get_parts(wedge):
+                    if piece.area>.05: emit(streets,'road',list(piece.exterior.coords)[:-1])
+                roads = union_all([roads,wedge])
+    stops=curbside(crossings,roads)
     entries,drives = [],[]
     shapes,records,homes = [],[],{}
     fronts=json.loads((out/"fronts.json").read_text())
@@ -397,7 +470,7 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
     index = STRtree([*shapes,existing])
     built=union_all([*shapes,existing])
     # Paved forecourt inside the Tremont/Calumet fork and Judge parking court.
-    plaza=Polygon([(853,-2785),(872,-2796),(895,-2765),(879,-2739),(862,-2749)])
+    plaza=Polygon([(853,-2785),(872,-2796),(895,-2765),(879,-2739),(862,-2749)]).union(raised.intersection(box(848,-2790,870,-2760)).buffer(2.4))
     apron=Polygon([(1354,-2776),(1377,-2795),(1386,-2785),(1363,-2766)])
     paving=plaza.union(apron).difference(built).difference(roads)
     emit(streets,'pathAxis',[(880,-2764),(907,-2776.4)],'brigham',1,2.72)
@@ -411,14 +484,16 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
                   (1383,-2805,4.5),(1388,-2808,3.5),(1394,-2802,3.4)]:
         if Point(x,z).distance(built)>1 and Point(x,z).distance(paths)>1:
             emit(blocks,'tree',[(x,z)],r)
-    for i in range(13):
-        x,z=1367+i*1.8,-2790-i*1.5
-        if Point(x,z).distance(built)>1.3:
-            site(streets,'shrub',(x,z),i*1.27,1.6+.22*(i%4))
-    for i in range(8):
-        site(streets,'hedge',(1385+i*1.05,-2794-i*.86),size=1.2)
+    rng=Random('judge:understory')
+    for x,z,spacing,kind in [(1367,-2790,2.34,'shrub'),(1385,-2794,1.36,'hedge')]:
+        along=0
+        while along<spacing*(13 if kind=='shrub' else 8):
+            q=Point(x+.77*along+rng.uniform(-.52,.52),z-.64*along+rng.uniform(-.52,.52))
+            along+=spacing*rng.uniform(.62,1.66)
+            if q.distance(built)>1.3 and q.distance(paths)>.65:
+                site(streets,kind,q.coords[0],rng.random()*6.28,rng.uniform(.94,1.94))
     entries=union_all(entries+drives+[paths,paving])
-    yards=infill.buffer(-4).difference(roads.buffer(2.6)).difference(built.buffer(.48)).difference(entries)
+    yards=infill.buffer(-4).difference(union_all([roads.buffer(2.6),built.buffer(.48),entries,stops]))
     houses=[(key,poly) for (key,_),poly in zip(records,shapes) if key in homes]
     hard,access,courts=parkland(streets,yards,roads,built,entries,houses,parcel_index)
     grade(courts)

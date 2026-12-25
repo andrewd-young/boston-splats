@@ -151,19 +151,29 @@ export class Model {
   }
 }
 
-type Design = (() => T.BufferGeometry) & { distant?: () => T.BufferGeometry };
+type Design = (() => T.BufferGeometry) & {
+  distant?: () => T.BufferGeometry;
+  glass?: () => T.BufferGeometry;
+};
 const library = new Map<Design, T.BufferGeometry>();
 function shared(design: Design) {
   if (!library.has(design)) library.set(design, design());
   return library.get(design)!;
 }
+// Raking sun crosses many depth texels per 27 mm step along a flat panel. Push
+// casters back in proportion to that slope so the filter clears their own skin.
+const casterDepth = new T.MeshDepthMaterial({
+  polygonOffset: true,
+  polygonOffsetFactor: 3,
+  polygonOffsetUnits: 1,
+});
 const variants = new WeakMap<T.InstancedMesh, [T.BufferGeometry, T.BufferGeometry]>();
 export function updateModel(mesh: T.InstancedMesh, distance: number) {
   const pair = variants.get(mesh);
   if (!pair) return;
   const [close, distant] = pair;
-  if (distance > 32) mesh.geometry = distant;
-  else if (distance < 28) mesh.geometry = close;
+  if (distance > 22) mesh.geometry = distant;
+  else if (distance < 18) mesh.geometry = close;
 }
 export class Instances {
   private placements = new Map<Design, { matrix: T.Matrix4; color: number }[]>();
@@ -178,7 +188,7 @@ export class Instances {
     if (!this.placements.has(design)) this.placements.set(design, []);
     this.placements.get(design)!.push({ matrix, color });
   }
-  attach(group: T.Object3D, material: T.Material, foliage = material) {
+  attach(group: T.Object3D, material: T.Material, foliage = material, glazing?: T.Material) {
     for (const [design, poses] of this.placements) {
       const geometry = shared(design);
       const mesh = new T.InstancedMesh(
@@ -195,7 +205,15 @@ export class Instances {
         caster.instanceMatrix = mesh.instanceMatrix;
         caster.layers.set(shadowLayer);
         caster.castShadow = true;
+        caster.customDepthMaterial = casterDepth;
         mesh.add(caster);
+      }
+      if (design.glass && glazing) {
+        // Blend one shared shell over the opaque body and its interior. It
+        // casts no shadow, so sunlight reaches the seats.
+        const shell = new T.InstancedMesh(shared(design.glass), glazing, poses.length);
+        shell.instanceMatrix = mesh.instanceMatrix;
+        mesh.add(shell);
       }
       poses.forEach(({ matrix, color }, i) => {
         mesh.setMatrixAt(i, matrix);

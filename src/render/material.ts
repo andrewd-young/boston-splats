@@ -4,7 +4,9 @@ import wind from "../shaders/wind.glsl?raw";
 import garden from "../shaders/garden.glsl?raw";
 import { responsivePlants } from "../vegetation/footsteps.ts";
 import * as terrain from "../terrain/grade.ts";
-import probeDirection from "../shaders/probe.glsl?raw";
+import probe from "../shaders/probe.glsl?raw";
+import vertexShader from "../shaders/meter.vert.glsl?raw";
+import fragmentShader from "../shaders/capture.glsl?raw";
 import { reflections } from "./reflections.ts";
 import { sunVisibility } from "./crown.ts";
 import penumbra from "../shaders/penumbra.glsl?raw";
@@ -65,55 +67,57 @@ export function streetscape(
   const shade = contact(map);
   maps.skyField = { value: shade.sky };
   maps.skyBounds = { value: shade.bounds };
-  const reflection = reflections();
+  const reflection = reflections({ vertexShader, fragmentShader });
   let lastSky = -Infinity;
   const { streetView } = reflection.uniforms;
-  // A single front pane reflects continuously across objects at different depths.
-  const glazing = new T.MeshBasicMaterial({
-    envMap: reflection.probe.renderTarget.texture,
-    transparent: true,
-    depthWrite: false,
-    opacity: 0.28,
-  });
-  glazing.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, reflection.uniforms);
-    const vary = "centroid varying float incidence; centroid varying vec3 paneWorld;\n";
-    shader.vertexShader =
-      vary +
-      shader.vertexShader.replace(
-        "#include <envmap_vertex>",
-        `
+  // A single front pane reflects continuously across objects at different
+  // depths. Blend the reflection and the light absorbed by the glass together.
+  // Vertex colour carries transmission on tinted panes.
+  function pane(facing: number, gloss: number, tinted = false) {
+    const glass = new T.MeshBasicMaterial({
+      envMap: reflection.probe.renderTarget.texture,
+      transparent: true,
+      depthWrite: false,
+      vertexColors: tinted,
+    });
+    glass.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, reflection.uniforms, {
+        facing: { value: facing },
+        gloss: { value: gloss },
+      });
+      const vary = "centroid varying float incidence; centroid varying vec3 paneWorld;\n";
+      shader.vertexShader =
+        vary +
+        shader.vertexShader.replace(
+          "#include <envmap_vertex>",
+          `
       #include <envmap_vertex>
       paneWorld=worldPosition.xyz;
       vReflect*=length(worldPosition.xyz-cameraPosition);
       incidence=dot(worldPosition.xyz-cameraPosition,worldNormal);`,
-      );
-    shader.fragmentShader =
-      vary +
-      probeDirection +
-      "uniform vec3 captureOrigin,previousOrigin; uniform samplerCube previousView; uniform float reflectionBlend;\n" +
-      shader.fragmentShader
-        .replace(
+        );
+      shader.fragmentShader =
+        vary +
+        probe +
+        "uniform float facing,gloss;\n" +
+        shader.fragmentShader.replace(
           "#include <envmap_fragment>",
           `
+        float grazing=1.-clamp(abs(incidence)/max(length(vReflect),.001),0.,1.);
+        float mirror=facing+(1.-facing)*pow(grazing,4.);
+        float transmission=1.;
+        #ifdef USE_COLOR
+          transmission=diffuseColor.g;
+        #endif
         vec3 ray=normalize(vReflect);
-        vec3 dir=probeDirection(ray,(paneWorld-captureOrigin)*paneParallax);
-        vec3 reflected=textureCube(envMap,envMapRotation*dir,.6).rgb;
-        if(reflectionBlend<1.) {
-          vec3 oldDir=probeDirection(ray,(paneWorld-previousOrigin)*paneParallax);
-          reflected=mix(textureCube(previousView,envMapRotation*oldDir,.6).rgb,reflected,reflectionBlend);
-        }
-        outgoingLight*=reflected;
-      `,
-        )
-        .replace(
-          "#include <opaque_fragment>",
-          `
-      float grazing=1.-clamp(abs(incidence)/max(length(vReflect),.001),0.,1.);
-      diffuseColor.a+=.58*pow(grazing,3.);
-      #include <opaque_fragment>`,
+        diffuseColor.a=1.-transmission*(1.-mirror);
+        outgoingLight=streetReflection(paneWorld,ray,probeLod(ray,gloss))*mirror/diffuseColor.a;`,
         );
-  };
+    };
+    return glass;
+  }
+  const glazing = pane(0.2, 0.3),
+    carGlass = pane(0.085, 0.6, true);
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     side: T.DoubleSide,
@@ -168,7 +172,7 @@ export function streetscape(
       );
     shader.fragmentShader =
       vary +
-      probeDirection +
+      probe +
       shader.fragmentShader
         .replace(
           "#include <normalmap_pars_fragment>",
@@ -258,6 +262,7 @@ export function streetscape(
     material,
     seconds,
     glazing,
+    carGlass,
     surroundings: streetView,
     get capturing() {
       return reflection.pending;
@@ -273,17 +278,17 @@ export function streetscape(
       if (moved) shade.bake(camera.position.x, -camera.position.z);
       const capture =
         moved || reset || relight || (!reflection.pending && seconds.value - lastSky > 6);
-      glazing.visible = !(capture || reflection.pending);
+      glazing.visible = carGlass.visible = !(capture || reflection.pending);
       light.clouds.probe(true, capture);
       try {
         if (capture) {
           lastSky = seconds.value;
           reflection.capture(renderer, scene, camera.position, seconds.value, !reset);
         } else reflection.update(renderer, scene, seconds.value);
-        glazing.envMap = streetView.value;
+        glazing.envMap = carGlass.envMap = streetView.value;
       } finally {
         light.clouds.probe(false);
-        glazing.visible = true;
+        glazing.visible = carGlass.visible = true;
       }
     },
   };

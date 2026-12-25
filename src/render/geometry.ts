@@ -66,7 +66,7 @@ export const finish = {
   football: 51,
   tactile: 52,
   soccerSoftball: 53,
-  runningTrack: 54,
+  granulatedRubber: 54,
   gravel: 55,
   clapboard: 57,
   shakes: 58,

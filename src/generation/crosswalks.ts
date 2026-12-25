@@ -59,7 +59,7 @@ export function planCrosswalks(
     return spans.some((p) => {
       const u = x - p.x,
         v = z - p.z;
-      return Math.abs(u * p.dz - v * p.dx) < 4.2 && Math.abs(u * p.dx + v * p.dz) < p.half + 1;
+      return Math.abs(u * p.dz - v * p.dx) < 4.2 && Math.abs(u * p.dx + v * p.dz) < p.half + 3;
     });
   }
 

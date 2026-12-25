@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Generation viewer · Boston Unbuilt</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 0;
+        height: 100vh;
+        display: grid;
+        grid-template-columns: 250px 1fr 330px;
+        font: 13px/1.45 system-ui;
+        color: #1d2836;
+        background: #fff;
+      }
+      aside {
+        overflow: auto;
+        padding: 12px 14px;
+        border-inline: 1px solid #d5dce4;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 12px;
+        margin: 16px 0 4px;
+        display: flex;
+        justify-content: space-between;
+      }
+      label {
+        display: grid;
+        grid-template-columns: auto 12px 1fr auto;
+        gap: 6px;
+        align-items: center;
+        padding: 1px 0;
+      }
+      label input {
+        margin: 0;
+      }
+      i {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        box-shadow: inset 0 0 0 1px #0003;
+      }
+      small,
+      #status {
+        color: #566474;
+      }
+      label small {
+        font-variant-numeric: tabular-nums;
+      }
+      h2 button {
+        font: inherit;
+        font-weight: 400;
+        border: 0;
+        padding: 0;
+        color: #145fcd;
+        background: none;
+        cursor: pointer;
+      }
+      main {
+        position: relative;
+        min-width: 0;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+        touch-action: none;
+      }
+      #status {
+        position: absolute;
+        left: 10px;
+        bottom: 10px;
+        padding: 3px 8px;
+        border-radius: 5px;
+        background: #fffffff0;
+        pointer-events: none;
+      }
+      pre {
+        margin: 0;
+        font:
+          11.5px/1.45 ui-monospace,
+          monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <aside aria-label="Layers">
+      <h1>Generation viewer</h1>
+      <small>Drag to pan, scroll to zoom, click to inspect. The URL keeps your view.</small>
+      <div id="layers"></div>
+    </aside>
+    <main>
+      <canvas aria-label="Generated city plan"></canvas>
+      <div id="status" role="status">Running the generator…</div>
+    </main>
+    <aside aria-label="Inspector">
+      <div id="inspector">
+        <small>Click anything to see its generated record and what the ground does there.</small>
+      </div>
+    </aside>
+    <script type="module" src="./view.ts"></script>
+  </body>
+</html>

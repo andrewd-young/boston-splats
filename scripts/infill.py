@@ -10,7 +10,7 @@ from shapely.affinity import rotate
 from shapely.geometry.polygon import orient
 from frontage import fit_frontage
 from campus import extend_campus
-from district import separate, osm_geometry, emit, local, output, rules, write_buildings, streetscape
+from district import avenue, centerline, replaced, separate, osm_geometry, emit, local, output, rules, street_area, write_buildings, streetscape
 
 
 def outlines(name, skip, kinds=None):
@@ -148,12 +148,11 @@ def extend_streets(source, boundary, terrain, omit=()):
     for item in json.loads((source/'bb-sam.json').read_text())['features']:
         if not item['geometry']:
             continue
-        coords = item['geometry']['coordinates']
-        line = LineString([local(*p[:2]) for p in coords])
+        line = centerline(item)
         if not extra.intersects(line):
             continue
         attrs = item['properties']
-        if int(attrs['segment_id']) in omit or separate(attrs):
+        if int(attrs['segment_id']) in omit or attrs['segment_id'] in replaced or separate(attrs):
             continue
         name = attrs['st_name']
         alley = attrs['cfcc'] in parking['serviceClasses']
@@ -161,7 +160,7 @@ def extend_streets(source, boundary, terrain, omit=()):
         for part in get_parts(line.intersection(extra)):
             if part.geom_type != 'LineString' or part.length < .1:
                 continue
-            street = part.buffer(width, quad_segs=3).simplify(.18)
+            street = street_area(line, part, attrs['segment_id'], width).simplify(.18)
             streets.append(street)
             emit(terrain,'road',list(street.exterior.coords)[:-1])
             if alley:
@@ -171,6 +170,20 @@ def extend_streets(source, boundary, terrain, omit=()):
                 flow = {'FT':1,'TF':-1}.get(attrs['oneway'],0)
                 routes.append((f"fw{attrs['segment_id']}",len(streets)-1,part,width,False,flow))
     return streets, routes, alleys
+
+
+def building_line(source):
+    # Inferred lots keep the older, wider allowance along the avenue. The
+    # surveyed curbs would otherwise draw them forward over the sidewalk.
+    parts = []
+    for item in json.loads((source/'bb-sam.json').read_text())['features']:
+        if item['properties']['segment_id'] in avenue['replace'] or str(item['properties']['segment_id']) in avenue['outer']:
+            line = centerline(item)
+            core = box(*rules['streetBounds'])
+            for part in (line.intersection(core), line.difference(core)):
+                if part.length >= .1:
+                    parts.append(part.buffer(rules['streetHalfWidths']['Huntington'], quad_segs=3).simplify(.18))
+    return union_all(parts)
 
 
 def quadrangle(terrain, footprints, records, roads):
@@ -205,31 +218,6 @@ def quadrangle(terrain, footprints, records, roads):
     emit(terrain,'lawn',rect(153,167,22,25))
 
 
-def reserve_sidewalks(source, target, terrain):
-    # Work after both surveys have contributed roofs and road polygons.
-    # Cut back excess asphalt at existing walls, preserving the roof IDs.
-    config = json.loads((target/'frontage.json').read_text())
-    routes = {name: [] for name in config['sidewalks']}
-    for item in json.loads((source/config['streets']).read_text())['features']:
-        t = item['properties']
-        name = t['st_name']
-        if name in routes and item['geometry'] and not t['f_zlev'] and not t['t_zlev']:
-            routes[name].append(LineString([local(*p[:2]) for p in item['geometry']['coordinates']]))
-    # Include the full curb return at angled corners so no thin strips of
-    # asphalt survive between the sidewalk and a building.
-    terrain.flush()
-    roads = road_surface(['district.txt','fenway/streets.txt'])
-    for name,lines in routes.items():
-        width = config['sidewalks'][name]
-        strip = union_all(lines).buffer(rules['streetHalfWidths'][name]+width)
-        walls = union_all([p for path in ['lots.txt','fenway/lots.txt']
-                           for p in outlines(path,2) if p.distance(strip)<width])
-        cuts = roads.buffer(.08).intersection(strip).intersection(walls.buffer(width,quad_segs=3))
-        for part in get_parts(cuts):
-            if part.area>.2 and not part.interiors:
-                emit(terrain,'cutroad',list(part.simplify(.05).exterior.coords)[:-1])
-
-
 fenway_area = Polygon([(-56,-952),(-56,-1080),(-118,-1260),(157,-1260),(182,-1308),
                     (249,-1375),(365,-1443),(425,-1513),(460,-1555),
                     (782,-1555),(782,-1110),(680,-1020),
@@ -241,7 +229,12 @@ def fenway(source):
     area = fenway_area
     terrain = (target/'streets.txt').open('w')
     streets, routes, alleys = extend_streets(source, area.buffer(14), terrain)
-    roads = union_all(streets + [p for p in outlines('district.txt',1,{'road'}) if p.distance(area) < 12])
+    emit(terrain,'road',avenue['road'])
+    surface = union_all(streets + [Polygon(avenue['road'])]
+                        + [p for p in outlines('district.txt',1,{'road'}) if p.distance(area) < 12])
+    allowance = building_line(source)
+    roads = surface.union(allowance)
+    allowance = allowance.difference(surface)
     existing = union_all([p for p in outlines('lots.txt',2) if p.distance(area)<60])
     footprints, records = [], []
     campus = Polygon([(610,-1555),(782,-1555),(782,-1110),(580,-1080)])
@@ -305,6 +298,7 @@ def fenway(source):
         write_buildings(plan, walls, terrain, footprints, records, roads, alleys, set(),
                         dict(pedestrian=pedestrian,custom=[],stone=[],glassAbove=68,shopBandsX=[]))
         trunks=[]
+        roads = roads.difference(allowance)
         obstacles=STRtree(footprints+[existing,roads])
         with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:
             for row in csv.DictReader(file):
@@ -318,7 +312,6 @@ def fenway(source):
 
     streetscape(terrain,routes,streets,footprints,trunks,box(*rules['streetBounds']))
     extend_campus(source, survey, target, area, terrain, roads, footprints, extend_streets)
-    reserve_sidewalks(source, target, terrain)
     terrain.close()
 
 

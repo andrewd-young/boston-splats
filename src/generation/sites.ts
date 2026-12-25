@@ -7,6 +7,7 @@ import {
   contains,
   deck,
   random,
+  surfaceTest,
   type Site,
   type Span,
 } from "./geography.ts";
@@ -89,8 +90,13 @@ export function furnish(
   for (const [x, z, angle] of records("boat")) if (contains(water, x, z)) add("boat", x, z, angle);
 }
 
-// Reserve observed locations before park and curb infill. Never move a point
-// across a path to make it fit. A bench needs both a pad and a facing walk.
+// Usual gap between neighboring street lamps, on either side of a road.
+const lampSpacing = 16;
+const isLamp = (kind: string) => kind === "globe" || kind === "lamp";
+
+// Reserve observed locations before park and curb infill. Inferred sites give
+// way to them. A point just inside an approximate road or path edge moves to
+// the nearest clear ground and keeps its source position in `surveyed`.
 export function mappedFurniture(
   sites: Site[],
   records: string[][],
@@ -99,76 +105,126 @@ export function mappedFurniture(
   access: Check,
   onRoad: Check,
   onGrass: Check,
-  onPath: Check,
+  inferred: ReadonlySet<Site>,
   rules: string[][],
 ) {
   const edgesToFurnish = rules
     .filter(([k]) => k === "parkedge")
     .map(([, ...values]) => values.map(Number));
+  const onTrail = surfaceTest(paths);
+  const open = (x: number, z: number) => clear(x, z) && !onTrail(x, z);
   const cells = new Map<string, Site[]>();
   for (const site of sites) indexSite(cells, site);
-  function crowded(kind: string, x: number, z: number) {
+  function* around(x: number, z: number) {
     for (const u of [-tileSize, 0, tileSize])
-      for (const v of [-tileSize, 0, tileSize]) {
-        for (const s of cells.get(tileKey(x + u, z + v)) ?? []) {
-          const gap =
-            kind === "globe" && (s.kind === "globe" || s.kind === "lamp")
-              ? 13
-              : kind === s.kind
-                ? kind === "hydrant"
-                  ? 12
-                  : 4
-                : s.kind === "tree" || s.kind === "bench" || kind === "bench"
-                  ? 2.5
-                  : 1.7;
-          if ((x - s.x) ** 2 + (z - s.z) ** 2 < gap * gap) return true;
-        }
-      }
+      for (const v of [-tileSize, 0, tileSize])
+        for (const site of cells.get(tileKey(x + u, z + v)) ?? [])
+          yield { site, distance: Math.hypot(x - site.x, z - site.z) };
+  }
+  function crowded(kind: string, x: number, z: number) {
+    for (const { site: s, distance } of around(x, z)) {
+      if (inferred.has(s)) continue;
+      const same = kind === s.kind || (isLamp(kind) && isLamp(s.kind));
+      // An authored lamp may stand a little off the point it represents.
+      const gap = same
+        ? isLamp(kind) && !s.mapped
+          ? 4
+          : kind === "bench"
+            ? 2.5
+            : 1.5
+        : kind === "bench" || s.kind === "bench"
+          ? 1.4
+          : 0.9;
+      if (distance < gap) return true;
+    }
     return false;
   }
-  for (const [record, a, b, kind] of records) {
-    if (record !== "fixture") continue;
-    const x = +a,
-      z = +b;
-    if (onPath(x, z) || !clear(x, z) || crowded(kind, x, z)) continue;
-    const seat = kind === "bench";
-    if (seat && !onGrass(x, z)) continue;
-    if (
-      kind === "bin" &&
-      edgesToFurnish.some(
-        ([l, lo, r, hi, step, , gap = 2 * step]) =>
-          x >= l &&
-          x <= r &&
-          z >= lo &&
-          z <= hi &&
-          sites.some((s) => s.kind === "bin" && Math.hypot(s.x - x, s.z - z) < gap),
-      )
-    )
-      continue;
-    let angle: number | undefined;
-    for (const distance of seat ? [2] : [1, 2, 3.5]) {
+  // Prefer a seat facing a walk with its back to something else. A real bench
+  // only needs room for its pad and someone's legs.
+  const walks = [1.55, 2.25, 3.5, 5, 7];
+  function seatAngle(x: number, z: number) {
+    let best = -1,
+      angle: number | undefined;
+    for (let i = 0; i < 16; i++) {
+      const t = (i * Math.PI) / 8,
+        c = Math.cos(t),
+        s = Math.sin(t);
+      const at = (test: Check, across: number, ahead: number) =>
+        test(x + across * s + ahead * c, z + across * c - ahead * s);
+      if (![-1.17, 0, 1.17].every((u) => [-0.77, 0, 0.77].every((v) => at(open, u, v)))) continue;
+      if (!at(clear, 0, 1.4)) continue;
+      const reach = walks.findIndex((d) => at(access, 0, d));
+      const score =
+        (fitsEdge(x, z, t, onGrass, clear, access) ? 8 : 0) +
+        // Turn toward the closest walk, even across a strip of lawn.
+        (reach < 0 ? 0 : 2 * (walks.length - reach)) +
+        (at(access, 0, -1.4) ? 0 : 1) +
+        (at(clear, 0, 4) ? 1 : 0);
+      if (score > best) {
+        best = score;
+        angle = t;
+      }
+    }
+    return angle;
+  }
+  function postAngle(kind: string, x: number, z: number) {
+    for (const distance of [1, 2, 3.5, 6, 10])
       for (let i = 0; i < 16; i++) {
         const t = (i * Math.PI) / 8,
           u = x + distance * Math.cos(t),
           v = z - distance * Math.sin(t);
-        if (
-          seat
-            ? access(u, v) && fitsEdge(x, z, t, onGrass, clear, access)
-            : onRoad(u, v) || (kind !== "hydrant" && access(u, v))
-        ) {
-          angle = t;
-          break;
-        }
+        if (onRoad(u, v) || (kind !== "hydrant" && access(u, v))) return t;
       }
-      if (angle !== undefined) break;
+    return 0;
+  }
+  function fit(kind: string, x: number, z: number) {
+    if (!open(x, z) || crowded(kind, x, z)) return;
+    if (kind === "bench") return seatAngle(x, z);
+    const r = kind === "rack" ? 0.45 : 0.32;
+    if (!open(x + r, z) || !open(x - r, z) || !open(x, z + r) || !open(x, z - r)) return;
+    return postAngle(kind, x, z);
+  }
+  function settle(kind: string, x: number, z: number): Site | undefined {
+    const angle = fit(kind, x, z);
+    if (angle !== undefined) return { kind, x, z, angle, radius: 0, mapped: true };
+    // Only road, path and pad edges are approximate. Never pull a point out of
+    // a building or the water, or slide it past a neighbor.
+    if ((!onRoad(x, z) && !onTrail(x, z) && !clear(x, z)) || crowded(kind, x, z)) return;
+    for (let d = 0.15; d < 1.6; d += 0.15)
+      for (let i = 0; i < 24; i++) {
+        const t = (i * Math.PI) / 12,
+          u = x + d * Math.cos(t),
+          v = z + d * Math.sin(t),
+          turned = fit(kind, u, v);
+        if (turned !== undefined)
+          return { kind, x: u, z: v, angle: turned, radius: 0, mapped: true, surveyed: [x, z] };
+      }
+  }
+  const replaced = new Set<Site>();
+  for (const [record, a, b, kind] of records) {
+    if (record !== "fixture") continue;
+    const site = settle(kind, +a, +b);
+    if (!site) continue;
+    let nearest = Infinity;
+    for (const { site: s, distance } of around(site.x, site.z)) {
+      if (!inferred.has(s)) continue;
+      const lamps = isLamp(kind) && isLamp(s.kind);
+      const gap = lamps ? lampSpacing : kind === s.kind ? 4 : kind === "bench" ? 2.5 : 1.7;
+      if (distance >= gap) continue;
+      replaced.add(s);
+      // The survey has positions only. Keep the lamp style chosen for this street.
+      if (lamps && distance < nearest) {
+        nearest = distance;
+        site.kind = s.kind;
+      }
     }
-    if (angle === undefined) continue;
-    const r = kind === "rack" ? 0.8 : 0.32;
-    if (!seat && (!clear(x + r, z) || !clear(x - r, z) || !clear(x, z + r) || !clear(x, z - r)))
-      continue;
-    const site = { kind, x, z, angle, radius: 0, mapped: true };
     sites.push(site);
     indexSite(cells, site);
+  }
+  if (replaced.size) {
+    const kept = sites.filter((s) => !replaced.has(s));
+    sites.length = 0;
+    for (const site of kept) sites.push(site);
   }
 
   for (const [left, lo, right, hi, spacing, , binGap = spacing * 2] of edgesToFurnish)
@@ -199,7 +255,7 @@ export function mappedFurniture(
           continue;
         if (
           kind === "globe" &&
-          sites.some((s) => s.mapped && s.kind === "globe" && Math.hypot(s.x - x, s.z - z) < 13)
+          sites.some((s) => s.mapped && isLamp(s.kind) && Math.hypot(s.x - x, s.z - z) < 13)
         )
           continue;
         if (fitsEdge(x, z, angle, onGrass, clear, access))

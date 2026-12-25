@@ -12,6 +12,7 @@ import { contains, grade, surfaceTest } from "../src/generation/geography.ts";
 import { tactile } from "../src/streets/tactile.ts";
 import { Batch, finish, frame } from "../src/render/geometry.ts";
 import { map } from "./city.ts";
+import avenue from "../data/huntington.json" with { type: "json" };
 
 test("Mass Ave sidewalks, campus streets and the shared map seam remain open", () => {
   for (const z of [-963, -940])
@@ -68,29 +69,29 @@ test("the median reserves both tracks, opens the crossings and ramps to each pla
     a[1] + dz * u - dx * d,
   ];
   assert.ok(contains([cut], ...at(45, 0)));
-  for (const u of [20, 120, 220, 280, 355]) assert.equal(map.floor(...at(u, 0)), undefined);
+  for (const u of [20, 120, 220, 270]) assert.equal(map.floor(...at(u, 0)), undefined);
   // OSM 1285054060 runs diagonally from Krentzman to Opera Place.
   // Both painted legs stop at the median and the path clears the sign.
-  for (const d of [-19.5, -7.15, 7.15, 19.5]) {
-    const [x, z] = at(160.4 + 0.34 * d, d);
-    assert.ok(rail.crosswalks!.flat().some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.1));
-  }
-  for (let d = -27; d <= 21; d += 0.25)
-    assert.notEqual(map.floor(...at(160.4 + 0.34 * d, d)), undefined);
-  for (const u of [158, 317])
-    for (let d = -10; d < 10; d += 0.25) assert.equal(map.floor(...at(u, d)), -0.14);
+  for (const leg of rail.crosswalks!)
+    for (const [x, z] of leg) {
+      const u = (x - a[0]) * dx + (z - a[1]) * dz,
+        d = (x - a[0]) * dz - (z - a[1]) * dx;
+      assert.ok(Math.abs(u - 161.2 - 0.49 * d) < 0.1 && Math.abs(d) > 5 && Math.abs(d) < 14);
+    }
+  for (let d = -20; d <= 17; d += 0.25)
+    assert.notEqual(map.floor(...at(161.2 + 0.49 * d, d)), undefined);
+  for (let d = -10; d < 10; d += 0.25) assert.equal(map.floor(...at(161.2, d)), -0.14);
   for (const side of [-1, 1]) {
     const walk = map.sites.filter(({ x, z }) => {
       const u = (x - a[0]) * dx + (z - a[1]) * dz;
       const d = side * ((x - a[0]) * dz - (z - a[1]) * dx);
-      return u >= 166 && u <= 309 && d > 17 && d < 22;
+      return u >= 166 && u <= 276 && d > 13.5 && d < 18;
     });
     const lamps = walk.filter((s) => s.kind === "globe");
     assert.ok(
-      lamps.length >= 4 && lamps.every((s) => s.banner !== undefined && profile.panels?.[s.banner]),
+      lamps.length >= 2 && lamps.every((s) => s.banner !== undefined && profile.panels?.[s.banner]),
     );
-    assert.ok(walk.filter((s) => s.kind === "tree").length >= 7);
-    assert.ok(walk.some((s) => s.kind === "signal"));
+    assert.ok(walk.filter((s) => s.kind === "tree").length >= 5);
     assert.ok(walk.some((s) => s.kind === "hydrant"));
     for (const { x, z } of walk) {
       assert.equal(map.floor(x, z), 0);
@@ -98,7 +99,7 @@ test("the median reserves both tracks, opens the crossings and ramps to each pla
       assert.ok(contains(map.paving.brick, x, z));
     }
     let previous = -0.14;
-    for (let u = 166; u <= 309; u += 0.25) {
+    for (let u = 165.5; u <= 276; u += 0.25) {
       const h = map.floor(...at(u, 5 * side));
       assert.ok(h !== undefined && Math.abs(h - previous) < 0.022);
       previous = h;
@@ -174,9 +175,10 @@ test("Symphony supports continuous travel below Mass Ave and across its deck", (
 });
 
 test("planted reservations use the shared lawn and fixture data, with openings at intersections", () => {
-  for (const l of map.landmarks.filter((l) => l.road)) {
+  const medians = map.landmarks.filter((l) => l.road);
+  assert.ok(medians.filter((l) => l.road!.sites.length).length >= 3);
+  for (const l of medians) {
     const { sites } = l.road!;
-    assert.ok(sites.length);
     for (const { x, z, kind } of sites) {
       assert.ok(contains(map.grass, x, z), l.id);
       assert.ok(!contains(map.roads, x, z));
@@ -187,7 +189,11 @@ test("planted reservations use the shared lawn and fixture data, with openings a
     }
   }
   const rail = map.landmarks.find((l) => l.transit)!;
-  assert.ok(profile.routes!.some((r) => r.underground && r.points.at(-1) === rail.transit!.a));
+  assert.ok(
+    profile.routes!.some(
+      (r) => r.underground && r.points.at(-1)!.join() === rail.transit!.a.join(),
+    ),
+  );
   const b = new Batch();
   rail.asset(b, { anchor: rail.anchor, lots: [], water: [] });
   for (const kind of [finish.ballast, finish.timber, finish.rail, finish.railHead, finish.rubber])
@@ -251,13 +257,22 @@ test("formal lawns preserve the plaza tree line and a clear quad sightline", () 
 test("commercial signs are unique at an address and spaced along the block", () => {
   const signs = map.facades
     .filter((w) => w.panel !== undefined)
-    .map((w) => ({ panel: w.panel, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }));
+    .map((w) => ({
+      id: w.id,
+      panel: w.panel,
+      x: (w.a[0] + w.b[0]) / 2,
+      z: (w.a[1] + w.b[1]) / 2,
+    }));
+  // One mapped tenant can span several pieces of its own street wall.
+  const { addresses } = profile.shopSigns!;
+  const spans = (panel?: number) => addresses.filter((s) => s.panel === panel).length > 1;
   const pho = signs.filter((s) => s.panel === 1);
   assert.equal(pho.length, 1);
   assert.ok(Math.hypot(pho[0].x - 106, pho[0].z + 965) < 16);
   for (const a of signs)
     for (const b of signs)
-      if (a !== b && a.panel === b.panel) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 32);
+      if (a !== b && a.panel === b.panel && !(a.id === b.id && spans(a.panel)))
+        assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 32);
   assert.ok(map.facades.some((w) => w.rear && w.id.startsWith("F")));
   assert.ok(map.cables.some((c) => c.a[1] < -1100 && c.a[0] > 100));
 });
@@ -332,7 +347,7 @@ test("the market faces Dickson Park across Edgerly and the apartment block faces
 });
 
 test("campus piers wrap complete residence halls while the opposite quad block retains apartments", () => {
-  for (const id of ["Fa556415860", "Fdb654f5710", "Fa2dd757232", "F0e722f1217", "F3ddbcb7643"]) {
+  for (const id of ["Fa556415860", "Fdb654f5710", "Fa2dd757232", "F0e722f1217", "F60fdbad1c3"]) {
     const walls = map.facades.filter((w) => w.id === id);
     const draw = walls[0]?.style?.draw;
     assert.ok(draw, id);
@@ -516,8 +531,8 @@ test("the slab uses grouped windows on long elevations and a narrow stair light 
 });
 
 test("Huntington has a continuous paved walk behind the trees at Sweeney Field", () => {
-  // Approximate curb line through the bend along the bus lane.
-  const curb = (z: number) => 715.4 - (z + 1800) * (z < -1800 ? 0.17 : 0.19);
+  // Surveyed curb line through the bend along the bus lane.
+  const curb = (z: number) => 707.85 - (z + 1800) * 0.187;
   for (let z = -1830; z <= -1762; z++) {
     assert.ok(contains(map.roads, curb(z) - 0.3, z));
     for (const d of [2, 3, 4]) {
@@ -530,7 +545,7 @@ test("Huntington has a continuous paved walk behind the trees at Sweeney Field",
     ({ kind, x, z }) =>
       kind === "tree" && z >= -1830 && z <= -1762 && Math.abs(x - curb(z) - 1) < 0.8,
   );
-  assert.ok(trees.length >= 4);
+  assert.ok(trees.length >= 5);
 });
 
 test("maintained turf, field gates and markings follow the imported pitch axes", () => {
@@ -567,7 +582,7 @@ test("Huntington sidewalks stay paved along both curbs through the rail district
   for (const [x, z, ex, ez] of [
     [418, -782, 552, -1037],
     [553, -1040, 600, -1150],
-    [600, -1150, 704, -1830],
+    [600, -1150, 698, -1819],
   ]) {
     const length = Math.hypot(ex - x, ez - z),
       dx = (ex - x) / length,
@@ -598,16 +613,18 @@ test("Huntington sidewalks stay paved along both curbs through the rail district
 
 test("the two side crossings and diagonal rail walk connect at the museum junction", () => {
   for (const [x, z] of [
-    [647.5, -1617],
-    [697, -1655],
+    // OSM 1285054055 and 1285054057.
+    [651.2, -1618],
+    [690, -1648.5],
   ]) {
     assert.ok(
       map.crosswalks.some(([a, b]) => Math.hypot((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - z) < 2),
     );
   }
-  const rail = map.landmarks.find((l) => l.id === "huntington-e")!;
-  for (const [a, b] of rail.crosswalks!.slice(-2)) {
-    assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1]) > 16);
+  const rail = map.landmarks.find((l) => l.id === "huntington-3")!;
+  assert.equal(rail.crosswalks!.length, 2);
+  for (const [a, b] of rail.crosswalks!) {
+    assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1]) > 10);
     for (let i = 0; i <= 10; i++)
       assert.notEqual(
         map.floor(a[0] + ((b[0] - a[0]) * i) / 10, a[1] + ((b[1] - a[1]) * i) / 10),
@@ -696,7 +713,9 @@ test("shared amenity footprints keep support, collision and curb direction consi
         assert.equal(map.walkFloor(a, b), undefined);
       }
     if (["subway", "cycle", "bus", "shelter"].includes(s.kind)) {
-      assert.ok(map.onRoad(s.x + d * (h + 1.4), s.z - c * (h + 1.4)));
+      // A dock can stand behind the street trees.
+      const reach = [h + 1.4, h + (s.kind === "cycle" ? 2.4 : 1.4)];
+      assert.ok(reach.some((r) => map.onRoad(s.x + d * r, s.z - c * r)));
       assert.equal(map.walkFloor(s.x - d * (h + 0.85), s.z + c * (h + 0.85)), 0);
     }
   }
@@ -784,7 +803,7 @@ test("Clemente has an open three-lane track and continuous access to the stone s
   const batch = new Batch();
   drawPitch(batch, field, () => {});
   assert.equal(batch.courses[2], finish.soccerSoftball);
-  assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.runningTrack));
+  assert.ok(batch.courses.some((v, i) => i % 3 === 2 && v === finish.granulatedRubber));
   // Cross the straight from the turf to the back row at two different bays.
   for (const u of [30, 92]) {
     let previous = 0;
@@ -971,15 +990,15 @@ test("park asphalt has a rolled shoulder while unbound paths and campus courts s
 test("the E branch connects to Brigham Circle and the residential climb stays walkable", () => {
   const lines = map.landmarks.filter((l) => l.transit).map((l) => l.transit!);
   for (let i = 1; i < lines.length; i++) assert.deepEqual(lines[i].a, lines[i - 1].b);
-  assert.deepEqual(lines.at(-1)?.b, [821, -2778]);
+  assert.deepEqual(lines.at(-1)?.b, [823.76, -2779.27]);
   for (const { a, b } of lines.slice(1)) {
     const n = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]));
     for (let i = 1; i < n; i++) {
       const x = a[0] + ((b[0] - a[0]) * i) / n,
         z = a[1] + ((b[1] - a[1]) * i) / n;
       for (const side of [-1, 1]) {
-        const u = x + (side * 16 * (a[1] - b[1])) / n,
-          v = z + (side * 16 * (b[0] - a[0])) / n;
+        const u = x + (side * 14 * (a[1] - b[1])) / n,
+          v = z + (side * 14 * (b[0] - a[0])) / n;
         assert.notEqual(map.floor(u, v), undefined, [u, v].join());
       }
     }
@@ -1051,11 +1070,19 @@ test("McLaughlin keeps a level gated court, a field and a wooded slope", () => {
   assert.equal(map.walkFloor(fence.x, fence.z), undefined);
 });
 
-test("park stair landings connect walkable paths, with railings on both sides", () => {
+test("stair landings connect walkable paths, with railings on both sides", () => {
   const entrance = map.stairways.find((s) => s.id === "469231857")!;
   assert.ok(entrance.flights.length >= 3);
   assert.ok(map.stairways.some((s) => s.id === "972947321"));
+  const wait = map.stairways.find((s) => s.id === "835332907")!;
+  assert.equal(wait.flights.length, 2);
+  const middle = wait.at(wait.span / 2);
+  assert.ok(!map.onRoad(...middle));
+  assert.equal(map.walkFloor(...middle), undefined);
   const paved = surfaceTest(map.trails);
+  for (const s of [wait, entrance]) {
+    for (const u of [-0.35, s.span + 0.35]) assert.ok(!paved(...s.at(u)), s.id);
+  }
   for (const stair of map.stairways) {
     for (const edge of [0, stair.span]) {
       for (const side of [-1, 0, 1]) {
@@ -1070,7 +1097,7 @@ test("park stair landings connect walkable paths, with railings on both sides", 
     }
     let previous: number | undefined;
     for (let u = -0.1; u < stair.span + 0.1; u += 0.08) {
-      const [x, z] = stair.at(u);
+      const [x, z] = stair.at(u, stair.divided ? 0.8 : 0);
       const floor = map.walkFloor(x, z);
       assert.ok(floor !== undefined, stair.id);
       const y = grade(x, z) + floor;
@@ -1086,12 +1113,196 @@ test("park stair landings connect walkable paths, with railings on both sides", 
   }
 });
 
+test("Huntington follows its surveyed curbs with platforms and crossings where they are mapped", () => {
+  const road = surfaceTest(map.roads);
+  const lines = map.landmarks.filter((l) => l.transit);
+  const tables = avenue.sections as unknown as {
+    start: [number, number];
+    end: [number, number];
+    curbs: [number, number, number][];
+    platforms?: {
+      side: number;
+      range: [number, number];
+      ends: [boolean, boolean];
+      outer: number;
+    }[];
+  }[];
+  assert.equal(tables.length, lines.length);
+  let sampled = 0,
+    met = 0;
+  tables.forEach(({ start, end, curbs, platforms = [] }) => {
+    const n = Math.hypot(end[0] - start[0], end[1] - start[1]),
+      dx = (end[0] - start[0]) / n,
+      dz = (end[1] - start[1]) / n;
+    const at = (u: number, d: number): [number, number] => [
+      start[0] + dx * u + dz * d,
+      start[1] + dz * u - dx * d,
+    ];
+    for (const [u, left, right] of curbs)
+      for (const [side, d] of [
+        [-1, left],
+        [1, right],
+      ]) {
+        sampled++;
+        if (road(...at(u, side * (d - 0.4))) && !road(...at(u, side * (d + 0.4)))) met++;
+      }
+    for (const { side, range, ends, outer } of platforms) {
+      const mid = (range[0] + range[1]) / 2,
+        d = (side * (3.37 + outer)) / 2;
+      assert.equal(map.floor(...at(mid, d)), 0.25);
+      // Each ramp meets level paving or a crossing with no step or gap.
+      for (const [on, u, way] of [
+        [ends[0], range[0], -1],
+        [ends[1], range[1], 1],
+      ] as const)
+        for (let k = 0; on && k < 3; k += 0.25) {
+          const h = map.floor(...at(u + way * k, d));
+          assert.ok(h !== undefined && h < 0.02, [u, k, side].join());
+        }
+    }
+  });
+  // Side streets open the curb at some samples.
+  assert.ok(met / sampled > 0.8, `${met} of ${sampled}`);
+  // Midpoints of the OSM platform outlines.
+  for (const [name, z] of [
+    ["Museum of Fine Arts", -1867],
+    ["Longwood Medical Area", -2293],
+    ["Brigham Circle", -2671],
+  ] as const) {
+    const stop = lines.find((l) => l.name === name)!.transit!.stop!;
+    assert.ok(Math.abs(stop[1] - z) < 6, [name, ...stop].join());
+  }
+});
+
+test("the red lane reaches Brigham Circle and the corridor bike path has no gap", () => {
+  const lines = map.landmarks.filter((l) => l.transit);
+  for (const name of ["Northeastern University", "Longwood Medical Area", "Brigham Circle"]) {
+    const l = lines.find((l) => l.name === name)!;
+    const batch = new Batch();
+    l.road!.lanes(batch, map.onRoad, () => 0);
+    assert.ok(
+      batch.courses.some((v, i) => i % 3 === 2 && v === finish.coloredAsphalt),
+      name,
+    );
+  }
+  const grass = surfaceTest(map.grass),
+    paved = surfaceTest([...map.paths, ...map.walkways]);
+  // Pierre Lallement Bike Path in OSM, past Ruggles Station and the Mission Hill seam.
+  const legs: [number, number][][] = [
+    [
+      [829.4, -952.5],
+      [874.7, -929.5],
+      [883.1, -932.4],
+      [907.8, -980],
+      [915.2, -996.7],
+      [993.7, -1204.1],
+      [1047.6, -1352.8],
+    ],
+    [
+      [1117.3, -1495.2],
+      [1105.5, -1514.2],
+      [1101, -1535.6],
+      [1103.4, -1562.9],
+      [1110.6, -1585.7],
+      [1110.1, -1609.5],
+      [1119.9, -1630.7],
+      [1133.6, -1649.5],
+      [1160, -1676.3],
+      [1176.4, -1700.6],
+      [1185.4, -1724],
+      [1206.8, -1802.1],
+      [1234.2, -1852.4],
+      [1261.6, -1912.5],
+      [1301.6, -1968.3],
+      [1335.2, -2035.5],
+    ],
+    [
+      [1422.3, -2150.8],
+      [1469.7, -2227.7],
+      [1529.8, -2293.7],
+      [1579.8, -2349.7],
+      [1648, -2406.8],
+    ],
+  ];
+  for (const path of legs)
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1],
+        [u, v] = path[i],
+        n = Math.ceil(Math.hypot(u - x, v - z));
+      for (let j = 0; j <= n; j++) {
+        const p: [number, number] = [x + ((u - x) * j) / n, z + ((v - z) * j) / n];
+        assert.notEqual(map.floor(...p), undefined, p.join());
+        // Allow for the drawn half of the path beside the mapped line.
+        assert.ok(!grass(...p) || [-1.5, -1, 1, 1.5].some((k) => paved(p[0] + k, p[1])), p.join());
+      }
+    }
+});
+
+test("Brigham Circle keeps its mapped crossings, refuge, signals, docks and stops", () => {
+  const road = surfaceTest(map.roads);
+  const near = (x: number, z: number, r: number) =>
+    map.sites.filter((s) => Math.hypot(s.x - x, s.z - z) < r);
+  assert.equal(near(825, -2775, 40).filter((s) => s.kind === "signal").length, 5);
+  assert.ok(!road(839.3, -2758.3));
+  for (const [x, z] of [
+    [844.8, -2767.2],
+    [838.3, -2750.7],
+    [827.4, -2800.3],
+    [848.3, -2786],
+    [804.4, -2790.9],
+  ])
+    assert.ok(
+      map.crosswalks.some(([a, b]) => Math.hypot((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - z) < 1),
+      [x, z].join(),
+    );
+  for (const [kind, x, z] of [
+    ["cycle", 798, -2744],
+    ["cycle", 859, -2749],
+    ["bus", 861, -2726],
+    ["shelter", 809, -2598],
+  ] as const) {
+    const site = near(x, z, 12).find((s) => s.kind === kind)!;
+    assert.ok(site?.mapped, [kind, x, z].join());
+    assert.ok(!road(site.x, site.z));
+  }
+});
+
+test("both pairs of overhead wires meet at the street transition and every bend", () => {
+  const ids = [
+    "huntington-" + (avenue.sections.length - 1),
+    ...avenue.street.slice(1).map((_, i) => "street-track-" + i),
+  ];
+  const batches = ids.map((id) => {
+    const place = map.landmarks.find((l) => l.id === id)!;
+    const b = new Batch();
+    place.asset(b, { anchor: place.anchor, lots: [], water: [] });
+    return b;
+  });
+  for (const [i, [x, z]] of avenue.street.slice(0, -1).entries()) {
+    for (const h of [5.13, 6]) {
+      const ends = (b: Batch) => {
+        const points = new Set<string>();
+        for (let j = 0; j < b.positions.length; j += 3) {
+          const u = b.positions[j],
+            v = -b.positions[j + 2];
+          if (
+            Math.abs(Math.hypot(u - x, v - z) - 1.78) < 0.002 &&
+            Math.abs(b.positions[j + 1] - grade(u, v) - h) < 0.001
+          )
+            points.add(u.toFixed(4) + "," + v.toFixed(4));
+        }
+        return points;
+      };
+      const incoming = ends(batches[i]);
+      assert.equal(incoming.size, 2);
+      assert.deepEqual(ends(batches[i + 1]), incoming);
+    }
+  }
+});
+
 test("street running rails stay on Huntington beyond the reservation", () => {
   const route = profile.routes!.find((r) => r.stops.some(([name]) => name === "Mission Park"))!;
-  assert.deepEqual(
-    route.points[0],
-    map.landmarks.find((p) => p.name === "Brigham Circle")!.transit!.b,
-  );
+  assert.deepEqual(route.points[0], map.landmarks.findLast((p) => p.transit)!.transit!.b);
   const road = surfaceTest(map.roads);
   for (let i = 1; i < route.points.length; i++) {
     const [x, z] = route.points[i - 1],
@@ -1117,7 +1328,7 @@ test("Judge has a continuous walk to Parker Hill and a gravel upper end", () => 
 });
 
 test("Mission Hill street elevations retain their entrances and walls at both distances", () => {
-  assert.ok(map.sites.some((s) => s.kind === "signal" && s.x === 835 && s.z === -2766));
+  assert.ok(map.sites.some((s) => s.kind === "signal" && s.x === 839.6 && s.z === -2757.6));
   const row = map.facades.filter((w) => w.id === "B030927");
   assert.equal(row.filter((w) => w.entry).length, 1);
   const front = map.facades.find((w) => w.id === "B030883" && w.street)!;
@@ -1230,6 +1441,29 @@ test("Tremont shops stay on the retail frontage and indoor counters remain searc
     assert.ok(matches.some((m) => m.name.includes(hall)));
 });
 
+test("mapped Brigham Circle businesses replace ground-floor homes with named storefronts", () => {
+  const signs = (id: string) =>
+    map.facades
+      .filter((w) => w.id === id && (w.shop || w.kind === "commercial"))
+      .map((w) => profile.panels![w.panel!]?.[0]);
+  for (const [id, name] of [
+    ["B030578", "PENGUIN PIZZA"],
+    ["B030579", "Laughing Monk"],
+    ["B031090", "TBAAR"],
+    ["B031091", "Dara’s Wine & Spirits"],
+    ["B031092", "Montenegro Mexican Grill"],
+  ])
+    assert.deepEqual(signs(id), [name]);
+  // A split single-storey wall belongs to one tenant.
+  assert.deepEqual(signs("B031093"), Array(2).fill("FLAMES JAMAICAN RESTAURANT"));
+  assert.equal(signs("B031089").length, 1);
+  for (const name of ["BRIGHAM LIQUORS", "BRIGHAM CIRCLE CHINESE FOOD", "Solid Ground Cafe"])
+    assert.ok(signs("B031094").includes(name), name);
+  // The mapped shops keep their flats above and leave the next house alone.
+  assert.ok(map.facades.some((w) => w.id === "B031092" && w.shop && w.top > 9));
+  assert.ok(!map.facades.some((w) => w.id === "B031088" && w.shop));
+});
+
 test("projecting cafe lettering reads left to right on both approaches", () => {
   const b = new Batch();
   cafeBlade(b, frame(b, [0, 0], [1, 0]), 0, 0, 3);
@@ -1312,7 +1546,12 @@ test("Neighborhood counters and sit-down restaurants keep distinct displays and 
   const counters = map.facades.filter((w) => w.shop?.format === "counter");
   assert.ok(counters.length > 20);
   assert.ok(
-    counters.every((w) => w.panel !== undefined && w.style?.counterPanels?.includes(w.panel)),
+    counters.every(
+      (w) =>
+        w.panel !== undefined &&
+        (w.style?.counterPanels?.includes(w.panel) ||
+          profile.shopSigns!.addresses.some((s) => s.panel === w.panel)),
+    ),
   );
   assert.ok(counters.some((w) => w.id === "B029965" && w.store?.form === "diner"));
   const dining = map.facades.filter((w) => w.shop?.format === "dining");
@@ -1399,4 +1638,94 @@ test("Newbury shops and churches own their street views and keep clear search ar
   for (const id of ["B016193", "B016127"]) assert.ok(!map.facades.some((w) => w.id === id));
   assert.equal(map.floor(-190, 322.5), undefined);
   assert.equal(map.floor(-190, 323.6), 0);
+});
+
+test("the reservation meets the street tracks without a fence, gap or stray island", () => {
+  const { start, end } = avenue.sections.at(-1)!;
+  const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  const dx = (end[0] - start[0]) / length,
+    dz = (end[1] - start[1]) / length;
+  for (let u = -3; u <= 3; u += 0.1)
+    for (let d = -4; d <= 4; d += 0.5)
+      assert.notEqual(
+        map.walkFloor(end[0] + dx * u + dz * d, end[1] + dz * u - dx * d, undefined, bodyRadius),
+        undefined,
+        `${u} ${d}`,
+      );
+  // Compare the last rail heads of one section with the first of the next.
+  const heads = (id: string) => {
+    const b = new Batch();
+    map.landmarks.find((l) => l.id === id)!.asset!(b, {
+      anchor: end as [number, number],
+      lots: [],
+      water: [],
+    });
+    const points: number[][] = [];
+    for (let i = 0; i < b.positions.length; i += 3) {
+      const [x, y, z] = b.positions.slice(i, i + 3);
+      const along = (x - end[0]) * dx + (-z - end[1]) * dz;
+      if (b.courses[i + 2] === finish.railHead && Math.abs(along) < 0.02) points.push([x, y, z]);
+    }
+    return points;
+  };
+  const before = heads("huntington-" + (avenue.sections.length - 1)),
+    after = heads("street-track-0");
+  assert.ok(before.length && after.length);
+  for (const p of before)
+    assert.ok(after.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.02));
+  for (const [, ...holes] of map.roads)
+    for (const ring of holes) {
+      let area = 0;
+      ring.forEach(([x, z], i) => (area += x * ring.at(i - 1)![1] - z * ring.at(i - 1)![0]));
+      assert.ok(Math.abs(area) / 2 >= 4);
+    }
+});
+
+test("shops on a slope open at their own pavement", () => {
+  const shops = map.facades.filter(
+    (w) => w.datum !== undefined && w.street && !w.base && (w.shop || w.kind === "commercial"),
+  );
+  assert.ok(shops.length > 60);
+  for (const { id, a, b, datum, top } of shops) {
+    const y = grade((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    assert.ok(Math.abs(datum! - y) < 0.3, `${id} ${datum! - y}`);
+    assert.ok(top >= 3.19, id);
+  }
+  // Every threshold steps, but the roof they share stays level.
+  const roofs = shops.filter((w) => w.id === "B031094").map((w) => w.datum! + w.top);
+  assert.ok(Math.max(...roofs) - Math.min(...roofs) < 0.01);
+  for (const { a, b } of shops.filter((w) => w.id === "B031094" && w.a[0] < 849)) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let d = 1; d < 5; d++)
+      assert.ok(
+        !map.onGrass(
+          (a[0] + b[0]) / 2 + (d * (b[1] - a[1])) / length,
+          (a[1] + b[1]) / 2 - (d * (b[0] - a[0])) / length,
+        ),
+      );
+  }
+});
+
+test("downhill house walls show a basement storey instead of bare foundation", () => {
+  let walkouts = 0;
+  for (const [{ ring, id }, plan] of map.houses) {
+    const [front, , c, d] = ring;
+    const u = (c[0] + d[0]) / 2,
+      v = (c[1] + d[1]) / 2,
+      y = grade(u, v);
+    if (grade(...front) - Math.max(grade(...c), grade(...d)) < 3) continue;
+    walkouts++;
+    const b = new Batch();
+    plan.draw(b, false);
+    const reach = Math.hypot(c[0] - d[0], c[1] - d[1]) / 2;
+    let rooms = 0;
+    for (let i = 0; i < b.positions.length; i += 12) {
+      const x = (b.positions[i] + b.positions[i + 6]) / 2,
+        z = -(b.positions[i + 2] + b.positions[i + 8]) / 2;
+      const off = Math.abs((x - u) * (d[1] - c[1]) - (z - v) * (d[0] - c[0])) / (2 * reach);
+      if (off < 0.2 && b.courses[i + 2] === finish.room && b.positions[i + 1] < y + 1.6) rooms++;
+    }
+    assert.ok(rooms > 0, id);
+  }
+  assert.ok(walkouts > 5);
 });

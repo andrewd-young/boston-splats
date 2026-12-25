@@ -2,29 +2,22 @@ import * as T from "three";
 import { finish as f } from "../render/geometry.ts";
 import { seed, grade, type Site } from "../generation/geography.ts";
 import { Model, steel, rubber, type Instances, type Point3 } from "../render/model.ts";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { outline, type Body } from "./body.ts";
+import { glass, interior } from "./cabin.ts";
 
-const paint = 0xffffff,
-  glass = 0x19232c;
+const paint = 0xffffff;
 const colors = [
   0x283f58, 0x797d82, 0x15171c, 0xe3e2dc, 0x82231e, 0x344948, 0xbcb8b1, 0x20252b, 0x989da3,
   0xeeeae3, 0x40454b, 0x23334d, 0x504a46, 0x612631,
 ];
 
-// All longitudinal stations are in metres from the vehicle centre, nose along +Z.
-interface Body {
-  length: number;
-  width: number;
-  wheelbase: number;
-  radius: number;
-  belt: number;
-  height: number;
-  back: number;
-  roof: number;
-  brow: number;
-  spokes: number;
-}
 function design(body: Body) {
-  return Object.assign(() => car(body, false), { body, distant: () => car(body, true) });
+  return Object.assign(() => car(body, false), {
+    body,
+    distant: () => car(body, true),
+    glass: () => glass(body, outline(body)),
+  });
 }
 const hatch = design({
     length: 4.37,
@@ -37,6 +30,7 @@ const hatch = design({
     roof: -1.52,
     brow: 0.36,
     spokes: 5,
+    upholstery: 0x4a4e56,
   }),
   sedan = design({
     length: 4.78,
@@ -49,6 +43,7 @@ const hatch = design({
     roof: -0.93,
     brow: 0.38,
     spokes: 10,
+    upholstery: 0xa88c6c,
   }),
   utility = design({
     length: 4.57,
@@ -61,6 +56,7 @@ const hatch = design({
     roof: -1.78,
     brow: 0.61,
     spokes: 6,
+    upholstery: 0x55585e,
   }),
   wagon = design({
     length: 4.81,
@@ -73,6 +69,7 @@ const hatch = design({
     roof: -1.91,
     brow: 0.44,
     spokes: 8,
+    upholstery: 0x8b867b,
   }),
   fastback = design({
     length: 4.69,
@@ -85,6 +82,7 @@ const hatch = design({
     roof: -0.77,
     brow: 0.47,
     spokes: 9,
+    upholstery: 0x46494f,
   });
 const fleet = [hatch, sedan, utility, wagon, sedan, utility, fastback, utility];
 function vehicle(id: string) {
@@ -182,22 +180,19 @@ function wheel(
     axis,
     far ? 12 : 28,
   );
-  if (far) {
-    m.cylinder(at(0.09), rim * 0.79, 0.014, 0x999a99, axis, 10, f.metal);
-    return;
-  }
-  m.turn(
-    at(0),
-    [
-      [rim - 0.015, 0.109],
-      [rim, 0.114],
-      [rim + 0.004, 0.105],
-    ],
-    steel,
-    f.chrome,
-    axis,
-    32,
-  );
+  if (!far)
+    m.turn(
+      at(0),
+      [
+        [rim - 0.015, 0.109],
+        [rim, 0.114],
+        [rim + 0.004, 0.105],
+      ],
+      steel,
+      f.chrome,
+      axis,
+      32,
+    );
   for (let i = 0; i < spokes; i++) {
     const a = (i * 2 * Math.PI) / spokes;
     m.patch(
@@ -216,29 +211,34 @@ function wheel(
       f.chrome,
     );
   }
+  if (far) return;
   m.cylinder(at(0.094), 0.057, 0.033, steel, axis, 16, f.chrome);
   m.cylinder(at(0.113), 0.028, 0.006, 0x383b3e, axis, 12);
 }
 
 function car(body: Body, far: boolean) {
   const m = new Model(far),
-    { length, width, wheelbase, radius: r, belt, height, back, roof, brow } = body;
-  const L = length / 2 - 0.045,
-    w = width / 2,
-    tall = height > 1.6,
-    longRoof = roof < -1.6;
+    shape = outline(body),
+    { length, width, wheelbase, radius: r, height, back, roof, brow } = body,
+    {
+      L,
+      w,
+      tall,
+      sill,
+      longRoof,
+      post,
+      pillars,
+      pillar,
+      nose,
+      shoulder,
+      breadth,
+      edge,
+      hood,
+      cabin,
+      span,
+    } = shape;
   const axles = [axleOffset - wheelbase / 2, axleOffset + wheelbase / 2],
-    arch = r + (tall ? 0.068 : 0.041),
-    sill = tall ? 0.225 : 0.164;
-  const shoulder = (z: number) => belt - 0.041 * z - 0.088 * (z / L) ** 8;
-  const breadth = (z: number) => w - 0.018 * Math.cos(z * 2.35) - 0.135 * (z / L) ** 12;
-  const edge = (z: number, v: number) =>
-    breadth(z) - 0.045 * (1 - v) ** 3 - 0.036 * v ** 7 + 0.012 * Math.exp(-((v - 0.79) ** 2) * 240);
-  const hood = (z: number, t: number): Point3 => [
-    t * edge(z, 1),
-    shoulder(z) + 0.059 * (1 - t ** 6),
-    z,
-  ];
+    arch = r + (tall ? 0.068 : 0.041);
   const end = (s: number, t: number, v: number): Point3 => [
     t * edge(s * L, v),
     T.MathUtils.lerp(sill, shoulder(s * L), v) + 0.059 * (1 - t ** 6) * v ** 4,
@@ -247,7 +247,18 @@ function car(body: Body, far: boolean) {
   const box = (at: Point3, size: Point3, color: number, kind: number) =>
     m.add(new T.BoxGeometry(...size), color, kind, at);
   box([0, sill + 0.048, 0], [width - 0.43, 0.12, length - 0.32], rubber, f.rubber);
-  m.patch(36, 12, (u, v) => hood((2 * u - 1) * L, 2 * v - 1), paint, f.autoPaint);
+  // Stop the upper panels at the glass so the shoulder line opens into the cabin.
+  for (const front of [0, 1])
+    m.patch(
+      front ? 14 : 8,
+      12,
+      (u, v) => {
+        const t = 2 * v - 1;
+        return hood(T.MathUtils.lerp(span(front, 0, t)[2], (2 * front - 1) * L, u), t);
+      },
+      paint,
+      f.autoPaint,
+    );
   // Include both jambs of each wheel opening explicitly, even on the shadow mesh.
   const stations: [number, number][] = [];
   function line(a: number, b: number, n: number) {
@@ -264,27 +275,8 @@ function car(body: Body, far: boolean) {
     start = z + arch;
   }
   line(start, L, far ? 4 : 9);
-  const nose = brow + (tall ? 0.63 : 0.81);
-  function cabin(u: number, v: number, s: number): Point3 {
-    const z = T.MathUtils.lerp(T.MathUtils.lerp(back, nose, u), T.MathUtils.lerp(roof, brow, u), v);
-    const x = edge(z, 1) - 0.024 - (tall ? 0.14 : 0.177) * v ** 1.45;
-    return [
-      s * x,
-      T.MathUtils.lerp(shoulder(z) + 0.006, height - 0.058 - 0.055 * (2 * u - 1) ** 2, v),
-      z,
-    ];
-  }
-  function span(u: number, v: number, t: number): Point3 {
-    const [x, y, z] = cabin(u, v, 1);
-    return [
-      x * t,
-      y + (0.047 + 0.011 * v) * (1 - t * t),
-      z + (2 * u - 1) * 0.092 * (1 - t * t) * (1 - v),
-    ];
-  }
   m.patch(14, 10, (u, v) => span(u, 1, 2 * v - 1), paint, f.autoPaint);
   for (const u of [0, 1]) {
-    m.patch(16, 6, (t, v) => span(u, v, 2 * t - 1), glass, f.window);
     if (!far && u === 1) {
       // Follow the actual curvature of each windshield. Blades sit above
       // their pivots with a slight overlap at the centre.
@@ -369,9 +361,17 @@ function car(body: Body, far: boolean) {
       tall ? rubber : paint,
       tall ? f.rubber : f.autoPaint,
     );
-    m.patch(18, 6, (u, v) => cabin(u, v, s), glass, f.window);
-    // Broad rear sail panel, black B pillar and a separate quarter light on estates.
-    const post = longRoof ? 0.57 : 0.48;
+    // Close the narrow ledge between the door skin and its inner card.
+    m.patch(
+      14,
+      1,
+      (u, v) => {
+        const z = T.MathUtils.lerp(back, nose, u);
+        return [s * (edge(z, 1) - 0.058 * v), shoulder(z) + 0.004 * v, z];
+      },
+      rubber,
+      f.rubber,
+    );
     // Wrap the A pillar onto the windshield so the glass has a painted border head-on.
     m.patch(
       2,
@@ -384,18 +384,14 @@ function car(body: Body, far: boolean) {
       paint,
       f.autoPaint,
     );
-    for (const [a, b] of [
-      [0, longRoof ? 0.064 : 0.105],
-      [post - 0.021, post + 0.021],
-      [0.966, 1],
-      ...(longRoof ? [[0.217, 0.241]] : []),
-    ]) {
+    for (const bar of pillars) {
+      const [a, b] = bar;
       const trim = a > 0 && b < 1;
       m.patch(
         4,
         6,
         (u, v) => {
-          const p = cabin(T.MathUtils.lerp(a, b + (a === 0 ? 0.046 * (1 - v) : 0), u), v, s);
+          const p = pillar(bar, u, v, s);
           p[0] += s * 0.009;
           return p;
         },
@@ -435,12 +431,15 @@ function car(body: Body, far: boolean) {
         rubber,
         f.rubber,
       );
+    const join = cabin(post, 0, s)[2],
+      doors = [axles[0] + arch + 0.18, join + 0.17];
+    for (const z of doors)
+      box([s * breadth(z), shoulder(z) - 0.112, z], [0.021, 0.041, 0.165], rubber, f.rubber);
     // Keep the mirror silhouette when the detailed housing drops out.
     if (far) {
       box([s * (w + 0.046), shoulder(0.86) + 0.105, 0.82], [0.26, 0.118, 0.16], paint, f.autoPaint);
       continue;
     }
-    const join = cabin(post, 0, s)[2];
     for (const z of [axles[0] + arch + 0.022, join, axles[1] - arch - 0.018]) {
       m.patch(
         1,
@@ -454,8 +453,7 @@ function car(body: Body, far: boolean) {
         f.rubber,
       );
     }
-    for (const z of [axles[0] + arch + 0.18, join + 0.17]) {
-      box([s * breadth(z), shoulder(z) - 0.112, z], [0.021, 0.041, 0.165], rubber, f.rubber);
+    for (const z of doors) {
       m.add(new T.SphereGeometry(1, 10, 5).scale(0.023, 0.017, 0.088), paint, f.autoPaint, [
         s * (breadth(z) + 0.012),
         shoulder(z) - 0.103,
@@ -477,7 +475,7 @@ function car(body: Body, far: boolean) {
       y + 0.105,
       0.82,
     ]);
-    m.add(new T.SphereGeometry(1, 12, 6).scale(0.093, 0.049, 0.014), glass, f.window, [
+    m.add(new T.SphereGeometry(1, 12, 6).scale(0.093, 0.049, 0.014), 0x19232c, f.window, [
       s * (w + 0.069),
       y + 0.104,
       0.766,
@@ -692,5 +690,5 @@ function car(body: Body, far: boolean) {
     box([0, plateY, s * (L + 0.099)], [0.345, 0.177, 0.041], rubber, f.rubber);
     m.label([0, plateY, s * (L + 0.122)], 0.305, 0.152, 4, [0, front ? 0 : Math.PI, 0]);
   }
-  return m.build();
+  return mergeGeometries([m.build(), interior(body, shape, far)]);
 }

@@ -1,7 +1,7 @@
 import roads from "../../../data/back-bay/highways.json" with { type: "json" };
 import cuts from "../../../data/back-bay/cuts.json" with { type: "json" };
 import { highway } from "../../streets/highway.ts";
-import clip from "polygon-clipping";
+import clip from "../../generation/clip.ts";
 import { surfaceTest, type Point, type Site } from "../../generation/geography.ts";
 import type { Landmark } from "../../generation/neighborhood.ts";
 import { finish, frame } from "../../render/geometry.ts";

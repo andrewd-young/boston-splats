@@ -4,30 +4,40 @@ import * as T from "three";
 import { reflections } from "../src/render/reflections.ts";
 
 test("walking blends two independent captures, while jumps and lighting changes reset", () => {
-  const reflection = reflections();
+  const reflection = reflections({ vertexShader: "", fragmentShader: "" });
   const { streetView, previousView, reflectionBlend, previousOrigin, captureOrigin } =
     reflection.uniforms;
-  reflection.probe.update = () => {
-    assert.equal(streetView.value, null);
-    assert.equal(previousView.value, null);
-  };
   const scene = new T.Scene();
-  let face = 0;
+  let face = 0,
+    synchronous = false,
+    drawn = 0;
   const renderer = {
+    coordinateSystem: T.WebGLCoordinateSystem,
     getRenderTarget: () => null,
-    setRenderTarget(target: T.WebGLCubeRenderTarget | null, index: number) {
-      if (!target) return;
+    setRenderTarget(target: T.WebGLRenderTarget | null, index: number) {
+      if (!(target instanceof T.WebGLCubeRenderTarget)) return;
+      drawn++;
       assert.equal(index, face++);
       assert.equal(target.texture.mipmapsAutoUpdate, index === 5);
       assert.notEqual(target.texture, streetView.value);
       assert.notEqual(target.texture, previousView.value);
     },
-    render() {},
+    render(object: T.Object3D) {
+      // Nothing may read an old street after a jump, even while drawing it.
+      if (object === scene && synchronous) {
+        assert.equal(streetView.value, null);
+        assert.equal(previousView.value, null);
+      }
+    },
   } as unknown as T.WebGLRenderer;
   const capture = (x: number, time: number, moved = true) => {
     const old = streetView.value;
     const origin = captureOrigin.value.clone();
+    face = drawn = 0;
+    synchronous = !moved || !old || Math.abs(x - origin.x) >= 40;
     reflection.capture(renderer, scene, new T.Vector3(x, 2, 0), time, moved);
+    assert.equal(drawn, synchronous ? 6 : 0);
+    synchronous = false;
     if (reflection.pending) {
       face = 0;
       for (let i = 0; i < 6; i++) {

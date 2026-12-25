@@ -46,7 +46,7 @@ export function drawPitch(
     batch.courses[i + 1] = t;
   }
   if (field.track) {
-    batch.cap([ring, field.infield], 0, 0xa9acae, finish.runningTrack);
+    batch.cap([ring, field.infield], 0, 0xa9acae, finish.granulatedRubber);
     const lanes = field.track.lanes;
     const offset = (t: number): Point[] =>
       field.infield.map(([x, z], i) => [x + (ring[i][0] - x) * t, z + (ring[i][1] - z) * t]);

@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from shapely import Point, LineString, STRtree, box, get_parts, union_all
 from shapely.ops import substring
-from district import decks, replaced, separate, local, osm_geometry, output, rules, emit
+from district import avenue, centerline, decks, replaced, separate, local, osm_geometry, output, rules, emit
 from campus import coverage
 from infill import road_surface
 
@@ -140,21 +140,27 @@ def compile_lanes(source, extra):
     bounds = box(*rules['streetBounds']).union(box(-118,-1555,782,-850)).union(coverage)
     roads = road_surface(['district.txt','fenway/streets.txt'])
     paths = []
+    # Streets meet at the source nodes, before any curb offset.
+    nodes = {}
     for item in json.loads((source/'bb-sam.json').read_text())['features']:
         t=item['properties']
-        if t['segment_id'] in replaced or separate(t):
+        surveyed = t['segment_id'] in avenue['replace']
+        if (t['segment_id'] in replaced and not surveyed) or separate(t):
             continue
         if not item['geometry'] or not t['st_name'] or t['cfcc'] not in rules['surfaceClasses'] or t['f_zlev'] or t['t_zlev']:
             continue
-        line = LineString([local(*p[:2]) for p in item['geometry']['coordinates']])
+        line = centerline(item)
         if bounds.intersects(line):
-            paths.append((line,t,rules['streetHalfWidths'].get(t['st_name'],5.6)))
+            ends = [local(*item['geometry']['coordinates'][i][:2]) for i in (0,-1)]
+            nodes[t['segment_id']] = ends
+            # The avenue still shapes the approaches to its side streets.
+            paths.append((line,t,4.6 if surveyed else rules['streetHalfWidths'].get(t['st_name'],5.6)))
     departures = {}
     for line,t,_ in paths:
         for sign,blocked in [(1,'TF'),(-1,'FT')]:
             if t['oneway']==blocked:
                 continue
-            node = line.coords[0 if sign==1 else -1]
+            node = nodes[t['segment_id']][0 if sign==1 else -1]
             dx,dz = direction(line,0 if sign==1 else line.length)
             departures.setdefault(node,[]).append((sign*dx,sign*dz))
     network = STRtree([p[0] for p in paths])
@@ -199,9 +205,10 @@ def compile_lanes(source, extra):
                 if f+b==1 and max(left,right)<=0:
                     continue
                 def arrows(forward,n):
-                    node = line.coords[-1 if forward else 0]
+                    node = nodes[t['segment_id']][-1 if forward else 0]
+                    tip = line.coords[-1 if forward else 0]
                     point = part.coords[-1 if forward else 0]
-                    if not n or Point(point).distance(Point(node))>22:
+                    if not n or Point(point).distance(Point(tip))>22:
                         return '-'
                     key,end,back=osm(*sample(part.length-3 if forward else 3))
                     if not key:

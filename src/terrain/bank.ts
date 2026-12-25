@@ -67,7 +67,7 @@ export function bank(
     }
     // A broken shelf between the surveyed crest and the submerged toe.
     // Share section heights and moss patches even across detail tile seams.
-    // Index both neighbouring spans into one profile for continuous shading.
+    // Index both neighboring spans into one profile for continuous shading.
     const base = first + i * 3;
     const next = first + ((i + 1) % sections.length) * 3;
     batch.vertex(point(0, 0), dry, 0, 0, finish.granite);

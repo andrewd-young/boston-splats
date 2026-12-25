@@ -1,5 +1,5 @@
 import { baysFor } from "./forecourt.ts";
-import { random, seed, type Point, type Wall } from "./geography.ts";
+import { grade, random, seed, type Lot, type Point, type Wall } from "./geography.ts";
 import type { FrontageStyle, Neighborhood } from "./neighborhood.ts";
 
 type Tenant = NonNullable<Neighborhood["shopTenants"]>[number];
@@ -128,21 +128,25 @@ export function planFrontages(
   // Resolve to one nearby exposed wall, preferring an established shop row.
   const restaurants = new Map<Wall, Shop["outdoor"]>();
   const byRoof = new Map<string, Wall[]>();
-  for (const [kind, id] of evidence) if (kind === "restaurant") byRoof.set(id, []);
+  // Shops below apartments keep their mapped trade where rows open to the walk.
+  const businesses = new Set<Wall>();
+  for (const [kind, id] of evidence)
+    if (kind === "restaurant" || kind === "business") byRoof.set(id, []);
   for (const w of walls) {
     if (
       w.street &&
       !w.base &&
       !w.rear &&
       !w.style?.draw &&
-      (w.style ?? style).courts &&
+      ((w.style ?? style).courts || (w.style ?? style).counterPanels) &&
       (w.kind === "shop" || w.kind === "brick" || w.kind === "glass") &&
       w.top >= 3
     )
       byRoof.get(w.id)?.push(w);
   }
   for (const [kind, id, x, z, outdoor] of evidence) {
-    if (kind !== "restaurant") continue;
+    const business = kind === "business";
+    if (!business && kind !== "restaurant") continue;
     let best = 19,
       match: Wall | undefined;
     for (const w of byRoof.get(id)!) {
@@ -150,7 +154,8 @@ export function planFrontages(
         dx = w.b[0] - a,
         dz = w.b[1] - b,
         length = Math.hypot(dx, dz);
-      if (length < 2.85 || length > 23 || restaurants.has(w)) continue;
+      if (length < 2.85 || length > 23 || restaurants.has(w) || businesses.has(w)) continue;
+      if (!(business ? (w.style ?? style).counterPanels : (w.style ?? style).courts)) continue;
       const u = a + dx / 2,
         v = b + dz / 2;
       const open = outdoor === "yes" && clear(u + (4 * dz) / length, v - (4 * dx) / length);
@@ -164,7 +169,15 @@ export function planFrontages(
         match = w;
       }
     }
-    if (match) restaurants.set(match, outdoor === "yes" || outdoor === "no" ? outdoor : "-");
+    if (match && business) {
+      businesses.add(match);
+      // A single-storey shop has no lobby or flats, so fill its split street wall.
+      const row = match.top < 6 ? byRoof.get(id)! : [];
+      const at = row.indexOf(match);
+      for (let i = at + 1; i < row.length && continuesWall(row[i - 1], row[i]); i++)
+        businesses.add(row[i]);
+      for (let i = at - 1; i >= 0 && continuesWall(row[i], row[i + 1]); i--) businesses.add(row[i]);
+    } else if (match) restaurants.set(match, outdoor === "yes" || outdoor === "no" ? outdoor : "-");
   }
   const [, awnings, signs] = fixtures.find(([kind]) => kind === "retail") ?? [];
   for (const w of walls) {
@@ -188,6 +201,7 @@ export function planFrontages(
     if (
       w.rear ||
       (!restaurants.has(w) &&
+        !businesses.has(w) &&
         w.kind !== "brick" &&
         w.kind !== "shop" &&
         !(w.kind === "commercial" && w.style?.apartment))
@@ -210,8 +224,9 @@ export function planFrontages(
       axis && w.kind === "brick" && (trade || w.style?.streetRetail)
         ? retailSide(w.a, w.b, axis)
         : undefined;
-    if (facing === false) continue;
-    const retail = facing && length >= 3.5;
+    const business = businesses.has(w);
+    if (facing === false && !business) continue;
+    const retail = business || (facing && length >= 3.5);
     const store =
       trade &&
       w.kind === "brick" &&
@@ -249,7 +264,8 @@ export function planFrontages(
       tenant,
       outdoor,
       independentEntry,
-      format: retail && w.style?.counterPanels ? "counter" : dining ? "dining" : undefined,
+      format:
+        retail && (w.style ?? style).counterPanels ? "counter" : dining ? "dining" : undefined,
       depth: length > 3 && draw("awning") < Number(awnings) && fits(depth + 0.3) ? depth : 0,
       blade: length > 6 && draw("blade") < Number(signs) && fits(1.5),
       striped: draw("stripe") < 0.26,
@@ -308,7 +324,9 @@ export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
       match: Wall | undefined;
     for (const f of fronts) {
       const distance = Math.hypot(f.x - x, f.z - z);
-      if (f.w.kind === "commercial" && distance < best && f.w.panel === undefined) {
+      // A counter is one narrow shop. Its name cannot drift to a neighbour.
+      const reach = f.w.kind === "commercial" ? best : Math.min(best, 3);
+      if (distance < reach && f.w.panel === undefined) {
         match = f.w;
         best = distance;
       }
@@ -336,4 +354,32 @@ export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
       w.store = signs.designs?.[w.panel];
     }
   }
+}
+
+// A flat building datum leaves shops floating or buried where the street climbs.
+// Set the building between its shops, then step each threshold to its own walk.
+// The roof stays level, so only the height of the storefront changes.
+export function levelShops(walls: Wall[], roofs: Lot[]) {
+  const ground = ({ a, b }: Wall) => grade((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+  const buildings = new Map<string, Wall[]>();
+  for (const w of walls)
+    if (w.datum !== undefined && !w.base && w.street && (w.shop || w.kind === "commercial")) {
+      const row = buildings.get(w.id);
+      if (row) row.push(w);
+      else buildings.set(w.id, [w]);
+    }
+  const datums = new Map<string, number>();
+  for (const [id, row] of buildings) {
+    const levels = row.map(ground);
+    datums.set(id, (Math.min(...levels) + Math.max(...levels)) / 2);
+  }
+  for (const lot of roofs) if (datums.has(lot.id)) lot.datum = datums.get(lot.id);
+  for (const w of walls) if (datums.has(w.id)) w.datum = datums.get(w.id);
+  for (const row of buildings.values())
+    for (const w of row) {
+      // Keep room for a door under the fixed roof on the uphill side.
+      const step = Math.min(ground(w) - w.datum!, Math.max(0, w.top - 3.2));
+      w.datum! += step;
+      w.top -= step;
+    }
 }

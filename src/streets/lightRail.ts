@@ -2,27 +2,59 @@ import { tactile } from "./tactile.ts";
 import type { Point } from "../generation/geography.ts";
 import type { Landmark } from "../generation/neighborhood.ts";
 import { corridor, railing, type Corridor } from "./corridor.ts";
+import type { Polygon } from "polygon-clipping";
 import { finish, frame, type Batch } from "../render/geometry.ts";
 import { panelUV, timetable } from "../render/signs.ts";
 
-type Alignment = Corridor & {
+// Distance along the section, then the offsets of the two edges.
+export type Edges = [u: number, near: number, far: number][];
+type Platform = {
+  side: number;
+  range: [number, number];
+  // Whether each end ramps down to a walk or joins the next section.
+  ends: [boolean, boolean];
+  outer: number;
+  shelter?: number;
+};
+type Alignment = Omit<Corridor, "verge" | "median" | "dividedEdge"> & {
   id: string;
   name: string;
-  // Distances along the median in metres. Crossings are flush with asphalt.
-  // Station at the track centre, then metres along per metre across.
+  // Crossings are flush with asphalt. Each walk gives its station at the
+  // track centre, then metres along per metre across.
   walks: [station: number, skew: number][];
-  verge: [number, number];
-  dividedEdge: number;
-  incline: number;
-  platform: [number, number];
+  median: Edges;
+  curbs: Edges;
+  platforms?: Platform[];
+  stop?: number;
+  incline?: number;
+  previous?: Point;
   canopy: number;
-  panel: number;
+  panel?: number;
   color: string;
 };
 const iron = 0x303735,
   concrete = 0xa6a096;
 export const gauge = 1.435,
-  spacing = 1.96;
+  spacing = 1.78,
+  contactHeight = 5.13,
+  messengerHeight = 6;
+// Edge of the fenced track bed, and of the boarding side of a platform.
+const bed = 4.5,
+  inner = 3.37;
+// Rails stand proud of the asphalt by the same amount on both sides of a joint.
+const sunk = 0.15,
+  // Straight pieces must stay short enough to follow the hill.
+  reach = 10;
+const between = (edges: Edges) => (u: number, side: number) => {
+  const i = Math.max(
+    1,
+    edges.findIndex((row, i) => i > 0 && row[0] >= u),
+  );
+  const [a, b] = [edges[i - 1], edges[u > edges.at(-1)![0] ? edges.length - 1 : i]];
+  const k = side < 0 ? 1 : 2,
+    t = b === a ? 0 : Math.max(0, Math.min(1, (u - a[0]) / (b[0] - a[0])));
+  return a[k] + t * (b[k] - a[k]);
+};
 
 // Trace the foot, web and rounded head from one side to the other.
 const section = [
@@ -73,34 +105,132 @@ export function rail(
   }
 }
 
+// Crossed strips keep both conductors visible from directly underneath.
+// The two frames may differ at a bend, but adjacent spans share the same joint.
+export function overhead(
+  b: Batch,
+  from: Face["at"],
+  to: Face["at"],
+  u: number,
+  v: number,
+  d: number,
+  low = 0,
+  high = 0,
+) {
+  for (const h of [contactHeight, messengerHeight]) {
+    const a = h + low,
+      c = h + high;
+    b.quad(from(u, a, d), to(v, c, d), to(v, c + 0.036, d), from(u, a + 0.036, d), iron);
+    b.quad(
+      from(u, a, d - 0.018),
+      to(v, c, d - 0.018),
+      to(v, c, d + 0.018),
+      from(u, a, d + 0.018),
+      iron,
+    );
+  }
+}
+
+// Street rails run in asphalt with a narrow rubber flangeway on each side.
+export function embedded(
+  b: Batch,
+  at: ReturnType<typeof frame>["at"],
+  a: number,
+  c: number,
+  center: number,
+) {
+  for (const d of [center - gauge / 2, center + gauge / 2]) {
+    b.quad(
+      at(a, -0.123, d - 0.084),
+      at(c, -0.123, d - 0.084),
+      at(c, -0.123, d + 0.084),
+      at(a, -0.123, d + 0.084),
+      0x383837,
+      finish.granulatedRubber,
+    );
+    rail(b, at, a, c, d, sunk);
+  }
+}
+
 export function lightRail(spec: Alignment): Landmark {
-  const {
-    id,
-    name,
-    start,
-    end,
-    incline,
-    crossings,
-    platform: [lo, hi],
-    panel,
-  } = spec;
-  const { point, along, across, length, band, breaks, crossing, road, plant } = corridor(spec);
+  const { id, name, start, end, incline = 0, platforms = [], panel } = spec;
+  const median = between(spec.median),
+    curb = between(spec.curbs);
+  const { point, along, across, length, band, breaks, crossing, crossings, road } = corridor({
+    ...spec,
+    median,
+    dividedEdge: Math.max(...spec.curbs.flatMap((row) => row.slice(1))),
+  });
   const cut = incline ? band(0, incline, -4.2, 4.2) : [];
   if (incline) road.cuts.push(cut);
-  const cuts = breaks(lo, hi);
-  for (let i = 1; i < cuts.length; i++) {
-    const a = cuts[i - 1],
-      b = cuts[i];
-    if (!crossing((a + b) / 2) && (b <= lo || a >= hi)) plant(a, b);
+  // Rubber panels carry people over the rails. Beyond the outermost walks the
+  // tracks share the asphalt, as they do where the street running begins.
+  const panels = crossings.map(([a, c]) => {
+    const walks = spec.walks.filter(([u]) => u >= a && u <= c);
+    const spread = (skew: number) => 2.2 + Math.abs(skew) * bed;
+    return walks.length
+      ? [
+          Math.max(a, Math.min(...walks.map(([u, skew]) => u - spread(skew)))),
+          Math.min(c, Math.max(...walks.map(([u, skew]) => u + spread(skew)))),
+        ]
+      : [a, c];
+  });
+  const paneled = (u: number) => panels.some(([a, c]) => u >= a && u <= c);
+  const platform = (u: number, side: number) =>
+    platforms.find((p) => p.side === side && u >= p.range[0] && u <= p.range[1]);
+  // The strip between the fence and the median curb is paved. Plant it
+  // where the survey leaves room for a tree pit.
+  for (const side of [-1, 1]) {
+    const cuts = breaks(
+      ...spec.median.map(([u]) => Math.max(0, Math.min(length, u))),
+      ...platforms.flatMap((p) => (p.side === side ? p.range : [])),
+    );
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1],
+        b = cuts[i],
+        mid = (a + b) / 2;
+      if (b - a < 0.05 || crossing(mid)) continue;
+      const stop = platform(mid, side),
+        near = stop?.outer ?? bed;
+      const [l, r] = [median(a, side), median(b, side)];
+      if (Math.max(l, r) < near + 0.05) continue;
+      const strip: Polygon = [
+        [
+          point(a, side * near),
+          point(b, side * near),
+          point(b, side * Math.max(near, r)),
+          point(a, side * Math.max(near, l)),
+        ],
+      ];
+      const width = (l + r) / 2 - near;
+      if (stop || width < 1.9) {
+        road.cuts.push(strip);
+        continue;
+      }
+      road.lawns.push(strip);
+      for (let u = Math.ceil(a / 10) * 10; u < b; u += 10) {
+        if ([-3, 3].some((d) => u + d < 0 || u + d > length || crossing(u + d))) continue;
+        const [x, z] = point(u, side * (near + width / 2));
+        const lamp = u % 30 === 10;
+        road.sites.push({
+          x,
+          z,
+          kind: lamp ? "globe" : "tree",
+          stripWidth: width,
+          radius: lamp ? 0 : Math.min(2.4, width),
+        });
+      }
+    }
   }
   const rise = (u: number) => (incline ? Math.min(0, 6.1 * (u / incline - 1)) : 0);
-  const inner = 3.55,
-    outer = 7.15,
-    rampLength = 5;
-  const platform = (u: number) => u >= lo && u <= hi;
-  const height = (u: number) =>
-    -0.14 + 0.39 * Math.min(1, (u - lo) / rampLength, (hi - u) / rampLength);
-  const stop = point((lo + hi) / 2, 0);
+  const rampLength = 5;
+  const height = ({ range: [lo, hi], ends }: Platform, u: number) =>
+    -0.14 +
+    0.39 *
+      Math.max(
+        0,
+        Math.min(1, ends[0] ? (u - lo) / rampLength : 1, ends[1] ? (hi - u) / rampLength : 1),
+      );
   return {
     id,
     name,
@@ -110,8 +240,11 @@ export function lightRail(spec: Alignment): Landmark {
     // pedestrian path across the reservation without zebra bars on steel.
     crosswalks: spec.walks.flatMap(([u, skew]) =>
       [-1, 1].map((side): [Point, Point] => {
-        const at = (d: number) => point(u + skew * side * d, side * d);
-        return [at(spec.verge[1]), at(spec.dividedEdge)];
+        const at = (edge: typeof median) => {
+          const d = edge(u + skew * side * edge(u, side), side);
+          return point(u + skew * side * d, side * d);
+        };
+        return [at(median), at(curb)];
       }),
     ),
     road,
@@ -119,17 +252,22 @@ export function lightRail(spec: Alignment): Landmark {
       color: spec.color,
       a: start,
       b: end,
-      stop,
+      stop: spec.stop === undefined ? undefined : point(spec.stop, 0),
       cut,
-      median: band(0, length, -6.9, 6.9),
+      median: band(0, length, -bed, bed),
     },
     support(px, pz) {
       const u = along(px, pz),
-        d = Math.abs(across(px, pz));
-      if (u < 0 || u > length || d > 7.2) return;
-      if (crossing(u)) return -0.14;
-      if (platform(u) && d >= inner && d <= outer) return height(u);
-      if (d < 4.5) return null;
+        across_ = across(px, pz),
+        d = Math.abs(across_);
+      // Overlap the joints, where the outside of a bend would leave a gap.
+      if (u < -0.3 || u > length + 0.3 || d > 9) return;
+      // The overlap keeps the state of the section's own end. Otherwise a
+      // crossing at the joint would close behind an invisible fence.
+      if (crossing(Math.max(0, Math.min(length, u)))) return d < bed ? -0.14 : undefined;
+      const stop = platform(Math.max(0, Math.min(length, u)), Math.sign(across_));
+      if (stop && d >= inner) return d <= stop.outer ? height(stop, u) : undefined;
+      if (d < bed) return null;
     },
     asset(b, { panes }) {
       const f = frame(b, start, end);
@@ -175,7 +313,14 @@ export function lightRail(spec: Alignment): Landmark {
         }
       }
 
-      const limits = breaks(lo, hi, incline);
+      const joints = breaks(...platforms.flatMap((p) => p.range), ...panels.flat(), incline);
+      const limits = joints.slice(0, 1);
+      for (let j = 1; j < joints.length; j++) {
+        const a = joints[j - 1],
+          n = Math.ceil((joints[j] - a) / reach);
+        for (let k = 1; k <= n; k++)
+          limits.push(k === n ? joints[j] : a + ((joints[j] - a) * k) / n);
+      }
       for (let j = 1; j < limits.length; j++) {
         const a = limits[j - 1],
           c = limits[j],
@@ -193,6 +338,9 @@ export function lightRail(spec: Alignment): Landmark {
           const end = crossing(c + 0.001) || c === length ? c - 0.21 : c;
           for (let u = Math.ceil(a / 0.67) * 0.67; u < end; u += 0.67)
             for (const side of [-1, 1]) tie(u, side);
+        } else if (!paneled(mid)) {
+          for (const side of [-1, 1]) embedded(b, at, a, c, side * spacing);
+          continue;
         } else {
           for (const side of [-1, 1])
             for (const offset of [-1.13, 0, 1.13])
@@ -200,7 +348,7 @@ export function lightRail(spec: Alignment): Landmark {
                 a,
                 c,
                 -0.145,
-                -0.131,
+                -0.126,
                 side * spacing + offset,
                 offset === 0 ? 1.24 : 0.69,
                 0x393d3c,
@@ -209,13 +357,14 @@ export function lightRail(spec: Alignment): Landmark {
         }
         for (const side of [-1, 1])
           for (const offset of [-gauge / 2, gauge / 2])
-            rail(b, at, a, c, side * spacing + offset, crossing(mid) ? 0.157 : 0);
+            rail(b, at, a, c, side * spacing + offset, crossing(mid) ? sunk : 0);
         if (mid < incline) {
           for (let k = start; k < b.positions.length; k += 3)
             b.positions[k + 1] += rise(along(b.positions[k], -b.positions[k + 2]));
         }
-        if (crossing(mid) || platform(mid)) continue;
+        if (crossing(mid)) continue;
         for (const s of [-1, 1]) {
+          if (platform(mid, s)) continue;
           bar(
             a,
             c,
@@ -240,12 +389,22 @@ export function lightRail(spec: Alignment): Landmark {
         box(-0.7, 0.32, -0.48, 0.65, -4.53, 4.53, concrete, finish.concrete);
         box(-0.62, 0.24, 0.65, 1.63, -4.44, 4.44, iron, finish.metal);
       }
-      for (const side of [-1, 1]) {
+      for (const stop of platforms) {
+        const {
+          side,
+          outer,
+          range: [lo, hi],
+          ends,
+          shelter: center,
+        } = stop;
+        const l = ends[0] ? lo + rampLength : lo,
+          r = ends[1] ? hi - rampLength : hi;
         for (const [a, c] of [
-          [lo, lo + rampLength],
-          [lo + rampLength, hi - rampLength],
-          [hi - rampLength, hi],
+          [lo, l],
+          [l, r],
+          [r, hi],
         ]) {
+          if (c <= a) continue;
           const first = b.positions.length;
           bar(
             a,
@@ -260,15 +419,15 @@ export function lightRail(spec: Alignment): Landmark {
           tactile(b, at, a, c, side * (inner + 0.04 + 0.3), 0.255, 0xf3b819);
           for (let k = first; k < b.positions.length; k += 3) {
             const u = along(b.positions[k], -b.positions[k + 2]);
-            b.positions[k + 1] += height(u) - 0.25;
+            b.positions[k + 1] += height(stop, u) - 0.25;
           }
         }
-        for (let u = lo + rampLength; u < hi - rampLength; u += 2.4) {
+        for (let u = l; u < r; u += 2.4) {
           bar(u, u + 0.065, 0.25, 1.36, side * (outer - 0.1), 0.08, iron, finish.metal);
           for (const y of [0.6, 1.3])
             bar(
               u,
-              Math.min(hi - rampLength, u + 2.4),
+              Math.min(r, u + 2.4),
               y,
               y + 0.055,
               side * (outer - 0.1),
@@ -277,21 +436,27 @@ export function lightRail(spec: Alignment): Landmark {
               finish.metal,
             );
         }
-        for (const u of [lo + 14, hi - 14]) roundel(b, f, u, side * 6.53);
-        shelter(b, f, (lo + hi) / 2 + side * 14, side, panel, spec.canopy, panes);
+        if (ends[0]) roundel(b, f, lo + 14, side * (outer - 0.62));
+        if (ends[1]) roundel(b, f, hi - 14, side * (outer - 0.62));
+        if (center !== undefined && panel !== undefined)
+          shelter(b, f, center, side, outer, panel, spec.canopy, panes);
       }
       // Contact and messenger pairs share an exact attachment at each mast.
+      const joint = spec.previous
+        ? frame(b, start, [2 * start[0] - spec.previous[0], 2 * start[1] - spec.previous[1]]).at
+        : at;
       for (let u = 0; u < length;) {
         let v = Math.min(length, u + 28);
         for (const [a, c] of crossings) if (v >= a - 1 && v <= c + 1) v = Math.min(length, c + 2);
         const y = rise(u);
-        if (u > 0) {
+        const mast = u > 0 || (!incline && !crossing(0));
+        if (mast) {
           bar(u - 0.12, u + 0.12, y - 0.16, y + 6.45, 0, 0.21, iron, finish.metal);
           box(u - 0.065, u + 0.065, y + 5.95, y + 6.09, -2.65, 2.65, iron, finish.metal);
         }
         for (const s of [-1, 1]) {
           const d = s * spacing;
-          if (u > 0)
+          if (mast)
             b.quad(
               at(u, y + 6.43, 0),
               at(u, y + 6, d),
@@ -300,19 +465,18 @@ export function lightRail(spec: Alignment): Landmark {
               iron,
               finish.metal,
             );
-          for (const h of [5.13, 6]) {
-            const a = h + y,
-              c = h + rise(v);
-            b.quad(at(u, a, d), at(v, c, d), at(v, c + 0.036, d), at(u, a + 0.036, d), iron);
-            b.quad(
-              at(u, a, d - 0.018),
-              at(v, c, d - 0.018),
-              at(v, c, d + 0.018),
-              at(u, a, d + 0.018),
+          overhead(b, u === 0 ? joint : at, at, u, v, d, y, rise(v));
+          if (mast)
+            bar(
+              u - 0.035,
+              u + 0.035,
+              y + contactHeight,
+              y + messengerHeight,
+              d,
+              0.07,
               iron,
+              finish.metal,
             );
-          }
-          if (u > 0) bar(u - 0.035, u + 0.035, y + 5.13, y + 6, d, 0.07, iron, finish.metal);
         }
         u = v;
       }
@@ -346,27 +510,40 @@ function shelter(
   { at, box }: Face,
   u: number,
   s: number,
+  outer: number,
   panel: number,
   paint: number,
   panes?: Batch,
 ) {
-  const d = s * 5.65;
+  // Fit the roof to the platform, leaving the tactile edge clear.
+  const half = Math.min(1.31, (outer - inner) / 2 - 0.12),
+    d = s * (outer - half - 0.1),
+    rear = half - 0.22;
   for (let i = -6; i <= 6; i += 3) {
     box(
       u + i - 0.07,
       u + i + 0.07,
       0.25,
       3.18,
-      d + s * 1.09 - 0.07,
-      d + s * 1.09 + 0.07,
+      d + s * rear - 0.07,
+      d + s * rear + 0.07,
       paint,
       finish.metal,
     );
-    box(u + i - 0.07, u + i + 0.07, 2.97, 3.12, d - 1.22, d + 1.22, paint, finish.metal);
+    box(
+      u + i - 0.07,
+      u + i + 0.07,
+      2.97,
+      3.12,
+      d - half + 0.09,
+      d + half - 0.09,
+      paint,
+      finish.metal,
+    );
     if (i < 6 && panes) {
       const left = u + i,
         right = left + 3,
-        back = d + s * 1.09;
+        back = d + s * rear;
       for (const [l, r] of [
         [left, right],
         [right, left],
@@ -381,10 +558,10 @@ function shelter(
     }
   }
   for (let i = -6; i < 6; i++)
-    box(u + i, u + i + 0.985, 3.12, 3.24, d - 1.29, d + 1.29, paint, finish.metal);
-  box(u - 6.1, u + 6.1, 2.72, 3.18, d - 1.31, d + 1.31, paint, finish.metal);
+    box(u + i, u + i + 0.985, 3.12, 3.24, d - half + 0.02, d + half - 0.02, paint, finish.metal);
+  box(u - 6.1, u + 6.1, 2.72, 3.18, d - half, d + half, paint, finish.metal);
   for (const side of [-1, 1]) {
-    const p = (x: number, y: number) => at(u + x * side, y, d + side * 1.32);
+    const p = (x: number, y: number) => at(u + x * side, y, d + side * (half + 0.01));
     b.quad(p(-2.7, 2.74), p(2.7, 2.74), p(2.7, 3.15), p(-2.7, 3.15), 0xffffff, 14);
     panelUV(b, panel);
   }
@@ -394,15 +571,15 @@ function shelter(
       x + 1.39,
       1.36,
       1.42,
-      d + s * 1.09 - 0.045,
-      d + s * 1.09 + 0.045,
+      d + s * rear - 0.045,
+      d + s * rear + 0.045,
       paint,
       finish.metal,
     );
     box(x - 0.88, x + 0.88, 2.937, 2.978, d - 0.09, d + 0.09, 0xeae3c9, finish.lens);
   }
   // The timetable case clamps to the back rail, clear of the benches.
-  const back = d + s * 1.09;
+  const back = d + s * rear;
   box(u + 1.13, u + 1.97, 1.13, 2.34, back - 0.07, back + 0.07, iron, finish.metal);
   const x = u + 1.55;
   const p = (a: number, y: number) => at(x - s * a, y, back - s * 0.075);

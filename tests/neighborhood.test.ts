@@ -9,17 +9,29 @@ import { planPaving } from "../src/terrain/paving.ts";
 import { ground } from "../src/terrain/ground.ts";
 
 test("an inland district needs no waterfront, grid, lawn or local fixture defaults", () => {
-  const map = district(
-    { blocks: "", lots: "", streets: "path 2000 100 2004 100 2004 120 2000 120", fixtures: "" },
-    {
-      name: "Test",
-      start: { x: 2002, z: 108, yaw: 0, pitch: 0 },
-      bounds: [1995, 95, 2010, 125],
-      extent: [1990, 90, 2015, 130],
-      labels: [],
-      frontage: { bricks: [0x775544], bayWidth: 3, stoneBayWidth: 4, floorHeight: 3 },
-    },
+  const data = {
+    blocks: "",
+    lots: "",
+    streets: "path 2000 100 2004 100 2004 120 2000 120",
+    fixtures: "",
+  };
+  const map = district(data, {
+    name: "Test",
+    start: { x: 2002, z: 108, yaw: 0, pitch: 0 },
+    bounds: [1995, 95, 2010, 125],
+    extent: [1990, 90, 2015, 130],
+    labels: [],
+    frontage: { bricks: [0x775544], bayWidth: 3, stoneBayWidth: 4, floorHeight: 3 },
+  });
+  const surveyed = district(
+    { ...data, sidewalks: "swSlab 1998 98 2006 98 2006 103 1998 103" },
+    map.profile,
   );
+  const baked = JSON.parse(JSON.stringify(planPaving(surveyed)));
+  const production = district(data, map.profile, baked.trails);
+  assert.equal(production.floor(2002, 101), 0);
+  assert.ok(production.floor(2002, 108)! > 0);
+  assert.deepEqual(ground(production, baked).batch, ground(surveyed).batch);
   assert.equal(map.floor(0, 0), undefined);
   assert.equal(map.floor(1998, 108), 0);
   assert.ok(map.floor(2002, 108)! > 0);

@@ -43,21 +43,20 @@ async function boot() {
   const { start } = profile;
   const clock = timeControl(1015);
   const sky = daylight(scene, clock());
-  const [map, light, kit, textures, paving] = await Promise.all([
-    load().then(async (data) => {
+  const [[map, paving], light, kit, textures] = await Promise.all([
+    Promise.all([load(), neighborhood.paving()]).then(async ([data, paving]) => {
       await loading("Laying out Boston…");
-      return district(data, profile);
+      return [district(data, profile, paving?.trails), paving] as const;
     }),
     sky,
     sky.then((light) => lampKit(lamps, light)),
     loadTextures(renderer),
-    neighborhood.paving(),
   ]);
   await loading("Paving streets and paths…");
   const terrain = ground(map, paving);
   await loading("Lighting the city…");
   const street = streetscape(map, light, textures);
-  const { material, foliage, seconds, glazing, updateReflections, surroundings } = street;
+  const { material, foliage, seconds, glazing, carGlass, updateReflections, surroundings } = street;
   scene.add(groundCells(terrain.batch.mesh(material)));
   // Detail generators outlive the ground builder. Drop its staging arrays.
   terrain.batch.clear();
@@ -74,6 +73,7 @@ async function boot() {
     material,
     foliage,
     glazing,
+    carGlass,
     light,
     kit,
     seconds,

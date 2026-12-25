@@ -1,5 +1,6 @@
 import { garden as plantBorder } from "../vegetation/garden.ts";
 import { serviceBox } from "../streets/service.ts";
+import { exposedStoreys } from "../generation/forecourt.ts";
 import type { Instances } from "../render/model.ts";
 import { grade, seed, type Lot, type Point } from "../generation/geography.ts";
 import { type Batch, finish, frame } from "../render/geometry.ts";
@@ -111,6 +112,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     Math.max(2.86, (top - rise - (home.roof === "F" ? 0 : 1.5)) / home.floors),
   );
   const eave = storey * home.floors;
+  // Exposure that clears a basement window sill, and a door below the main floor.
+  const walkout = 2.55;
   function support(x: number, z: number) {
     const u = (x - a[0]) * dx + (z - a[1]) * dz,
       d = (x - a[0]) * dz - (z - a[1]) * dx;
@@ -125,7 +128,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   const bottom = Math.min(...corners) - datum - 0.6;
   const stacked = porch === "enclosed" || porch === "open";
   // Rear access uses an existing window bay. Reserve the entire projection
-  // once, after neighbouring foundations and yard fences have been indexed.
+  // once, after neighboring foundations and yard fences have been indexed.
   const bays = Math.max(1, Math.floor(width / 3.05));
   const stain = seed("porch finish:" + id);
   const painted = !home.weathered && stain % 10 < (home.updated ? 5 : 3);
@@ -637,25 +640,57 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         }
       }
     }
-    // Join each surveyed return to its neighbours. Openings fit a single
+    // Join each surveyed return to its neighbors. Openings fit a single
     // plane, so their sills cannot bridge an inside corner.
     let service = false;
     function elevation(start: Point, end: Point, rear = false) {
       const f = frame(batch, start, end, false, datum);
       const w = f.length;
+      const count = Math.max(1, Math.floor(w / 3.05));
+      const spacing = w / count;
+      // A steep lot uncovers a walk-out storey. Step the siding and its windows
+      // down each bay of a side wall, or level along the back of the house.
+      const drops = Array.from({ length: count + 1 }, (_, i) => {
+        const [x, , z] = f.at(i * spacing, 0, 0);
+        return datum - grade(x, -z);
+      });
+      const exposure = (i: number) =>
+        rear ? Math.min(...drops) : Math.min(drops[i], drops[i + 1]);
       if (!near) {
-        f.face(0, w, bottom, 0, 0, 0x8a7f71, finish.stone);
+        for (let i = 0; i < count; i++) {
+          const l = i * spacing,
+            r = l + spacing,
+            open = exposure(i);
+          const sill = exposedStoreys(open, storey, walkout) ? 0.35 - open : 0;
+          f.face(l, r, bottom, sill, 0, 0x8a7f71, finish.stone);
+          if (sill) f.face(l, r, sill, 0, 0, color, siding);
+          f.box(l, r, sill - 0.075, sill + 0.085, 0, 0.045, trim, finish.paintedWood);
+          if (sill && (!i || i === count - 1))
+            for (const u of i ? [r - 0.115] : count > 1 ? [l] : [l, r - 0.115])
+              f.box(u, u + 0.115, sill, 0, 0, 0.048, trim, finish.paintedWood);
+        }
         f.face(0, w, 0, eave, 0, color, siding);
-        f.box(0, w, -0.075, 0.085, 0, 0.045, trim, finish.paintedWood);
         f.box(0, Math.min(w, 0.115), 0, eave, 0, 0.048, trim, finish.paintedWood);
       }
       if (w < 1.18) return;
-      const count = Math.max(1, Math.floor(w / 3.05));
-      const spacing = w / count;
+      const exit = rear ? (balcony?.bay ?? Math.floor(count / 2)) : -1;
       for (let i = 0; i < count; i++) {
         const u = (i + 0.5) * spacing;
+        const cellars = exposedStoreys(exposure(i), storey, walkout);
         const paired = spacing > 3.45 && (style + i) % 3 === 0;
-        for (let j = 0; j < home.floors; j++) {
+        for (let j = -cellars; j < home.floors; j++) {
+          if (i === exit && j === -cellars && cellars) {
+            // The lowest rear door opens straight onto the yard.
+            if (!near) {
+              const [x, , z] = f.at(u, 0, 0),
+                y = grade(x, -z) - datum + 0.06;
+              f.box(u - 0.57, u + 0.57, y - 0.4, y, 0, 0.42, 0x938c80, finish.concrete);
+              f.face(u - 0.57, u + 0.57, y, y + 2.18, 0.052, trim, finish.paintedWood);
+              f.face(u - 0.47, u + 0.47, y, y + 2.08, 0.066, accent);
+              f.room(u - 0.37, u + 0.37, y + 0.93, y + 1.96, 0.075, 0x485660, hash + 7, "home");
+            }
+            continue;
+          }
           if (rear && balcony && i === balcony.bay && j >= balcony.first) {
             if (!near) {
               const y = j * storey;
@@ -678,7 +713,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         }
         if (!near) {
           const [x, , z] = f.at(u, 0, 0);
-          if (grade(x, -z) > datum - 1.02) continue;
+          if (cellars || grade(x, -z) > datum - 1.02) continue;
           f.face(u - 0.57, u + 0.57, -0.86, -0.24, 0.02, trim);
           f.face(u - 0.48, u + 0.48, -0.79, -0.32, 0.035, 0x363936);
           f.face(u - 0.02, u + 0.02, -0.79, -0.32, 0.048, trim);

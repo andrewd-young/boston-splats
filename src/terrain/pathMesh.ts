@@ -13,7 +13,7 @@ export function drawPath(field: ReturnType<typeof pathField>, batch: Batch, x: n
     if (p.index === undefined) {
       p.index = batch.positions.length / 3;
       const y = p.h * Math.min(1, Math.max(0, p.d / shoulder));
-      batch.vertex(xyz(p.x, y, p.z), color, p.d, 1, finish.path);
+      batch.vertex(xyz(p.x, y, p.z), color, p.soft ? p.d : 1, 1, finish.path);
     }
     return p.index;
   }
@@ -22,7 +22,7 @@ export function drawPath(field: ReturnType<typeof pathField>, batch: Batch, x: n
   function triangle(a: Sample, b: Sample, c: Sample) {
     if (Math.max(a.d, b.d, c.d) <= 0) return;
     // Use the same path elevation as the walker, just inside the broken edge.
-    if (Math.min(a.d, b.d, c.d) < 0.25 && rand() < 0.26) {
+    if (a.soft && b.soft && c.soft && Math.min(a.d, b.d, c.d) < 0.25 && rand() < 0.26) {
       const u = rand(),
         v = (1 - u) * rand(),
         w = 1 - u - v;
@@ -49,6 +49,7 @@ export function drawPath(field: ReturnType<typeof pathField>, batch: Batch, x: n
             x: p.x + t * (q.x - p.x),
             z: p.z + t * (q.z - p.z),
             h: p.h + t * (q.h - p.h),
+            soft: t < 0.5 ? p.soft : q.soft,
             d,
           };
           upper.push(cut);

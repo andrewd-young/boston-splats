@@ -2,12 +2,12 @@ import type { MultiPolygon } from "polygon-clipping";
 import { noise } from "./relief.ts";
 const step = 0.2,
   shoulder = 0.065;
-export type PathSample = { x: number; z: number; d: number; h: number };
+export type PathSample = { x: number; z: number; d: number; h: number; soft: boolean };
 type Edge = { x: number; z: number; dx: number; dz: number; length2: number };
 
 // Scan the union once. Crossings give the sign, nearby segments the distance.
 // Only rows within a streamed ground tile need individual mesh samples.
-export function pathField(paths: MultiPolygon) {
+export function pathField(paths: MultiPolygon, onGrass: (x: number, z: number) => boolean) {
   const rows = new Map<number, { cuts: number[]; edges: Edge[] }>();
   for (const ring of paths.flat())
     for (let k = 1; k < ring.length; k++) {
@@ -32,6 +32,8 @@ export function pathField(paths: MultiPolygon) {
     const x = i * step,
       z = j * step,
       row = rows.get(j);
+    let nearest: Edge | undefined,
+      along = 0;
     let inside = false,
       dist = 1;
     if (row) {
@@ -44,20 +46,33 @@ export function pathField(paths: MultiPolygon) {
           v = z - e.z;
         if (u < Math.min(0, e.dx) - 1 || u > Math.max(0, e.dx) + 1) continue;
         const t = Math.min(1, Math.max(0, (u * e.dx + v * e.dz) / e.length2));
-        dist = Math.min(dist, (u - e.dx * t) ** 2 + (v - e.dz * t) ** 2);
+        const squared = (u - e.dx * t) ** 2 + (v - e.dz * t) ** 2;
+        if (squared < dist) {
+          dist = squared;
+          nearest = e;
+          along = t;
+        }
       }
     }
     const d = (inside ? 1 : -1) * Math.sqrt(dist);
-    if (d < -0.4) return { x, z, d, h: 0 };
+    if (d < -0.4) return { x, z, d, h: 0, soft: false };
+    // Clipped rings have the path on the left. Probe the actual surface
+    // on the right, including where a long edge changes neighbors.
+    let soft = false;
+    if (nearest && d < 0.55) {
+      const e = nearest,
+        offset = 0.14 / Math.sqrt(e.length2);
+      soft = onGrass(e.x + e.dx * along + e.dz * offset, e.z + e.dz * along - e.dx * offset);
+    }
     const wear = noise(x * 1.6, z * 1.6);
-    const edge = d + 0.09 * (wear - 0.5) + 0.058 * (noise(x * 5, z * 5) - 0.5);
+    const edge = soft ? d + 0.09 * (wear - 0.5) + 0.058 * (noise(x * 5, z * 5) - 0.5) : d;
     const h =
       0.019 +
       0.026 * noise(x * 0.35, z * 0.35) +
       0.014 * wear +
       0.009 * noise(x * 3, z * 3) +
       0.024 * Math.min(1, Math.max(0, d));
-    return { x, z, d: edge, h };
+    return { x, z, d: edge, h, soft };
   }
   function elevation(x: number, z: number) {
     const i = Math.floor(x / step),

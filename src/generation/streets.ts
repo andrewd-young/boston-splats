@@ -104,6 +104,7 @@ export function populateStreets(
       crossing?.(x, z) ||
       random("parking:" + id)() > occupancy ||
       !clear(x, z, bay ? 2.66 : 5.3, "car") ||
+      !clear(x, z, 5.4, "hydrant") ||
       gaps.some(([a, b, r]) => Math.hypot(a - x, b - z) < r)
     )
       return;

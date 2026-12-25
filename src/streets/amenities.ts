@@ -210,7 +210,8 @@ function station() {
   }
   return m.build();
 }
-function busStop(sheltered: boolean) {
+// A stop without a surveyed route keeps the flag and timetable, with no route text.
+function busStop(sheltered: boolean, lettered: boolean) {
   const m = new Model(true),
     x = sheltered ? 1.72 : 0;
   m.cylinder([x, 1.49, 0], 0.043, 3.04, steel);
@@ -219,7 +220,7 @@ function busStop(sheltered: boolean) {
   for (const s of [-1, 1]) {
     const rot: Point3 = [0, s > 0 ? 0 : Math.PI, 0];
     m.decal([x, 2.857, s * 0.049], 0.31, 0.31, 5, rot);
-    m.decal([x, 2.5, s * 0.049], 0.328, 0.38, 1, rot);
+    if (lettered) m.decal([x, 2.5, s * 0.049], 0.328, 0.38, 1, rot);
     m.block([x, 2.147, s * 0.05], [0.33, 0.27, 0.009], 0, 0xb12c1c);
     m.decal([x, 2.147, s * 0.056], 0.312, 0.23, 12, rot);
     m.block([x, 1.51, s * 0.057], [0.224, 0.476, 0.01], 0, white);
@@ -260,7 +261,7 @@ function busStop(sheltered: boolean) {
         iron,
       );
     m.block([-0.33, 2.395, 0], [2.38, 0.05, 0.184], 0, white, f.lens);
-    m.decal([-0.33, 2.49, 0.776], 0.72, 0.136, 1);
+    if (lettered) m.decal([-0.33, 2.49, 0.776], 0.72, 0.136, 1);
 
     m.block([-0.33, 2.49, 0], [3.26, 0.145, 1.52], 0.025, iron);
     m.block([-0.33, 2.48, 0.764], [3.18, 0.055, 0.02], 0, 0xf5b124);
@@ -364,8 +365,8 @@ const designs = new Map([
   ["dumpster", [dumpster]],
   ["board", [0, 1, 2].map((i) => () => board(i))],
   ["cycle", [station]],
-  ["bus", [() => busStop(false)]],
-  ["shelter", [() => busStop(true)]],
+  ["bus", [true, false].map((lettered) => () => busStop(false, lettered))],
+  ["shelter", [true, false].map((lettered) => () => busStop(true, lettered))],
   ["subway", [0, 1, 2].map((i) => () => headhouse(i))],
 ]);
 export function assembly(

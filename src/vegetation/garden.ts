@@ -424,11 +424,11 @@ export function garden(
       const spires = rand() < (planting?.spireChance ?? 0.4);
       for (let i = 0; i < count; i++) {
         const upright = spires && (i === 0 || i === count - 1);
-        const u = l + ((r - l) * (i + 0.38 + 0.24 * rand())) / count;
+        const u = l + ((r - l) * (i + 0.23 + 0.54 * rand())) / count;
         const spread = 1.1 + 0.52 * rand();
         models.place(
           upright ? yew : rand() < 0.26 ? bloom : shrub,
-          at(u, soil, back + 0.52 + 0.24 * rand()),
+          at(u, soil, back + 0.38 + 0.49 * rand()),
           rand() * 6.28,
           0xd1ecd8,
           upright ? [1.24, 0.95 + 0.42 * rand(), 1.24] : [spread, 1.02 + 0.84 * rand(), spread],
@@ -448,11 +448,11 @@ export function garden(
   if (trunk && rand() < 0.21) return;
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < cols; i++) {
-      const u = l + ((i + 0.26 + rand() * 0.48) * (r - l)) / cols;
-      const d = back + ((j + 0.35 + rand() * 0.3) * (front - back)) / rows;
+      const u = l + ((i + 0.15 + rand() * 0.7) * (r - l)) / cols;
+      const d = back + ((j + 0.17 + rand() * 0.66) * (front - back)) / rows;
       if (trunk && Math.hypot(u, d) < trunk + 0.055) continue;
       const wave = Math.sin(i * frequency + phase + j * 0.58);
-      if (cols > 4 && wave < -0.72 && rand() < 0.42) continue;
+      if (cols > 4 && wave < -0.62 && rand() < 0.63) continue;
       const edge = rows > 1 && j === rows - 1;
       const design = mix[wave > 0.52 ? 2 : edge || wave < -0.64 ? 1 : 0];
       const size = Math.min(

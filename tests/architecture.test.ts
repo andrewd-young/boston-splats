@@ -409,3 +409,24 @@ test("narrow dining returns turn their tables and keep the entrance and through 
   assert.equal(plan.level(7, -6.2), 0);
   assert.equal(plan.level(5, -6.2), undefined);
 });
+
+test("mapped businesses open counters on their own roof without a retail axis", () => {
+  const rules = { ...garden, courts: undefined, counterPanels: [0] };
+  const open = store(),
+    other = { ...store(), id: "block-2" };
+  open.kind = other.kind = "brick";
+  const evidence = [["business", open.id, "2", "-3", "cafe", "125"]];
+  planFrontages([open, other], rules, fixtures, () => true, [], evidence);
+  assert.equal(open.shop?.format, "counter");
+  assert.ok(!other.shop);
+  const formal = { ...store(), kind: "brick" as const };
+  planFrontages(
+    [formal],
+    { ...garden, counterPanels: undefined },
+    fixtures,
+    () => true,
+    [],
+    evidence,
+  );
+  assert.notEqual(formal.shop?.format, "counter");
+});

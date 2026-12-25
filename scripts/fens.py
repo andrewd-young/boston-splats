@@ -33,7 +33,7 @@ def plots(out, area, walks):
                 strip = LineString([(x-3,z),(x+3,z)])
                 if not part.contains(strip.buffer(2.3)):
                     continue
-                # Vary the opening side and the working space independently of neighbours.
+                # Vary the opening side and the working space independently of neighbors.
                 gate = -1 if (x*17+z*31)%13<6 else 1
                 # A shared narrow entrance on the working side leaves the aisles unobstructed.
                 emit(out, 'walksite', [(x,z)], 'allotment', 3, gate*1.570796)

@@ -1,16 +1,19 @@
 """Extend East Fenway with surveyed campus parcels beyond the inferred blocks."""
+import csv
 import json
 from pathlib import Path
 from math import atan2
 from pitches import write_pitch
-from shapely import Point, Polygon, get_parts, union_all, line_merge, LineString
+from shapely import Point, Polygon, STRtree, get_parts, union_all, line_merge, LineString
 from shapely.geometry.polygon import orient
 from shapely.ops import substring
-from district import walk_surfaces, emit, multipolygon, path_surface, rules, streetscape, write_buildings
+from hill_sites import street_tree
+from district import walk_surfaces, emit, local, multipolygon, path_surface, rules, streetscape, write_buildings
 
 # Leave a belt of context outside the last walkable block.
-coverage = Polygon([(520,-1550),(595,-1880),(875,-1880),(1080,-1690),
-                    (1280,-1620),(1220,-1310),(1100,-810),(935,-708),(675,-710),(630,-810),(620,-1120)])
+# The southern edge meets Mission Hill so the Southwest Corridor stays continuous.
+coverage = Polygon([(520,-1550),(595,-1880),(875,-1880),(992,-1764),(1200,-1734),(1322,-1836),
+                    (1350,-1700),(1280,-1620),(1220,-1310),(1100,-810),(935,-708),(675,-710),(630,-810),(620,-1120)])
 
 
 # Include the older inferred blocks but leave the authored Krentzman garden intact.
@@ -20,9 +23,12 @@ courts = Polygon([(600,-1550),(660,-1785),(858,-1810),(1000,-1620),(991,-1410),
 science = Polygon([(917,-1304),(977,-1360),(1042,-1296),(1010,-1220),(942,-1210)])
 
 
-def paved_walks(terrain, routes, obstacles, lawns, posts):
+def paved_walks(terrain, routes, cycles, obstacles, lawns, posts):
     """Fit furnishing strips to the outside edges of unobstructed public paths."""
-    paving = union_all([path for path, _ in routes]).intersection(courts.union(science)).difference(obstacles)
+    # Bike paths continue past the campus courts to the next neighborhood.
+    paving = union_all([path for path, _ in routes]).intersection(courts.union(science))
+    paving = paving.union(union_all([path for path, _ in cycles])).difference(obstacles)
+    routes = routes+cycles
     paving = paving.simplify(.12)
     for patch in get_parts(paving):
         if patch.area < 1:
@@ -120,7 +126,7 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
     field_setback = 4.6
     roofs, lawns, paths, fields = [], [], [bridge.buffer(3.5)], []
     widths = rules['waterfront']['pathHalfWidths']
-    campus_paths = []
+    campus_paths, cycles = [], []
     sidewalks = []
     for key,line in lines.items():
         if not coverage.intersects(line):
@@ -135,8 +141,9 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
             if tags.get('footway') in ('sidewalk','crossing'):
                 sidewalks.append(line)
             paths.append(path)
-            if tags['highway'] != 'cycleway' and tags.get('footway') != 'crossing':
-                campus_paths.append((path, tags.get('surface')))
+            if 'crossing' in (tags.get('footway'), tags.get('cycleway')):
+                continue
+            (cycles if tags['highway'] == 'cycleway' else campus_paths).append((path, tags.get('surface')))
         elif line.is_ring:
             if tags.get('leisure')=='pitch':
                 field = Polygon(line).buffer(0)
@@ -226,7 +233,7 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
                 if area.contains(p) and not walks.contains(p) and clear.distance(p)>1.1 and all(p.distance(q)>16 for q in posts):
                     posts.append(p)
                     emit(terrain,'globe',p.coords)
-    paved_walks(terrain,campus_paths,obstacles.union(bridge.buffer(2.45)),grass.union(pitches),posts)
+    paved_walks(terrain,campus_paths,cycles,obstacles.union(bridge.buffer(2.45)),grass.union(pitches),posts)
     passages = {
         'NR11777452': (lines['588769373'].buffer(2.85,cap_style='flat'), 4.2),
         'NR11777451': (lines['861231769'].buffer(2.85,cap_style='flat'), 4.2),
@@ -235,4 +242,20 @@ def extend_campus(source, survey, target, old, terrain, streets, buildings, exte
         write_buildings(plan,walls,terrain,lots,records,roads,alleys,set(),
                         dict(passages=passages,pedestrian={k for (k,_),lot in zip(records,lots)
                             if lot.centroid.x < 935 - .37*(lot.centroid.y+1005) and lot.centroid.y < -990},custom=[],stone=[],glassAbove=68,shopBandsX=[]))
-    streetscape(terrain,[row for row in routes if not row[4]],extra,lots+buildings,posts,old)
+        # Mission Hill places the surveyed trees south of this seam.
+        hill = Polygon([(600,-1840),(850,-1840),(1000,-1780),(1300,-1820),(1300,-1900),(600,-1900)])
+        planted = area.difference(hill)
+        index = STRtree(lots+buildings)
+        excluded = union_all([union_all(paths), pitches, bridge.buffer(3), railway])
+        trunks = []
+        with (source/'bbtrees.csv').open(encoding='utf-8-sig') as file:
+            for row in csv.DictReader(file):
+                if not row['x_longitude'] or not row['y_latitude']:
+                    continue
+                p = Point(local(row['x_longitude'],row['y_latitude']))
+                p = planted.contains(p) and street_tree(p,roads,index,excluded)
+                if p:
+                    trunks.append(p)
+                    emit(walls,'tree',p.coords,round(min(5,2+.11*float(row['dbh'] or 0)),2))
+        print(len(trunks),'campus street trees')
+    streetscape(terrain,[row for row in routes if not row[4]],extra,lots+buildings,posts+trunks,old)

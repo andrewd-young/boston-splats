@@ -12,6 +12,7 @@ import { presentation } from "../src/render/presentation.ts";
 import { Instances } from "../src/render/model.ts";
 import { bankPlants } from "../src/vegetation/garden.ts";
 import { meter } from "../src/streets/hardware.ts";
+import { parkedCar } from "../src/streets/parking.ts";
 import { transition, viewer } from "../src/render/lod.ts";
 import * as T from "three";
 import { backBay } from "../src/neighborhoods/back-bay/index.ts";
@@ -144,7 +145,7 @@ export async function renderShaders() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(framebuffer);
   }
-  const { material, foliage, updateReflections, glazing, surroundings } = streetscape(
+  const { material, foliage, updateReflections, glazing, carGlass, surroundings } = streetscape(
     map,
     light,
     textures,
@@ -199,7 +200,8 @@ export async function renderShaders() {
   props.place(meter, [0, -1, -2], 0);
   props.place(bankPlants.get("shrub")!, [0, 0, -2], 0);
   transition(foliage);
-  props.attach(scene, material, foliage);
+  parkedCar(props, { kind: "car", x: 1, z: 4, radius: 0 }, () => -1);
+  props.attach(scene, material, foliage, transition(carGlass));
 
   // Inspect exactly what Three submitted, before it releases the shader objects.
   let pass = "cube";

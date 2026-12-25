@@ -12,7 +12,7 @@ import { crossings, type Run } from "./crossings.ts";
 import { places } from "./places.ts";
 import { forecourts } from "./forecourt.ts";
 import { identifyBuildings } from "./identity.ts";
-import { assignSigns, planFrontages } from "./architecture.ts";
+import { assignSigns, levelShops, planFrontages } from "./architecture.ts";
 import { streetGrid } from "./grid.ts";
 import { pathField } from "../terrain/path.ts";
 import { populateStreets } from "./streets.ts";
@@ -20,7 +20,8 @@ import { populateParks } from "./parks.ts";
 import { relief } from "../terrain/relief.ts";
 import { furnish, mappedFurniture } from "./sites.ts";
 import type { DistrictData, Neighborhood } from "./neighborhood.ts";
-import clip, { type MultiPolygon, type Polygon } from "polygon-clipping";
+import type { MultiPolygon, Polygon } from "polygon-clipping";
+import clip from "./clip.ts";
 import {
   inside,
   random,
@@ -43,6 +44,7 @@ function points(v: number[]) {
   for (let i = 0; i < v.length; i += 2) result.push([v[i], v[i + 1]]);
   return result;
 }
+
 export function district(
   {
     blocks,
@@ -59,6 +61,7 @@ export function district(
     trees = "",
   }: DistrictData,
   profile: Neighborhood,
+  bakedTrails?: MultiPolygon,
 ) {
   const { bounds } = profile;
   const fixtureRows = rows(fixtures);
@@ -69,6 +72,8 @@ export function district(
     sites: Site[] = [],
     roofs: Lot[] = [],
     runs: Run[] = [];
+  // Sites placed by a rule rather than a survey. Mapped fixtures replace them.
+  const inferred = new Set<Site>();
   const houses = new Map<Lot, ReturnType<typeof housePlan>>();
   const stairs = new Map<string, Pick<PathStair, "support">[]>();
   function indexStairs(plan: Pick<PathStair, "support">, ring: Point[], margin = 0) {
@@ -100,7 +105,10 @@ export function district(
   for (const [kind, ...args] of rows(blocks)) {
     if (args.length <= 3) {
       const [z, x, radius = 0] = args.map(Number).reverse();
-      sites.push({ kind, x, z, radius });
+      const site = { kind, x, z, radius };
+      sites.push(site);
+      // The district compiler spaces lamps and racks along each street.
+      if (kind === "lamp" || kind === "globe" || kind === "rack") inferred.add(site);
     } else {
       const [id, ...v] = args,
         [top, base, street, ...coords] = v.map(Number),
@@ -193,12 +201,13 @@ export function district(
   const layers: Record<string, Polygon[]> = {};
   // Waterfront ground includes the distant bank backdrop and has its own
   // grove and shoreline rules. Urban lawn polygons receive park infill.
-  for (const [kind, ...args] of [...streetRows, ...rows(river), ...fixtureRows]) {
+  const surfaceRows = [...streetRows, ...rows(river)];
+  for (const [row, [kind, ...args]] of [...surfaceRows, ...fixtureRows].entries()) {
     if (["rear", "wire", "drop", "gapsite", "bay", "pole", "curb"].includes(kind)) continue;
     if (kind === "pathAxis") {
       const [id, mapped, width, ...coords] = args;
       const [a, b] = points(coords.map(Number));
-      stairways.push(...pathStairs(id, a, b, +width, !!+mapped));
+      stairways.push(...pathStairs(id, a, b, +width, mapped === "divided" ? mapped : !!+mapped));
       continue;
     }
     if (kind === "walksite") {
@@ -256,7 +265,10 @@ export function district(
         y = next;
       }
     } else if (kind === "globe") {
-      sites.push({ kind, x: v[0], z: v[1], radius: 0 });
+      const site = { kind, x: v[0], z: v[1], radius: 0 };
+      sites.push(site);
+      // Fixture rows are authored. Compiled campus lamps follow path edges.
+      if (row < surfaceRows.length) inferred.add(site);
     } else if (kind === "grove") {
       groves.push(v);
     } else if (kind === "row") {
@@ -335,7 +347,12 @@ export function district(
   );
   (layers.path ??= []).push(...shorePads);
   (layers.walkBlocks ??= []).push(...shorePads);
-  const roads = merge("road"),
+  // Overlapping carriageways can enclose scraps too small for a real refuge.
+  const area = (ring: Point[]) =>
+    Math.abs(
+      ring.reduce((sum, [x, z], i) => sum + x * ring.at(i - 1)![1] - z * ring.at(i - 1)![0], 0),
+    ) / 2;
+  const roads = merge("road").map((rings) => rings.filter((ring, i) => !i || area(ring) >= 4)),
     paths = clip.difference(merge("path"), water, roads, turf),
     walkways = clip.difference(merge("walkway"), roads, water, turf),
     decks = merge("deck"),
@@ -377,16 +394,22 @@ export function district(
   // Rolled asphalt stands above the lawn. Campus courts and unbound
   // surfaces stay at grade. Keep the complete footprint for clearance.
   const { asphalt, concrete, brick, blocks: units, gravel, packed } = walkMaterials;
-  const parkAsphalt = clip.intersection(walkways, publicParks, asphalt);
+
   for (const stair of stairways) indexStairs(stair, stair.ring);
   const stairPads: MultiPolygon = stairways.map((s) => [s.ring]);
-  const trails = clip.difference(
-    clip.union(
-      parkAsphalt,
-      clip.difference(paths, local.paving.pavers, concrete, brick, units, gravel, packed),
-    ),
-    stairPads,
-  );
+  // Production ships the clipped trails with the paving instead of the full sidewalk survey.
+  const trails =
+    bakedTrails ??
+    clip.difference(
+      clip.union(
+        clip.intersection(walkways, publicParks, asphalt),
+        // Inferred path buffers often end in a round cap on a surveyed sidewalk.
+        // Keep the clearance footprint but let the sidewalk own that paving.
+        clip.difference(paths, local.paving.pavers, concrete, brick, units, gravel, packed),
+      ),
+      stairPads,
+      inventory.known,
+    );
   const onRoad = surfaceTest(roads);
   for (const place of local.landmarks)
     for (const site of place.sites ?? []) sites.push({ ...site });
@@ -454,11 +477,12 @@ export function district(
     evidence,
   );
   assignSigns(local.facades, profile.shopSigns);
+  levelShops(local.facades, roofs);
   // Inferred residential lawns can span the entire setback of a shop.
   // Carry the pavement to the storefront only on a clear run to the curb.
   const aprons: MultiPolygon = [];
   for (const w of local.facades) {
-    if (!w.shop || !w.style?.retailAxis) continue;
+    if ((!w.shop && w.kind !== "commercial") || !w.style?.retailAxis) continue;
     const { a, b } = w;
     const nx = (b[1] - a[1]) / length(w),
       nz = (a[0] - b[0]) / length(w);
@@ -499,8 +523,11 @@ export function district(
     for (let u = 0; u <= length; u += step) {
       const x = a + (dx * u) / length,
         z = b + (dz * u) / length;
-      if (onGrass(x, z) && !blocked(x, z) && !sites.some((s) => Math.hypot(x - s.x, z - s.z) < 2))
-        sites.push({ kind: "tree", x, z, radius });
+      if (onGrass(x, z) && !blocked(x, z) && !sites.some((s) => Math.hypot(x - s.x, z - s.z) < 2)) {
+        const site = { kind: "tree", x, z, radius };
+        sites.push(site);
+        inferred.add(site);
+      }
     }
   }
   // Inferred grove trees stay on grass, clear of paths, decks and the river.
@@ -510,8 +537,11 @@ export function district(
       for (let v = lo; v < hi; v += step) {
         const x = u + rand() * step,
           z = v + rand() * step;
-        if (onGrass(x, z) && deck(spans, x, z) === undefined && !blocked(x, z))
-          sites.push({ kind: "tree", x, z, radius: 2.3 + rand() * 1.5 });
+        if (onGrass(x, z) && deck(spans, x, z) === undefined && !blocked(x, z)) {
+          const site = { kind: "tree", x, z, radius: 2.3 + rand() * 1.5 };
+          sites.push(site);
+          inferred.add(site);
+        }
       }
   }
   for (const [, u, v, d] of rows(trees)) {
@@ -553,7 +583,7 @@ export function district(
     access,
     onRoad,
     onGrass,
-    onPath,
+    inferred,
     fixtureRows,
   );
   const publicGround = surfaceTest([...publicParks, ...parks]);
@@ -637,16 +667,24 @@ export function district(
   for (const [record, kind, , , , variant] of fixtureRows)
     if (record === "amenity" && kind === "subway" && !profile.stationNames?.[+variant])
       throw Error("Missing station name for subway entrance " + variant);
+  // Keep the first steps from the starting point open.
+  const { start } = profile,
+    ahead: Point = [Math.sin(start.yaw), Math.cos(start.yaw)];
+  const opening = (x: number, z: number) => {
+    const u = (x - start.x) * ahead[0] + (z - start.z) * ahead[1],
+      d = (x - start.x) * ahead[1] - (z - start.z) * ahead[0];
+    return u > -1 && u < 15 && Math.abs(d) < 0.7;
+  };
   amenities(
     sites,
     local.facades,
     fixtureRows,
     profile.frontage,
-    (x, z) =>
+    (x, z, crowded) =>
       clearGround(x, z) &&
-      Math.hypot(x - profile.start.x, z - profile.start.z) > 1 &&
+      !opening(x, z) &&
       !inWater(x, z) &&
-      !onPath(x, z) &&
+      (crowded || !onPath(x, z)) &&
       !onGrass(x, z) &&
       !ramp(x, z) &&
       courts.level(x, z) === 0 &&
@@ -686,7 +724,7 @@ export function district(
     soil,
     litter,
   );
-  const pavement = pathField(trails);
+  const pavement = pathField(trails, onGrass);
   function floor(x: number, z: number, previous?: number) {
     if (x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3]) return;
     const entries = stairs.get(tileKey(x, z));

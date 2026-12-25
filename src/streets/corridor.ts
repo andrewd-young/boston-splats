@@ -11,11 +11,22 @@ export type Corridor = {
   end: Point;
   crossings: Range[];
   verge?: Range;
+  // Surveyed median edge, for a reservation that changes width.
+  median?: (u: number, side: number) => number;
   banner?: number;
   dividedEdge?: number;
   busBike?: { width: number };
 };
-export function corridor({ start, end, crossings, verge, dividedEdge, busBike, banner }: Corridor) {
+export function corridor({
+  start,
+  end,
+  crossings: mapped,
+  verge,
+  median = verge && (() => verge[1]),
+  dividedEdge,
+  busBike,
+  banner,
+}: Corridor) {
   const [x, z] = start,
     length = Math.hypot(end[0] - x, end[1] - z);
   const dx = (end[0] - x) / length,
@@ -26,6 +37,9 @@ export function corridor({ start, end, crossings, verge, dividedEdge, busBike, b
   const band = (a: number, b: number, l: number, r: number): Polygon => [
     [point(a, l), point(b, l), point(b, r), point(a, r)],
   ];
+  // Survey rounding can leave a sliver of fenced bed between a crossing and
+  // the next section. Carry those crossings through to the shared end.
+  const crossings = mapped.map(([a, b]): Range => [a < 0.3 ? 0 : a, b > length - 0.3 ? length : b]);
   const crossing = (u: number) => crossings.some(([a, b]) => u >= a && u <= b);
   const breaks = (...extra: number[]) =>
     [...new Set([0, length, ...crossings.flat(), ...extra])].sort((a, b) => a - b);
@@ -53,7 +67,7 @@ export function corridor({ start, end, crossings, verge, dividedEdge, busBike, b
   // Resolve both sides independently. A cross street has no outer edge
   // within this search window and must never attract a fixture or stripe.
   function curb(onRoad: (x: number, z: number) => boolean, u: number, s: number) {
-    let lo = (verge?.[1] ?? 0) + 1,
+    let lo = (median?.(u, s) ?? 0) + 1,
       hi = (dividedEdge ?? lo + 9) + 3;
     if (!onRoad(...point(u, s * lo)) || onRoad(...point(u, s * hi))) return NaN;
     for (let j = 0; j < 10; j++) {
@@ -113,7 +127,7 @@ export function corridor({ start, end, crossings, verge, dividedEdge, busBike, b
     onRoad: (x: number, z: number) => boolean,
     roadLevel: (x: number) => number,
   ) {
-    if (!dividedEdge || !verge) return;
+    if (!dividedEdge || !median) return;
     const { at } = frame(batch, start, end);
 
     const limits = breaks();
@@ -129,15 +143,15 @@ export function corridor({ start, end, crossings, verge, dividedEdge, busBike, b
           return p;
         }
         const width = busBike?.width ?? 0;
-        const inner = verge[1] + 0.21;
+        const inner = (u: number) => median(u, s) + 0.21;
         // Only split the asphalt left after the median and reserved lane.
         for (let u = Math.ceil(a / 9) * 9; u < b; u += 9) {
           const v = Math.min(u + 3, b);
           const left = laneEdge(u) - width,
             right = laneEdge(v) - width;
-          if (!(Math.min(left, right) - inner >= 6.2)) continue;
-          const l = (left + inner) / 2,
-            r = (right + inner) / 2;
+          if (!(Math.min(left - inner(u), right - inner(v)) >= 6.2)) continue;
+          const l = (left + inner(u)) / 2,
+            r = (right + inner(v)) / 2;
           batch.quad(
             paint(u, l - 0.063, 0.004),
             paint(v, r - 0.063, 0.004),
@@ -176,7 +190,7 @@ export function corridor({ start, end, crossings, verge, dividedEdge, busBike, b
             stripe(edge - width, next - width, width, 0.003, 0x984e45, finish.coloredAsphalt);
             stripe(edge - width, next - width, 0.14, 0.007, 0xdcd8c8);
           }
-          stripe(inner, inner, 0.13, 0.004, 0xe9b840);
+          stripe(inner(l), inner(r), 0.13, 0.004, 0xe9b840);
           edge = next;
         }
         if (!width) continue;
@@ -200,6 +214,7 @@ export function corridor({ start, end, crossings, verge, dividedEdge, busBike, b
     across,
     band,
     crossing,
+    crossings,
     breaks,
     plant,
     road: { lawns, sites, cuts, lanes, furnish },

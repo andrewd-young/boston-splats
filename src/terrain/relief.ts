@@ -174,7 +174,7 @@ export function relief(
         dock,
       );
   }
-  // Sweep whole pages in geographic order. Read neighbours across page
+  // Sweep whole pages in geographic order. Read neighbors across page
   // boundaries so a lawn has no visible seams along the packing grid.
   for (const step of [1, -1]) {
     for (let t = 0; t < pages.length; t++) {
@@ -229,9 +229,9 @@ export function relief(
       const mown = 0.69 + 0.16 * clump + 0.12 * fine;
       const edge = d < 2 ? 0.77 + 0.16 * care + 0.07 * fine : 1;
       const density = shade
-        ? 0.13 + 0.56 * clump * clump
+        ? 0.015 + 0.27 * clump * clump
         : bare
-          ? 0.06 + 0.78 * fine * clump
+          ? 0.025 + 0.48 * fine * clump
           : wild + (mown - wild) * care;
       cover[k] = 255 * edge * density;
     }

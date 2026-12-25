@@ -68,3 +68,37 @@ crosswalk 1160.95 -2421.61 1171.45 -2430.86
 crosswalk 1131.5 -2455.04 1142.01 -2464.29
 crosswalk 1515.71 -2517.83 1520.93 -2507.46
 crosswalk 1609.13 -2582.78 1616.57 -2573.88
+amenity bus 647.94 -1581.53 1.7084 1
+amenity shelter 611.15 -1340.49 1.6882 1
+amenity bus 682.25 -1611.49 -1.4641 1
+amenity shelter 722.48 -1876.49 -1.4135 1
+amenity bus 779.83 -1872.21 -2.3952 1
+amenity shelter 754.23 -1879.11 0.7449 1
+amenity bus 1290.39 -1850.19 1.8354 1
+amenity shelter 1325.44 -1882.89 -1.2929 1
+amenity shelter 638.4 -1311.65 -1.4123 1
+amenity shelter 836.59 -2876.6 1.8313 1
+amenity bus 857.52 -2886.62 -1.3103 1
+amenity bus 779.27 -2310.82 -1.4084 1
+amenity bus 751.79 -2336.0 1.7447 1
+amenity bus 704.47 -1972.82 1.7056 1
+amenity shelter 812.86 -2597.31 -1.45 1
+amenity bus 860.4 -2724.84 0.8241 1
+amenity shelter 895.35 -2711.29 -2.3175 1
+amenity bus 781.91 -2587.61 1.6663 1
+amenity cycle 800.69 -2744.52 1.4787 0
+amenity cycle 861.86 -2751.26 -2.1109 0
+amenity cycle 1015.68 -2528.85 2.3519 0
+amenity cycle 703.86 -1981.55 1.7171 0
+amenity cycle 738.01 -2223.18 1.6949 0
+amenity shelter 1421.44 -2085.98 -1.0071 1
+amenity bus 792.57 -3197.11 -1.7014 1
+amenity shelter 788.14 -3136.45 1.3118 1
+amenity shelter 1373.26 -2138.56 -2.0957 1
+amenity bus 1052.7 -2531.21 0.7571 1
+amenity bus 1269.66 -2310.54 -2.1561 1
+amenity bus 1198.72 -2375.27 0.8794 1
+amenity bus 1070.21 -2535.98 -2.3845 1
+amenity bus 1720.43 -2847.68 -1.8142 1
+amenity bus 1706.38 -2864.24 1.3583 1
+amenity shelter 1359.02 -2128.42 1.0459 1

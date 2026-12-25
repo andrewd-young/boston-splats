@@ -4,38 +4,37 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 
 // The lower three quarters hold equipment and street blades. Keep their original UVs.
 export const atlasHeight = 3072;
-const panelHeight = 17,
-  shopHeight = 384 / 20;
+const shopHeight = 384 / 20;
 const panelStart = 384,
-  artStart = panelStart + 448;
-// Use the remaining space above the artwork for the last pair of signs.
-const lastRow = Math.floor((artStart - panelStart) / panelHeight) - 1;
-const rowHeight = (row: number) =>
-  row === lastRow ? artStart - panelStart - row * panelHeight : panelHeight;
+  artStart = panelStart + 448,
+  panelRows = 35,
+  panelHeight = (artStart - panelStart) / panelRows;
+// Layout units are shorter than pixels so each sign row covers 16 whole pixels.
+const resolution = 1.25;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = atlasHeight + 1024;
+  canvas.height = (atlasHeight + 1024) * resolution;
   const ctx = canvas.getContext("2d")!;
+  ctx.scale(1, resolution);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.save();
   ctx.scale(1, shopHeight / 64);
   shopLetters(ctx);
   ctx.restore();
-  if ((map.profile.panels?.length ?? 0) > 2 * (lastRow + 1)) throw Error("Too many sign panels");
+  if ((map.profile.panels?.length ?? 0) > 2 * panelRows) throw Error("Too many sign panels");
   map.profile.panels?.forEach(([name, bg, ink, font, lastInk], i) => {
-    const height = rowHeight(Math.floor(i / 2));
     ctx.save();
     ctx.translate((i % 2) * 256, panelStart + Math.floor(i / 2) * panelHeight);
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 256, height);
+    ctx.fillRect(0, 0, 256, panelHeight);
     ctx.fillStyle = ink;
     ctx.font = font ?? "bold 25px Arial";
-    ctx.translate(128, 1 + height / 2);
+    ctx.translate(128, 1 + panelHeight / 2);
     ctx.scale(
       (name.length === 1 ? 16 : 224) / Math.max(1, ctx.measureText(name).width),
-      height / 28,
+      panelHeight / 28,
     );
     if (lastInk) {
       ctx.textAlign = "left";
@@ -220,10 +219,7 @@ export function panelUV(batch: Batch, row: number, vertical = false, monogram = 
     batch.courses[start + 3 * j] =
       (row % 2) * 0.5 + 0.25 + (k === 0 || k === 3 ? -1 : 1) * (monogram ? 12 / 512 : 126 / 512);
     batch.courses[start + 3 * j + 1] =
-      (4096 -
-        panelStart -
-        Math.floor(row / 2) * panelHeight -
-        (k < 2 ? rowHeight(Math.floor(row / 2)) - 1 : 1)) /
+      (4096 - panelStart - Math.floor(row / 2) * panelHeight - (k < 2 ? panelHeight - 1 : 1)) /
       atlasHeight;
   }
 }

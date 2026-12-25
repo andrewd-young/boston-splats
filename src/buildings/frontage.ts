@@ -4,7 +4,14 @@ import { mansard, lintel, fanlight } from "./rowhouse.ts";
 import { commercial } from "./commercial.ts";
 import { patio } from "./patio.ts";
 import { court, railing } from "./court.ts";
-import { baysFor, floorCount, highSteps, rise, steps } from "../generation/forecourt.ts";
+import {
+  baysFor,
+  exposedStoreys,
+  floorCount,
+  highSteps,
+  rise,
+  steps,
+} from "../generation/forecourt.ts";
 import { oriel } from "./oriel.ts";
 import { shopfront } from "./storefront.ts";
 import { landing, flight, serviceBox } from "../streets/service.ts";
@@ -74,9 +81,17 @@ export function frontage(
   const f = frame(batch, w.a, w.b, true, w.datum);
   const { face, box, length, at } = f;
   if (length < 0.01) return;
+  // Where the hill exposes a whole lower storey, carry the masonry and its
+  // windows down to the yard. A shallower drop stays a plain foundation.
+  let cellars = 0;
   if (w.datum !== undefined && !w.base) {
-    const low = Math.min(grade(...w.a), grade(...w.b)) - w.datum;
-    if (low < 0.4) face(0, length, low - 0.45, 0, 0, 0x817972, finish.stone);
+    const ends = [grade(...w.a), grade(...w.b)];
+    const storey = w.top / floorCount(w, style);
+    if (w.kind === "brick" && !w.shop && length >= 1.65 && w.top >= 2.4)
+      cellars = exposedStoreys(w.datum - Math.max(...ends), storey, 0.765 * storey + 0.4);
+    const low = Math.min(...ends) - w.datum - 0.45,
+      sill = -cellars * storey;
+    if (low < Math.min(sill, -0.05)) face(0, length, low, sill, 0, 0x817972, finish.stone);
   }
   const { base, top, kind, id } = w,
     h = top - base,
@@ -208,7 +223,7 @@ export function frontage(
     if (near) box(0, length, height + 0.09, height + 0.135, 0, 0.135, belt, finish.granite);
   }
   if (!near) {
-    face(0, length, base, top, 0, wall, material);
+    face(0, length, base - cellars * height, top, 0, wall, material);
     if (!attic) face(0, length, top - 0.46, top - 0.21, 0.19, trim, finish.granite);
     if (!attic)
       face(0, length, top - 0.21, top + 0.06, 0.34, loft ? trim : 0x564538, finish.granite);
@@ -345,7 +360,7 @@ export function frontage(
     );
   }
   if (w.store?.form === "marquee") return;
-  for (let j = w.shop || retail ? 1 : 0; j < (curtain ? 1 : floors); j++) {
+  for (let j = w.shop || retail ? 1 : -cellars; j < (curtain ? 1 : floors); j++) {
     const low = base + j * height,
       high = low + height;
     if (attic && j === floors - 1) {

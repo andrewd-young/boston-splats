@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { frontage } from "../src/buildings/frontage.ts";
 import { inventoryTrees } from "../src/generation/trees.ts";
 import { skeleton } from "../src/vegetation/skeleton.ts";
 import { mappedFurniture } from "../src/generation/sites.ts";
 import { baysFor, floorCount } from "../src/generation/forecourt.ts";
-import { grade, type Wall, type Site } from "../src/generation/geography.ts";
+import { contains, grade, type Wall, type Site } from "../src/generation/geography.ts";
 import { identifyBuildings } from "../src/generation/identity.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
 import { Instances } from "../src/render/model.ts";
@@ -118,33 +119,99 @@ test("inventory distinguishes crown form, trunk diameter and vacant planting sit
   assert.ok(map.sites.filter((s) => s.species).length > 1000);
 });
 
-test("mapped fixtures keep their coordinates, reject duplicates and defer to authored sites", () => {
-  const sites: Site[] = [{ kind: "lamp", x: 12, z: 1, radius: 0 }];
-  const rows = [
-    ["fixture", "12", "2", "globe"],
-    ["fixture", "32", "1", "hydrant"],
-    ["fixture", "32", "2", "hydrant"],
-    ["fixture", "50", "1", "rack"],
-  ];
+test("mapped fixtures replace inferred sites and defer to authored ones", () => {
+  const site = (kind: string, x: number, z: number): Site => ({ kind, x, z, radius: 0 });
+  const authored = site("globe", 12, 1),
+    lantern = site("lamp", 60, 1),
+    tree = site("tree", 80, 2),
+    distant = site("lamp", 100, 1);
+  const sites = [authored, lantern, tree, distant];
+  // A road runs along z < 0. Its mapped edge is approximate.
+  const onRoad = (_: number, z: number) => z < 0;
   mappedFurniture(
     sites,
-    rows,
+    [
+      ["fixture", "12", "2", "globe"],
+      ["fixture", "32", "1", "hydrant"],
+      ["fixture", "32", "2", "hydrant"],
+      ["fixture", "50", "-0.8", "rack"],
+      ["fixture", "54", "-4", "bin"],
+      ["fixture", "66", "1", "globe"],
+      ["fixture", "80", "3", "bench"],
+      ["fixture", "140", "90", "globe"],
+    ],
     [],
-    () => true,
-    () => true,
-    () => true,
+    (x, z) => !onRoad(x, z),
     () => false,
-    (x) => x === 50,
+    onRoad,
+    () => false,
+    new Set([lantern, tree, distant]),
     [],
   );
   assert.deepEqual(
-    sites.map((s) => [s.kind, s.x, s.z]),
+    sites.map((s) => [s.kind, Math.round(s.x), s.surveyed ? "moved" : s.z]),
     [
-      ["lamp", 12, 1],
+      ["globe", 12, 1],
+      ["lamp", 100, 1],
       ["hydrant", 32, 1],
+      ["rack", 50, "moved"],
+      ["lamp", 66, 1],
+      ["bench", 80, 3],
+      ["globe", 140, 90],
     ],
   );
-  assert.ok(sites[1].mapped);
+  const rack = sites.find((s) => s.kind === "rack")!;
+  assert.deepEqual(rack.surveyed, [50, -0.8]);
+  assert.ok(rack.z >= 0.45 && rack.z < 0.8);
+});
+
+test("the city keeps most reachable survey fixtures close to their source", () => {
+  const rows = readFileSync("data/details.txt", "utf8").split("\n");
+  const surveyed = rows.map((r) => r.split(" ")).filter(([kind]) => kind === "fixture");
+  const placed = map.sites.filter((s) => s.mapped && s.kind !== "tree");
+  assert.ok(placed.length > surveyed.length / 2, placed.length + " of " + surveyed.length);
   for (const kind of ["bench", "bin", "globe", "hydrant", "rack"])
-    assert.ok(map.sites.some((s) => s.mapped && s.kind === kind));
+    assert.ok(placed.some((s) => s.kind === kind));
+  for (const { x, z, kind, angle = 0, surveyed: from = [x, z] } of placed) {
+    const at = [kind, x, z].join();
+    assert.ok(Math.hypot(x - from[0], z - from[1]) < 1.6, at);
+    assert.ok(!map.onRoad(x, z) && !map.inWater(x, z) && !map.blocked(x, z), at);
+    if (kind !== "bench") continue;
+    // A seat beside a walk never turns its back on it.
+    const ahead = (d: number) =>
+      map.onPath(x + d * Math.cos(angle), z - d * Math.sin(angle)) ||
+      contains(map.plazas, x + d * Math.cos(angle), z - d * Math.sin(angle));
+    const behind = map.floor(x - 1.55 * Math.cos(angle), z + 1.55 * Math.sin(angle));
+    if (behind !== undefined && ahead(-1.55)) assert.ok([1.55, 2.25, 3.5, 5, 7].some(ahead), at);
+  }
+  const cars = map.sites.filter((s) => s.kind === "car");
+  for (const { kind, x, z } of placed)
+    if (kind === "hydrant") assert.ok(cars.every((c) => Math.hypot(c.x - x, c.z - z) > 5));
+});
+
+test("Commonwealth Avenue keeps its surveyed curbs on both sides of the Mall", () => {
+  // Median curb positions from the City of Boston curb lines.
+  for (const [middle, inner, outer] of [
+    [-258.5, -263.8, -253.2],
+    [-299.3, -304.6, -294],
+  ]) {
+    const edge = (z: number, step: number) => {
+      let x = middle;
+      while (map.onRoad(x, z) && Math.abs(x - middle) < 9) x += step;
+      return x;
+    };
+    const near: number[] = [],
+      far: number[] = [];
+    for (let z = -900; z < 480; z += 8) {
+      const [a, b] = [edge(z, -0.1), edge(z, 0.1)];
+      // Skip the junctions, where the cross street carries on.
+      if (middle - a >= 9 || b - middle >= 9) continue;
+      near.push(a);
+      far.push(b);
+    }
+    const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+    assert.ok(near.length > 100);
+    assert.ok(Math.abs(median(near) - inner) < 0.3, String(median(near)));
+    assert.ok(Math.abs(median(far) - outer) < 0.3, String(median(far)));
+  }
 });
