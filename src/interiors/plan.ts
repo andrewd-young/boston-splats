@@ -70,6 +70,16 @@ export const shellThickness = 0.15,
 export const within = (r: Rect, s: number, t: number) =>
   s >= r.left && s <= r.right && t >= r.front && t <= r.back;
 
+// Whether daylight reaches a room directly. Its porch doors are solid.
+export const hasWindow = ({ openings, local, storey }: Shell, r: Rect, floor: number) =>
+  openings.some(({ a, b, low, door }) => {
+    if (door || low < floor * storey || low > (floor + 1) * storey) return false;
+    const [p, q] = [local(...a), local(...b)],
+      s = (p[0] + q[0]) / 2,
+      t = (p[1] + q[1]) / 2;
+    return s > r.left - 0.3 && s < r.right + 0.3 && t > r.front - 0.3 && t < r.back + 0.3;
+  });
+
 // Move every edge of a clockwise outline toward the middle of the building.
 export function inset(outline: Spot[], distance: number): Spot[] {
   const lines = outline.map(([s, t], i) => {

@@ -1,4 +1,6 @@
 import { grade, inside, type Point } from "../generation/geography.ts";
+import { fittings } from "./fittings.ts";
+import { heaters, radiator } from "./heating.ts";
 import {
   inset,
   openingsAlong,
@@ -172,6 +174,14 @@ export function interiorContact(plan: Plan) {
   add([spine, well.front], [spine, turn], thick, thick, 0, top + 0.9);
   add([well.left, well.front], [gap[1], well.front], 0.03, 0.03, top, top + 0.9);
   add([gap[0], well.front], [well.right, well.front], 0.03, 0.03, 0, storey - 2.5 * rise);
+  for (const { floor, a, b, cast } of heaters(plan))
+    if (cast) add(a, b, 0, radiator.far, floor * storey, floor * storey + radiator.height);
+  for (const { floor, corner, along, out, width, depth, height } of fittings(plan)) {
+    const end: Spot = [corner[0] + along[0] * width, corner[1] + along[1] * width];
+    // Depth counts toward the left of the direction of travel.
+    const [a, b] = out[1] * along[0] - out[0] * along[1] > 0 ? [corner, end] : [end, corner];
+    add(a, b, 0, depth, floor * storey, floor * storey + height);
+  }
   const outline = inset(envelope, -shellThickness) as Point[];
   return (
     x: number,

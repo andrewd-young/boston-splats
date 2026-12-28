@@ -1,5 +1,5 @@
 import { inside, type Point } from "../generation/geography.ts";
-import { ceilingLamps } from "./lamps.ts";
+import { ceilingLamps, type Lamp } from "./lamps.ts";
 import {
   doorHead,
   openingsAlong,
@@ -29,6 +29,9 @@ export const daylightChannels = 4,
 // Each channel stores fluence, then net flow across, back and up.
 export const terms = 4;
 
+// Marks from here on lie outside the rooms. indoor.glsl repeats this number.
+export const outside = 128;
+
 export type LightField = {
   size: [number, number, number];
   // Cell boundaries across, back and up. They follow the walls and slabs.
@@ -40,6 +43,14 @@ export type LightField = {
   bounced: Float32Array;
   // Outward direction of each side in interior coordinates and its open sky.
   sides: { out: Spot; sky: number }[];
+  // What a polished surface can mirror. Each window lists its lower corners.
+  windows: { a: Spot; b: Spot; low: number; high: number; side: number }[];
+  // The part of a room nearest each of its lamps, or a whole dark room, as the
+  // first and last cells of that room across, back and up.
+  zones: { lamp?: Lamp; first: number[]; last: number[] }[];
+  // For each cell, what a reflection finds there: its zone, or `outside` plus
+  // the window it leaves through. Both count from one.
+  marks: Uint8Array;
 };
 // Everything the solver needs, without functions, so a worker can receive it.
 export type LightJob = {
@@ -151,7 +162,10 @@ export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField 
     }
 
   // Windows, with the outer door leaves treated as solid.
-  const windows: { opening: Opening; side: number; radiance: Float32Array }[] = [];
+  const windows: (LightField["windows"][number] & {
+    opening: Opening;
+    radiance: Float32Array;
+  })[] = [];
   const walls = envelope.map((a, i) => {
     const b = envelope[(i + 1) % envelope.length];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -166,7 +180,16 @@ export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField 
           if (n[0] * out[0] + n[1] * out[1] > sides[side][0] * out[0] + sides[side][1] * out[1])
             side = k;
         });
-        windows.push({ opening: o, side, radiance: new Float32Array(directions) });
+        const along = (u: number): Spot => [a[0] + x * u, a[1] + y * u];
+        windows.push({
+          opening: o,
+          side,
+          radiance: new Float32Array(directions),
+          a: along(o.left),
+          b: along(o.right),
+          low: o.low,
+          high: o.high,
+        });
         return { left: o.left, right: o.right, low: o.low, high: o.high, id: windows.length };
       });
     return { a, x, y, length, out, holes };
@@ -329,8 +352,8 @@ export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField 
   const range = 6.5,
     [passS, passT, passY] = pass,
     layer = stride[2];
-  for (const { spot, y, daytime, lit } of ceilingLamps(plan)) {
-    if (!lit) continue;
+  const lamps = ceilingLamps(plan).filter(({ lit }) => lit);
+  for (const { spot, y, daytime } of lamps) {
     const source = [spot[0], spot[1], y - 0.12];
     const low = source.map((v, a) => Math.max(0, Math.floor(place(v - range, a)))),
       high = source.map((v, a) => Math.min(size[a] - 1, Math.floor(place(v + range, a))));
@@ -397,6 +420,70 @@ export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField 
           direct[o + 3] += along * dy;
         }
   }
+
+  const marks = new Uint8Array(count);
+  const zones = levels.flatMap(({ rooms }, floor) =>
+    rooms.flatMap((r) => {
+      const own = lamps.filter(
+        ({ spot, y }) => Math.floor(y / storey) === floor && within(r, ...spot),
+      );
+      return (own.length ? own : [undefined]).map((lamp) => ({
+        room: r,
+        lamp,
+        first: [ns, nt, floor * rows],
+        last: [0, 0, (floor + 1) * rows - 1],
+      }));
+    }),
+  );
+  // The nearest item in reach, counted from one.
+  function nearest<T>(items: T[], reach: number, distance: (item: T) => number) {
+    let found = 0;
+    items.forEach((item, i) => {
+      const d = distance(item);
+      if (d >= reach) return;
+      reach = d;
+      found = i + 1;
+    });
+    return found;
+  }
+  for (let j = 0; j < nt; j++)
+    for (let i = 0; i < ns; i++) {
+      const s = centers[0][i],
+        t = centers[1][j];
+      if (!room[at(i, j, 0)]) {
+        for (let k = 0; k < ny; k++) {
+          const y = centers[2][k];
+          // Soft reflections spread past the frame, so nearby wall counts too.
+          marks[at(i, j, k)] =
+            outside +
+            nearest(windows, 0.7, ({ a, b, low, high }) => {
+              const [x, z] = [b[0] - a[0], b[1] - a[1]];
+              const u = ((s - a[0]) * x + (t - a[1]) * z) / (x * x + z * z),
+                v = Math.max(0, Math.min(1, u));
+              return Math.hypot(s - a[0] - x * v, t - a[1] - z * v, Math.max(0, low - y, y - high));
+            });
+        }
+        continue;
+      }
+      levels.forEach(({ rooms }, floor) => {
+        const n = rooms.findIndex((r) => within(r, s, t));
+        if (n < 0) return;
+        const own = zones.flatMap((z, i) => (z.room === rooms[n] ? [i] : []));
+        const near = nearest(own, Infinity, (z) => {
+          const spot = zones[z].lamp?.spot;
+          return spot ? Math.hypot(spot[0] - s, spot[1] - t) : 0;
+        });
+        const mark = own[near - 1] + 1;
+        for (let k = 0; k < rows; k++) marks[at(i, j, floor * rows + k)] = mark;
+        for (const z of own) {
+          const { first, last } = zones[z];
+          [i, j].forEach((v, a) => {
+            first[a] = Math.min(first[a], v);
+            last[a] = Math.max(last[a], v);
+          });
+        }
+      });
+    }
 
   const psi = new Float32Array(count * channels),
     weight = (4 * Math.PI) / directions;
@@ -510,6 +597,9 @@ export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField 
     closed,
     direct,
     bounced,
+    windows: windows.map(({ a, b, low, high, side }) => ({ a, b, low, high, side })),
+    zones: zones.map(({ lamp, first, last }) => ({ lamp, first, last })),
+    marks,
     sides: sides.map((out, i) => ({ out, sky: tally[i] ? sky[i] / tally[i] : 0 })),
   };
 }

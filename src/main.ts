@@ -127,7 +127,8 @@ async function boot() {
       document.body.classList.toggle("night", light.uniforms.night.value > 0.5);
     }
     const { refresh, streamed, jumped } = update(camera);
-    const reopened = rooms(p.x, p.z, p.level, elapsed, relit);
+    const yaw = -camera.rotation.y;
+    const reopened = rooms(p.x, p.z, p.level, [Math.sin(yaw), Math.cos(yaw)], elapsed, relit);
     hear(p.x, p.z, p.level, -camera.rotation.y, p.footfall, light.uniforms.night.value);
     footsteps(p.x, p.z, p.level, seconds.value);
     blades(p.x, p.z);

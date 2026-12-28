@@ -153,6 +153,8 @@ These ten sets cover room surfaces. All are CC0 under the [Poly Haven](https://p
 | [Carpet016](https://ambientcg.com/view?id=Carpet016)       | Lennart Demes                  | Stair runners, 1.7 m source at 1.1 m, dyed by the shader                       |
 | [beige_wall_001](https://polyhaven.com/a/beige_wall_001)   | Dimitrios Savva, Rico Cilliers | Plaster and painted trim, 3 m source at 2.4 m and 0.9 m, painted by the shader |
 
+Doors, radiators, cabinets, appliances and plumbing fixtures are original procedural geometry. Wall tile, stained wood, metal, enamel, glass and speckled counters are procedural materials.
+
 ### Street façades and entrances
 
 [Back Bay oriel details](https://sarahscales.com/2025/08/07/historic-home-design-in-boston-back-bay/), [South End windows](https://www.livewarrenave.com/Gallery.aspx) and [Charles Street shops](https://www.bostonbonvivant.com/home/2016/9/1/shopsmall) guided the sash, trim and shop paint. The room shader and painted wood grain are original. Room dimensions, wear and occupancy are inferred.

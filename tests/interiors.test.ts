@@ -10,7 +10,10 @@ import { Instances } from "../src/render/model.ts";
 import { drawInterior } from "../src/interiors/draw.ts";
 import { decoration, roomFinish } from "../src/interiors/finishes.ts";
 import { entablature, ledge, sweep, type Face } from "../src/interiors/molding.ts";
-import { bakeLight, channels, lightJob } from "../src/interiors/light.ts";
+import { headedThrough, roomDoors } from "../src/interiors/doors.ts";
+import { fittings, footprint, overlaps, reserved } from "../src/interiors/fittings.ts";
+import { heaters, radiator } from "../src/interiors/heating.ts";
+import { bakeLight, channels, lightJob, outside } from "../src/interiors/light.ts";
 import { roomLight } from "../src/render/roomLight.ts";
 import { deckerPlan } from "../src/interiors/decker.ts";
 import { partitionThickness, slabThickness, type Plan, type Spot } from "../src/interiors/plan.ts";
@@ -262,6 +265,15 @@ test("daylight enters through the windows and lamps light the inner halls", () =
       const lamp = fluence([(hall.left + hall.right) / 2, stair.well.back], y, 5, 6);
       assert.ok(lamp > 0.02, `hall lamp ${lamp}`);
     });
+    // Reflections must be able to find every window and every lamp.
+    const marks = new Set(field.marks);
+    field.windows.forEach((_, i) => assert.ok(marks.has(outside + i + 1), `window ${i}`));
+    field.zones.forEach(({ lamp, first, last }, i) => {
+      assert.ok(marks.has(i + 1), `zone ${i}`);
+      if (!lamp) return;
+      const cell = [...lamp.spot, lamp.y].map((v, a) => edges[a].findLastIndex((e) => e <= v));
+      assert.ok(cell.every((c, a) => c >= first[a] && c <= last[a]));
+    });
     // Plaster absorbs some light at each bounce, so the total stays bounded.
     let first = 0,
       later = 0;
@@ -371,4 +383,102 @@ test("a molding turns back to the wall at both ends", () => {
   );
   ledge(returned, face, profile, 0, 1, 0, 0.022, paint);
   assert.equal(returned.indices.length, plain.indices.length * 3);
+});
+
+test("doors hang only where a room needs one and open for someone headed through", () => {
+  for (const plan of map.interiors.values()) {
+    const doors = roomDoors(plan);
+    assert.deepEqual(doors, roomDoors(plan));
+    const kindAt = (floor: number, s: number, t: number) =>
+      plan.levels[floor].rooms.find(
+        (r) => s >= r.left && s <= r.right && t >= r.front && t <= r.back,
+      )?.kind;
+    const open = ["hall", "living", "dining", "kitchen"];
+    for (const door of doors) {
+      const { floor, middle, into, across, stand } = door;
+      for (const other of doors)
+        if (other !== door && other.floor === floor)
+          for (const [s, t] of stand)
+            assert.ok(
+              Math.hypot(s - other.middle[0], t - other.middle[1]) > 0.45,
+              "an open leaf leaves the other doorways free",
+            );
+      const beside = (d: number) =>
+        kindAt(floor, middle[0] + into[0] * d, middle[1] + into[1] * d)!;
+      assert.ok(!open.includes(beside(0.3)) || !open.includes(beside(-0.3)));
+      for (const way of [-1, 1]) {
+        const at = (d: number): Spot => [
+          middle[0] + into[0] * d * way,
+          middle[1] + into[1] * d * way,
+        ];
+        const toward: Spot = [-into[0] * way, -into[1] * way];
+        assert.ok(headedThrough(door, at(1.4), toward, 1.6), "opens on the way in");
+        assert.ok(!headedThrough(door, at(0.65), across, 1.6), "stays put for someone passing by");
+        assert.ok(!headedThrough(door, at(1), [-toward[0], -toward[1]], 1.6), "or walking away");
+        assert.ok(!headedThrough(door, at(4), toward, 1.6), "or across the room");
+      }
+    }
+    // Every private room has a door, and baths and flats can be shut.
+    for (const [floor, { rooms }] of plan.levels.entries())
+      for (const room of rooms) {
+        if (open.includes(room.kind) || room.kind === "stair" || room.kind === "vestibule")
+          continue;
+        assert.ok(
+          doors.some(
+            ({ floor: f, middle: [s, t] }) =>
+              f === floor &&
+              s > room.left - 0.1 &&
+              s < room.right + 0.1 &&
+              t > room.front - 0.1 &&
+              t < room.back + 0.1,
+          ),
+          `${room.kind} on floor ${floor}`,
+        );
+      }
+  }
+});
+test("heaters stand under windows and clear of the doorways", () => {
+  for (const plan of map.interiors.values()) {
+    const all = heaters(plan);
+    assert.ok(all.length >= plan.shell.floors * 4);
+    for (const { floor, a, b } of all)
+      for (const { floor: f, middle } of roomDoors(plan)) {
+        const [s, t] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const clear = Math.hypot(s - middle[0], t - middle[1]);
+        assert.ok(
+          f !== floor || clear > Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + radiator.far + 0.6,
+        );
+      }
+  }
+});
+
+test("every flat gets a working kitchen and bath, clear of doors and windows", () => {
+  let plans = 0;
+  for (const house of map.houses.values()) {
+    const shell = house.shell(),
+      plan = shell && deckerPlan(shell);
+    if (!plan) continue;
+    plans++;
+    const all = fittings(plan);
+    for (let floor = 0; floor < shell.floors; floor++) {
+      const here = all.filter((item) => item.floor === floor);
+      const kinds = here.flatMap((item) =>
+        item.kind === "counter" ? item.modules.map(({ kind }) => kind) : [item.kind],
+      );
+      for (const kind of ["sink", "range", "fridge", "tub", "toilet", "basin"] as const)
+        assert.ok(kinds.includes(kind), `${shell.id} floor ${floor} lacks a ${kind}`);
+      const zones = reserved(plan, floor),
+        floors = here.map((item) => footprint(item, 0, item.width, item.depth));
+      here.forEach((item, i) => {
+        if (item.kind === "counter") {
+          const sum = item.modules.reduce((total, { width }) => total + width, 0);
+          assert.ok(Math.abs(sum - item.width) < 0.02, "modules fill the counter");
+        }
+        if (item.kind === "counter" || item.kind === "fridge")
+          assert.ok(!zones.some((zone) => overlaps(zone, floors[i])), `${item.kind} is in the way`);
+        for (let j = 0; j < i; j++) assert.ok(!overlaps(floors[i], floors[j]));
+      });
+    }
+  }
+  assert.ok(plans > 1);
 });

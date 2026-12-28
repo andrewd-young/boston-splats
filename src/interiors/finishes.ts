@@ -32,15 +32,47 @@ export const roomFinish = {
   stain: 76,
   brass: 77,
   opal: 78,
+  // Glazed wall tile, square or in a running bond.
+  tile: 79,
+  subway: 80,
+  // Speckled counters.
+  stone: 81,
+  // Appliances: brushed stainless, baked enamel, dark glass and cast iron.
+  steel: 82,
+  enamel: 83,
+  glass: 84,
+  iron: 85,
 };
 
 const { oak, walnut, pine, checker, linoleum, terracotta, diamond } = roomFinish;
 const stained = (color: number): Paint => ({ color, surface: roomFinish.stain }),
   painted = (color: number): Paint => ({ color, surface: roomFinish.trim });
 
-export const brass: Paint = { color: 0xb08d4e, surface: roomFinish.brass };
+export const brass: Paint = { color: 0xb08d4e, surface: roomFinish.brass },
+  chrome: Paint = { color: 0xaeb2b5, surface: roomFinish.brass },
+  steel: Paint = { color: 0x787c7e, surface: roomFinish.steel },
+  porcelain: Paint = { color: 0xf0f0ec, surface: roomFinish.opal },
+  enamel: Paint = { color: 0xeeede6, surface: roomFinish.enamel },
+  blackEnamel: Paint = { color: 0x17181a, surface: roomFinish.enamel },
+  blackGlass: Paint = { color: 0x0b0c0e, surface: roomFinish.glass },
+  castIron: Paint = { color: 0x202021, surface: roomFinish.iron };
 
 export type Heads = "crown" | "blocks" | "plain";
+// Cabinets, counters and appliances that were chosen together.
+type Fit = {
+  cabinet: Paint;
+  counter: number;
+  appliance: Paint;
+  pull: "knob" | "bar";
+  dishwasher: boolean;
+};
+const fit = (
+  cabinet: Paint,
+  counter: number,
+  appliance: Paint,
+  pull: Fit["pull"] = "knob",
+  dishwasher = false,
+): Fit => ({ cabinet, counter, appliance, pull, dishwasher });
 // How a house was kept over the years. Each history allows only finishes that
 // belong together, so houses differ and every one stays consistent.
 type History = {
@@ -53,6 +85,12 @@ type History = {
   kitchens: number[];
   paints: number[];
   whites: number[];
+  // Bathroom walls, each with the color of its cap.
+  tiles: [body: number, cap: number][];
+  tile: number;
+  fits: Fit[];
+  // Share of the houses with a footed tub.
+  footed: number;
 };
 const histories: History[] = [
   {
@@ -65,6 +103,17 @@ const histories: History[] = [
     kitchens: [linoleum, terracotta, checker],
     paints: [0xe9e2d3, 0xe6d9bd, 0xd9d6bd, 0xe3cfbb],
     whites: [0xeee6d5],
+    tiles: [
+      [0xe9e6dc, 0x24282a],
+      [0xdfe5dc, 0x3c5a4c],
+    ],
+    tile: roomFinish.tile,
+    fits: [
+      fit(stained(0x9c6236), 0x8b8172, enamel),
+      fit(stained(0x7c4427), 0x35332f, enamel),
+      fit(painted(0xe8e0cc), 0x6f7a70, enamel),
+    ],
+    footed: 0.65,
   },
   {
     // Painted over by one landlord after another.
@@ -76,6 +125,20 @@ const histories: History[] = [
     kitchens: [diamond, linoleum, checker, terracotta],
     paints: [0xe9e2d3, 0xe4e4df, 0xd5dbd0, 0xd9d3df],
     whites: [0xf0ebdf, 0xf1efe8],
+    tiles: [
+      [0xe7c9c4, 0x6b2f35],
+      [0xc6dccf, 0x24282a],
+      [0xd2dee4, 0x35506b],
+      [0xe9e6dc, 0xe9e6dc],
+    ],
+    tile: roomFinish.tile,
+    fits: [
+      fit(stained(0xa8703f), 0x34332f, blackEnamel),
+      fit(stained(0x7a3a22), 0x222325, steel, "bar", true),
+      fit(painted(0xefede6), 0x9b9184, enamel),
+      fit(painted(0xefede6), 0x2a2b2c, blackEnamel),
+    ],
+    footed: 0.15,
   },
   {
     // Gutted and renovated: square casings, gray walls and new floors.
@@ -87,6 +150,17 @@ const histories: History[] = [
     kitchens: [diamond, checker, terracotta],
     paints: [0xe4e4df, 0xd9dde0, 0xcfd2d1, 0xebe9e2],
     whites: [0xf3f3ef],
+    tiles: [
+      [0xeeefec, 0xeeefec],
+      [0xc9cdcd, 0xeeefec],
+    ],
+    tile: roomFinish.subway,
+    fits: [
+      fit(painted(0xf2f2ee), 0x2a2b2d, steel, "bar", true),
+      fit(painted(0x5b6870), 0xd6d4ce, steel, "bar", true),
+      fit(stained(0x33241d), 0xc9c5bb, steel, "bar", true),
+    ],
+    footed: 0,
   },
 ];
 const stains = [0x5b2f20, 0x4b3022, 0x7d4c2b],
@@ -110,15 +184,21 @@ export function decoration(id: string, floors: number) {
     runner: pick(runners),
     rail: stain,
     stair: next() < history.stainedStairs ? stain : white,
+    // Radiators are painted with the trim, silver or bronze.
+    iron: pick([white, white, painted(0xaaa8a0), painted(0x6a5e50)]),
+    footed: next() < history.footed,
     flats: Array.from({ length: floors }, (_, i) => {
       const { next, pick } = picker(`${id}:${i}`);
-      const newer = pick(history.woods);
+      const newer = pick(history.woods),
+        tiles = pick(history.tiles);
       return {
         // A flat now and then has newer boards.
         wood: next() < 0.8 ? wood : newer,
         kitchen: history.kitchens[(first + i) % history.kitchens.length],
         paint: pick(history.paints),
         trim: next() < history.stainedFlats ? stain : white,
+        fit: pick(history.fits),
+        tile: { body: tiles[0], cap: tiles[1], surface: history.tile },
       };
     }),
   };

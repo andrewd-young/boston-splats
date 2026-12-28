@@ -55,7 +55,7 @@ export function sweep(
     );
 }
 
-const circle = (sides: number): Spot[] =>
+export const circle = (sides: number): Spot[] =>
   Array.from({ length: sides + 1 }, (_, i) => {
     const angle = (i * 2 * Math.PI) / sides;
     return [Math.cos(angle), Math.sin(angle)];

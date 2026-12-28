@@ -7,6 +7,9 @@ import {
   type Vector,
 } from "../render/geometry.ts";
 import { brass, decoration, roomFinish, type Heads } from "./finishes.ts";
+import { roomDoors } from "./doors.ts";
+import { drawFittings } from "./drawFittings.ts";
+import { heaters, radiator } from "./heating.ts";
 import { ceilingLamps } from "./lamps.ts";
 import {
   apron,
@@ -120,6 +123,15 @@ function trimOpening(
   ledge(batch, face, stool, start - 0.02, end + 0.02, low, 0.02, paint);
   ledge(batch, face, apron, start, end, low, 0.018, paint);
 }
+const tileDepth = 0.012;
+const tileCap: Profile = [
+  [0, tileDepth],
+  [0.002, 0.018],
+  [0.012, 0.022],
+  [0.028, 0.02],
+  [0.036, 0.012],
+  [0.038, 0],
+];
 const block: Profile = [
   [0, casingWidth / 2 + 0.004],
   [0.03, casingWidth / 2 + 0.004],
@@ -139,6 +151,8 @@ const bullseye: Profile = [
 export function drawInterior(batch: Batch, plan: Plan) {
   const style = decoration(plan.shell.id, plan.shell.floors);
   drawFlats(batch, plan, style);
+  drawHeat(batch, plan, style);
+  drawFittings(batch, plan, style);
   drawStair(batch, plan, style);
   drawLamps(batch, plan, style);
 }
@@ -162,6 +176,22 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
   const { point, storey, floors, datum } = shell;
   const { well } = stair;
   const { wall, spotAt } = walls(batch, shell);
+  const doors = roomDoors(plan);
+  // The part of a wall that one face shares with a rectangle.
+  function alongFace(rect: Rect, face: Face, [a, b]: [Spot, Spot], length: number, pad = 0) {
+    const [s, t] = spotAt(face(length / 2, 0, 0.05));
+    const lengthwise = Math.abs(b[1] - a[1]) > Math.abs(b[0] - a[0]),
+      axis = lengthwise ? 1 : 0;
+    const beside = lengthwise
+      ? s > rect.left - pad && s < rect.right + pad
+      : t > rect.front - pad && t < rect.back + pad;
+    if (!beside || Math.abs(a[1 - axis] - b[1 - axis]) > 1e-6) return;
+    const way = Math.sign(b[axis] - a[axis]);
+    const [from, to] = (lengthwise ? [rect.front, rect.back] : [rect.left, rect.right])
+      .map((v) => (v - a[axis]) * way)
+      .sort((p, q) => p - q);
+    if (to > 0 && from < length) return [{ left: Math.max(0, from), right: Math.min(length, to) }];
+  }
   // The well touches the entry wall, so it notches the outline. A hole that
   // shares an edge with its outline does not triangulate.
   const outer = envelope.map(point),
@@ -178,6 +208,7 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
     {
       length,
       doors,
+      baths,
       y,
       top,
       paint,
@@ -185,12 +216,15 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
     }: {
       length: number;
       doors: Hole[];
+      baths: Rect[];
       y: number;
       top: number;
       paint: Paint;
       miters?: [number, number];
     },
   ) {
+    // Tile replaces the baseboard along a bathroom.
+    const wet = baths.flatMap((room) => alongFace(room, face, [a, b], length) ?? []);
     // The open well has no ceiling below the top floor and carries its own board.
     const shaft = top < (floors - 1) * storey;
     const holes = doors.map((h) => ({
@@ -199,20 +233,9 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
       low: y - 1,
       high: y + 1,
     }));
-    const [s, t] = spotAt(face(length / 2, 0, 0.05));
-    const lengthwise = Math.abs(b[1] - a[1]) > Math.abs(b[0] - a[0]);
-    const beside = lengthwise
-      ? s > well.left - 0.1 && s < well.right + 0.1
-      : t > well.front - 0.1 && t < well.back + 0.1;
-    if (beside && Math.min(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) < 1e-6) {
-      const axis = lengthwise ? 1 : 0,
-        way = Math.sign(b[axis] - a[axis]);
-      const ends = (lengthwise ? [well.front, well.back] : [well.left, well.right])
-        .map((v) => (v - a[axis]) * way)
-        .sort((p, q) => p - q);
-      if (ends[1] > 0 && ends[0] < length)
-        holes.push({ left: ends[0], right: ends[1], low: y - 1, high: shaft ? top + 1 : y + 1 });
-    }
+    for (const { left, right } of alongFace(well, face, [a, b], length, 0.1) ?? [])
+      holes.push({ left, right, low: y - 1, high: shaft ? top + 1 : y + 1 });
+    for (const range of wet) holes.push({ ...range, low: y - 1, high: y + 1 });
     const draw = (profile: Profile, height: number, piece: Hole) => {
       const cut =
         (u: number): Place =>
@@ -226,6 +249,46 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
     };
     fillAround(length, y, y + 0.1, holes, (piece) => draw(baseboard, y, piece));
     fillAround(length, top - 0.05, top, holes, (piece) => draw(pictureMold, top, piece));
+  }
+  // Tile to elbow height with a rounded cap, clear of the casings and sills.
+  const tileTop = 1.24;
+  function tileWall(
+    face: Face,
+    ends: [Spot, Spot],
+    length: number,
+    openings: Hole[],
+    baths: Rect[],
+    y: number,
+    { body, cap, surface }: Style["flats"][number]["tile"],
+  ) {
+    const holes = openings.map(({ left, right, low, high }) => ({
+      left: left - casingBeside(left) + 0.004,
+      right: right + casingBeside(length - right) - 0.004,
+      low: low - 0.15,
+      high: high + 0.2,
+    }));
+    for (const { left, right } of baths.flatMap(
+      (room) => alongFace(room, face, ends, length) ?? [],
+    ))
+      fillAround(length, y, y + tileTop, holes, (piece) => {
+        const from = Math.max(left, piece.left),
+          to = Math.min(right, piece.right);
+        if (to - from < 0.005) return;
+        batch.sheet(
+          [from, to].map((u) => [piece.low, piece.high].map((v) => face(u, v, tileDepth))),
+          (row, column) => [row ? to : from, (column ? piece.high : piece.low) - y],
+          body,
+          surface,
+        );
+        if (piece.high > y + tileTop - 0.001)
+          sweep(
+            batch,
+            tileCap,
+            (w, d) => face(from, piece.high + w, d),
+            (w, d) => face(to, piece.high + w, d),
+            { color: cap, surface: roomFinish.opal },
+          );
+      });
   }
   // Boards that line both sides of an opening, with their grain upright.
   function lineOpening(
@@ -250,7 +313,8 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
     const y = floor * storey,
       top = y + storey - slabThickness;
     const { rooms, partitions } = levels[floor],
-      { wood, kitchen, paint, trim } = flats[floor];
+      { wood, kitchen, paint, trim, tile } = flats[floor],
+      baths = rooms.filter(({ kind }) => kind === "bath");
     const tiled: Partial<Record<RoomKind, number>> = {
       bath: roomFinish.mosaic,
       kitchen,
@@ -259,13 +323,13 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
     batch.cap([floor ? notched : outer], y, white, wood, datum);
     batch.cap([floor < floors - 1 ? notched : outer], top, ceiling, roomFinish.plaster, datum);
     for (const { kind, left, right, front, back } of rooms) {
-      const tile = tiled[kind];
-      if (tile)
+      const ground = tiled[kind];
+      if (ground)
         batch.cap(
           [outlineOf({ left, right, front, back }).map(point)],
           y + 0.004,
           white,
-          tile,
+          ground,
           datum,
         );
     }
@@ -293,6 +357,7 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
       runningTrim(face, [a, b], {
         length: f.length,
         doors: here.filter((h) => h.door),
+        baths,
         y,
         top,
         paint: trim,
@@ -301,6 +366,7 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
           miter(a, b, envelope[(i + 2) % count]),
         ],
       });
+      tileWall(face, [a, b], f.length, here, baths, y, tile);
       // Windows a hand apart share one head and one sill.
       const groups: (typeof here)[] = [];
       for (const h of here) {
@@ -350,10 +416,11 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
           );
       }
     });
-    for (const { a, b, doors } of partitions) {
+    for (const partition of partitions) {
+      const { a, b, doors: gaps } = partition;
       const f = wall(a, b),
         half = partitionThickness / 2;
-      const holes = doors.map(({ at, width }) => ({
+      const holes = gaps.map(({ at, width }) => ({
         left: at - width / 2,
         right: at + width / 2,
         low: y,
@@ -384,9 +451,39 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
         );
         f.box(left, right, high - 0.003, high, -lap, lap, color, surface);
       }
+      // Stops behind each closed leaf.
+      for (const door of doors) {
+        if (door.floor !== floor || door.line !== partition) continue;
+        const { at, width, into } = door,
+          [s, t] = spotAt(f.at(at, 0, 1));
+        const way = (s - door.middle[0]) * into[0] + (t - door.middle[1]) * into[1] > 0 ? 1 : -1;
+        const { color, surface } = trim,
+          high = y + doorHead,
+          back = way * (half - 0.08),
+          front = way * (half - 0.04);
+        for (const side of [-1, 1]) {
+          const edge = at + (side * width) / 2;
+          const strip: Profile = [
+            [0, back],
+            [0.014, back],
+            [0.014, front],
+            [0, front],
+          ];
+          sweep(
+            batch,
+            strip,
+            (w, d) => f.at(edge - side * w, y, d),
+            (w, d) => f.at(edge - side * w, high, d),
+            trim,
+          );
+        }
+        const [near, far] = way > 0 ? [back, front] : [front, back];
+        f.box(at - width / 2, at + width / 2, high - 0.014, high, near, far, color, surface);
+      }
       for (const way of [-1, 1]) {
         const face: Face = (u, h, d) => f.at(u, h, way * (half + d));
-        runningTrim(face, [a, b], { length: f.length, doors: holes, y, top, paint: trim });
+        runningTrim(face, [a, b], { length: f.length, doors: holes, baths, y, top, paint: trim });
+        tileWall(face, [a, b], f.length, holes, baths, y, tile);
         for (const hole of holes)
           trimOpening(batch, face, [hole], {
             length: f.length,
@@ -399,6 +496,112 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
     }
   }
 }
+
+// Steam radiators under the windows, or low covers after a renovation.
+function drawHeat(batch: Batch, plan: Plan, { flats, iron }: Style) {
+  const { shell } = plan;
+  const { wall, spotAt } = walls(batch, shell);
+  for (const { floor, a, b, cast } of heaters(plan)) {
+    const f = wall(a, b),
+      y = floor * shell.storey;
+    // The room is on the side nearer the middle of the house.
+    const [ahead, behind] = [0.2, -0.2].map((d) => {
+      const [s, t] = spotAt(f.at(f.length / 2, 0, d));
+      return Math.hypot(s - shell.width / 2, t - shell.depth / 2);
+    });
+    const way = ahead < behind ? 1 : -1;
+    const face: Face = (u, v, d) => f.at(u, y + v, way * d);
+    if (!cast) {
+      const paint = flats[floor].trim;
+      sweep(
+        batch,
+        cover,
+        (w, d) => face(0, w, d),
+        (w, d) => face(f.length, w, d),
+        paint,
+      );
+      for (const u of [0, f.length])
+        sweep(
+          batch,
+          coverEnd,
+          (w, d) => face(u - 0.006, w, d),
+          (w, d) => face(u + 0.006, w, d),
+          paint,
+        );
+      continue;
+    }
+    const { near, far, pitch, height } = radiator,
+      count = Math.floor(f.length / pitch),
+      start = (f.length - count * pitch) / 2;
+    for (let i = 0; i < count; i++) {
+      const u = start + (i + 0.5) * pitch;
+      for (const d of [near + 0.04, far - 0.04])
+        lathe(batch, round, column, (p, q, h) => face(u + p, 0.1 + h, d + q), iron);
+      for (const v of [0.1, height - 0.035])
+        lathe(batch, round, header, (p, q, h) => face(u + p, v + q, near + h), iron);
+      if (i && i < count - 1) continue;
+      for (const d of [near + 0.04, far - 0.04])
+        lathe(batch, round, foot, (p, q, h) => face(u + p, h, d + q), iron);
+    }
+    // The steam valve and its riser stand at one end.
+    const u = start - 0.05,
+      d = (near + far) / 2;
+    lathe(batch, round, riser, (p, q, h) => face(u + p, h, d + q), iron);
+    lathe(batch, round, valve, (p, q, h) => face(u + p, 0.1 + h, d + q), brass);
+    lathe(batch, round, pipe, (p, q, h) => face(u + h, 0.1 + p, d + q), brass);
+  }
+}
+const column: Profile = [
+  [0, 0.019],
+  [radiator.height - 0.135, 0.019],
+];
+const header: Profile = [
+  [0, 0.006],
+  [0.008, 0.02],
+  [0.025, 0.027],
+  [radiator.far - radiator.near - 0.025, 0.027],
+  [radiator.far - radiator.near - 0.008, 0.02],
+  [radiator.far - radiator.near, 0.006],
+];
+const foot: Profile = [
+  [0, 0.022],
+  [0.02, 0.016],
+  [0.1, 0.02],
+];
+const riser: Profile = [
+  [0, 0.03],
+  [0.006, 0.03],
+  [0.007, 0.014],
+  [0.1, 0.014],
+];
+const valve: Profile = [
+  [-0.025, 0.018],
+  [0.03, 0.02],
+  [0.036, 0.008],
+  [0.055, 0.008],
+  [0.058, 0.026],
+  [0.075, 0.026],
+  [0.08, 0],
+];
+const pipe: Profile = [
+  [0, 0.014],
+  [0.06, 0.014],
+];
+const coverEnd: Profile = [
+  [0.02, 0],
+  [0.02, 0.072],
+  [0.2, 0.072],
+  [0.2, 0],
+];
+const cover: Profile = [
+  [0.03, 0.012],
+  [0.03, 0.06],
+  [0.04, 0.066],
+  [0.15, 0.066],
+  [0.172, 0.05],
+  [0.19, 0.03],
+  [0.196, 0.012],
+];
 
 function drawStair(
   batch: Batch,

@@ -12,6 +12,11 @@ const plaster = new T.Color(1.06, 1, 0.9);
 const lampColor = new T.Color(1, 0.7, 0.42);
 // The display brightens the night, so lamps need less power then.
 const lampPower = { day: 4.6, night: 2.5 };
+// By day a window looks several times brighter indoors than the same sky does
+// outside. At night it stays as dark as the glass.
+const windowGlare = { day: 5, night: 0.6 },
+  // Radius of the lamp bowls, whose light spreads over their visible face.
+  bowlRadius = 0.14;
 // Share of the direct sun on a wall that comes through its windows and bounces.
 const sunBounce = 0.3;
 // Meters per entry of the cell lookup. The shader repeats both numbers.
@@ -19,18 +24,19 @@ const lookupStep = 0.02,
   nominalCells = 4;
 
 // Mix the solved sources for the current sky. One half-float volume stacks two
-// layers: mean irradiance, then its direction in world axes. A last layer maps
-// distances in the house to the uneven cells that follow its walls.
+// layers: mean irradiance, then its direction in world axes. Another layer maps
+// distances in the house to the uneven cells that follow its walls. The last
+// one lists the cell edges, then the windows and lamps that reflections find.
 export function roomLight(
-  { size, edges, closed, direct, bounced, sides }: LightField,
+  { size, edges, closed, direct, bounced, sides, windows, zones, marks }: LightField,
   { point, datum }: Shell,
   light: Pick<Daylight, "uniforms" | "ambient" | "beam" | "dir">,
 ) {
   const [ns, nt, ny] = size,
     count = ns * nt * ny,
     width = channels * terms;
-  const data = new Uint16Array((count * 2 + ns * nt) * 4);
-  const texture = new T.Data3DTexture(data, ns, nt, ny * 2 + 1);
+  const data = new Uint16Array((count + ns * nt) * 2 * 4);
+  const texture = new T.Data3DTexture(data, ns, nt, ny * 2 + 2);
   texture.type = T.HalfFloatType;
   texture.format = T.RGBAFormat;
   texture.minFilter = texture.magFilter = T.LinearFilter;
@@ -64,6 +70,7 @@ export function roomLight(
     indoorLight: { value: texture },
     indoorPlace: { value: place },
     indoorSize: { value: new T.Vector3(ns, nt, ny) },
+    indoorWindows: { value: windows.length },
   };
   const half = T.DataUtils.toHalfFloat;
   // Each entry holds the cell position at its middle and the cells per meter
@@ -81,6 +88,26 @@ export function roomLight(
       data[o + 1] = half(1 / width);
     }
   }
+  // Edges first, then four entries for each window and zone. A window has its
+  // corners, its height and its color. A zone has its lamp, the color of that
+  // lamp, then its first cell and last cell.
+  const list = (count * 2 + ns * nt) * 4,
+    sources = list + (ns + nt) * 4;
+  const [left, front] = [edges[0][0], edges[1][0]];
+  for (const axis of [0, 1])
+    edges[axis].forEach((e, i) => (data[list + i * 4 + axis] = half(e - edges[axis][0])));
+  const write = (n: number, values: number[]) =>
+    values.forEach((v, i) => (data[sources + n * 4 + i] = half(v)));
+  windows.forEach(({ a, b, low, high }, i) => {
+    write(i * 4, [a[0] - left, a[1] - front, b[0] - left, b[1] - front]);
+    write(i * 4 + 1, [low / row, high / row]);
+  });
+  zones.forEach(({ lamp, first, last }, i) => {
+    const n = (windows.length + i) * 4;
+    if (lamp) write(n, [lamp.spot[0] - left, lamp.spot[1] - front, lamp.y / row, bowlRadius]);
+    write(n + 2, first);
+    write(n + 3, last);
+  });
   const sky = new T.Color(),
     beam = new T.Color(),
     outward = new T.Vector3();
@@ -155,6 +182,23 @@ export function roomLight(
       data[q + 2] = half((ds * across.z + dt * back.z) * k);
     }
     spread();
+    for (let i = 0; i < count; i++) data[(count + i) * 4 + 3] = half(marks[i]);
+    const glare = Math.PI * T.MathUtils.lerp(windowGlare.day, windowGlare.night, night.value);
+    windows.forEach(({ side }, i) => {
+      const { r, g, b } = first[side];
+      write(
+        i * 4 + 2,
+        [r, g, b].map((v) => v * glare),
+      );
+    });
+    zones.forEach(({ lamp }, i) => {
+      if (!lamp) return;
+      const { r, g, b } = lamps[+lamp.daytime];
+      write(
+        (windows.length + i) * 4 + 1,
+        [r, g, b].map((v) => v / bowlRadius ** 2),
+      );
+    });
     texture.needsUpdate = true;
   }
   // Extend the outermost rooms by one cell so filtering near an outer wall

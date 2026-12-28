@@ -224,7 +224,7 @@ export function streetscape(
         }
         float f=floor(vCourse.z+.5);
         #ifdef INDOOR
-          if(f==roomBrass)metalnessFactor=.85;
+          if(f==roomBrass||f==roomSteel)metalnessFactor=.85;
         #endif
         if(f==3.||f==43.) roughnessFactor=.23;
         if(f==11.||f==22.) {roughnessFactor=.49+.13*patina;metalnessFactor=.33;}
@@ -247,14 +247,19 @@ export function streetscape(
           vec3 mean,toward;
           indoorSample(vWorld,facingWorld,mean,toward);
           reflectedLight.indirectDiffuse=BRDF_Lambert(material.diffuseColor)*mean*max(.12,1.+dot(toward,facingWorld));
-          // Varnish and tile pick up the brighter end of the room. Sampling farther
-          // along the reflection would reach through walls.
-          vec3 mirrored=reflect(-geometryViewDir,normal);
-          float sheen=(1.-roughnessFactor)*(1.-roughnessFactor);
-          float grazing=pow(1.-clamp(dot(geometryViewDir,normal),0.,1.),5.);
-          vec3 fresnel=mix(vec3(.04),diffuseColor.rgb,metalnessFactor)+sheen*.3*grazing;
-          reflectedLight.indirectSpecular+=RECIPROCAL_PI*fresnel*sheen*3.
-            *mean*max(.12,1.+dot(toward,inverseTransformDirection(mirrored,viewMatrix)));
+          // Each finish mirrors the room as sharply as its roughness allows.
+          // Matte ones scatter so widely that the diffuse light covers them.
+          float polish=1.-smoothstep(.45,.64,roughnessFactor);
+          if(polish>0.){
+            vec3 seen=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
+            // Relief can tip a reflection into its own surface.
+            seen=normalize(seen+facingWorld*max(0.,.02-dot(seen,facingWorld)));
+            vec3 head=mix(vec3(.04),diffuseColor.rgb,metalnessFactor);
+            float grazing=pow(1.-clamp(dot(geometryViewDir,normal),0.,1.),5.);
+            vec3 fresnel=head+max(vec3(0.),vec3((1.-roughnessFactor)*(1.-roughnessFactor))-head)*grazing;
+            reflectedLight.indirectSpecular+=RECIPROCAL_PI*polish*fresnel
+              *indoorReflection(vWorld,facingWorld,seen,roughnessFactor,mean);
+          }
         #else
           reflectedLight.indirectDiffuse*=streetLight(vWorld,facingWorld);
         #endif

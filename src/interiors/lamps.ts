@@ -1,12 +1,12 @@
 import { random } from "../generation/geography.ts";
-import { slabThickness, type Plan, type RoomKind, type Spot } from "./plan.ts";
+import { hasWindow, slabThickness, type Plan, type RoomKind, type Spot } from "./plan.ts";
 
 export type Lamp = {
   kind: RoomKind;
   spot: Spot;
   // Height of the diffuser's center above the main floor.
   y: number;
-  // Halls and stairs have no windows, so they stay lit all day. Other rooms
+  // Halls, stairs and rooms without a window stay lit all day. Other rooms
   // switch their lamps on at night.
   daytime: boolean;
   lit: boolean;
@@ -15,9 +15,11 @@ export type Lamp = {
 export function ceilingLamps({ shell, levels }: Plan): Lamp[] {
   const { id, storey } = shell;
   return levels.flatMap(({ rooms }, floor) =>
-    rooms.flatMap(({ kind, left, right, front, back }, index) => {
+    rooms.flatMap((room, index) => {
+      const { kind, left, right, front, back } = room;
       if (kind === "storage") return [];
-      const daytime = kind === "stair" || kind === "vestibule" || kind === "hall";
+      const passage = kind === "stair" || kind === "vestibule" || kind === "hall",
+        daytime = passage || !hasWindow(shell, room, floor);
       const always = daytime || kind === "living" || kind === "kitchen";
       // The same flats are awake on every visit.
       const lit = always || random(`lamp:${id}:${floor}:${index}`)() < 0.6;
