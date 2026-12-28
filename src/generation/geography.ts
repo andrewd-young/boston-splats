@@ -23,7 +23,7 @@ export type Wall = {
   elevation?: Elevation;
   panel?: number;
   store?: StoreDesign;
-  venues?: { l: number; r: number; venue: Venue }[];
+  venues?: { l: number; r: number; door: number; venue: Venue }[];
   oriel?: boolean;
   entry?: boolean;
   entryAt?: number;

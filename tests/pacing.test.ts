@@ -45,6 +45,21 @@ test("a lighter view returns to the full rate and a very slow one is left alone"
   assert.ok(play(pacing(), 1000 / 60, 40, 30).includes(2));
 });
 
+test("resuming on a slower display discards the old refresh multiple", () => {
+  const pace = pacing();
+  assert.deepEqual([...new Set(play(pace, 1000 / 120, 23, 30))], [3]);
+  pace.reset();
+  assert.deepEqual([...new Set(play(pace, 1000 / 60, 23, 6))], [2]);
+});
+
+test("closing the map keeps the rate a view had settled on", () => {
+  const pace = pacing();
+  play(pace, 1000 / 60, 23, 20);
+  pace.reset();
+  // The first frame after a reset is drawn at once.
+  assert.deepEqual([...new Set(play(pace, 1000 / 60, 23, 2, Infinity).slice(1))], [2]);
+});
+
 test("a rate that keeps failing is tried less and less often", () => {
   // A GPU that slows its clock when idle looks ready early at 40 FPS on a
   // 120 Hz screen, then misses 60 FPS.

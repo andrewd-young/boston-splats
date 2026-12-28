@@ -16,6 +16,9 @@ export const walk: Point[] = [
   [-264, -1393],
   [-351.7, -1637.5],
   [-379.7, -1715],
+  // Follow the outer edge of the Brookline Avenue slab past Oliver’s.
+  [-395.06, -1725.26],
+  [-376.83, -1762.21],
   [-376, -1790],
   [-221, -2041],
   [-200, -2078],
@@ -44,9 +47,23 @@ export function lansdowneSigns(first: number) {
       ["TICKETS", green, white, bold],
       ["M G M   M U S I C   H A L L", "#17181a", "#e4c07a", "bold 23px Arial"],
       ...panels,
+      ["GATE K", green, white, bold],
+      ["1  2  3   4  5  6   7  8  9  10     R   H   E", "#17422f", white, "bold 23px Arial"],
+      ["VISITORS    0  0  2   0  1  0   0         3   7   1", "#17422f", white, "bold 23px Arial"],
+      ["BOSTON      1  0  0   3  0  0   0         4   9   0", "#17422f", white, "bold 23px Arial"],
+      ["BALL     STRIKE     OUT", "#17422f", white, bold],
+      ...["310", "379", "390", "420", "380", "302"].map((feet) => [feet, "#1c5039", white, bold]),
+      ["HOT DOGS", green, white, bold],
+      ["PRETZELS + DRINKS", green, white, bold],
+      ["SOUVENIRS", green, white, bold],
     ] as NonNullable<Neighborhood["panels"]>,
     venues,
-    landmarks: [ballpark(first, bar), garage, musicHall(first + 7), ...railway],
+    landmarks: [
+      ballpark(first, bar, first + 8 + panels.length),
+      garage,
+      musicHall(first + 7),
+      ...railway,
+    ],
   };
 }
 export const profile: LocalProfile = {

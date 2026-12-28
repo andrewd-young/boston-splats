@@ -167,8 +167,10 @@ export function streetMap(
     for (const place of map.profile.landmarks ?? [])
       if (place.excavation) polygon(place.excavation, "#918d85");
     for (const lot of map.roofs) polygon([lot.ring], map.replaced(lot) ? "#8395aa" : "#c4ccd6");
-    for (const place of map.profile.landmarks ?? [])
-      if (place.rooftopField) polygon([place.rooftopField], "#74ae7a");
+    for (const { rooftopField, interior } of map.profile.landmarks ?? []) {
+      const field = rooftopField ?? interior?.field;
+      if (field) polygon([field], "#74ae7a");
+    }
     for (const { a, b, width } of map.spans) {
       ctx.beginPath();
       ctx.moveTo(a[1], a[0]);

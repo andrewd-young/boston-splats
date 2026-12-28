@@ -323,7 +323,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  if(kind==40.)kind=16.;
  if(kind==36.)kind=20.;
  if(kind==30.||kind==31.)return base;
- if(kind==14.)return pow(texture2D(letters,course.xy*vec2(1.,3072./4352.)).rgb,vec3(2.2));
+ if(kind==14.)return pow(texture2D(letters,course.xy*vec2(1.,3072./5408.)).rgb,vec3(2.2));
  if(kind==26.){
    // Project in metres, including on curved, instanced chair backs.
    vec3 n=abs(cross(dFdx(world),dFdy(world)));
@@ -422,7 +422,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
      vec2 q=abs((fract(grid)-.5)*vec2(2.,1.))-vec2(.915,.415);
      float d=length(max(q,0.))+min(max(q.x,q.y),0.)-.067;
      float aa=max(.002,length(fwidth(grid)));
-     vec3 ink=pow(texture2D(letters,course.xy*vec2(1.,3072./4352.)).rgb,vec3(2.2));
+     vec3 ink=pow(texture2D(letters,course.xy*vec2(1.,3072./5408.)).rgb,vec3(2.2));
      float rim=1.-smoothstep(.003,.009+aa,abs(d+.024));
      return ink*(1.+.19*patina-.29*rim*(1.-smoothstep(.025,.14,aa)));
    }

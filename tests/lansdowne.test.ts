@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { frontage } from "../src/buildings/frontage.ts";
 import { assignVenues } from "../src/generation/architecture.ts";
-import type { Wall } from "../src/generation/geography.ts";
+import { grade, type Wall } from "../src/generation/geography.ts";
 import type { FrontageStyle, Venue } from "../src/generation/neighborhood.ts";
 import { profile } from "../src/neighborhoods/profile.ts";
-import { Batch } from "../src/render/geometry.ts";
-import { sheetHeight, atlasHeight } from "../src/render/signs.ts";
+import { Batch, finish } from "../src/render/geometry.ts";
+import { sheetHeight, atlasHeight, panelUV } from "../src/render/signs.ts";
 import { Instances } from "../src/render/model.ts";
 
 const style: FrontageStyle = { bricks: [0x804239], bayWidth: 3, stoneBayWidth: 4, floorHeight: 4 };
@@ -91,8 +91,9 @@ test("mapped bars and the ballpark own real walls, signs and sidewalks", () => {
   const lots = readFileSync("data/lansdowne/lots.txt", "utf8");
   const park = profile.landmarks!.find((l) => l.id === "fenway-park")!;
   for (const id of park.replace!) assert.ok(lots.includes(id));
-  // Closed gates: the park is solid and all four bordering sidewalks are open.
-  assert.equal(park.support!(-250, -1722), null);
+  // The field is walkable, its walls are solid and all four bordering sidewalks are open.
+  assert.equal(typeof park.support!(-250, -1722), "number");
+  assert.equal(park.support!(-315, -1785), null);
   for (const [x, z] of [
     [-240, -1830],
     [-170, -1700],
@@ -100,6 +101,59 @@ test("mapped bars and the ballpark own real walls, signs and sidewalks", () => {
     [-344, -1748],
   ])
     assert.equal(park.support!(x, z), undefined);
+});
+
+test("Fenway gates keep their mapped signs and clear thresholds", () => {
+  const park = profile.landmarks!.find((l) => l.id === "fenway-park")!;
+  const b = new Batch();
+  park.asset(b, { anchor: park.anchor, lots: [], water: [] });
+  const signs = new Batch();
+  for (const [name, x, z] of [
+    ["A", -271.7, -1827.2],
+    ["B", -175, -1618.6],
+    ["C", -296.6, -1635.5],
+    ["D", -177.3, -1826.4],
+    ["E", -334.6, -1741.2],
+    ["K", -175, -1609.2],
+  ] as const) {
+    const panel = profile.panels!.findIndex((p) => p[0] === "GATE " + name);
+    assert.ok(panel >= 0);
+    signs.courses = Array(12).fill(0);
+    panelUV(signs, panel);
+    let found = false;
+    for (let t = 0; t < b.indices.length; t += 3) {
+      const i = b.indices[t] * 3;
+      if (b.courses[i + 2] !== 14 && (b.courses[i + 2] & 63) !== finish.granite) continue;
+      const ids = b.indices.slice(t, t + 3).map((j) => 3 * j);
+      const xs = ids.map((j) => b.positions[j]);
+      const zs = ids.map((j) => -b.positions[j + 2]);
+      if (
+        b.courses[i + 2] === 14 &&
+        b.courses[i] === signs.courses[0] &&
+        b.courses[i + 1] === signs.courses[1]
+      ) {
+        const distance = Math.hypot(
+          (Math.min(...xs) + Math.max(...xs)) / 2 - x,
+          (Math.min(...zs) + Math.max(...zs)) / 2 - z,
+        );
+        // C occupies the short return. E's mapped node sits inside the surveyed wall.
+        assert.ok(distance < (name === "E" ? 0.8 : 0.5), name + " sign moved");
+        found = true;
+      }
+      if (
+        (name === "A" || name === "D") &&
+        (b.courses[i + 2] & 63) === finish.granite &&
+        Math.min(...xs) < x &&
+        Math.max(...xs) > x &&
+        Math.abs(zs[0] - z) < 0.5
+      )
+        assert.ok(
+          xs.every((a, j) => b.positions[ids[j] + 1] - grade(a, zs[j]) < 0.2),
+          name + " plinth crosses door",
+        );
+    }
+    assert.ok(found, "Missing gate " + name);
+  }
 });
 
 test("the surface shader scales signs by the sheet the canvas draws", () => {

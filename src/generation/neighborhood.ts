@@ -2,6 +2,7 @@ import type { Home } from "../buildings/decker.ts";
 import type { TreeMix } from "./trees.ts";
 import type { MultiPolygon, Polygon } from "polygon-clipping";
 import type { Batch } from "../render/geometry.ts";
+import type { Instances } from "../render/model.ts";
 import type { Lot, Point, Site, Span, Wall } from "./geography.ts";
 
 export type DistrictData = {
@@ -39,6 +40,8 @@ export type Venue = {
   blade?: boolean;
   width?: number;
 };
+// Half the width kept clear for a venue door and its jambs.
+export const doorHalf = (front: Venue["front"]) => (front === "club" ? 1.35 : 0.95);
 export type FrontageStyle = {
   levelFloors?: boolean;
   counterPanels?: number[];
@@ -83,6 +86,13 @@ export type LandmarkSite = {
   lots: readonly Lot[];
   water: MultiPolygon;
 };
+// Detail that repeats across a large landmark, drawn in full only near the walker.
+export type LandmarkPart = {
+  anchor: Point;
+  reach: number;
+  near: (models: Instances) => void;
+  far: (batch: Batch) => void;
+};
 export type Landmark = {
   id: string;
   name: string;
@@ -121,6 +131,10 @@ export type Landmark = {
   transit?: { color: string; a: Point; b: Point; stop?: Point; cut: Polygon; median: Polygon };
   // Height above grade, null blocks passage, undefined leaves ground unchanged.
   rooftopField?: Point[];
+  // A building the walker can enter. Its support takes precedence over the
+  // solid lots, and the map shows its field.
+  interior?: { floor: Point[]; field: Point[] };
+  parts?: LandmarkPart[];
   overhead?: LocationTest;
   support?: (x: number, z: number, previous?: number) => number | null | undefined;
 };

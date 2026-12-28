@@ -34,6 +34,8 @@ export function pacing() {
           // Skip a few of the shortest, which can be timer noise.
           refresh = intervals.sort((a, b) => a - b)[6];
           intervals.length = 0;
+          // A window can move to a slower display without losing visibility.
+          if (hold > 1 && hold * refresh > slowest) change(1);
         }
       }
       previous = time;

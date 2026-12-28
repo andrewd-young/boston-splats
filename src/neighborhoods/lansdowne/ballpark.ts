@@ -1,17 +1,28 @@
 import { segmental, type Face } from "../../buildings/masonry.ts";
 import { venueFront } from "../../buildings/venue.ts";
-import { inside, type Lot, type Point } from "../../generation/geography.ts";
+import { inside, type Point } from "../../generation/geography.ts";
 import type { Landmark, Venue } from "../../generation/neighborhood.ts";
 import { finish, frame, type Batch } from "../../render/geometry.ts";
 import { panelUV } from "../../render/signs.ts";
 import { corridor } from "../../streets/corridor.ts";
+import { bowl, dugouts, fieldRing, floor, seating, streetGates, videoBoard } from "./bowl.ts";
+import { field, moundLevel } from "./field.ts";
 import { figure } from "./statues.ts";
 
 // Outer wall of the park, counterclockwise. The Brookline Avenue corner is a
 // separate building, and the music hall closes the north end. Each point names
 // the front that runs on from it. The hall draws the shared one.
 type Side =
-  "wall" | "street" | "plain" | "court" | "shared" | "bleachers" | "bar" | "monster" | "end";
+  | "wall"
+  | "street"
+  | "plain"
+  | "court"
+  | "shared"
+  | "bleachers"
+  | "bar"
+  | "monster"
+  | "end"
+  | "gateC";
 const sides: [x: number, z: number, side: Side][] = [
   [-334.4, -1739.4, "end"],
   [-340.7, -1756.9, "wall"],
@@ -25,7 +36,7 @@ const sides: [x: number, z: number, side: Side][] = [
   [-174.5, -1640.7, "court"],
   [-175, -1606.2, "shared"],
   [-283, -1606.2, "bleachers"],
-  [-293.4, -1634.8, "wall"],
+  [-293.4, -1634.8, "gateC"],
   [-296.6, -1635.5, "bar"],
   [-307.1, -1665.2, "wall"],
   [-311, -1663.8, "monster"],
@@ -64,23 +75,22 @@ const brick = 0x8d4a39,
   stucco = 0xb8aa8f,
   green = 0x24513f,
   dark = 0x17362b,
-  roof = 0x6fa79c,
   steel = 0x3b4a45;
-const wallTop = 10.9;
-// The City measures the lower bowl at 1.7 m. The importer raises anything under 3 m.
-const bowl = (lot: Lot) => lot.id === "B018936" && lot.top === 12;
-
-export function ballpark(first: number, bar: Venue): Landmark {
-  const gateAt = ([x, z]: Point) =>
-    gates.find(([, [gx, gz]]) => Math.hypot(gx - x, gz - z) < 4)?.[0];
+const wallTop = 10.9,
+  opening = 2.82;
+export function ballpark(first: number, bar: Venue, gateK: number): Landmark {
+  const inner = gateK + 1;
   return {
     id: "fenway-park",
     name: "Fenway Park",
     anchor: [-250, -1722],
     replace: ["B018936", "N814812940"],
     viewDistance: 620,
-    support: (x, z) => {
-      if (inside(x, z, outline)) return null;
+    interior: { floor: outline, field: fieldRing },
+    excavations: dugouts.map((ring) => [ring]),
+    parts: seating.flatMap((s) => s.parts()),
+    support: (x, z, previous) => {
+      if (inside(x, z, outline)) return floor(x, z, previous, moundLevel);
       return statues.some(
         ([sx, sz, n]) => Math.abs(x - sx) < 0.8 && Math.abs(z - sz) < 0.5 + n * 0.55,
       )
@@ -93,8 +103,8 @@ export function ballpark(first: number, bar: Venue): Landmark {
       return u > -2 && u < 78 && d > 0 && d < 3;
     },
     asset(b, { lots }) {
-      b.cap([outline], 0.05, 0x4c7a3a, finish.grass);
-      for (const lot of lots) stand(b, lot);
+      field(b, inner);
+      bowl(b, lots, inner + 10);
       sides.forEach(([, , side], i) => {
         const a = outline[i],
           c = outline[(i + 1) % outline.length];
@@ -104,10 +114,27 @@ export function ballpark(first: number, bar: Venue): Landmark {
         else if (side === "monster") monster(b, f);
         else if (side === "bleachers" || side === "bar") bleachers(b, f, side === "bar");
         else if (side === "end") endWall(b, f);
-        else if (side === "wall") f.face(0, f.length, -0.3, 7.6, 0, brick, finish.redBrick);
+        else if (side === "gateC") {
+          // The mapped node is at the corner. Fit the opening on the short return.
+          f.face(0, f.length, -0.3, 7.7, 0.03, brick, finish.redBrick);
+          slidingGate(b, f, f.length / 2, 1.4);
+          // The upper deck projects over the return. Mount the sign on its
+          // Lansdowne face (B018936, 13.1 m roof) above the corner node.
+          const deck = frame(b, [-295.12, -1634.38], [-296.81, -1639.03]);
+          label(b, deck, 1.6, 4.75, 5.6, 1.58, first + 3, 1.38);
+        } else if (side === "wall") f.face(0, f.length, -0.3, 7.6, 0, brick, finish.redBrick);
       });
       for (const p of towers) tower(b, p);
-      scoreboard(b);
+      const { f: board, y } = videoBoard(b);
+      board.face(1, board.length - 1, y + 0.8, y + 9.6, 0.92, 0x0d1a2b, finish.display);
+      for (const [k, low] of [
+        [0, 6.4],
+        [1, 4],
+        [2, 1.6],
+      ]) {
+        board.face(2, board.length - 2, y + low, y + low + 1.9, 0.96, 0xffffff, 14);
+        panelUV(b, inner + k);
+      }
       for (const [x, z, n] of statues) {
         const f = frame(b, [x, z - 0.4 - n * 0.5], [x, z + 0.4 + n * 0.5]);
         f.box(0, f.length, -0.1, 0.42, -0.62, 0.62, 0x6f6a66, finish.granite);
@@ -116,48 +143,52 @@ export function ballpark(first: number, bar: Venue): Landmark {
     },
   };
 
-  // Upper decks sit behind the brick wall. Only the wall meets the sidewalk.
-  function stand(b: Batch, lot: Lot) {
-    const low = bowl(lot);
-    const top = low ? 1.7 : lot.top;
-    const ring = lot.ring.map(([x, z]): Point =>
-      top > wallTop + 3 ? [Math.min(x, -179.2), Math.max(z, -1822.2)] : [x, z],
-    );
-    const seats = top < 8 || (top > 15 && top < 16);
-    b.cap(
-      [ring],
-      top,
-      low ? 0x7d3b34 : seats ? 0x2c3d35 : top > 26 ? 0x9b9e9b : top > 16 ? roof : 0x7f7d73,
-      seats || low ? finish.concrete : finish.metal,
-    );
-    if (low) return;
-    ring.forEach((a, i) => {
-      const c = ring[(i + 1) % ring.length];
-      if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 0.6) return;
-      const f = frame(b, a, c);
-      // The bar occupies the room below the left-field seats.
-      f.face(0, f.length, top > 13 && top < 14 ? 4.4 : 0, top, 0, green, finish.metal);
-      if (top < 14 || f.length < 5) return;
-      // Louvered bands and exposed columns below a thin roof edge.
-      for (let y = wallTop + 0.6; y < top - 1.4; y += 2.9)
-        f.face(0.2, f.length - 0.2, y, y + 1.5, 0.03, dark, finish.metal);
-      const n = Math.round(f.length / 6);
-      for (let k = 0; k <= n; k++) {
-        const u = Math.min(f.length - 0.3, (k * f.length) / n);
-        f.box(u, u + 0.3, 0, top, 0, 0.26, steel, finish.metal);
-      }
-      f.box(-0.3, f.length + 0.3, top - 0.35, top + 0.08, -0.2, 0.9, roof, finish.metal);
-    });
-  }
-
   // Paneled brick piers and segmental arches from the 1912 front.
   function street(b: Batch, f: Face, plain: boolean) {
     const top = plain ? 7.4 : wallTop;
     const { box, face, length } = f;
-    const n = Math.max(1, Math.round(length / 6.2)),
-      width = length / n;
-    face(0, length, -0.3, top, 0.02, brick, finish.redBrick);
-    face(0, length, 0, top, -0.35, brick, finish.redBrick);
+    // Center a bay on each mapped hinged entrance. The corner at D
+    // leaves a narrower opening than the full bays on Jersey Street.
+    const edges = [0];
+    function bays(end: number) {
+      const start = edges[edges.length - 1];
+      const count = Math.round((end - start) / 6.2);
+      for (let i = 1; i <= count; i++) edges.push(start + ((end - start) * i) / count);
+    }
+    let gateBay = -1,
+      panel = 0;
+    if (!plain)
+      for (const [id, [gx, gz]] of gates) {
+        const [ax, az] = at(f, 0),
+          [bx, bz] = at(f, length);
+        const u = ((gx - ax) * (bx - ax) + (gz - az) * (bz - az)) / length;
+        if (u <= 0 || u >= length) continue;
+        const [x, z] = at(f, u);
+        if (Math.hypot(x - gx, z - gz) > 1) continue;
+        const half = Math.min(3.1, u, length - u);
+        bays(u - half);
+        gateBay = edges.length - 1;
+        panel = first + id;
+        edges.push(u + half);
+      }
+    bays(length);
+    const n = edges.length - 1;
+    // The gate opens through the wall into the concourse.
+    const mid = gateBay < 0 ? 0 : (edges[gateBay] + edges[gateBay + 1]) / 2;
+    const door = streetGates.find(({ at: [gx, gz] }) => {
+      const [x, z] = at(f, mid);
+      return gateBay >= 0 && Math.hypot(gx - x, gz - z) < 1;
+    });
+    const wide = door ? door.half + 0.08 : 0;
+    for (const d of [0.02, -0.35]) {
+      if (!door) {
+        face(0, length, -0.3, top, d, brick, finish.redBrick);
+        continue;
+      }
+      face(0, mid - wide, -0.3, top, d, brick, finish.redBrick);
+      face(mid + wide, length, -0.3, top, d, brick, finish.redBrick);
+      face(mid - wide, mid + wide, opening, top, d, brick, finish.redBrick);
+    }
     b.quad(
       f.at(0, top, 0.02),
       f.at(length, top, 0.02),
@@ -165,12 +196,14 @@ export function ballpark(first: number, bar: Venue): Landmark {
       f.at(0, top, -0.35),
       stone,
     );
-    box(0, length, 0, 0.75, 0, 0.13, 0x8b8074, finish.granite);
+    function plinth(l: number, r: number) {
+      box(l, r, 0, 0.75, 0, 0.13, 0x8b8074, finish.granite);
+    }
     box(0, length, 4.85, 5.13, 0, 0.24, stone, finish.litTrim);
     box(0, length, top - 1.32, top - 1.1, 0, 0.25, stone, finish.litTrim);
     box(-0.05, length + 0.05, top - 0.2, top + 0.1, -0.4, 0.3, stone, finish.litTrim);
     for (let i = 0; i <= n; i++) {
-      const u = Math.max(0.55, Math.min(length - 0.55, i * width));
+      const u = Math.max(0.55, Math.min(length - 0.55, edges[i]));
       box(u - 0.52, u + 0.52, 0, top - 1.32, 0, 0.3, brick, finish.redBrick);
       box(u - 0.6, u + 0.6, 0, 0.9, 0, 0.38, 0x8b8074, finish.granite);
       face(u - 0.3, u + 0.3, 1.4, 4.4, 0.31, 0x7c4031, finish.redBrick);
@@ -178,24 +211,77 @@ export function ballpark(first: number, bar: Venue): Landmark {
       box(u - 0.6, u + 0.6, 4.6, 4.88, 0, 0.4, stone, finish.litTrim);
     }
     for (let i = 0; i < n; i++) {
-      const x = (i + 0.5) * width,
-        half = Math.min(1.9, width / 2 - 0.85);
-      const gate = gateAt(at(f, x));
-      // Closed gates are roll-down shutters. The other bays hold steel sash.
-      const open = gate !== undefined || i % 3 === 1;
+      const l = edges[i],
+        r = edges[i + 1],
+        x = (l + r) / 2,
+        half = Math.min(1.9, (r - l) / 2 - (i === 0 || i === n - 1 ? 1.25 : 0.85));
+      const gate = i === gateBay;
+      const open = gate || i % 3 === 1;
+      if (open) {
+        plinth(l, x - half);
+        plinth(x + half, r);
+        box(x - half, x + half, 0, 0.055, 0, 0.19, stone, finish.granite);
+      } else plinth(l, r);
       const head = segmental(
         b,
         f,
         x,
         half,
-        open ? 0.02 : 1.15,
+        gate ? opening : open ? 0.02 : 1.15,
         3.55,
         0xa35a43,
         open ? green : 0x2f3f3c,
         open ? finish.metal : finish.glass,
       );
       if (open) {
-        for (let y = 0.18; y < 3.5; y += 0.17) face(x - half, x + half, y, y + 0.022, 0.056, dark);
+        if (gate) {
+          // Paired hinged leaves stand open inside, below a fixed transom.
+          for (const y of [opening - 0.05, 3.45])
+            box(x - half, x + half, y, y + 0.08, 0.05, 0.12, dark, finish.metal);
+          const depth = 1.3;
+          b.quad(
+            f.at(x - half, 0.06, 0.19),
+            f.at(x + half, 0.06, 0.19),
+            f.at(x + half, 0.06, -depth),
+            f.at(x - half, 0.06, -depth),
+            0x8f8b82,
+            finish.concrete,
+          );
+          box(x - half, x + half, opening, opening + 0.12, -depth, 0, green, finish.metal);
+          for (const s of [-1, 1]) {
+            const u = x + s * half,
+              side = (p: number, q: number, low: number, high: number, d0: number, d1: number) =>
+                box(
+                  Math.min(u + s * p, u + s * q),
+                  Math.max(u + s * p, u + s * q),
+                  low,
+                  high,
+                  d0,
+                  d1,
+                  dark,
+                  finish.metal,
+                );
+            box(
+              Math.min(u, u + s * 0.12),
+              Math.max(u, u + s * 0.12),
+              0,
+              opening,
+              -depth,
+              0,
+              brick,
+              finish.redBrick,
+            );
+            const end = -depth - half * 0.92;
+            side(-0.06, 0, 0.12, 1.1, end, -depth);
+            side(-0.06, 0, 2.66, 2.74, end, -depth);
+            for (let j = 0; j <= 7; j++) {
+              const d = end + ((-depth - end) * j) / 7;
+              side(-0.045, -0.015, 1.1, 2.7, d - 0.02, d + 0.02);
+            }
+          }
+        } else
+          for (let y = 0.18; y < 3.5; y += 0.17)
+            face(x - half, x + half, y, y + 0.022, 0.056, dark);
         for (const s of [-1, 1])
           box(x + s * half - 0.06, x + s * half + 0.06, 0, 3.55, 0.03, 0.15, steel, finish.metal);
       } else {
@@ -204,9 +290,9 @@ export function ballpark(first: number, bar: Venue): Landmark {
         for (const y of [1.95, 2.75, 3.52]) face(x - half, x + half, y, y + 0.06, 0.07, green);
         box(x - half - 0.12, x + half + 0.12, 0.98, 1.17, 0, 0.28, stone, finish.litTrim);
       }
-      if (gate !== undefined) label(b, f, x, 5.3, 6.35, 2.1, first + gate);
+      if (gate) label(b, f, x, 5.3, 6.35, Math.min(2.1, half + 0.42), panel);
       if (plain) continue;
-      if (gate === undefined)
+      if (!gate)
         for (const s of [-1, 1]) {
           const u = x + s * half * 0.52,
             w = half * 0.38;
@@ -269,12 +355,25 @@ export function ballpark(first: number, bar: Venue): Landmark {
       0x9a6a55,
       finish.pavers,
     );
-    const gate = f.length - 12.5;
-    for (let u = 0.2; u < f.length; u += 0.16)
-      f.box(u - 0.011, u + 0.011, 0.1, 2.5, -0.011, 0.011, dark, finish.metal);
-    for (const y of [0.18, 1.3, 2.42])
-      f.box(0, f.length, y, y + 0.05, -0.02, 0.03, dark, finish.metal);
-    for (const u of [0.45, 7.5, 15, gate - 3, gate + 3, f.length - 0.5]) {
+    // Van Ness Street. B slides between its piers, K rolls overhead.
+    const gate = f.length - 12.4,
+      k = f.length - 3;
+    function fence(l: number, r: number, d: number) {
+      for (let u = l + 0.08; u < r; u += 0.16)
+        f.box(u - 0.011, u + 0.011, 0.1, 2.5, d - 0.011, d + 0.011, dark, finish.metal);
+      for (const y of [0.18, 1.3, 2.42])
+        f.box(l, r, y, y + 0.05, d - 0.02, d + 0.03, dark, finish.metal);
+    }
+    fence(0, gate - 3, 0);
+    fence(gate - 3, gate + 3, -0.12);
+    fence(gate + 3, k - 2.5, 0);
+    for (const u of [gate - 2.56, gate, gate + 2.56])
+      f.box(u - 0.045, u + 0.045, 0.08, 2.55, -0.17, -0.05, steel, finish.metal);
+    f.box(k - 2.5, k + 2.5, 0, 3.35, -0.2, 0, green, finish.metal);
+    for (let y = 0.18; y < 3.35; y += 0.18) f.face(k - 2.1, k + 2.1, y, y + 0.022, 0.01, dark);
+    f.box(k - 2.5, k + 2.5, 3.35, 4.6, -0.2, 0.2, green, finish.metal);
+    label(b, f, k, 3.5, 4.45, 1.9, gateK, 0.24);
+    for (const u of [0.45, 7.5, 15, gate - 3, gate + 3, k - 2.5, k + 2.5]) {
       f.box(u - 0.42, u + 0.42, 0, 3.1, -0.42, 0.42, brick, finish.redBrick);
       f.box(u - 0.5, u + 0.5, 3.1, 3.35, -0.5, 0.5, stone, finish.litTrim);
     }
@@ -360,10 +459,7 @@ export function ballpark(first: number, bar: Venue): Landmark {
       face(x - 1.3, x + 1.3, 5.2, 6.9, 0.05, 0x31403d, finish.glass);
       for (const t of [-0.45, 0.45]) face(x + t - 0.03, x + t + 0.03, 5.2, 6.9, 0.065, green);
     }
-    if (!wide) {
-      label(b, f, length - 3.5, 4.75, 5.85, 2.2, first + 3);
-      return;
-    }
+    if (!wide) return;
     b.quad(
       f.at(from, 0, 0.32),
       f.at(length, 0, 0.32),
@@ -379,15 +475,27 @@ export function ballpark(first: number, bar: Venue): Landmark {
     const [x, , z] = f.at(u, 0, d);
     return [x, -z];
   }
+  function slidingGate(b: Batch, f: Face, x: number, half: number) {
+    segmental(b, f, x, half, 0.02, 3.3, 0xa35a43, green);
+    f.box(x - half, x + half, 0, 0.055, 0, 0.18, stone, finish.granite);
+    for (const y of [0.18, 1.05, 2.78])
+      f.box(x - half, x + half, y, y + 0.075, 0.05, 0.12, dark, finish.metal);
+    for (let i = 0; i <= 12; i++) {
+      const u = x - half + (2 * half * i) / 12;
+      f.box(u - 0.022, u + 0.022, 0.18, 2.78, 0.05, 0.09, dark, finish.metal);
+    }
+    f.box(x - half - 0.07, x + half + 0.07, 2.87, 3.04, 0.05, 0.2, steel, finish.metal);
+  }
   function endWall(b: Batch, f: Face) {
     const { box, face, length } = f;
     face(0, length, -0.3, 9.4, 0.03, brick, finish.redBrick);
     box(0, length, 9.2, 9.5, 0, 0.3, stone, finish.litTrim);
     face(0, length, 9.5, 13.1, 0.02, green, finish.metal);
-    const n = 3,
-      w = length / n;
-    for (let i = 0; i < n; i++) segmental(b, f, (i + 0.5) * w, 2, 0.02, 3.3, 0xa35a43, green);
-    label(b, f, w / 2 + 0.3, 5, 6.1, 2.1, first + 5);
+    // Gate E projects 1.8 m along this wall from the Lansdowne corner.
+    slidingGate(b, f, 1.8, 1.45);
+    label(b, f, 1.8, 4.75, 5.6, 1.45, first + 5);
+    const w = (length - 3.6) / 2;
+    for (let i = 0; i < 2; i++) segmental(b, f, 3.6 + (i + 0.5) * w, 2, 0.02, 3.3, 0xa35a43, green);
   }
 }
 
@@ -462,13 +570,4 @@ function tower(b: Batch, [x, z]: Point) {
   }
   for (const u of [-3, 3])
     f.box(u - 0.09, u + 0.09, top - 1.2, top + 6, -0.1, 0.1, steel, finish.metal);
-}
-// Center-field board seen from behind. The size is inferred.
-function scoreboard(b: Batch) {
-  const f = frame(b, [-292, -1626], [-266.5, -1610.5]);
-  f.box(0, f.length, 11, 21.5, -0.9, 0.9, dark, finish.metal);
-  for (let u = 1; u < f.length; u += 4)
-    for (const d of [-1.2, 1.1]) f.box(u, u + 0.28, 0, 21.8, d - 0.1, d + 0.2, steel, finish.metal);
-  for (const y of [13.6, 16.2, 18.8])
-    f.box(0, f.length, y, y + 0.16, -1.1, 1.1, steel, finish.metal);
 }

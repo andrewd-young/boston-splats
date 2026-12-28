@@ -19,7 +19,7 @@ import { populateStreets } from "./streets.ts";
 import { populateParks } from "./parks.ts";
 import { relief } from "../terrain/relief.ts";
 import { furnish, mappedFurniture } from "./sites.ts";
-import type { DistrictData, Neighborhood } from "./neighborhood.ts";
+import type { DistrictData, Landmark, Neighborhood } from "./neighborhood.ts";
 import type { MultiPolygon, Polygon } from "polygon-clipping";
 import clip from "./clip.ts";
 import {
@@ -76,8 +76,9 @@ export function district(
   // Sites placed by a rule rather than a survey. Mapped fixtures replace them.
   const inferred = new Set<Site>();
   const houses = new Map<Lot, ReturnType<typeof housePlan>>();
-  const stairs = new Map<string, Pick<PathStair, "support">[]>();
-  function indexStairs(plan: Pick<PathStair, "support">, ring: Point[], margin = 0) {
+  type Floor = { support: NonNullable<Landmark["support"]> };
+  const stairs = new Map<string, Floor[]>();
+  function indexStairs(plan: Floor, ring: Point[], margin = 0) {
     const xs = ring.map((p) => p[0]),
       zs = ring.map((p) => p[1]);
     const right = Math.max(...xs) + margin,
@@ -336,8 +337,11 @@ export function district(
   const lines = profile.landmarks?.flatMap((l) => (l.transit ? [l.transit] : [])) ?? [];
   for (const line of lines) (layers.road ??= []).push(line.median);
   const turf: MultiPolygon = pitches.map((p) => [p.ring]);
-  for (const place of profile.landmarks ?? [])
-    if (place.rooftopField) turf.push([place.rooftopField]);
+  for (const { rooftopField, interior } of profile.landmarks ?? []) {
+    if (rooftopField) turf.push([rooftopField]);
+    // Walkable buildings lay their own ground.
+    if (interior) turf.push([interior.floor]);
+  }
   const onTurf = surfaceTest(turf);
   for (const landmark of profile.landmarks ?? [])
     if (landmark.walkways) (layers.walkway ??= []).push(...landmark.walkways);
@@ -394,8 +398,10 @@ export function district(
   const local = places(profile, roofs, walls, plazas);
   const supports = local.landmarks.filter((l) => l.support);
   // Walkable roofs take precedence over the underlying solid building.
-  for (const { rooftopField, support } of supports)
+  for (const { rooftopField, interior, support } of supports) {
     if (rooftopField && support) indexStairs({ support }, rooftopField, 6);
+    if (interior && support) indexStairs({ support }, interior.floor);
+  }
   const cuts = local.landmarks.flatMap(
     (l) => l.excavations ?? (l.excavation ? [l.excavation] : []),
   );
@@ -760,7 +766,7 @@ export function district(
     const entries = stairs.get(tileKey(x, z));
     if (entries)
       for (const plan of entries) {
-        const y = plan.support(x, z);
+        const y = plan.support(x, z, previous);
         if (y !== undefined) return y ?? undefined;
       }
     if (blocked(x, z)) return;

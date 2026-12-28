@@ -5,14 +5,14 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 // The lower part holds equipment and street blades. Its UVs run from 0 to 1, and
 // surface.glsl scales them by atlasHeight / sheetHeight.
 export const atlasHeight = 3072;
-const headHeight = 1280;
+const panelStart = 384,
+  panelRows = 55,
+  panelHeight = 32,
+  artStart = panelStart + panelRows * panelHeight;
+const headHeight = artStart + 192;
 export const sheetHeight = atlasHeight + headHeight;
 const shopHeight = 384 / 20;
-const panelStart = 384,
-  artStart = panelStart + 704,
-  panelRows = 55,
-  panelHeight = (artStart - panelStart) / panelRows;
-// Layout units are shorter than pixels so each sign row covers 16 whole pixels.
+// Each panel row covers 40 pixels, including space for mip filtering.
 const resolution = 1.25;
 export function lettering(map: District) {
   const canvas = document.createElement("canvas");
@@ -34,10 +34,10 @@ export function lettering(map: District) {
     ctx.fillRect(0, 0, 256, panelHeight);
     ctx.fillStyle = ink;
     ctx.font = font ?? "bold 25px Arial";
-    ctx.translate(128, 1 + panelHeight / 2);
+    ctx.translate(128, panelHeight / 2);
     ctx.scale(
       (name.length === 1 ? 16 : 224) / Math.max(1, ctx.measureText(name).width),
-      panelHeight / 28,
+      (panelHeight - 4) / 28,
     );
     if (lastInk) {
       ctx.textAlign = "left";
@@ -226,7 +226,7 @@ export function panelUV(batch: Batch, row: number, vertical = false, monogram = 
       (sheetHeight -
         panelStart -
         Math.floor(row / 2) * panelHeight -
-        (k < 2 ? panelHeight - 1 : 1)) /
+        (k < 2 ? panelHeight - 3 : 3)) /
       atlasHeight;
   }
 }

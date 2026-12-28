@@ -1,4 +1,4 @@
-import type { Venue } from "../generation/neighborhood.ts";
+import { doorHalf, type Venue } from "../generation/neighborhood.ts";
 import { seed, type Wall } from "../generation/geography.ts";
 import { finish, type Batch } from "../render/geometry.ts";
 import type { Face } from "./masonry.ts";
@@ -33,9 +33,9 @@ export function venueRow(
     f.face(x - 0.52, x + 0.52, 0.04, 2.2, 0.08, 0x50575a, finish.metal);
     if (near) f.box(x + 0.32, x + 0.4, 0.95, 1.2, 0.08, 0.13, brass, finish.metal);
   };
-  for (const { l, r, venue } of w.venues!) {
+  for (const { l, r, door, venue } of w.venues!) {
     gap(end, l);
-    venueFront(b, f, l, r, height, venue, near, panes);
+    venueFront(b, f, l, r, height, venue, near, panes, door);
     end = r;
   }
   gap(end, f.length);
@@ -50,6 +50,7 @@ export function venueFront(
   venue: Venue,
   near: boolean,
   panes?: Batch,
+  door = (l + r) / 2,
 ) {
   const { box, face, at } = f;
   const { front, paint, panel } = venue,
@@ -58,35 +59,51 @@ export function venueFront(
   const club = front === "club",
     open = front === "rollup";
   const head = Math.min(club ? 3.0 : 3.2, h - 0.72);
-  const count = Math.max(1, Math.round((r - l - 0.3) / (open ? 3.3 : club ? 2.7 : 1.85)));
-  const pitch = (r - l - 0.3) / count;
-  const door = club || count < 3 ? count >> 1 : n % 2 ? count - 1 : 0;
+  // Lay out bays independently on each side of the projected entrance.
+  const halfDoor = Math.min(doorHalf(front), door - l, r - door);
+  const pitch = open ? 3.3 : club ? 2.7 : 1.85;
 
   // Painted entablature, kept behind the sign, lamps and awning.
   box(l, r, head, h, -0.2, 0.14, paint, finish.paintedWood);
   box(l, r, h - 0.13, h + 0.03, -0.05, 0.34, trim === brass ? iron : trim, finish.metal);
   if (near) box(l, r, head, head + 0.05, 0.12, 0.19, trim, finish.metal);
-  for (let i = 0; i <= count; i++) {
-    const x = l + 0.15 + i * pitch,
-      half = i % count ? 0.12 : 0.15;
+  function pier(x: number, half: number) {
     box(x - half, x + half, 0, head, -0.24, 0.16, paint, finish.paintedWood);
-    if (!near) continue;
+    if (!near) return;
     box(x - half - 0.02, x + half + 0.02, 0, 0.24, -0.2, 0.2, iron, finish.granite);
     box(x - half - 0.03, x + half + 0.03, head - 0.16, head, -0.2, 0.21, trim, finish.metal);
     face(x - half + 0.05, x + half - 0.05, 0.42, head - 0.34, 0.172, trim, finish.paintedWood);
     face(x - half + 0.07, x + half - 0.07, 0.44, head - 0.36, 0.178, paint, finish.paintedWood);
   }
 
-  for (let i = 0; i < count; i++) {
-    const a = l + 0.15 + i * pitch + 0.12,
-      c = a + pitch - 0.24;
-    if (club) {
-      if (i === door) doors(a, c);
-      else blank(a, c, i);
-    } else if (i === door && !open) entry(a, c);
-    else if (open) bay(a, c, i !== door && (n + i) % 3 !== 0, i === door);
-    else window(a, c, i);
+  function row(start: number, end: number, offset: number) {
+    const width = end - start;
+    if (width < 1.5) {
+      if (width > 0.001) box(start, end, 0, head, -0.24, 0.16, paint, finish.paintedWood);
+      return;
+    }
+    const count = Math.max(1, Math.round(width / pitch));
+    for (let k = 0; k < count; k++) {
+      const x = start + (k * width) / count;
+      if (k) pier(x, 0.12);
+      const a = x + 0.12,
+        c = x + width / count - 0.12,
+        i = k + offset;
+      if (club) blank(a, c, i);
+      else if (open) bay(a, c, (n + i) % 3 !== 0);
+      else window(a, c, i);
+    }
   }
+  const left = door - halfDoor + 0.15,
+    right = door + halfDoor - 0.15;
+  pier(left, 0.15);
+  pier(right, 0.15);
+  if (left > l + 0.16) pier(l + 0.15, 0.15);
+  if (right < r - 0.16) pier(r - 0.15, 0.15);
+  row(l + 0.15, left, 0);
+  row(right, r - 0.15, 7);
+  if (club) doors(left + 0.15, right - 0.15);
+  else entry(left + 0.15, right - 0.15);
 
   // A valance carries the shade. The name stays on the fascia above it.
   if (venue.awning !== undefined) {
@@ -213,10 +230,11 @@ export function venueFront(
     const counter = back + 0.3;
     if (low < 1) box(a, c, low, 1.06, back, counter + 0.16, oak, finish.wood);
     box(a, c, 1.06, 1.11, back, counter + 0.24, 0x8a5a36, finish.wood);
-    for (const y of [1.5, 1.92]) {
+    const section = n + Math.round((a - l) * 10);
+    for (const y of section % 3 ? [1.5, 1.92] : [1.65]) {
       box(a + 0.1, c - 0.1, y - 0.03, y, back, back + 0.17, brass, finish.display);
       // Shouldered bottles with thin necks, broken up by gaps.
-      for (let u = a + 0.16, k = n; u < c - 0.14; u += 0.092, k++) {
+      for (let u = a + 0.16, k = section + Math.round(y * 10); u < c - 0.14; u += 0.092, k++) {
         if (k % 7 === 3) continue;
         const color = bottles[(k * 7) % 5],
           tall = y + 0.15 + 0.02 * (k % 3);
@@ -233,7 +251,7 @@ export function venueFront(
         );
       }
     }
-    for (const t of [0.28, 0.72]) {
+    for (const t of section % 2 ? [0.5] : [0.28, 0.72]) {
       const u = a + (c - a) * t;
       box(u - 0.01, u + 0.01, 2.36, head, counter, counter + 0.02, iron);
       box(u - 0.11, u + 0.11, 2.22, 2.36, counter - 0.1, counter + 0.12, iron, finish.metal);
@@ -255,7 +273,7 @@ export function venueFront(
     box(x + half - 0.13, x + half - 0.09, 0.85, 1.35, -0.4, -0.31, brass, finish.metal);
   }
   // Sectional overhead door. Raised doors leave a drink rail on the sidewalk.
-  function bay(a: number, c: number, raised: boolean, door: boolean) {
+  function bay(a: number, c: number, raised: boolean) {
     if (!near) {
       face(a, c, 0, head, -0.04, raised ? 0x33271f : 0x353b3d, raised ? 0 : finish.glass);
       return;
@@ -272,20 +290,14 @@ export function venueFront(
       }
       return;
     }
-    const x = c - 1.05;
-    const right = door ? x : c;
     glazing(a, c, 0.05, head, -0.06);
     for (let y = 0.02, k = 0; k <= 5; k++, y += (head - 0.06) / 5)
-      box(a, right, y, y + 0.06, -0.1, 0, iron, finish.metal);
-    const lights = Math.max(2, Math.round((right - a) / 0.75));
+      box(a, c, y, y + 0.06, -0.1, 0, iron, finish.metal);
+    const lights = Math.max(2, Math.round((c - a) / 0.75));
     for (let k = 1; k < lights; k++) {
-      const u = a + ((right - a) * k) / lights;
+      const u = a + ((c - a) * k) / lights;
       box(u - 0.022, u + 0.022, 0.02, head, -0.09, -0.01, iron, finish.metal);
     }
-    if (!door) return;
-    for (const u of [x, c - 0.06]) box(u, u + 0.06, 0, head, -0.1, 0.02, iron, finish.metal);
-    box(x, c, 2.18, 2.26, -0.1, 0.02, iron, finish.metal);
-    box(x + 0.12, x + 0.16, 0.85, 1.4, -0.06, 0.06, brass, finish.metal);
   }
   function doors(a: number, c: number) {
     const x = (a + c) / 2,
@@ -313,7 +325,7 @@ export function venueFront(
   }
   // Boxed marquee over the club doors, with lamps in the soffit.
   function canopy() {
-    const x = l + 0.15 + (door + 0.5) * pitch,
+    const x = door,
       half = Math.min((r - l) / 2 - 0.1, 3.6);
     const [p, q] = [Math.max(l + 0.05, x - half), Math.min(r - 0.05, x + half)];
     const top = Math.min(h - 0.05, head + 0.95);

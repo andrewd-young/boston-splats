@@ -1,6 +1,6 @@
 import { baysFor } from "./forecourt.ts";
 import { grade, random, seed, type Lot, type Point, type Wall } from "./geography.ts";
-import type { FrontageStyle, Neighborhood, Venue } from "./neighborhood.ts";
+import { doorHalf, type FrontageStyle, type Neighborhood, type Venue } from "./neighborhood.ts";
 
 type Tenant = NonNullable<Neighborhood["shopTenants"]>[number];
 export type Shop = Pick<Tenant, "canopy" | "merchandise" | "cafe"> & {
@@ -335,7 +335,11 @@ export function assignVenues(walls: Wall[], venues: Neighborhood["venues"] = [])
       const reach = (venue.width ?? 16) / 2;
       const low = i ? (row[i - 1].u + u) / 2 : 0,
         high = i + 1 < row.length ? (row[i + 1].u + u) / 2 : length;
-      return { l: Math.max(low, u - reach), r: Math.min(high, u + reach), venue };
+      const l = Math.max(low, u - reach),
+        r = Math.min(high, u + reach);
+      // Keep a jamb on either side when a point projects onto a corner.
+      const margin = Math.min((r - l) / 2, doorHalf(venue.front));
+      return { l, r, door: Math.max(l + margin, Math.min(r - margin, u)), venue };
     });
     w.panel = row[0].venue.panel;
   }

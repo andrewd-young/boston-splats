@@ -91,7 +91,24 @@ float fieldBox(vec2 p,vec2 halfSize){
   vec2 q=abs(p)-halfSize;
   return max(q.x,q.y);
 }
+// Mown in crossing bands. Raked clay shares the finish, offset along x.
+vec3 ballField(vec2 p,bool clay){
+  float broad=noiseAt(p*.31)-.5;
+  if(clay){
+    vec3 dust=layerFinish(sand,p/1.9,.5,.98);
+    float rake=sin(p.x*21.+3.*noiseAt(p*.6));
+    finishRough=.98;
+    float aa=length(fwidth(p));
+    return vec3(.345,.152,.077)*(.62+.8*dust.g+.1*broad+.03*rake*(1.-smoothstep(.02,.12,aa)));
+  }
+  vec3 fiber=layerFinish(12.,p/1.72,.32,.93);
+  float band=smoothstep(-.12,.12,sin(p.x*.62))+smoothstep(-.12,.12,sin(p.y*.62));
+  finishRough=.99;
+  return vec3(.052,.135,.032)*(.5+fiber.g*2.3+.2*band+.18*broad);
+}
 vec3 pitchColour(vec2 uv,bool football,bool softball){
+  // lansdowne/field.ts adds 1000 to U for grass and 3000 for clay.
+  if(uv.x>500.)return ballField(mod(uv,2000.)-1000.,uv.x>2000.);
   bool lacrosse=uv.x>1.;
   if(lacrosse)uv.x-=2.;
   vec2 size=lacrosse?vec2(100.,62.):football?vec2(109.73,48.77):vec2(105.,68.);

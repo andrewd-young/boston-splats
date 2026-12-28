@@ -2,7 +2,7 @@ import type { Point } from "../../generation/geography.ts";
 import type { Neighborhood, Venue } from "../../generation/neighborhood.ts";
 
 type Sign = NonNullable<Neighborhood["panels"]>[number];
-// Mapped tenants with doors projected onto the surveyed walls. Paint, signs and
+// Mapped tenants with inferred entrances projected onto the surveyed walls. Paint, signs and
 // openings are inferred except the Cask's blue front. Names are plain lettering.
 const tenants: [sign: Sign, at: Point[], front: Omit<Venue, "at" | "panel">][] = [
   [

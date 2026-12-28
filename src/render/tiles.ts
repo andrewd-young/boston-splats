@@ -112,6 +112,17 @@ export function tiles(
     far = layer(true),
     groundRange = new T.Vector2(55, 76),
     groundDetail = layer(false, groundRange);
+  // Rows of seats are too dense to draw in full across the usual range.
+  const seatRange = new T.Vector2(26, 40),
+    seats = layer(false, seatRange),
+    seatRows = layer(true, seatRange);
+  const parts = map.landmarks
+    .flatMap((l) => l.parts ?? [])
+    .map((part) => ({
+      part,
+      far: undefined as T.Mesh | undefined,
+      near: undefined as T.Group | undefined,
+    }));
   function attach(b: Batch, m: T.Material) {
     if (!b.indices.length) return;
     const mesh = b.mesh(m);
@@ -122,6 +133,12 @@ export function tiles(
     mesh?.removeFromParent();
     mesh?.geometry.dispose();
   }
+  function drop(group: T.Group) {
+    group.traverse((o) => {
+      if (o instanceof T.InstancedMesh) o.dispose();
+    });
+    group.removeFromParent();
+  }
   // Fully opaque batches can use early depth rejection. Leave 7 m for
   // movement before the next streaming update, including diagonal motion.
   function selectLayer(mesh: T.Mesh, x: number, z: number, layer: T.Material, range: T.Vector2) {
@@ -130,7 +147,7 @@ export function tiles(
       dz = Math.max(min.z + z, -z - max.z, 0);
     const nearest = Math.hypot(dx, dz);
     const farthest = Math.hypot(Math.max(x - min.x, max.x - x), Math.max(-z - min.z, max.z + z));
-    if (layer === far) {
+    if (layer === far || layer === seatRows) {
       mesh.visible = farthest > range.x - 7;
       mesh.material = nearest >= range.y + 7 ? material : layer;
     } else {
@@ -158,6 +175,37 @@ export function tiles(
       }
     }
     for (const mesh of local.values()) if (mesh) selectLayer(mesh, x, z, groundDetail, groundRange);
+    for (const p of parts) {
+      const nearest = Math.hypot(p.part.anchor[0] - x, p.part.anchor[1] - z) - p.part.reach;
+      if (nearest < 490 && !p.far) {
+        const b = new Batch();
+        p.part.far(b);
+        p.far = attach(b, seatRows);
+        if (p.far) p.far.castShadow = false;
+        yield;
+      } else if (nearest > 540) {
+        remove(p.far);
+        p.far = undefined;
+      }
+      if (nearest < seatRange.y + 9 && !p.near) {
+        const models = new Instances();
+        p.part.near(models);
+        p.near = new T.Group();
+        models.attach(p.near, seats);
+        scene.add(p.near);
+        yield;
+      } else if (nearest > seatRange.y + 21 && p.near) {
+        drop(p.near);
+        p.near = undefined;
+      }
+      if (p.far) selectLayer(p.far, x, z, seatRows, seatRange);
+      if (p.near)
+        for (const mesh of p.near.children)
+          if (mesh instanceof T.InstancedMesh) {
+            mesh.visible = nearest < seatRange.y + 7;
+            updateModel(mesh, nearest);
+          }
+    }
     for (const t of grid.values()) {
       const d = Math.hypot(t.x - x, t.z - z);
       // The two layers coexist through the whole fade. Include tile extent,
@@ -271,10 +319,7 @@ export function tiles(
         }
         models.attach(t.posts, near, foliage, carGlass);
       } else if (closest > detailRange.y + 21 && t.posts) {
-        t.posts.traverse((o) => {
-          if (o instanceof T.InstancedMesh) o.dispose();
-        });
-        t.posts.removeFromParent();
+        drop(t.posts);
         t.posts = undefined;
         remove(t.panes);
         t.panes = undefined;

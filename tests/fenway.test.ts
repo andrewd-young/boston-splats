@@ -21,6 +21,36 @@ import quad from "../data/fenway/quad.json" with { type: "json" };
 import type { Point, Site } from "../src/generation/geography.ts";
 import { populateStreets } from "../src/generation/streets.ts";
 
+test("projected venue entrances have a clear approach in the assembled city", () => {
+  for (const venue of profile.venues!) {
+    const spans = map.facades.flatMap((w) =>
+      (w.venues ?? []).filter((s) => s.venue === venue).map((s) => ({ w, door: s.door })),
+    );
+    const name = profile.panels![venue.panel][0];
+    assert.equal(spans.length, venue.at.length, name);
+    for (const [x, z] of venue.at) {
+      assert.ok(
+        spans.some(({ w, door }) => {
+          const dx = w.b[0] - w.a[0],
+            dz = w.b[1] - w.a[1],
+            length = Math.hypot(dx, dz);
+          const a = w.a[0] + (dx * door) / length,
+            b = w.a[1] + (dz * door) / length;
+          if (Math.hypot(x - a, z - b) > 0.1) return false;
+          for (const d of [0.5, 1, 1.5]) {
+            const u = a + (dz * d) / length,
+              v = b - (dx * d) / length;
+            const y = map.walkFloor(u, v, 0, bodyRadius);
+            if (y === undefined || !hasClearance(map, u, v, y)) return false;
+          }
+          return true;
+        }),
+        name + " at " + [x, z],
+      );
+    }
+  }
+});
+
 const survey: [
   id: string,
   x: number,
