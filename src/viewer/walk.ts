@@ -3,6 +3,8 @@ import { streetMap } from "./map.ts";
 import { xyz } from "../generation/geography.ts";
 import type { District } from "../generation/district.ts";
 import type { PerspectiveCamera } from "three";
+const eyeHeight = 1.65;
+
 export function walk(
   camera: PerspectiveCamera,
   canvas: HTMLCanvasElement,
@@ -96,7 +98,9 @@ export function walk(
     const s = Math.sin(yaw),
       c = Math.cos(yaw);
     advance(dt, f * s + r * c, f * c - r * s, keys.has("ShiftLeft") || keys.has("ShiftRight"));
-    camera.position.set(...xyz(body.x, body.eye + 1.8 + (reduced.matches ? 0 : body.bob), body.z));
+    camera.position.set(
+      ...xyz(body.x, body.eye + eyeHeight + (reduced.matches ? 0 : body.bob), body.z),
+    );
     camera.rotation.set(pitch, -yaw, 0, "YXZ");
     return body;
   };

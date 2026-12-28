@@ -13,7 +13,7 @@ export function limitToRange(mesh: T.InstancedMesh, box: T.Box3, eye: T.Vector3,
   };
 }
 
-type Vector = [number, number, number];
+export type Vector = [number, number, number];
 export const finish = {
   plain: 0,
   brick: 1,
@@ -155,6 +155,30 @@ export class Batch {
         );
     for (const [a, b, c] of faces) this.indices.push(i + a, i + b, i + c);
   }
+  // A smooth surface over a grid of points. Its vertices are shared, so the
+  // normals blend across each bend.
+  sheet(
+    grid: Vector[][],
+    uv: (row: number, column: number) => readonly [number, number],
+    tint: number,
+    kind: number,
+  ) {
+    const i = this.positions.length / 3,
+      col = this.tint.setHex(tint),
+      width = grid[0].length;
+    grid.forEach((points, row) =>
+      points.forEach((p, column) => {
+        const [u, v] = uv(row, column);
+        this.vertex(p, col, u, v, kind);
+      }),
+    );
+    for (let row = 0; row < grid.length - 1; row++)
+      for (let c = 0; c < width - 1; c++) {
+        const a = i + row * width + c,
+          b = a + width;
+        this.indices.push(a, a + 1, b + 1, a, b + 1, b);
+      }
+  }
   clear() {
     this.positions.length = 0;
     this.courses.length = 0;
@@ -191,6 +215,33 @@ export class Batch {
     mesh.intersectsFrustum = (frustum) => frustum.intersectsBox(geo.boundingBox!);
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
+  }
+}
+// Finishes from here on belong to rooms. See interiors/finishes.ts.
+export const firstRoomFinish = 64;
+export type Hole = { left: number; right: number; low: number; high: number };
+// Cover one band of a wall in rectangles that leave its openings clear.
+export function fillAround(
+  length: number,
+  low: number,
+  high: number,
+  holes: Hole[],
+  draw: (piece: Hole) => void,
+) {
+  const cuts = [0, length, ...holes.flatMap((h) => [h.left, h.right])].sort((a, b) => a - b);
+  for (let i = 1; i < cuts.length; i++) {
+    const left = cuts[i - 1],
+      right = cuts[i],
+      mid = (left + right) / 2;
+    if (right - left < 0.001) continue;
+    let y = low;
+    for (const hole of holes
+      .filter((h) => mid > h.left && mid < h.right && h.high > low && h.low < high)
+      .sort((a, b) => a.low - b.low)) {
+      if (hole.low > y) draw({ left, right, low: y, high: hole.low });
+      y = Math.max(y, hole.high);
+    }
+    if (y < high) draw({ left, right, low: y, high });
   }
 }
 // Lot rings run counterclockwise. Their outward normal in map space is (dz,-dx).
@@ -288,7 +339,9 @@ export function frame(
       kind === finish.wood ||
       kind === finish.metal ||
       kind === finish.litTrim ||
-      kind === finish.concrete
+      kind === finish.concrete ||
+      // Room finishes follow the street list and cover every face.
+      kind >= firstRoomFinish
         ? kind
         : finish.plain;
     const cap = brick || stone ? finish.granite : kind;

@@ -1,3 +1,6 @@
+import { deckerPlan } from "../interiors/decker.ts";
+import { interiorContact, interiorSupport, interiorVolume } from "../interiors/support.ts";
+import type { Plan } from "../interiors/plan.ts";
 import { shoreline } from "./shoreline.ts";
 import { contacts } from "./contacts.ts";
 import { pathStairs, type PathStair } from "./pathStairs.ts";
@@ -19,7 +22,7 @@ import { populateStreets } from "./streets.ts";
 import { populateParks } from "./parks.ts";
 import { relief } from "../terrain/relief.ts";
 import { furnish, mappedFurniture } from "./sites.ts";
-import type { DistrictData, Landmark, Neighborhood } from "./neighborhood.ts";
+import type { DistrictData, Neighborhood } from "./neighborhood.ts";
 import type { MultiPolygon, Polygon } from "polygon-clipping";
 import clip from "./clip.ts";
 import {
@@ -76,9 +79,14 @@ export function district(
   // Sites placed by a rule rather than a survey. Mapped fixtures replace them.
   const inferred = new Set<Site>();
   const houses = new Map<Lot, ReturnType<typeof housePlan>>();
-  type Floor = { support: NonNullable<Landmark["support"]> };
-  const stairs = new Map<string, Floor[]>();
-  function indexStairs(plan: Floor, ring: Point[], margin = 0) {
+  type Surface = {
+    support(x: number, z: number, previous?: number): number | null | undefined;
+    contact?: typeof contact;
+    indoors?(x: number, z: number, level: number): boolean;
+  };
+  const stairs = new Map<string, Surface[]>();
+  const interiors = new Map<Lot, Plan>();
+  function indexStairs(plan: Surface, ring: Point[], margin = 0, first = false) {
     const xs = ring.map((p) => p[0]),
       zs = ring.map((p) => p[1]);
     const right = Math.max(...xs) + margin,
@@ -87,7 +95,8 @@ export function district(
       for (let z = Math.min(...zs) - margin; z < top + tileSize; z += tileSize) {
         const key = tileKey(x, z),
           bucket = stairs.get(key);
-        if (bucket) bucket.push(plan);
+        if (bucket && first) bucket.unshift(plan);
+        else if (bucket) bucket.push(plan);
         else stairs.set(key, [plan]);
       }
   }
@@ -746,8 +755,28 @@ export function district(
   const rearClear = (x: number, z: number) =>
     onGrass(x, z) && !blocked(x, z) && !contact(x, z, 0, 0.25);
   for (const house of houses.values()) {
+    house.adjoin(blocked);
     const deck = house.fitRear(rearClear);
     if (deck) indexObstacle(deck);
+  }
+  // Rooms need the fitted rear porch. Test them before the stoop, which has no upper floors.
+  for (const [lot, house] of houses) {
+    if (!profile.interiors?.includes(lot.id)) continue;
+    const shell = house.shell(),
+      plan = shell && deckerPlan(shell);
+    if (!plan) continue;
+    house.hangDoors();
+    interiors.set(lot, plan);
+    indexStairs(
+      {
+        support: interiorSupport(plan),
+        contact: interiorContact(plan),
+        indoors: interiorVolume(plan),
+      },
+      lot.ring,
+      2.5,
+      true,
+    );
   }
   const terrain = relief(
     grass,
@@ -786,9 +815,14 @@ export function district(
       ? roadLevel(x)
       : ramp(x, z) + Math.max(terrain.elevation(x, z), pavement.elevation(x, z));
   }
+  // Rooms add their walls to the street furniture.
+  const touch: typeof contact = (x, z, level, pad, correct) =>
+    contact(x, z, level, pad, correct) ||
+    !!stairs.get(tileKey(x, z))?.some((s) => s.contact?.(x, z, level, pad, correct));
   return {
     ...local,
     houses,
+    interiors,
     buildingLabels,
     inventory,
     parking,
@@ -833,10 +867,12 @@ export function district(
     floor,
     // The paving continues beneath equipment. Only movement and map arrivals
     // need to test the above-grade assembly.
-    contact,
+    contact: touch,
+    indoors: (x: number, z: number, level: number) =>
+      !!stairs.get(tileKey(x, z))?.some((s) => s.indoors?.(x, z, level)),
     walkFloor(x: number, z: number, previous?: number, pad = 0.03) {
       const y = floor(x, z, previous);
-      return y === undefined || contact(x, z, y, pad) ? undefined : y;
+      return y === undefined || touch(x, z, y, pad) ? undefined : y;
     },
     terrain,
     pavement,

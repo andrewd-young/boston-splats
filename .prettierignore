@@ -2,3 +2,4 @@ target
 package-lock.json
 .tools
 dist
+references/interiors/index.html

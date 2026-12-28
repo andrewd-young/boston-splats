@@ -105,6 +105,9 @@ vec3 resolveDetail(vec3 color,vec3 p,float ao){
 }
 void main(){
   vec3 p=pointAt(gl_FragCoord.xy);
-  vec3 color=texture2D(radiance,vUv).rgb;
-  gl_FragColor=vec4(resolveDetail(color,p,visibility(p)),-p.z);
+  // Alpha is zero in rooms. Their solved light already darkens the corners, so
+  // keep only a trace of contact shading there.
+  vec4 color=texture2D(radiance,vUv);
+  float ao=pow(visibility(p),mix(.15,1.,color.a));
+  gl_FragColor=vec4(resolveDetail(color.rgb,p,ao),-p.z);
 }

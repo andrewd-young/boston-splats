@@ -4,6 +4,8 @@ import wind from "../shaders/wind.glsl?raw";
 import garden from "../shaders/garden.glsl?raw";
 import { responsivePlants } from "../vegetation/footsteps.ts";
 import * as terrain from "../terrain/grade.ts";
+import indoor from "../shaders/indoor.glsl?raw";
+import rooms from "../shaders/rooms.glsl?raw";
 import probe from "../shaders/probe.glsl?raw";
 import vertexShader from "../shaders/meter.vert.glsl?raw";
 import fragmentShader from "../shaders/capture.glsl?raw";
@@ -21,6 +23,10 @@ import * as T from "three";
 import surface from "../shaders/surface.glsl?raw";
 import reflectionShader from "../shaders/reflection.glsl?raw";
 import type { loadTextures } from "./textures.ts";
+import { roomFinish } from "../interiors/finishes.ts";
+const roomNumbers = Object.entries(roomFinish)
+  .map(([name, id]) => `const float room${name[0].toUpperCase()}${name.slice(1)}=${id}.;\n`)
+  .join("");
 export function streetscape(
   map: District,
   light: Daylight,
@@ -153,12 +159,19 @@ export function streetscape(
         #ifdef USE_COLOR_ALPHA
           // Static batches carry sRGB and a finish ID in one RGBA8 attribute.
           float packedFinish=round(color.a*255.);
-          vCourse=vec3(course.xy,mod(packedFinish,64.));
+          #ifdef INDOOR
+            // Rooms have no shelter bits and use the whole byte for the finish.
+            vCourse=vec3(course.xy,packedFinish);
+            packedFinish=0.;
+          #else
+            vCourse=vec3(course.xy,mod(packedFinish,64.));
+          #endif
           vColor=vec4(mix(pow((color.rgb+.055)/1.055,vec3(2.4)),color.rgb/12.92,lessThanEqual(color.rgb,vec3(.04045))),floor(packedFinish/64.)/3.);
         #else
           vCourse=course;
         #endif
-        vWorld=position;
+        // Batches bake world positions. Doors turn, so they carry a transform.
+        vWorld=(modelMatrix*vec4(position,1.)).xyz;
         #ifdef USE_INSTANCING
           vWorld=(instanceMatrix*vec4(position,1.)).xyz;
           if(course.z==25.) {
@@ -174,6 +187,9 @@ export function streetscape(
     shader.fragmentShader =
       vary +
       probe +
+      "#ifdef INDOOR\n" +
+      indoor +
+      "#endif\n" +
       shader.fragmentShader
         .replace(
           "#include <normalmap_pars_fragment>",
@@ -181,7 +197,11 @@ export function streetscape(
         )
         .replace(
           "void main() {",
-          surface.replace("#include <ground_skin>", skin.trimEnd()) + "\nvoid main() {",
+          surface.replace("#include <ground_skin>", skin.trimEnd()) +
+            "\n#ifdef INDOOR\n" +
+            roomNumbers +
+            rooms +
+            "#endif\nvoid main() {",
         )
         .replace(
           "#include <color_fragment>",
@@ -189,7 +209,12 @@ export function streetscape(
           #ifdef USE_COLOR_ALPHA
             diffuseColor.a=opacity;
           #endif
-          diffuseColor.rgb=surface(diffuseColor.rgb,vCourse,vWorld);`,
+          #ifdef INDOOR
+            float room=floor(vCourse.z+.5);
+            diffuseColor.rgb=room<roomOak?surface(diffuseColor.rgb,vCourse,vWorld):roomSurface(diffuseColor.rgb,room,vCourse.xy,vWorld);
+          #else
+            diffuseColor.rgb=surface(diffuseColor.rgb,vCourse,vWorld);
+          #endif`,
         )
         .replace(
           "#include <normal_fragment_maps>",
@@ -199,6 +224,9 @@ export function streetscape(
           roughnessFactor=finishRough;
         }
         float f=floor(vCourse.z+.5);
+        #ifdef INDOOR
+          if(f==roomBrass||f==roomSteel)metalnessFactor=.85;
+        #endif
         if(f==3.||f==43.) roughnessFactor=.23;
         if(f==11.||f==22.) {roughnessFactor=.49+.13*patina;metalnessFactor=.33;}
         if(f==16.||f==19.){roughnessFactor=(f==16.?.24:.31)+.12*patina;metalnessFactor=f==16.?.29:.68;}
@@ -215,8 +243,28 @@ export function streetscape(
         .replace(
           "#include <aomap_fragment>",
           `#include <aomap_fragment>
-        reflectedLight.indirectDiffuse*=streetLight(vWorld,inverseTransformDirection(nonPerturbedNormal,viewMatrix));
-        #ifdef USE_COLOR_ALPHA
+        vec3 facingWorld=inverseTransformDirection(nonPerturbedNormal,viewMatrix);
+        #ifdef INDOOR
+          vec3 mean,toward;
+          indoorSample(vWorld,facingWorld,mean,toward);
+          reflectedLight.indirectDiffuse=BRDF_Lambert(material.diffuseColor)*mean*max(.12,1.+dot(toward,facingWorld));
+          // Each finish mirrors the room as sharply as its roughness allows.
+          // Matte ones scatter so widely that the diffuse light covers them.
+          float polish=1.-smoothstep(.45,.64,roughnessFactor);
+          if(polish>0.){
+            vec3 seen=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
+            // Relief can tip a reflection into its own surface.
+            seen=normalize(seen+facingWorld*max(0.,.02-dot(seen,facingWorld)));
+            vec3 head=mix(vec3(.04),diffuseColor.rgb,metalnessFactor);
+            float grazing=pow(1.-clamp(dot(geometryViewDir,normal),0.,1.),5.);
+            vec3 fresnel=head+max(vec3(0.),vec3((1.-roughnessFactor)*(1.-roughnessFactor))-head)*grazing;
+            reflectedLight.indirectSpecular+=RECIPROCAL_PI*polish*fresnel
+              *indoorReflection(vWorld,facingWorld,seen,roughnessFactor,mean);
+          }
+        #else
+          reflectedLight.indirectDiffuse*=streetLight(vWorld,facingWorld);
+        #endif
+        #if defined(USE_COLOR_ALPHA)&&!defined(INDOOR)
           // MSAA can extrapolate beyond a thin window reveal at a pixel
           // centre. Keep sky occlusion bounded before the fourth power.
           float shelter=clamp(vColor.a,0.,1.);
@@ -224,12 +272,29 @@ export function streetscape(
           reflectedLight.indirectDiffuse*=1.-vec3(.34,.42,.49)*shelter*shelter;
         #endif`,
         )
-        .replace("#include <opaque_fragment>", reflectionShader + "\n#include <opaque_fragment>");
+        .replace(
+          "#include <opaque_fragment>",
+          reflectionShader +
+            `
+#include <opaque_fragment>
+#ifdef INDOOR
+  // Rooms are opaque, so alpha is free to tell the resolve pass where they are.
+  gl_FragColor.a=0.;
+#endif`,
+        );
     sunVisibility(
       shader,
       light.crowns.texture,
       T.ShaderChunk.lights_fragment_begin
         .replace("getShadow( directionalShadowMap", "streetShadow( directionalShadowMap")
+        // Streetlights cast no shadows, so they stay outside the rooms.
+        .replace(
+          "getPointLightInfo( pointLight, geometryPosition, directLight );",
+          `getPointLightInfo( pointLight, geometryPosition, directLight );
+          #ifdef INDOOR
+            directLight.visible=false;
+          #endif`,
+        )
         .replace("RE_Direct( directLight,", "if (directLight.visible) RE_Direct( directLight,"),
     );
   };
@@ -245,6 +310,16 @@ export function streetscape(
     );
   };
   bark.customProgramCacheKey = () => "bark";
+  // Rooms share every finish with the street but read their own light.
+  function indoors(uniforms: Record<string, T.IUniform>) {
+    const lit = material.clone();
+    lit.defines = { ...lit.defines, INDOOR: "" };
+    lit.onBeforeCompile = (shader, renderer) => {
+      material.onBeforeCompile(shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+    };
+    return lit;
+  }
   leaves.colorSpace = T.SRGBColorSpace;
   leaves.anisotropy = 4;
   const foliage = material.clone();
@@ -275,6 +350,7 @@ export function streetscape(
     foliage,
     bark,
     material,
+    indoors,
     seconds,
     glazing,
     carGlass,

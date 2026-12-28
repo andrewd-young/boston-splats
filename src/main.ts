@@ -15,6 +15,7 @@ import * as T from "three";
 import { district } from "./generation/district.ts";
 import { ground } from "./terrain/ground.ts";
 import { tiles } from "./render/tiles.ts";
+import { interiors } from "./render/interiors.ts";
 import { walk } from "./viewer/walk.ts";
 import { daylight } from "./render/daylight.ts";
 import { loadTextures } from "./render/textures.ts";
@@ -82,6 +83,7 @@ async function boot() {
     kit,
     seconds,
   );
+  const rooms = interiors(map, scene, light, street, renderer);
   const move = walk(camera, renderer.domElement, map, start, prepare);
   const hear = sound(map, terrain.surface);
   const water = river(map, light);
@@ -132,11 +134,14 @@ async function boot() {
     // Movement subdivides collision checks. Keep pace through slow frames while bounding stalls.
     const p = move(Math.min(0.25, elapsed));
     breeze.advance(Math.min(elapsed, 0.25));
-    if (light.update(clock())) {
+    const relit = light.update(clock());
+    if (relit) {
       relightAt = time + 100;
       document.body.classList.toggle("night", light.uniforms.night.value > 0.5);
     }
     const { refresh, streamed, jumped } = update(camera);
+    const yaw = -camera.rotation.y;
+    const reopened = rooms(p.x, p.z, p.level, [Math.sin(yaw), Math.cos(yaw)], elapsed, relit);
     hear(p.x, p.z, p.level, -camera.rotation.y, p.footfall, light.uniforms.night.value);
     footsteps(p.x, p.z, p.level, seconds.value);
     blades(p.x, p.z);
@@ -146,7 +151,7 @@ async function boot() {
     const reset = jumped || restored;
     light.clouds.render(renderer, camera, light.dir, jumped, street.capturing, restored);
     light.crowns.render(renderer, scene);
-    renderer.shadowMap.needsUpdate = movedSun || streamed || refresh || restored;
+    renderer.shadowMap.needsUpdate = movedSun || streamed || refresh || reopened || restored;
     if (water) water.visible = false;
     // Let the sun track the slider immediately. Once it settles, rebuild
     // reflections one face per frame without rebaking static contact shadows.

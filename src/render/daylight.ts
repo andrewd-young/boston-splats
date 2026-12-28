@@ -66,6 +66,8 @@ export async function daylight(scene: T.Scene, minutes: number) {
   setTime(minutes);
   return {
     dir,
+    ambient,
+    beam: sun,
     uniforms,
     crowns,
     shadow: sun.shadow,

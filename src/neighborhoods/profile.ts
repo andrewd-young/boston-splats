@@ -2,7 +2,7 @@ import { newbury } from "./back-bay/newbury.ts";
 import { coffee } from "./coffee.ts";
 import { streetRoute } from "./huntington.ts";
 import { hillShops } from "./mission-hill/shops.ts";
-import { profile as hill, walk, homes } from "./mission-hill/profile.ts";
+import { profile as hill, walk, homes, interiors } from "./mission-hill/profile.ts";
 import {
   lansdowneSigns,
   profile as lansdowne,
@@ -44,6 +44,7 @@ const park = lansdowneSigns(coffeePanel + 2 + street.panels.length + brigham.pan
 export const profile: Neighborhood = {
   name: "Boston Unbuilt",
   homes,
+  interiors,
   start: bay.start,
   bounds: [-1308, -3360, 1740, 594],
   extent: [-1600, -3456, 1856, 740],
