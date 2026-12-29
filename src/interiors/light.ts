@@ -65,6 +65,8 @@ export type SentShell = {
 export type HouseJob = SentShell & {
   // Tangent of the elevation that hides the sky, for each opening and bearing.
   skylines: Float32Array[];
+  // Known from an earlier plan. See deckerPlan.
+  wingShut?: boolean;
 };
 const bearings = 16;
 

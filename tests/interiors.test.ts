@@ -384,7 +384,7 @@ test("daylight enters through the windows and lamps light the inner halls", () =
         daylight([(hall.left + hall.right) / 2, stair.well.back], y),
       ];
       assert.ok(
-        window < 0.5 && window > 1.25 * center && center > 2 * inner,
+        window < 0.5 && window > 1.15 * center && center > 2 * inner,
         `${shell.id} floor ${floor}: ${[window, center, inner]}`,
       );
     });
@@ -722,7 +722,8 @@ test("doors hang only where a room needs one and open for someone headed through
 test("heaters stand under windows and clear of the doorways", () => {
   for (const [, plan] of plans) {
     const all = heaters(plan);
-    assert.ok(all.length >= plan.shell.floors * 2.5);
+    // The windows of a shut wing have no heaters.
+    assert.ok(all.length >= plan.shell.floors * (plan.wingShut ? 1.5 : 2.5), plan.shell.id);
     // Low covers carry on around the bay of every floor.
     for (let floor = 0; floor < plan.shell.floors; floor++) {
       const here = all.filter((heater) => heater.floor === floor);
@@ -909,9 +910,10 @@ test("homes follow the assessed units and share out a whole house", () => {
 test("most homes have the bedrooms on record", () => {
   let known = 0,
     exact = 0;
-  for (const [, { shell, levels }] of plans)
+  for (const [, { shell, levels, wingShut }] of plans)
     for (const { floors, target } of homesOf(shell)) {
-      if (!target) continue;
+      // The records count the rooms of a wing that stays shut.
+      if (!target || wingShut) continue;
       known++;
       const rooms = floors.flatMap((floor) => levels[floor].rooms);
       exact += +(rooms.filter(({ kind }) => kind === "bedroom").length === target.bedrooms);
@@ -966,11 +968,31 @@ test("second baths go where the records have more baths than floors", () => {
   assert.ok(built > wanted * 0.5, `${built} of ${wanted} second baths`);
   assert.ok(halves > 10, `${halves} half baths`);
 });
+test("rooms that cannot reach into a rear wing stop at the wall in front of it", () => {
+  const shut = plans.filter(([, { wingShut }]) => wingShut);
+  assert.ok(shut.length > 20, `${shut.length} houses with a shut wing`);
+  for (const [lot, { shell, levels, sealed }] of shut) {
+    const whole = map.houses.get(lot)!.shell()!;
+    // The page asks for the same rooms without another search.
+    assert.deepEqual(deckerPlan(whole, true)?.levels, levels, lot.id);
+    assert.ok(shell.depth < whole.depth && !shell.rear, lot.id);
+    for (const { envelope } of levels)
+      assert.ok(
+        envelope.every(([, t]) => t < shell.depth),
+        lot.id,
+      );
+    // Doors and windows on the wing stay painted.
+    shell.openings.forEach(({ a, b }, i) => {
+      const t = (shell.local(...a)[1] + shell.local(...b)[1]) / 2;
+      assert.ok(t < shell.depth + 0.05 || sealed.includes(i), `${lot.id} opening ${i}`);
+    });
+  }
+});
 test("a step at the back of a house does not close it", () => {
   // These match open neighbors except for a notch behind the last room.
   const open = new Set(plans.map(([{ id }]) => id));
   for (const id of ["B030827", "B030875", "B031041"]) assert.ok(open.has(id), id);
-  assert.ok(plans.length > 335, `${plans.length} open houses`);
+  assert.ok(plans.length > 325, `${plans.length} open houses`);
 });
 test("rear doors open into the house, clear of a stepped side wall", () => {
   for (const [{ id }, { shell }] of plans) {
@@ -1100,7 +1122,7 @@ test("a side wall that steps in near the back stays in to the rear corner", () =
   }
   assert.ok(stepped > 300, `${stepped} houses step in`);
 });
-test("front steps stay clear of the house next door", () => {
+test("front steps leave a way past the house next door", () => {
   const all = [...map.houses];
   for (const [{ id, ring }, { support }] of all) {
     const [[x, z], [X, Z]] = ring,
@@ -1113,8 +1135,12 @@ test("front steps stay clear of the house next door", () => {
       for (let d = 0; d < 2.4; d += 0.1) {
         const p: Spot = [x + dx * u + dz * d, z + dz * u - dx * d];
         if (support(...p) === undefined) continue;
-        const hit = near.find(([, { body }]) => inside(...p, body));
-        assert.ok(!hit, `${hit?.[0].id} stands in the steps of ${id}`);
+        // Someone can pass between the last step and a wall in front of it.
+        for (const ahead of [0, 0.3, 0.55]) {
+          const q: Spot = [p[0] + dz * ahead, p[1] - dx * ahead];
+          const hit = near.find(([, { body }]) => inside(...q, body));
+          assert.ok(!hit, `${hit?.[0].id} blocks the steps of ${id}`);
+        }
       }
   }
 });

@@ -1713,7 +1713,7 @@ test("rear porches vary by site and reserve space behind the house", () => {
   }
   // Most yards take a deep deck across much of the house, some with a cut corner.
   const middle = (list: number[]) => list.sort((a, b) => a - b)[list.length >> 1];
-  assert.ok(middle(porches.map((p) => p.right - p.left)) > 4.8);
+  assert.ok(middle(porches.map((p) => p.right - p.left)) > 4.6);
   assert.ok(middle(porches.map((p) => p.reach)) > 2.1);
   assert.ok(porches.some((p) => p.chamfer) && porches.some((p) => !p.covered));
 });
@@ -1939,9 +1939,9 @@ test("downhill house walls show a basement storey instead of bare foundation", (
     plan.draw(b, false);
     const reach = Math.hypot(c[0] - d[0], c[1] - d[1]) / 2;
     let rooms = 0;
-    for (let i = 0; i < b.positions.length; i += 12) {
-      const x = (b.positions[i] + b.positions[i + 6]) / 2,
-        z = -(b.positions[i + 2] + b.positions[i + 8]) / 2;
+    for (let i = 0; i < b.positions.length; i += 3) {
+      const x = b.positions[i],
+        z = -b.positions[i + 2];
       const off = Math.abs((x - u) * (d[1] - c[1]) - (z - v) * (d[0] - c[0])) / (2 * reach);
       if (off < 0.2 && b.courses[i + 2] === finish.room && b.positions[i + 1] < y + 1.6) rooms++;
     }

@@ -139,6 +139,8 @@ def curbside(file,roads):
     return union_all(pads)
 
 
+# As deep as shallowReturn in src/buildings/decker.ts.
+shallow_return=1.75
 def side_walls(roof,a,b,width,depth):
     # Slice the original roof across the house. Retain substantial returns
     # inside the walking envelope, even where the street clip cut the roof.
@@ -151,13 +153,21 @@ def side_walls(roof,a,b,width,depth):
         if section.is_empty: continue
         lo,_,hi,_=section.bounds
         for edge,inset in zip(edges,[lo,width-hi]):
-            edge.append((y,min(1.75,max(0,inset))))
+            edge.append((y,max(0,inset)))
     profiles={}
     for name,edge in zip(['leftWall','rightWall'],edges):
+        # The front wall spans the whole house. A return that starts there stays shallow.
+        for i,(y,inset) in enumerate(edge):
+            if inset<=shallow_return: break
+            edge[i]=(y,shallow_return)
         if len(edge)<4 or max(d for _,d in edge)<.45: continue
         chain=LineString([(1.6,0),*edge,(depth,0)]).simplify(.23)
         # Keep the explicit front and rear corners in the house generator.
-        profiles[name]=[round(n,2) for pair in list(chain.coords)[1:-1] for n in pair]
+        corners=[list(p) for p in chain.coords[1:-1]]
+        # Sections 35 cm apart slant a deep return. Make it square again.
+        for p,q in zip(corners,corners[1:]):
+            if q[0]-p[0]<.5 and abs(q[1]-p[1])>shallow_return: p[0]=q[0]=(p[0]+q[0])/2
+        profiles[name]=[round(n,2) for pair in corners for n in pair]
     return profiles
 
 

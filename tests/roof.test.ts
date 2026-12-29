@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inside, type Point } from "../src/generation/geography.ts";
-import { lotRoof, rooftopPlan, roofRectangle, roofRise } from "../src/buildings/roof.ts";
+import { distanceTo, inside, type Point } from "../src/generation/geography.ts";
+import {
+  areaOf,
+  lotRoof,
+  outlineRoof,
+  outset,
+  rooftopPlan,
+  roofRectangle,
+  roofRise,
+} from "../src/buildings/roof.ts";
 import { housePlan } from "../src/buildings/decker.ts";
 import { onDeck } from "../src/interiors/plan.ts";
-import { Batch } from "../src/render/geometry.ts";
+import { Batch, finish } from "../src/render/geometry.ts";
+import { map } from "./city.ts";
 
 const ring: Point[] = [
   [1200, -3060],
@@ -75,4 +84,62 @@ test("nobody can stand beyond the cut corner of a deck", () => {
   assert.ok(onDeck(deck, 5.9, 12.9));
   const cut = { ...deck, chamfer: { high: true, size: 1.2 } };
   assert.ok(!onDeck(cut, 5.9, 12.9) && onDeck(cut, 0.1, 12.9) && onDeck(cut, 5.9, 11.5));
+});
+
+test("the roof of a house with a deep return follows its walls and covers all of it", () => {
+  const look = { slate: 1, trim: 2, wall: 3, siding: 4, accent: 5 };
+  let checked = 0;
+  for (const [{ id, ring }, house] of map.houses) {
+    if (!house.deep) continue;
+    const { roof } = map.profile.homes![id];
+    checked++;
+    const { body, plate } = house,
+      [[ax, az], [bx, bz], [cx, cz]] = ring;
+    const width = Math.hypot(bx - ax, bz - az),
+      depth = Math.hypot(cx - bx, cz - bz);
+    const behind = ([x, z]: Point) => ((z - az) * (bx - ax) - (x - ax) * (bz - az)) / width;
+    const front = behind(body[0]);
+    const b = new Batch();
+    house.draw(b, false);
+    for (let i = 0; i < b.positions.length; i += 3) {
+      const p: Point = [b.positions[i], -b.positions[i + 2]];
+      // Porch roofs and decks stand in front of the house and behind it.
+      if (b.positions[i + 1] < house.eaves - 0.2 || behind(p) < front + 0.6) continue;
+      if (behind(p) > depth - 0.02) continue;
+      assert.ok(
+        inside(...p, body) || distanceTo(...p, body) < 0.6,
+        `${id} has a roof over open ground at ${p.join()}`,
+      );
+    }
+    if (roof === "F") continue;
+    const cover = new Batch();
+    outlineRoof(
+      cover,
+      { id, ring: plate, datum: 0 },
+      [body.at(-1)!, body[0], depth - front],
+      roof as "G",
+      8,
+      2.4,
+      look,
+      { wall: 3, material: 4 },
+    );
+    // Seen from above, the slopes fill the whole outline. They are drawn as triangles.
+    let sum = 0;
+    for (let i = 0; i < cover.positions.length; i += 12) {
+      const [p, q, r, s] = [0, 3, 6, 9].map((k): Point => [
+        cover.positions[i + k],
+        -cover.positions[i + k + 2],
+      ]);
+      const kind = cover.courses[i + 2];
+      if ((kind === finish.shingle || kind === finish.membrane) && r[0] === s[0] && r[1] === s[1])
+        sum += areaOf([p, q, r]);
+    }
+    const eave = outset(plate, 0.35),
+      whole = areaOf(eave);
+    // The eave runs level across the front, its full depth ahead of the wall.
+    for (const corner of [eave[0], eave.at(-1)!])
+      assert.ok(Math.abs(behind(corner) - front + 0.35) < 0.01, `${id} has a crooked eave`);
+    assert.ok(sum > 0.98 * whole && sum < 1.1 * whole, `${id}: ${sum} of ${whole}`);
+  }
+  assert.ok(checked > 150, `${checked} houses have a deep return`);
 });

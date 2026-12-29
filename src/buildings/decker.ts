@@ -1,9 +1,18 @@
 import { garden as plantBorder } from "../vegetation/garden.ts";
 import { serviceBox } from "../streets/service.ts";
-import { chimney, furnishRoof, pitchedRoof, roofRise, type Pitch } from "./roof.ts";
+import {
+  chimney,
+  furnishRoof,
+  gableFinish,
+  outlineRoof,
+  outset,
+  pitchedRoof,
+  roofRise,
+  type Pitch,
+} from "./roof.ts";
 import { exposedStoreys } from "../generation/forecourt.ts";
 import type { Instances } from "../render/model.ts";
-import { grade, seed, type Lot, type Point } from "../generation/geography.ts";
+import { grade, inside, seed, type Lot, type Point } from "../generation/geography.ts";
 import { Batch, fillAround, finish, frame, type Hole } from "../render/geometry.ts";
 import type { Assessed } from "../interiors/homes.ts";
 import {
@@ -66,6 +75,12 @@ const finishes: Record<string, number> = {
   P: finish.panel,
 };
 
+// The way left between the front steps and a building that stands before them.
+const passage = 0.65;
+// Eaves cover a return in a side wall up to this deep. Past it the roof turns with
+// the walls. scripts/mission.py holds returns at the front corner to the same depth.
+const shallowReturn = 1.75;
+
 // Stacked front porches are rare on the hill, so only the survey places them.
 // Decks belong at the back. See fitRear.
 function porchStyle(home: Home, style: number) {
@@ -76,7 +91,7 @@ function porchStyle(home: Home, style: number) {
 }
 
 // `reach` is how far the front steps may run out from the front of the lot.
-export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
+export function housePlan({ id, ring, top }: Lot, home: Home, reach?: number) {
   const [a, b, c] = ring;
   const width = Math.hypot(b[0] - a[0], b[1] - a[1]),
     depth = Math.hypot(c[0] - b[0], c[1] - b[1]);
@@ -104,7 +119,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
   const l = paired ? width / 2 - 1.55 : left ? 0.12 : width - span,
     r = paired ? width - l : left ? span : width - 0.12;
   const door = (l + r) / 2;
-  const foot = Math.min(reach, home.setback);
+  const foot = Math.min(reach ?? 2.15, home.setback),
+    tight = reach !== undefined;
   const ground = grade(...point(door, foot));
   const corners = ring.map((p) => grade(...p));
   const high = Math.max(...corners);
@@ -116,9 +132,10 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
       );
   const datum = ground + rise;
   const steps = Math.ceil(rise / 0.18),
-    tread = 0.286,
+    // Steps cut short by a building in front are steeper, with a shallower porch.
+    tread = tight ? 0.25 : 0.286,
     landing = foot - steps * tread;
-  const wall = Math.min(landing - 1.38, -1.14) - (porch === "recessed" ? 0.93 : 0);
+  const wall = Math.min(landing - (tight ? 1.04 : 1.38), -1.14) - (porch === "recessed" ? 0.93 : 0);
   // A side wall that steps in near the back stays in to the rear corner.
   const settled = (profile: number[] = []) => profile.at(-1) ?? 0;
   // Share side returns between both draw distances and walking collisions.
@@ -136,6 +153,18 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
   // The walls behind the porch and bay, then everything on the ground.
   const body = [...rightSide, ...leftSide.slice().reverse()];
   const footprint = [a, b, ...body];
+  const deep = [home.leftWall, home.rightWall].some((profile) =>
+    profile?.some((inset, i) => i % 2 === 1 && inset > shallowReturn),
+  );
+  // A side wall can slant away from the front corner. The roof turns there squarely
+  // first, so the front eave stays level.
+  const plate = [
+    body[0],
+    point(width, wall - 0.2),
+    ...body.slice(1, -1),
+    point(0, wall - 0.2),
+    body.at(-1)!,
+  ];
   const ledge = home.setback;
   const garden = !home.deep && ledge > 1.55 && (high - ground > 0.52 || hash % 3 !== 0);
   const wings = [
@@ -422,9 +451,11 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
     // An open house hangs the same leaf in the gap. See render/interiors.ts.
     function outerDoor(f: Frame, u: number, y: number, door: DoorLook, d = 0, opens = true) {
       const [l, r, high] = [u - outerDoorHalf, u + outerDoorHalf, y + 2.16];
-      const glow = opens ? gap(f, l, r, y, high, d, door).glow : undefined;
+      const { closed, glow } = opens
+        ? gap(f, l, r, y, high, d, door)
+        : { closed: true, glow: undefined };
       casing(f, u, y, d, 2.26);
-      if (cut && opens) return;
+      if (cut && !closed) return;
       const place = { a: onWall(f, l, d), b: onWall(f, r, d), low: y, high, door };
       doorStreet(batch, place, datum, accent);
       doorPaint(batch, place, datum, glow);
@@ -570,6 +601,25 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
         const behind = bay ? [{ left: bay[0], right: bay[1], low: 0, high: eave }] : [];
         skin(frame(batch, a, b, false, datum), wall, behind);
       } else face(0, width, 0, eave, wall, color, siding);
+      // Under a roof that follows the walls, each wall has its own eave.
+      const shaped = deep && !upper;
+      if (shaped)
+        body.slice(0, -1).forEach((p, i) => {
+          const f = frame(batch, p, body[i + 1], false, datum),
+            end = f.length;
+          if (end < 0.05) return;
+          f.box(-0.02, end + 0.02, eave - 0.22, eave, -0.02, 0.2, trim, finish.paintedWood);
+          f.box(
+            -0.02,
+            end + 0.02,
+            eave - 0.08,
+            eave + 0.025,
+            -0.02,
+            0.27,
+            trim,
+            finish.paintedWood,
+          );
+        });
       box(
         -0.22,
         width + 0.22,
@@ -577,7 +627,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
         eave - 0.22,
         eave,
         // It would close the stair to a raised level.
-        upper?.front ?? -depth - 0.2,
+        shaped ? wall - 0.02 : (upper?.front ?? -depth - 0.2),
         roofFront - 0.07,
         trim,
         finish.paintedWood,
@@ -587,7 +637,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
         width + 0.28,
         eave - 0.08,
         eave + 0.025,
-        upper?.front ?? -depth - 0.27,
+        shaped ? wall - 0.02 : (upper?.front ?? -depth - 0.27),
         roofFront,
         trim,
         finish.paintedWood,
@@ -606,14 +656,15 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
       const look = { slate, trim, wall: color, siding, accent };
       if (home.roof === "F") {
         const y = eave + roofBuild;
-        const roof = [
+        const slab = [
           point(-0.3, wall + 0.36),
           point(width + 0.3, wall + 0.36),
           point(width + 0.3, upper?.front ?? -depth - 0.26),
           point(-0.3, upper?.front ?? -depth - 0.26),
         ];
+        const roof = shaped ? outset(plate, 0.33) : slab;
         roof.forEach((p, i) => {
-          const side = frame(batch, p, roof[(i + 1) % 4], false, datum);
+          const side = frame(batch, p, roof[(i + 1) % roof.length], false, datum);
           side.face(0, side.length, eave, y, 0, slate);
         });
         // The hatch stands near the usual stair, behind the entry.
@@ -626,9 +677,32 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
       } else {
         const form = home.roof as Pitch,
           rise = roofRise(id, form, width, top - (datum - ground) - eave);
-        pitchedRoof(batch, main, id, form, { width, front: wall, back: -depth, eave, rise }, look);
-        if (home.chimney)
-          chimney(main, width * 0.58, -depth * 0.57, eave - 0.1, eave + rise + 0.66);
+        if (shaped)
+          outlineRoof(
+            batch,
+            { id, ring: plate, datum },
+            [point(0, wall), point(width, wall), depth + wall],
+            form,
+            eave,
+            rise,
+            look,
+            { wall: color, material: siding, gable: gableFinish(id, siding) },
+          );
+        else
+          pitchedRoof(
+            batch,
+            main,
+            id,
+            form,
+            { width, front: wall, back: -depth, eave, rise },
+            look,
+          );
+        // Clear of a return, the chimney moves toward the front.
+        const back = [0.57, 0.45, 0.33, 0.24].find((t) =>
+          [0, 1].every((e) => inside(...point(width * 0.58 + e * 0.7, -depth * t), body)),
+        );
+        if (home.chimney && back)
+          chimney(main, width * 0.58, -depth * back, eave - 0.1, eave + rise + 0.66);
       }
       box(l, r, bottom, -0.13, wall, landing, 0x716b63, finish.stone);
       if (home.garage) {
@@ -1552,14 +1626,17 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
       crowded = overlapped;
     },
     support,
-    // Where the steps must end to stay clear of a building in front of them.
+    // Where the steps must end to leave a way past the building in front of them.
     stepsClear(taken: (x: number, z: number) => boolean | undefined) {
-      for (let d = 0.3; d < foot + 0.1; d += 0.05)
+      for (let d = 0.3; d < foot + passage; d += 0.05)
         for (let u = door - 1.05; u < door + 1.06; u += 0.15)
-          if (taken(...point(u, d))) return d - 0.1;
+          if (taken(...point(u, d))) return d - passage;
     },
     footprint,
     body,
+    // A side wall steps in farther than the eaves reach.
+    deep,
+    plate,
     eaves: datum + eave,
     // Top of the highest rooms.
     crown: datum + (upper?.crown ?? eave),

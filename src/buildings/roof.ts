@@ -1,5 +1,7 @@
+import { ShapeUtils, Vector2 } from "three";
 import { inside, random, seed, type Lot, type Point } from "../generation/geography.ts";
 import { finish, frame, type Batch, type Vector } from "../render/geometry.ts";
+import { cut } from "../interiors/plan.ts";
 
 // Codes from the city assessment: flat, gable, hip, mansard and gambrel.
 export type Pitch = "G" | "H" | "M" | "L";
@@ -94,6 +96,21 @@ function atticWindow(
   );
 }
 
+// A wide, tall gable has a pair of windows under the ridge.
+const atticPane = (rise: number, width: number) => ({
+  pair: rise > 3.2 && width > 9,
+  high: Math.min(1.15, rise * 0.4),
+});
+function atticWindows(f: Frame, u: number, eave: number, rise: number, width: number, look: Look) {
+  const { pair, high } = atticPane(rise, width);
+  for (const o of pair ? [-0.52, 0.52] : [0])
+    atticWindow(f, u + o, eave + 0.42, pair ? 0.38 : 0.36, high, 0.01, look);
+}
+
+// A third of the houses have shakes in their gables.
+export const gableFinish = (id: string, siding: number) =>
+  seed("dormer:" + id) % 3 === 0 ? finish.shakes : siding;
+
 // Roof over a rectangle. The frame faces the street, with the ridge running
 // back from it. Front and back are the walls. Eaves overhang every side.
 export function pitchedRoof(
@@ -174,8 +191,7 @@ export function pitchedRoof(
         ];
   const across = (i: number, side: number) =>
     side < 0 ? -over + section[i][0] : width + over - section[i][0];
-  const shakes = roll % 3 === 0,
-    gable = shakes ? finish.shakes : look.siding;
+  const gable = gableFinish(id, look.siding);
   for (let i = 1; i < section.length; i++) {
     const [low, high] = [eave + section[i - 1][1], eave + section[i][1]];
     for (const side of [-1, 1]) {
@@ -229,15 +245,8 @@ export function pitchedRoof(
         gable,
       );
   }
-  const h = Math.min(1.15, rise * 0.4);
-  for (const [g, u] of [
-    [edge(0, front, width, front), middle],
-    [edge(width, back, 0, back), middle],
-  ] as const) {
-    if (rise > 3.2 && width > 9)
-      for (const o of [-0.52, 0.52]) atticWindow(g, u + o, eave + 0.42, 0.38, h, 0.01, look);
-    else atticWindow(g, u, eave + 0.42, 0.36, h, 0.01, look);
-  }
+  for (const g of [edge(0, front, width, front), edge(width, back, 0, back)])
+    atticWindows(g, middle, eave, rise, width, look);
   const slope = section[1][1] / section[1][0];
   if (rise > 2.5 && roll % 5 < 2)
     for (const g of [right, left]) place(g, slope, run > 13 ? 2 : 1, run * 0.2);
@@ -390,7 +399,7 @@ export type Fixture = {
   deep: number;
 };
 
-function areaOf(ring: Point[]) {
+export function areaOf(ring: Point[]) {
   const twice = ring.reduce((sum, [x, z], i) => {
     const [X, Z] = ring[(i + 1) % ring.length];
     return sum + x * Z - X * z;
@@ -567,6 +576,217 @@ export function roofRectangle(ring: Point[]): [Point, Point, number] | undefined
     };
   });
   return best && areaOf(ring) > 0.86 * best.area ? best.value : undefined;
+}
+
+// Slopes as planes over a rectangle, in metres along its front and back from it.
+// The roof is the lowest plane at each point.
+type Plane = readonly [along: number, back: number, height: number];
+type Edge = [from: Point, to: Point];
+function slopesOver(
+  form: Pitch,
+  width: number,
+  depth: number,
+  rise: number,
+  over: number,
+): Plane[] {
+  const half = width / 2 + over;
+  const sides = (slope: number, lift: number): Plane[] => [
+    [slope, 0, slope * over + lift],
+    [-slope, 0, slope * (width + over) + lift],
+  ];
+  // A gambrel breaks 36% of the way in and 64% of the way up, as in pitchedRoof.
+  if (form === "L")
+    return [...sides(rise / (half * 0.5625), 0), ...sides((rise * 0.5625) / half, rise * 0.4375)];
+  if (form === "M") {
+    const slope = rise / 0.86;
+    return [
+      ...sides(slope, 0),
+      [0, slope, slope * over],
+      [0, -slope, slope * (depth + over)],
+      [0, 0, rise],
+    ];
+  }
+  const planes = sides(rise / half, 0);
+  if (form === "H") {
+    const slope = rise / Math.min(half, (depth + 2 * over) * 0.42);
+    planes.push([0, slope, slope * over], [0, -slope, slope * (depth + over)]);
+  }
+  return planes;
+}
+
+// A pitched roof cut to the outline of its building. Eaves follow every wall,
+// including notches, and each wall rises to meet the slope above it.
+export function outlineRoof(
+  batch: Batch,
+  { id, ring, datum }: Pick<Lot, "id" | "ring" | "datum">,
+  [a, b, depth]: [Point, Point, number],
+  form: Pitch,
+  eave: number,
+  rise: number,
+  look: Look,
+  surface: { wall: number; material: number; gable?: number },
+) {
+  const f = frame(batch, a, b, false, datum),
+    over = 0.35,
+    width = f.length,
+    planes = slopesOver(form, width, depth, rise, over);
+  const dx = (b[0] - a[0]) / width,
+    dz = (b[1] - a[1]) / width;
+  const local = ring.map(([x, z]): Point => {
+    const [u, v] = [x - a[0], z - a[1]];
+    return [u * dx + v * dz, v * dx - u * dz];
+  });
+  const value = ([along, back, height]: Plane, [u, d]: Point) => along * u + back * d + height;
+  const lift = (p: Point) => eave + Math.min(...planes.map((plane) => value(plane, p)));
+  const up = ([u, d]: Point, y: number) => f.at(u, y, -d);
+  const mix = (p: Point, q: Point, t: number): Point => [
+    p[0] + (q[0] - p[0]) * t,
+    p[1] + (q[1] - p[1]) * t,
+  ];
+  const eaves = outset(local, over);
+
+  planes.forEach((plane, i) => {
+    let piece = eaves;
+    planes.forEach((other, j) => {
+      if (i !== j) piece = cut(piece, (p) => value(other, p) - value(plane, p));
+    });
+    if (piece.length < 3 || areaOf(piece) < 0.01) return;
+    const points = piece.map(([u, d]) => new Vector2(u, d));
+    const level = !plane[0] && !plane[1],
+      [tint, covering] = level ? [membrane, finish.membrane] : [look.slate, finish.shingle];
+    for (const [a, b, c] of ShapeUtils.triangulateShape(points, [])) {
+      if (areaOf([piece[a], piece[b], piece[c]]) < 0.001) continue;
+      const [p, q, r] = [a, b, c].map((k) => up(piece[k], lift(piece[k])));
+      batch.quad(p, q, r, r, tint, covering);
+    }
+  });
+
+  local.forEach((p, i) => {
+    const j = (i + 1) % local.length,
+      q = local[j],
+      [e, g] = [eaves[i], eaves[j]],
+      length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (length < 0.01) return;
+    const gabled = (form === "G" || form === "L") && Math.abs(q[1] - p[1]) <= 0.2 * length,
+      material = gabled ? (surface.gable ?? surface.material) : surface.material;
+    // Divide the wall and its eave where they pass under a ridge or hip.
+    const breaks = (from: Point, to: Point) =>
+      planes.flatMap((one, n) =>
+        planes.slice(n + 1).flatMap((two) => {
+          const [start, end] = [from, to].map((spot) => value(one, spot) - value(two, spot));
+          return start * end < 0 ? [start / (start - end)] : [];
+        }),
+      );
+    const cuts = [0, ...breaks(p, q), ...breaks(e, g), 1].sort((s, t) => s - t);
+    for (let k = 1; k < cuts.length; k++) {
+      const [s, t] = [cuts[k - 1], cuts[k]];
+      if (t - s < 1e-4) continue;
+      const [m, n, A, B] = [mix(p, q, s), mix(p, q, t), mix(e, g, s), mix(e, g, t)];
+      const [hm, hn, hA, hB] = [m, n, A, B].map(lift);
+      const wall = [up(m, eave - 0.06), up(n, eave - 0.06), up(n, hn), up(m, hm)] as const;
+      batch.quad(...wall, surface.wall, material, s * length, (t - s) * length);
+      const soffit = [up(A, hA - 0.1), up(B, hB - 0.1), up(n, hn - 0.1), up(m, hm - 0.1)] as const;
+      batch.quad(...soffit, look.trim, finish.paintedWood);
+      const fascia = [
+        up(A, hA - 0.2),
+        up(B, hB - 0.2),
+        up(B, hB + 0.03),
+        up(A, hA + 0.03),
+      ] as const;
+      batch.quad(...fascia, look.trim, finish.paintedWood);
+    }
+    if (!gabled) return;
+    // An attic window stands under the ridge where the gable leaves room for it.
+    const gable = frame(batch, ring[i], ring[j], false, datum),
+      ridge = (width / 2 - p[0]) / (q[0] - p[0]),
+      { pair, high } = atticPane(rise, width),
+      half = pair ? 1 : 0.5;
+    if (ridge < 0 || ridge >= 1) return;
+    const u = Math.max(half + 0.2, Math.min(length - half - 0.2, ridge * length));
+    const clear = [u - half, u + half].every(
+      (v) => v > 0.1 && v < length - 0.1 && lift(mix(p, q, v / length)) > eave + high + 0.75,
+    );
+    if (clear) atticWindows(gable, u, eave, rise, width, look);
+  });
+
+  // The same dormers as on a rectangular roof, wherever a notch leaves room for them.
+  const [near, far] = [-over, depth + over],
+    inset = Math.min(width / 2 + over, (far - near) * 0.42),
+    roll = seed("dormer:" + id);
+  const right: Edge = [
+      [width + over, 0],
+      [width + over, depth],
+    ],
+    left: Edge = [
+      [-over, depth],
+      [-over, 0],
+    ],
+    street: Edge = [
+      [-over, near],
+      [width + over, near],
+    ],
+    rear: Edge = [
+      [width + over, far],
+      [-over, far],
+    ];
+  function place([from, to]: Edge, slope: number, count: number, clear: number) {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]),
+      room = length - 2 * clear;
+    if (room < 1.7) return;
+    const [along, back] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+    const [[x, , z], [X, , Z]] = [from, to].map((p) => up(p, 0));
+    const g = frame(batch, [x, -z], [X, -Z], false, datum);
+    for (let i = 0; i < count; i++) {
+      const at = clear + (room * (i + 0.5)) / count;
+      const walled = [-0.9, 0, 0.9].every((o) =>
+        inside(
+          from[0] + along * (at + o) - back * (over + 0.1),
+          from[1] + back * (at + o) + along * (over + 0.1),
+          local,
+        ),
+      );
+      if (walled) dormer(batch, g, at, eave, slope, look);
+    }
+  }
+  const slope = planes[0][0];
+  if (form === "M") {
+    for (const [edge, length] of [
+      [street, width],
+      [right, depth],
+      [rear, width],
+      [left, depth],
+    ] as const)
+      place(edge, slope, Math.max(1, Math.floor((length - 1.6) / 2.6)), 0.95);
+  } else if (form === "H") {
+    if (rise > 2.35 && roll % 3) place(street, rise / inset, width > 11 ? 2 : 1, inset * 0.62);
+    if (rise > 2.35 && roll % 5 < 2)
+      for (const edge of [right, left]) place(edge, slope, 1, depth * 0.42);
+  } else if (rise > 2.5 && roll % 5 < 2) {
+    for (const edge of [right, left]) place(edge, slope, depth > 13 ? 2 : 1, depth * 0.2);
+  }
+}
+
+// Move every edge of an outline away from the building.
+export function outset(ring: Point[], distance: number): Point[] {
+  const way =
+    ring.reduce((sum, [x, y], i) => {
+      const [X, Y] = ring[(i + 1) % ring.length];
+      return sum + x * Y - X * y;
+    }, 0) > 0
+      ? 1
+      : -1;
+  const normals = ring.map(([x, y], i) => {
+    const [X, Y] = ring[(i + 1) % ring.length],
+      length = Math.hypot(X - x, Y - y) || 1;
+    return [((Y - y) / length) * way, (-(X - x) / length) * way];
+  });
+  return ring.map(([x, y], i) => {
+    const [a, b] = normals.at(i - 1)!,
+      [c, d] = normals[i];
+    // A limit keeps the tip of a sharp corner near its wall.
+    const reach = distance / Math.max(0.4, 1 + a * c + b * d);
+    return [x + (a + c) * reach, y + (b + d) * reach];
+  });
 }
 
 const cladding = [0xb9b6ac, 0x9a9c98, 0xcfcabd, 0x8d8378];

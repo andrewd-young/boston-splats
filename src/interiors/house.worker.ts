@@ -9,13 +9,14 @@ import type { Plan } from "./plan.ts";
 export type HouseResult = { layout: Omit<Plan, "shell">; rooms: Packed; field: LightField };
 
 self.onmessage = ({ data }: MessageEvent<HouseJob>) => {
-  const plan = deckerPlan(reviveShell(data));
+  const plan = deckerPlan(reviveShell(data), data.wingShut);
   if (!plan) return self.postMessage(undefined);
   const batch = new Batch();
   drawInterior(batch, plan);
   const rooms = batch.pack(),
     field = bakeLight(plan, data);
-  // The page already has the shell, whose functions cannot be sent.
+  // The page already has the shell, whose functions cannot be sent. It cuts off a shut
+  // wing itself.
   const layout: Partial<Plan> = { ...plan };
   delete layout.shell;
   const transfer = [

@@ -98,6 +98,8 @@ export type Plan = {
   stairs: Stair[];
   // Openings that a false wall covers, by their order in the shell.
   sealed: number[];
+  // The rear wing has no rooms. The shell is the main block in front of it. See mainBlock.
+  wingShut?: boolean;
   // The renderer sets this while the rooms are not drawn. The outer doors block then.
   shut?: boolean;
 };
@@ -207,6 +209,19 @@ export function inset(outline: Spot[], distance: number): Spot[] {
   });
 }
 
+// The part of an outline where a linear measure is not negative.
+export const cut = (ring: Spot[], measure: (p: Spot) => number): Spot[] =>
+  ring.flatMap((p, i) => {
+    const q = ring[(i + 1) % ring.length],
+      [d, e] = [measure(p), measure(q)];
+    const kept: Spot[] = d >= 0 ? [p] : [];
+    if (d * e < 0) {
+      const share = d / (d - e);
+      kept.push([p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share]);
+    }
+    return kept;
+  });
+
 // The part of an outline inside a rectangle.
 export function clip(outline: Spot[], { left, right, front, back }: Rect): Spot[] {
   let ring = outline;
@@ -216,16 +231,7 @@ export function clip(outline: Spot[], { left, right, front, back }: Rect): Spot[
     [1, front, 1],
     [1, back, -1],
   ])
-    ring = ring.flatMap((p, i) => {
-      const q = ring[(i + 1) % ring.length],
-        [d, e] = [(p[axis] - limit) * way, (q[axis] - limit) * way];
-      const kept: Spot[] = d >= 0 ? [p] : [];
-      if (d * e < 0) {
-        const share = d / (d - e);
-        kept.push([p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share]);
-      }
-      return kept;
-    });
+    ring = cut(ring, (p) => (p[axis] - limit) * way);
   return ring;
 }
 
@@ -247,4 +253,26 @@ export function openingsAlong({ openings, local }: Shell, a: Spot, b: Spot) {
     if (p.u < -0.2 || q.u > length + 0.2) return [];
     return [{ ...opening, left: Math.max(0, p.u), right: Math.min(length, q.u) }];
   });
+}
+
+// The part of a house in front of a narrow wing at the back. Its last wall runs
+// along the step to the wing. The deck behind the wing keeps its door shut.
+export function mainBlock(shell: Shell): Shell | undefined {
+  const depth = Math.max(
+    ...shell.sides.flatMap((side, i) =>
+      side.flatMap(([s, t], k) => {
+        const inward = k ? (s - side[k - 1][0]) * (i ? -1 : 1) : 0;
+        return inward > 1.2 && t - side[k - 1][1] < 0.02 ? [t] : [];
+      }),
+    ),
+  );
+  if (depth < 7 || shell.depth - depth < 0.2 || shell.raised !== undefined) return;
+  const sides = shell.sides.map((side) => {
+    // Both walls end level with the step. Its corners can differ by a rounding error.
+    const k = side.findIndex(([, t]) => t > depth - 0.02),
+      [[s, t], [S, T]] = [side[k - 1], side[k]];
+    const end: Spot = [s + ((S - s) * (depth - t)) / (T - t), depth];
+    return [...side.slice(0, k), end];
+  });
+  return { ...shell, depth, sides: [sides[0], sides[1]], rear: undefined };
 }

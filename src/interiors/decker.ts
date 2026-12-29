@@ -10,6 +10,7 @@ import {
   inset,
   levelsIn,
   livedIn,
+  mainBlock,
   outerDoorHalf,
   partitionThickness,
   roofDoor,
@@ -72,11 +73,18 @@ function straighten(edge: Spot[], sign: number): Spot[] {
     const { from, to, s, S } = run;
     const meet = (wall: number) => from + ((wall - s) / (S - s)) * (to - from);
     const [before, after] = [runs[i - 1], runs[i + 1]];
-    if (before && before.s === before.S && (before.s - s) * (before.s - S) < 0) {
+    // A square step stands between this wall and the next. They do not meet.
+    const joins = (wall: number, end: number) => Math.abs(wall - end) < 0.5;
+    if (
+      before &&
+      before.s === before.S &&
+      joins(before.s, s) &&
+      (before.s - s) * (before.s - S) < 0
+    ) {
       run.s = before.s;
       run.from = before.to = meet(before.s);
     }
-    if (after && after.s === after.S && (after.s - s) * (after.s - S) < 0) {
+    if (after && after.s === after.S && joins(after.s, S) && (after.s - s) * (after.s - S) < 0) {
       run.S = after.s;
       run.to = after.from = meet(after.s);
     }
@@ -249,7 +257,17 @@ const generous: Limits = {
 
 // Every plan has a common stair on the entry side, a hall beside it and rooms
 // along the bay side. The lot, the windows and a stable seed settle the rest.
-export function deckerPlan(shell: Shell): Plan | undefined {
+// A caller that knows the wing stays shut skips the search that finds no room for it.
+export function deckerPlan(shell: Shell, wingShut = false): Plan | undefined {
+  const plan = wingShut ? undefined : layout(shell);
+  if (plan) return plan;
+  // Rooms that cannot reach into a narrow rear wing leave it shut.
+  const main = mainBlock(shell),
+    short = main && layout(main);
+  return short && { ...short, wingShut: true };
+}
+
+function layout(shell: Shell): Plan | undefined {
   const envelope = innerWalls(shell),
     walls = sidesOf(envelope);
   const next = random(`layout:${shell.id}`);
@@ -404,7 +422,7 @@ function survey(
 ) {
   const { width, depth } = shell,
     back = depth - near;
-  const openings = shell.openings.map(({ a, b, low, door }, index) => {
+  const all = shell.openings.map(({ a, b, low, door }, index) => {
     const [[s, t], [S, T]] = [shell.local(...a), shell.local(...b)];
     return {
       index,
@@ -417,6 +435,9 @@ function survey(
       middle: (t + T) / 2,
     };
   });
+  // Everything on a wing that stays shut lies behind the last wall.
+  const openings = all.filter((o) => o.middle < depth + 0.05),
+    wingOpenings = all.filter((o) => o.middle >= depth + 0.05);
   const beside = openings.filter((o) => !o.door && o.middle > 0.05 && o.middle < depth - 0.05);
   // Between windows, clear of the steps in the siding and outside every bay.
   const bays = [0, 1].map((side) => baysOf(envelope, side, width, back));
@@ -438,6 +459,7 @@ function survey(
     ...walls,
     front: openings.filter((o) => o.middle < 0.05),
     rearward: openings.filter((o) => o.middle > depth - 0.05),
+    wingOpenings,
     free,
     // A straight wall can close a whole bay behind the stair and the bath.
     closable: (t: number) => seals && bays[0].some(([a, b]) => t > a && t < b),
@@ -460,6 +482,7 @@ function arrange(
     extent,
     front,
     rearward,
+    wingOpenings,
     free,
     closable,
     hidden,
@@ -713,6 +736,7 @@ function arrange(
     const bathEnd = entryRooms.cuts[0] ?? (rear === "bay" ? foot : row);
     // The false wall of the bath stops below a raised level.
     const sealed = [
+      ...wingOpenings,
       ...hidden(start, wellBack, lined(start, wellBack)),
       ...hidden(wellBack, bathEnd, lined(wellBack, bathEnd)).filter(
         ({ low }) => low < shell.floors * storey,

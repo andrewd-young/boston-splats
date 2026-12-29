@@ -4,12 +4,13 @@ import { doorGlass, doorPaint, doorRoom, doorStreet } from "../buildings/outerDo
 import type { District } from "../generation/district.ts";
 import { distanceTo, grade, type Lot } from "../generation/geography.ts";
 import type { HouseResult } from "../interiors/house.worker.ts";
-import { houseJob, sendShell } from "../interiors/light.ts";
+import type { LampResult } from "../interiors/lamps.worker.ts";
+import { houseJob, sendShell, type HouseJob } from "../interiors/light.ts";
 import { windowLamps } from "../interiors/lamps.ts";
 import { roomLight } from "./roomLight.ts";
 import { decoration } from "../interiors/finishes.ts";
 import { doorLeaf, headedThrough, pin, roomDoors, type Door } from "../interiors/doors.ts";
-import { doorHead, type Plan, type Shell, type Spot } from "../interiors/plan.ts";
+import { doorHead, mainBlock, type Plan, type Shell, type Spot } from "../interiors/plan.ts";
 import { loadRooms } from "./textures.ts";
 import type { Daylight } from "./daylight.ts";
 import type { streetscape } from "./material.ts";
@@ -72,6 +73,8 @@ export function interiors(
       work: undefined as Generator<"frame" | undefined, void> | undefined,
       // Its painted windows match the lamps in its rooms, or it has none.
       glows: false,
+      // Planning found no rooms for its rear wing.
+      wingShut: undefined as boolean | undefined,
       // Solving stops for good when no layout fits the house.
       state: "idle" as "idle" | "solving" | "ready" | "closed",
       plan: undefined as Plan | undefined,
@@ -121,7 +124,8 @@ export function interiors(
         const passed = !kept.has(item);
         item.state = !data ? "closed" : passed ? "idle" : "ready";
         if (!data || passed) return;
-        const plan: Plan = { shell: item.shell!, ...data.layout, shut: true };
+        const shell = data.layout.wingShut ? mainBlock(item.shell!)! : item.shell!;
+        const plan: Plan = { shell, ...data.layout, shut: true };
         if (!item.glows) glow(item, windowLamps(plan));
         item.plan = plan;
         item.packed = data.rooms;
@@ -143,7 +147,8 @@ export function interiors(
     item.state = "solving";
     free.item = item;
     free.since = performance.now();
-    free.worker.postMessage(houseJob(shell, map.blocked));
+    const job: HouseJob = { ...houseJob(shell, map.blocked), wingShut: item.wingShut };
+    free.worker.postMessage(job);
   }
   function glow(item: House, lamps: (boolean | undefined)[] | undefined) {
     item.glows = true;
@@ -185,10 +190,11 @@ export function interiors(
         planning = undefined;
         if (item && !item.glows) glow(item, lamps);
       };
-      planner.onmessage = ({ data }: MessageEvent<(boolean | undefined)[] | undefined>) => {
+      planner.onmessage = ({ data }: MessageEvent<LampResult | undefined>) => {
         // No layout fits, so the house needs neither a worker nor a place in line.
         if (!data && planning?.state === "idle") planning.state = "closed";
-        done(data);
+        if (planning) planning.wingShut = data?.wingShut;
+        done(data?.lamps);
       };
       const skip = (event: Event) => {
         console.error(`No lamps for ${planning?.lot.id}`, event);
@@ -330,7 +336,7 @@ export function interiors(
       lamps = windowLamps(plan);
     for (const [index, opening] of shell.openings.entries()) {
       const { a, b, low, high, door } = opening;
-      if (!door) continue;
+      if (!door || plan.sealed.includes(index)) continue;
       yield;
       const place = { ...opening, door };
       const [street, room, pane, paint] = Array.from({ length: 4 }, () => new Batch());
