@@ -771,8 +771,14 @@ export function district(
       if (!near || ring === lot.ring) return false;
       // Lower eaves next door reach past their walls, into the rooms here.
       const lower = (houses.get(other)?.eaves ?? Infinity) < house.eaves - 0.3;
-      const edge = lower ? inset(ring, -0.22) : ring;
-      return edge.some((p) => inside(...p, inner));
+      const edge = lower ? inset(ring, -0.32) : ring;
+      return edge.some(([u, v], i) => {
+        const [U, V] = edge[(i + 1) % edge.length],
+          steps = Math.ceil(Math.hypot(U - u, V - v) / 0.5);
+        for (let k = 0; k < steps; k++)
+          if (inside(u + ((U - u) * k) / steps, v + ((V - v) * k) / steps, inner)) return true;
+        return false;
+      });
     });
     house.adjoin(blocked, overlapped);
     const deck = house.fitRear(rearClear);

@@ -193,8 +193,10 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           to = near;
         while (from > 0 && open[from - 1].length > row) from--;
         while (to < columns && open[to + 1].length > row) to++;
-        const low = edge + (usable * from) / columns,
-          high = edge + (usable * to) / columns;
+        // Leave room for the rim and roof edge beside whatever stopped the deck.
+        const spare = 0.3;
+        const low = edge + (usable * from) / columns + (from > 0 ? spare : 0),
+          high = edge + (usable * to) / columns - (to < columns ? spare : 0);
         const size = Math.min(target, high - low);
         if (size < 2.8 || size * reach <= best * 1.05) continue;
         const left = Math.min(high - size, Math.max(low, door - size / 2)),

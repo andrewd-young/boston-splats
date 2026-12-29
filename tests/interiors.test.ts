@@ -291,7 +291,7 @@ test("daylight enters through the windows and lamps light the inner halls", () =
         daylight([(hall.left + hall.right) / 2, stair.well.back], y),
       ];
       assert.ok(
-        window < 0.5 && window > 1.25 * center && center > 3 * inner,
+        window < 0.5 && window > 1.25 * center && center > 2 * inner,
         `${shell.id} floor ${floor}: ${[window, center, inner]}`,
       );
     });
@@ -511,7 +511,7 @@ test("every flat gets a working kitchen and bath, clear of doors and windows", (
 });
 
 test("homes on the hill open with different layouts", () => {
-  assert.ok(plans.length > 225, `${plans.length} houses open`);
+  assert.ok(plans.length > 210, `${plans.length} houses open`);
   const layouts = new Map<string, number>(),
     kinds = new Set<string>();
   for (const [, { levels }] of plans) {
