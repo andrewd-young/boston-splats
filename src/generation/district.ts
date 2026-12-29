@@ -794,7 +794,8 @@ export function district(
     });
     house.adjoin(blocked, overlapped);
     const deck = backsOntoStreet(lot.ring) ? undefined : house.fitRear(rearClear);
-    if (deck) indexObstacle(deck);
+    if (deck) indexObstacle(deck.ring);
+    if (deck?.steps) indexObstacle(deck.steps.ring);
   }
   // Rooms need the fitted rear porch. Test them before the stoop, which has no
   // upper floors. A house without a plan stays solid.
@@ -819,8 +820,8 @@ export function district(
         indoors: (...args) => !!rooms()?.indoors(...args),
       },
       lot.ring,
-      // The deepest rear deck.
-      3.1,
+      // The deepest rear deck, with the longest flight below it.
+      houses.get(lot)!.balcony?.steps ? 5.6 : 3.1,
       true,
     );
   }

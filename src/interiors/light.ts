@@ -143,7 +143,8 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
   const [[ox, oz], [sx, sz], [tx, tz]] = axes,
     { shell } = plan;
   const { envelope, levels, stair } = plan;
-  const { storey, floors } = shell;
+  const { storey } = shell,
+    floors = levels.length;
   const { well, gap, turn, steps, tread, rise } = stair;
   const ss = envelope.map((p) => p[0]),
     ts = envelope.map((p) => p[1]);
@@ -153,7 +154,7 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
   const edges: LightField["edges"] = [
     divide(s0, s1, [...ss, ...lines.flatMap(({ a, b }) => (a[0] === b[0] ? [a[0]] : []))]),
     divide(t0, t1, [
-      ...envelope.map((p) => p[1]),
+      ...levels.flatMap((l) => l.envelope.map((p) => p[1])),
       ...lines.flatMap(({ a, b }) => (a[1] === b[1] ? [a[1]] : [])),
     ]),
     Array.from({ length: floors * rows + 1 }, (_, k) => (k * storey) / rows),
@@ -165,12 +166,13 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
   const count = ns * nt * ny,
     stride = [1, ns, ns * nt];
   const at = (i: number, j: number, k: number) => i + ns * (j + nt * k);
-  const outline = envelope as Point[];
   const room = new Uint8Array(count);
   for (let j = 0; j < nt; j++)
     for (let i = 0; i < ns; i++) {
-      const open = +inside(centers[0][i], centers[1][j], outline);
-      for (let k = 0; k < ny; k++) room[at(i, j, k)] = open;
+      levels.forEach(({ envelope }, floor) => {
+        const open = +inside(centers[0][i], centers[1][j], envelope as Point[]);
+        for (let k = floor * rows; k < (floor + 1) * rows; k++) room[at(i, j, k)] = open;
+      });
     }
 
   // Windows, with the outer door leaves treated as solid.
@@ -178,34 +180,38 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
     opening: Opening;
     radiance: Float32Array;
   })[] = [];
-  const walls = envelope.map((a, i) => {
-    const b = envelope[(i + 1) % envelope.length];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const x = (b[0] - a[0]) / length,
-      y = (b[1] - a[1]) / length;
-    const out: Spot = [y, -x];
-    const holes = openingsAlong(shell, a, b)
-      .filter((o) => !o.door)
-      .map((o) => {
-        let side = 0;
-        sides.forEach((n, k) => {
-          if (n[0] * out[0] + n[1] * out[1] > sides[side][0] * out[0] + sides[side][1] * out[1])
-            side = k;
+  // Floors with the same outline share their walls.
+  const outlines = [...new Set(levels.map((l) => l.envelope))];
+  const wallsOf = (outline: Spot[]) =>
+    outline.map((a, i) => {
+      const b = outline[(i + 1) % outline.length];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const x = (b[0] - a[0]) / length,
+        y = (b[1] - a[1]) / length;
+      const out: Spot = [y, -x];
+      const holes = openingsAlong(shell, a, b)
+        .filter((o) => !o.door && levels[Math.floor(o.low / storey)]?.envelope === outline)
+        .map((o) => {
+          let side = 0;
+          sides.forEach((n, k) => {
+            if (n[0] * out[0] + n[1] * out[1] > sides[side][0] * out[0] + sides[side][1] * out[1])
+              side = k;
+          });
+          const along = (u: number): Spot => [a[0] + x * u, a[1] + y * u];
+          windows.push({
+            opening: o,
+            side,
+            radiance: new Float32Array(directions),
+            a: along(o.left),
+            b: along(o.right),
+            low: o.low,
+            high: o.high,
+          });
+          return { left: o.left, right: o.right, low: o.low, high: o.high, id: windows.length };
         });
-        const along = (u: number): Spot => [a[0] + x * u, a[1] + y * u];
-        windows.push({
-          opening: o,
-          side,
-          radiance: new Float32Array(directions),
-          a: along(o.left),
-          b: along(o.right),
-          low: o.low,
-          high: o.high,
-        });
-        return { left: o.left, right: o.right, low: o.low, high: o.high, id: windows.length };
-      });
-    return { a, x, y, length, out, holes };
-  });
+      return { a, x, y, length, out, holes };
+    });
+  const walls = new Map(outlines.map((outline) => [outline, wallsOf(outline)]));
 
   // Quadrature over the sphere. Light travels along each direction.
   const rays = Array.from({ length: directions }, (_, i) => {
@@ -284,7 +290,7 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
                 // An outer wall opens only through a window in the nearest side.
                 let best = Infinity,
                   id = 0;
-                for (const w of walls) {
+                for (const w of walls.get(levels[floor].envelope)!) {
                   const u = (ps - w.a[0]) * w.x + (pt - w.a[1]) * w.y,
                     v = Math.max(0, Math.min(w.length, u));
                   const d = Math.hypot(ps - w.a[0] - w.x * v, pt - w.a[1] - w.y * v);

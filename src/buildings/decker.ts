@@ -5,7 +5,20 @@ import { exposedStoreys } from "../generation/forecourt.ts";
 import type { Instances } from "../render/model.ts";
 import { grade, seed, type Lot, type Point } from "../generation/geography.ts";
 import { Batch, fillAround, finish, frame, type Hole } from "../render/geometry.ts";
-import { outerDoorHalf, type Opening, type Shell, type Spot } from "../interiors/plan.ts";
+import type { Assessed } from "../interiors/homes.ts";
+import {
+  deckEdge,
+  lowerRoof,
+  outerDoorHalf,
+  roofChimney,
+  roofDoor,
+  roofDrop,
+  roofLanding,
+  type DeckSteps,
+  type Opening,
+  type Shell,
+  type Spot,
+} from "../interiors/plan.ts";
 
 export type Home = {
   setback: number;
@@ -25,8 +38,12 @@ export type Home = {
   paint?: number;
   shutters?: boolean;
   garage?: boolean;
-  // Assessed dwellings. Condos and unmatched houses leave this out.
-  households?: number;
+  // False where the back of the house is known to have no deck.
+  deck?: boolean;
+  // Depth of a level that stands only on the back of a flat roof, in meters.
+  raised?: number;
+  // Homes and rooms on record. Unmatched houses leave this out.
+  assessed?: Assessed;
 };
 const paint = [
   0x9daeb3, 0xc8c4ad, 0xd9d5c9, 0xa4ab92, 0xc8b48a, 0x778d9d, 0xc7c7c1, 0x9baba4, 0xb6a08c,
@@ -119,7 +136,12 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     3.36,
     Math.max(2.86, (top - rise - (home.roof === "F" ? 0 : 1.5)) / home.floors),
   );
-  const eave = storey * home.floors;
+  // The front wall of a raised level, on the same scale as `wall`, and its eave.
+  const upper =
+    home.raised && home.roof === "F" && !home.garage && !paired
+      ? { front: home.raised - depth, crown: storey * (home.floors + 1) - roofDrop }
+      : undefined;
+  const eave = storey * home.floors - (upper ? roofDrop : 0);
   // Exposure that clears a basement window sill, and a door below the main floor.
   const walkout = 2.55;
   function support(x: number, z: number) {
@@ -145,6 +167,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   const rearPoint = (u: number, d: number) => point(width - u, -depth - d);
   type Balcony = {
     bay: number;
+    // Its middle, from the left of the rear elevation.
+    door: number;
     left: number;
     right: number;
     reach: number;
@@ -153,12 +177,14 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     chamfer?: { side: "left" | "right"; size: number };
     covered: boolean;
     ring: Point[];
+    // A flight from the back edge of a low deck to the yard.
+    steps?: DeckSteps & { left: number; right: number; ring: Point[] };
   };
   let balcony: Balcony | undefined;
   // Most decks run nearly the full width of the house. Survey the yard once,
   // then keep the largest deck that fits and still reaches a door.
   function fitRear(clear: (x: number, z: number) => boolean) {
-    if (home.floors < 2 || rearSeed % 10 >= 7) return;
+    if (home.deck === false || home.floors < 2 || rearSeed % 10 >= 7) return;
     const edge = 0.12,
       usable = width - 2 * edge;
     const target = Math.min(9.5, usable * [1, 0.94, 0.86, 0.76, 0.62][(rearSeed >>> 4) % 5]);
@@ -178,13 +204,26 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       return high;
     });
     const preferred = Math.floor((bays - 1) / 2) + (bays % 2 === 0 ? rearSeed % 2 : 0);
+    // A side wall can step in just before the back. No room stands behind that
+    // part of the rear wall, so the door slides clear of it.
+    const steppedIn = (profile: number[] = []) => {
+      let most = 0;
+      for (let i = 0; i < profile.length; i += 2)
+        if (profile[i] > depth - 1.3 || i === profile.length - 2)
+          most = Math.max(most, profile[i + 1]);
+      return most + 0.72;
+    };
+    const [doorLow, doorHigh] = [steppedIn(home.rightWall), width - steppedIn(home.leftWall)];
     let best = 0;
     for (const reach of [deepest, 2.1, 1.75, 1.48]) {
       if (reach > deepest) continue;
       const row = Math.min(rows, Math.ceil(((reach - 0.34) / (deepest - 0.34)) * rows));
       for (let k = 0; k < bays; k++) {
         const bay = (preferred + k) % bays,
-          door = ((bay + 0.5) * width) / bays;
+          middle = ((bay + 0.5) * width) / bays,
+          door = Math.min(doorHigh, Math.max(doorLow, middle));
+        // The windows of the next bays keep their places.
+        if (doorLow > doorHigh || Math.abs(door - middle) > 1.3) continue;
         const near = Math.round(((door - edge) / usable) * columns);
         if (open[near].length <= row) continue;
         let from = near,
@@ -223,6 +262,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         const covered = home.roof === "F" ? (rearSeed >>> 16) % 4 > 0 : (rearSeed >>> 16) % 3 === 0;
         balcony = {
           bay,
+          door,
           left,
           right,
           reach,
@@ -233,7 +273,49 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         };
       }
     }
-    return balcony?.ring;
+    if (balcony) balcony.steps = yardSteps(balcony, clear);
+    return balcony;
+  }
+  // The back edge of a deck, between its corners.
+  const backEdge = ({ left, right, chamfer }: Balcony) => {
+    const from = left + (chamfer?.side === "left" ? chamfer.size : 0),
+      to = right - (chamfer?.side === "right" ? chamfer.size : 0);
+    return { from, to, spaces: Math.max(1, Math.ceil((to - from) / 2.7)) };
+  };
+  // A deck near the ground gets steps between two of its posts, as close to the
+  // door as the yard allows.
+  function yardSteps(deck: Balcony, clear: (x: number, z: number) => boolean) {
+    if (deck.first) return;
+    const { from, to, spaces } = backEdge(deck),
+      space = (to - from) / spaces,
+      half = Math.min(1.1, space - 0.36) / 2,
+      tread = 0.27;
+    if (half < 0.42) return;
+    const middles = Array.from({ length: spaces }, (_, k) => from + (k + 0.5) * space).sort(
+      (p, q) => Math.abs(p - deck.door) - Math.abs(q - deck.door),
+    );
+    for (const middle of middles) {
+      const drop = (run: number) => datum - grade(...rearPoint(middle, deck.reach + run + 0.3));
+      let count = Math.ceil(drop(0.8) / 0.185);
+      count = Math.ceil(drop((count - 1) * tread) / 0.185);
+      const run = (count - 1) * tread,
+        fall = drop(run);
+      if (count < 2 || fall > 1.75) continue;
+      const [left, right] = [middle - half, middle + half];
+      // Somewhere to stand at the foot, too.
+      let open = true;
+      for (let d = 0.2; open && d < run + 1; d += 0.3)
+        for (const u of [left - 0.1, middle, right + 0.1])
+          open &&= clear(...rearPoint(u, deck.reach + d));
+      if (!open) continue;
+      const ring = [
+        rearPoint(left, deck.reach),
+        rearPoint(right, deck.reach),
+        rearPoint(right, deck.reach + run),
+        rearPoint(left, deck.reach + run),
+      ];
+      return { left, right, count, tread, rise: fall / count, ring };
+    }
   }
   // An open house swaps painted windows and doors for real gaps. The closed
   // pass draws them painted, the recording pass surveys them and the cut pass,
@@ -266,15 +348,16 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       high: number,
       d: number,
       door = false,
+      roof?: boolean,
     ) {
       const closed = sealed.includes(met++);
       const [x, , z] = f.at(l, 0, d),
         [X, , Z] = f.at(r, 0, d);
-      if (recording) survey!.openings.push({ a: [x, -z], b: [X, -Z], low, high, door });
+      if (recording) survey!.openings.push({ a: [x, -z], b: [X, -Z], low, high, door, roof });
       return closed;
     }
     // Siding around every opening in one straight wall.
-    function skin(f: Frame, d = 0, holes: Hole[] = []) {
+    function skin(f: Frame, d = 0, holes: Hole[] = [], [from, to] = [0, eave]) {
       const [x, , z] = f.at(0, 0, d),
         [X, , Z] = f.at(f.length, 0, d);
       const ux = (X - x) / f.length,
@@ -290,7 +373,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         const [left, right] = [Math.max(0, p.u), Math.min(f.length, q.u)];
         if (Math.max(p.d, q.d) < 0.06 && right > left) gaps.push({ left, right, low, high });
       }
-      fillAround(f.length, 0, eave, gaps, ({ left, right, low, high }) =>
+      fillAround(f.length, from, to, gaps, ({ left, right, low, high }) =>
         f.face(left, right, low, high, d, color, siding),
       );
     }
@@ -463,7 +546,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         // Above the top ceiling, which lies a slab below the eave.
         eave - 0.22,
         eave,
-        -depth - 0.2,
+        // It would close the stair to a raised level.
+        upper?.front ?? -depth - 0.2,
         roofFront - 0.07,
         trim,
         finish.paintedWood,
@@ -473,7 +557,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         width + 0.28,
         eave - 0.08,
         eave + 0.025,
-        -depth - 0.27,
+        upper?.front ?? -depth - 0.27,
         roofFront,
         trim,
         finish.paintedWood,
@@ -497,8 +581,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         const roof = [
           point(-0.3, wall + 0.36),
           point(width + 0.3, wall + 0.36),
-          point(width + 0.3, -depth - 0.26),
-          point(-0.3, -depth - 0.26),
+          point(width + 0.3, upper?.front ?? -depth - 0.26),
+          point(-0.3, upper?.front ?? -depth - 0.26),
         ];
         roof.forEach((p, i) => {
           const side = frame(batch, p, roof[(i + 1) % 4], false, datum);
@@ -506,7 +590,11 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         });
         // The hatch stands near the usual stair, behind the entry.
         const stair = point(left ? 1.6 : width - 1.6, wall - 5.5);
-        furnishRoof(batch, id, roof, y, datum, look, { chimney: home.chimney, stair });
+        furnishRoof(batch, id, roof, y, datum, look, {
+          chimney: home.chimney,
+          stair,
+          bare: !!upper,
+        });
       } else {
         const form = home.roof as Pitch,
           rise = roofRise(id, form, width, top - (datum - ground) - eave);
@@ -763,6 +851,30 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     // Join each surveyed return to its neighbors. Openings fit a single
     // plane, so their sills cannot bridge an inside corner.
     let service = false;
+    // The part of a wall that a raised level stands on.
+    function above(f: Frame, count: number) {
+      if (!upper) return;
+      const [p, q] = [0, f.length].map((u) => {
+        const [x, z] = onWall(f, u);
+        return upper.front - ((x - a[0]) * dz - (z - a[1]) * dx);
+      });
+      // Distance behind the front wall of the level, along this wall.
+      const meets = (f.length * p) / (p - q);
+      const [from, to] = [p < 0 ? meets : 0, q < 0 ? meets : f.length];
+      if (Math.max(p, q) <= 0 || to - from < 0.05) return;
+      const part = frame(batch, onWall(f, from), onWall(f, to), false, datum);
+      if (!near) {
+        if (cut) skin(part, 0, [], [eave, upper.crown]);
+        else part.face(0, to - from, eave, upper.crown, 0, color, siding);
+        part.box(0, 0.115, eave, upper.crown, 0, 0.048, trim, finish.paintedWood);
+      }
+      const spacing = f.length / count;
+      for (let i = 0; i < count; i++) {
+        const u = (i + 0.5) * spacing;
+        if (f.length > 1.18 && u - 0.75 > from && u + 0.75 < to)
+          windowAt(f, u, home.floors * storey, 0, Math.min(0.98, f.length - 0.38));
+      }
+    }
     function elevation(start: Point, end: Point, rear = false) {
       const f = frame(batch, start, end, false, datum);
       const w = f.length;
@@ -793,6 +905,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         else f.face(0, w, 0, eave, 0, color, siding);
         f.box(0, Math.min(w, 0.115), 0, eave, 0, 0.048, trim, finish.paintedWood);
       }
+      above(f, count);
       if (w < 1.18) return;
       const hidden = (u: number, half = 0) => {
         if (rear || !covered) return false;
@@ -827,7 +940,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           }
           if (rear && balcony && i === balcony.bay && j >= balcony.first) {
             if (!near) {
-              const y = j * storey;
+              const y = j * storey,
+                u = balcony.door;
               gap(f, u - outerDoorHalf, u + outerDoorHalf, y, y + 2.16, 0, true);
               if (cut) {
                 casing(f, u, y, 0, 2.26);
@@ -932,9 +1046,98 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         batch.courses[k + 2] = finish.timber;
       }
     }
+    // The front of a raised level: a door onto the lower roof, its landing and a
+    // chimney, as photographed at 17 Parker Hill Avenue.
+    if (upper && !near) {
+      const { front: d, crown } = upper,
+        y = home.floors * storey,
+        roof = lowerRoof({ floors: home.floors, storey }),
+        f = frame(batch, a, b, false, datum);
+      // Positions count from the entry side, as they do indoors.
+      const across = (s: number, S: number) =>
+        left ? ([s, S] as const) : ([width - S, width - s] as const);
+      const u = left ? roofDoor : width - roofDoor;
+      gap(f, u - outerDoorHalf, u + outerDoorHalf, y, y + 2.16, d, true, true);
+      if (cut) skin(f, d, [], [eave, crown]);
+      else {
+        f.face(0, width, eave, crown, d, color, siding);
+        f.face(u - 0.47, u + 0.47, y, y + 2.16, d + 0.02, 0xe9e8e3, finish.paintedWood);
+        f.room(u - 0.3, u + 0.3, y + 1, y + 1.96, d + 0.03, 0x485660, hash + 11, "home");
+      }
+      casing(f, u, y, d, 2.26);
+      for (const [l, r] of [across(0, 0.13), across(width - 0.13, width)])
+        f.box(l, r, eave, crown, d, d + 0.065, trim, finish.paintedWood);
+      // A deep metal edge hangs over the walls below the upper roof.
+      f.box(
+        -0.24,
+        width + 0.24,
+        crown - 0.22,
+        crown + 0.16,
+        -depth - 0.24,
+        d + 0.26,
+        0xc6c9c9,
+        finish.metal,
+      );
+      const top = [
+        point(-0.24, d + 0.26),
+        point(width + 0.24, d + 0.26),
+        point(width + 0.24, -depth - 0.24),
+        point(-0.24, -depth - 0.24),
+      ];
+      const look = { slate, trim, wall: color, siding, accent };
+      furnishRoof(batch, id + ":upper", top, crown + 0.17, datum, look, { bare: true });
+      const [pipe] = across(3.6, 3.7);
+      f.box(pipe, pipe + 0.1, crown + 0.16, crown + 0.95, d - 0.7, d - 0.6, 0xe4e3dd);
+      const [stack] = across(roofChimney.left, roofChimney.right);
+      chimney(
+        f,
+        stack,
+        d,
+        roof - 0.05,
+        crown + 1.15,
+        roofChimney.right - roofChimney.left,
+        roofChimney.deep,
+      );
+      // A lantern beside the door and a floodlight toward the chimney.
+      const [lamp, flood] = [across(0.56, 0.7)[0], across(3.1, 3.36)[0]];
+      f.box(lamp, lamp + 0.14, y + 1.55, y + 1.86, d, d + 0.16, 0x2b2c2b, finish.metal);
+      f.box(flood, flood + 0.26, y + 1.72, y + 1.86, d, d + 0.14, 0xdedcd4, finish.metal);
+
+      const { left: s, right: S, deep, tread: run } = roofLanding,
+        [l, r] = across(s, S),
+        out = d + deep;
+      const board = (l: number, r: number, lo: number, hi: number, back: number, front: number) =>
+        member(f, l, r, lo, hi, back, front, true);
+      const rows = Math.round(deep / 0.14);
+      for (let i = 0; i < rows; i++) {
+        const v = d + (deep * i) / rows;
+        board(l, r, y - 0.045, y - 0.01, v + 0.003, v + deep / rows - 0.003);
+      }
+      board(l, r, roof, y - 0.05, out - 0.05, out - 0.01);
+      for (const [p, P] of [across(s, s + 0.04), across(S - 0.04, S)])
+        board(p, P, roof, y - 0.05, d + 0.02, out - 0.05);
+      for (const [[p, P], v] of [
+        [across(s, s + 0.09), out - 0.09],
+        [across(S - 0.09, S), out - 0.09],
+        [across(s, s + 0.09), d + 0.02],
+      ] as const)
+        board(p, P, roof, y + 1, v, v + 0.09);
+      // Rails along the front and the side nearer the corner of the house.
+      const [side, edge] = across(s + 0.02, s + 0.07);
+      for (const h of [0.1, 0.88]) {
+        board(l + 0.09, r - 0.09, y + h, y + h + 0.07, out - 0.07, out - 0.02);
+        board(side, edge, y + h, y + h + 0.07, d + 0.11, out - 0.09);
+      }
+      for (let v = l + 0.2; v < r - 0.14; v += 0.14)
+        board(v - 0.018, v + 0.018, y + 0.17, y + 0.88, out - 0.063, out - 0.027);
+      for (let v = d + 0.24; v < out - 0.14; v += 0.14)
+        board(side + 0.007, edge - 0.007, y + 0.17, y + 0.88, v - 0.018, v + 0.018);
+      const [near, far] = across(S, S + run);
+      board(near, far, roof, (roof + y) / 2, d + 0.3, out - 0.2);
+    }
     if (balcony) {
       const rear = frame(batch, point(width, -depth), point(0, -depth), false, datum);
-      const { left: a, right: b, reach, first, chamfer, covered: roofed } = balcony;
+      const { left: a, right: b, reach, first, chamfer, covered: roofed, steps } = balcony;
       // Outer edges in order from the left return to the right one.
       const size = chamfer?.size ?? 0,
         atLeft = chamfer?.side === "left";
@@ -1007,13 +1210,26 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         const q = outer[i];
         return frame(batch, rearPoint(...q), rearPoint(...p), false, datum);
       });
+      const backSide = atLeft ? 2 : 1;
+      // The lowest rail opens at the head of the steps.
+      const rails = (j: number, i: number, from: number, to: number) => {
+        if (j || i !== backSide || !steps) return [[from, to]];
+        const start = outer[i][0];
+        return [
+          [from, steps.left - start],
+          [steps.right - start, to],
+        ];
+      };
       // Railings and rims face away from the deck.
       const inset = 0.09;
       const posts = sides.flatMap((f, i) => {
         if (!i) return [];
         const [p, q] = [outer[i], outer[i + 1]];
         if (i === sides.length - 1) return [[f, inset] as const];
-        const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.7));
+        const n =
+          i === backSide
+            ? backEdge(balcony!).spaces
+            : Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.7));
         return Array.from({ length: n }, (_, k) => [f, k ? (f.length * k) / n : inset] as const);
       });
       if (!near) {
@@ -1037,22 +1253,88 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
             const from = level(h, 0, lumber, finish.wood);
             grain(rear, from, a, b, h, h, 0, reach, true);
           }
-          for (const f of sides) {
+          for (const [i, f] of sides.entries()) {
             member(f, 0, f.length, y - 0.25, y - 0.01, -0.05, 0.012);
-            for (const h of [0.1, 0.98])
-              member(f, 0.02, f.length - 0.02, y + h, y + h + 0.085, -inset - 0.05, -inset + 0.05);
+            for (const [l, r] of rails(j, i, 0.02, f.length - 0.02))
+              for (const h of [0.1, 0.98])
+                member(f, l, r, y + h, y + h + 0.085, -inset - 0.05, -inset + 0.05);
           }
           continue;
         }
-        for (const f of sides)
+        for (const [i, f] of sides.entries())
           for (let u = 0.18; u < f.length - 0.1; u += 0.16)
-            member(f, u - 0.025, u + 0.025, y + 0.18, y + 0.98, -inset - 0.025, -inset + 0.025);
+            if (rails(j, i, 0, f.length).some(([l, r]) => u > l && u < r))
+              member(f, u - 0.025, u + 0.025, y + 0.18, y + 0.98, -inset - 0.025, -inset + 0.025);
         // Joists carry the boards out from the house, open to the deck below.
         for (let u = a + 0.42; u < b - 0.1; u += 0.41) {
           const cut = atLeft ? a + size - u : u - b + size;
           const end = reach - 0.05 - (chamfer ? Math.max(0, cut) : 0);
           member(rear, u - 0.022, u + 0.022, y - 0.235, y - 0.045, 0, end);
         }
+      }
+      if (steps) {
+        const { left, right, count, rise, tread } = steps,
+          run = (count - 1) * tread,
+          // The line through the back of every tread.
+          slope = (d: number) => -rise * (1 + d / tread);
+        // A board that follows the flight, from one height above it to another.
+        const pitched = (u: number, U: number, lo: number, hi: number, from: number) => {
+          const start = batch.courses.length;
+          const p = (u: number, h: number, d: number) => rear.at(u, slope(d) + h, reach + d);
+          const tint = painted ? trim : lumber,
+            kind = painted ? finish.paintedWood : finish.wood;
+          for (const h of [lo, hi])
+            batch.quad(p(u, h, run), p(U, h, run), p(U, h, from), p(u, h, from), tint, kind);
+          for (const v of [u, U])
+            batch.quad(p(v, lo, run), p(v, lo, from), p(v, hi, from), p(v, hi, run), tint, kind);
+          batch.quad(p(u, lo, run), p(U, lo, run), p(U, hi, run), p(u, hi, run), tint, kind);
+          if (!painted) grain(rear, start, u, U, lo, hi, reach, reach + run);
+        };
+        for (const side of [left, right]) {
+          const [u, U] = side === left ? [side, side + 0.045] : [side - 0.045, side];
+          if (!near) {
+            pitched(u, U, -0.12, 0.13, 0);
+            // Two steps need no handrail, only an end to the one above.
+            member(
+              rear,
+              u - 0.02,
+              U + 0.02,
+              -0.25,
+              1.08,
+              reach - inset - 0.045,
+              reach - inset + 0.04,
+            );
+            if (count > 2) {
+              const foot = reach + run;
+              const [x, , z] = rear.at(u, 0, foot);
+              const base = Math.min(slope(run), grade(x, -z) - datum) - 0.1;
+              member(rear, u - 0.02, U + 0.02, base, slope(run) + 1.12, foot - 0.09, foot);
+              pitched(u - 0.01, U + 0.01, 0.96, 1.045, -inset);
+            }
+          } else if (count > 2)
+            for (let d = 0.08; d < run - 0.12; d += 0.14)
+              member(
+                rear,
+                u + 0.004,
+                U - 0.004,
+                slope(d) + 0.12,
+                slope(d) + 0.97,
+                reach + d - 0.018,
+                reach + d + 0.018,
+              );
+        }
+        if (!near)
+          for (let i = 1; i < count; i++)
+            member(
+              rear,
+              left + 0.045,
+              right - 0.045,
+              -i * rise - 0.045,
+              -i * rise,
+              reach + (i - 1) * tread,
+              reach + i * tread + 0.025,
+              true,
+            );
       }
     }
     for (let j = 0; j < home.floors; j++) {
@@ -1236,7 +1518,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       datum,
       storey,
       floors: home.floors,
-      households: home.households,
+      raised: upper && wall - upper.front,
+      assessed: home.assessed,
       width,
       depth: depth + wall,
       sides: left ? [sides[0], sides[1]] : [sides[1], sides[0]],
@@ -1249,13 +1532,17 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       rear: balcony && {
         ...span(width - balcony.left - 0.16, width - balcony.right + 0.16),
         front: depth + wall,
-        back: depth + wall + balcony.reach - 0.18,
+        back: depth + wall + balcony.reach - deckEdge,
         chamfer: balcony.chamfer && {
           high: (balcony.chamfer.side === "left") === left,
           size: balcony.chamfer.size,
         },
         first: balcony.first,
-        door: spot(width - ((balcony.bay + 0.5) * width) / bays, 0)[0],
+        steps: balcony.steps && {
+          ...balcony.steps,
+          ...span(width - balcony.steps.left, width - balcony.steps.right),
+        },
+        door: spot(width - balcony.door, 0)[0],
       },
       openings,
       accent,

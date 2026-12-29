@@ -17,11 +17,14 @@ import { bakeLight, channels, houseJob, outside, reviveShell } from "../src/inte
 import { pruning } from "../src/vegetation/pruning.ts";
 import { roomLight } from "../src/render/roomLight.ts";
 import { deckerPlan } from "../src/interiors/decker.ts";
+import { homesOf } from "../src/interiors/homes.ts";
 import {
   commonRooms,
   inset,
   partitionThickness,
-  slabThickness,
+  lowerRoof,
+  roofDoor,
+  slabOver,
   type Plan,
   type Spot,
 } from "../src/interiors/plan.ts";
@@ -33,7 +36,7 @@ const plans = [...map.interiors].flatMap(([lot, home]) => {
   return plan ? [[lot, plan] as const] : [];
 });
 // Walking and lighting take a while, so they visit a spread of the houses.
-const visited = plans.filter(([{ id }], i) => id === "B030999" || i % 37 === 0);
+const visited = plans.filter(([{ id }], i) => ["B030999", "B031542"].includes(id) || i % 37 === 0);
 
 // Walk outward from the sidewalk with the same step and clearance rules as the player.
 function explore({ shell }: Plan) {
@@ -102,7 +105,7 @@ test("every open house connects the sidewalk to all of its rooms and porches", (
     for (const { s, t, y } of reached) {
       if (t < 0.1 || t > shell.depth - 0.1) continue;
       assert.ok(s > 0.1 && s < shell.width - 0.1);
-      assert.ok(y > -0.05 && y < (shell.floors - 1) * shell.storey + 0.05);
+      assert.ok(y > -0.05 && y < (levels.length - 1) * shell.storey + 0.05);
     }
   }
 });
@@ -163,13 +166,19 @@ test("bedrooms have windows and nothing from next door enters the rooms", () => 
 });
 test("no outside surface shows in the rooms of an open house", () => {
   for (const [lot, plan] of plans) {
-    const { shell, envelope, sealed } = plan;
+    const { shell, levels, sealed } = plan;
     const outer = new Batch();
     map.houses
       .get(lot)!
       .draw(outer, false, undefined, { glass: new Batch(), painted: new Batch() }, sealed);
     const { positions, indices } = outer,
-      core = inset(envelope, 0.05);
+      cores = levels.map(({ envelope }) => inset(envelope, 0.05));
+    // Each part of the house has its own top ceiling.
+    const indoors = (s: number, t: number, y: number) =>
+      cores.some(
+        (core, floor) =>
+          y < (floor + 1) * shell.storey - slabOver(shell, floor) + 0.01 && inside(s, t, core),
+      );
     const corner = (k: number) => {
       const i = indices[k] * 3;
       return [...shell.local(positions[i], -positions[i + 2]), positions[i + 1] - shell.datum];
@@ -180,8 +189,8 @@ test("no outside surface shows in the rooms of an open house", () => {
         for (let k = 0; k <= 6 - j; k++) {
           const [s, t, y] = a.map((v, n) => (v * j + b[n] * k + c[n] * (6 - j - k)) / 6);
           // Clear of the top ceiling too, or the two flicker.
-          if (y < 0.02 || y > shell.floors * shell.storey - slabThickness + 0.01) continue;
-          if (inside(s, t, core)) assert.fail(`${lot.id} at ${[s, t, y].map((v) => v.toFixed(2))}`);
+          if (y < 0.02) continue;
+          if (indoors(s, t, y)) assert.fail(`${lot.id} at ${[s, t, y].map((v) => v.toFixed(2))}`);
         }
     }
   }
@@ -260,7 +269,7 @@ test("walls keep the camera clear while the walker slides along them at an indoo
 });
 test("the stairwell stays open through every floor and ceiling", () => {
   for (const [, plan] of visited) {
-    const { shell, stair } = plan;
+    const { shell, levels, stair } = plan;
     const batch = new Batch();
     drawInterior(batch, plan);
     const { well, tread } = stair;
@@ -280,9 +289,9 @@ test("the stairwell stays open through every floor and ceiling", () => {
           Math.sign((q[0] - p[0]) * (t - p[1]) - (q[1] - p[1]) * (s - p[0]));
         if (side(a, b) !== side(b, c) || side(b, c) !== side(c, a)) continue;
         // Only the slabs repeat at whole storeys, and the lowest floor stays solid.
-        for (let floor = 1; floor < shell.floors; floor++) {
+        for (let floor = 1; floor < levels.length; floor++) {
           const y = floor * shell.storey;
-          for (const slab of [y, y - slabThickness])
+          for (const slab of [y, y - slabOver(shell, floor - 1)])
             assert.ok(Math.abs(a[2] - slab) > 0.01, `slab at ${a[2]}`);
         }
       }
@@ -290,7 +299,7 @@ test("the stairwell stays open through every floor and ceiling", () => {
   }
 });
 test("the walker climbs and descends every flight without stalling or jolting", () => {
-  for (const [, { shell, stair }] of visited) {
+  for (const [, { shell, levels, stair }] of visited) {
     const { well, gap, steps, tread } = stair;
     const up = (well.left + gap[0]) / 2,
       down = (gap[1] + well.right) / 2;
@@ -302,7 +311,7 @@ test("the walker climbs and descends every flight without stalling or jolting", 
       [down, turn],
       [down, front],
     ];
-    const route = Array.from({ length: shell.floors - 1 }, () => climb).flat();
+    const route = Array.from({ length: levels.length - 1 }, () => climb).flat();
     for (const running of [false, true]) {
       const { advance, arrive, body } = motion(map);
       const [x, z] = shell.point(route[0]);
@@ -320,7 +329,7 @@ test("the walker climbs and descends every flight without stalling or jolting", 
             assert.ok(++frames < 300, `stuck near ${spot} at ${height()}`);
           }
         }
-        const goal = path === route ? (shell.floors - 1) * shell.storey : 0;
+        const goal = path === route ? (levels.length - 1) * shell.storey : 0;
         assert.ok(Math.abs(height() - goal) < 0.01, `${height()}`);
       }
     }
@@ -599,7 +608,7 @@ test("a single household has one kitchen and an open stair", () => {
   let single = 0;
   for (const [, plan] of plans) {
     const { shell, levels } = plan;
-    if (shell.households !== 1) continue;
+    if (shell.assessed?.households !== 1) continue;
     single++;
     const kitchens = levels.flatMap(({ rooms }) => rooms.filter((r) => r.kind === "kitchen"));
     assert.equal(kitchens.length, 1);
@@ -683,4 +692,156 @@ test("a rear porch leaves the sky to the windows behind it", () => {
     });
   }
   assert.ok(behind > 20, `${behind} windows open onto porches`);
+});
+
+test("homes follow the assessed units and share out a whole house", () => {
+  const unit = (floor: number, storeys: number, bedrooms = 2, rooms = 5) => ({
+    floor,
+    storeys,
+    bedrooms,
+    rooms,
+    baths: 1,
+  });
+  const house = (floors: number, assessed: object) =>
+    homesOf({ floors, depth: 16, assessed: { households: 3, ...assessed } });
+  // The top unit of 124 Calumet Street climbs into the attic.
+  const calumet = house(3, { units: [unit(1, 1), unit(2, 1, 3), unit(3, 2, 4, 7)] });
+  assert.deepEqual(
+    calumet.map(({ floors, attic }) => [floors, attic]),
+    [
+      [[0], false],
+      [[1], false],
+      [[2], true],
+    ],
+  );
+  assert.ok(calumet[2].target!.bedrooms < 4);
+  // A garden unit keeps some of its rooms in the basement.
+  const garden = house(3, { units: [unit(0, 2, 3, 6), unit(2, 1), unit(3, 1)] });
+  assert.deepEqual(garden[0].floors, [0]);
+  assert.ok(garden[0].target!.rooms < 6);
+  // Units side by side do not fill floors in turn.
+  const beside = house(3, { households: 2, units: [unit(1, 3), unit(1, 3)] });
+  assert.ok(beside.every(({ target }) => !target));
+  const split = house(3, { storeys: 3, bedrooms: 8, baths: 3, rooms: 16 });
+  assert.deepEqual(
+    split.map(({ target }) => target!.bedrooms),
+    [2, 3, 3],
+  );
+});
+test("most homes have the bedrooms on record", () => {
+  let known = 0,
+    exact = 0;
+  for (const [, { shell, levels }] of plans)
+    for (const { floors, target } of homesOf(shell)) {
+      if (!target) continue;
+      known++;
+      const rooms = floors.flatMap((floor) => levels[floor].rooms);
+      exact += +(rooms.filter(({ kind }) => kind === "bedroom").length === target.bedrooms);
+    }
+  assert.ok(known > 500, `${known} homes on record`);
+  assert.ok(exact > known * 0.75, `${exact} of ${known} match`);
+});
+test("a step at the back of a house does not close it", () => {
+  // These match open neighbors except for a notch behind the last room.
+  const open = new Set(plans.map(([{ id }]) => id));
+  for (const id of ["B030827", "B030875", "B031041"]) assert.ok(open.has(id), id);
+  assert.ok(plans.length > 290, `${plans.length} open houses`);
+});
+test("rear doors open into the house, clear of a stepped side wall", () => {
+  for (const [{ id }, { shell }] of plans) {
+    if (!shell.rear) continue;
+    const t = shell.depth - 0.6;
+    const [left, right] = shell.sides.map((side) => {
+      const i = side.findIndex((p) => p[1] >= t),
+        [[s, from], [S, to]] = [side[i - 1], side[i]];
+      return s + ((S - s) * (t - from)) / (to - from);
+    });
+    const { door } = shell.rear;
+    assert.ok(door > left + 0.47 && door < right - 0.47, id);
+  }
+});
+test("a low rear deck has steps that walk down to the yard and back", () => {
+  let low = 0,
+    stepped = 0;
+  for (const [{ id }, { shell }] of plans) {
+    const { rear } = shell;
+    if (!rear || rear.first) continue;
+    // Decks high over a falling yard keep to their doors.
+    const drop = shell.datum - grade(...shell.point([rear.door, rear.back + 1]));
+    if (drop < 1.6) low++;
+    if (!rear.steps) continue;
+    stepped++;
+    const { left, right, count, rise, tread } = rear.steps;
+    assert.ok(rise > 0.09 && rise < 0.19, `${id} rises ${rise}`);
+    assert.ok(right - left > 0.8 && left >= rear.left - 0.2 && right <= rear.right + 0.2, id);
+    const foot = rear.back + (count - 1) * tread + 0.7;
+    const path = Array.from(
+      { length: Math.ceil((foot - rear.back + 0.4) / 0.05) },
+      (_, i): Spot => [(left + right) / 2, foot - i * 0.05],
+    );
+    let level = 0;
+    for (const spots of [path, [...path].reverse()]) {
+      for (const [s, t] of spots) {
+        const [x, z] = shell.point([s, t]);
+        const next = map.walkFloor(x, z, level);
+        assert.ok(next !== undefined && Math.abs(next - level) < 0.55, `${id} stops at ${t}`);
+        assert.ok(!map.contact(x, z, next, bodyRadius), `${id} is blocked at ${t}`);
+        level = next;
+      }
+      const [x, z] = shell.point(spots.at(-1)!);
+      const height = level + grade(x, z) - shell.datum;
+      if (spots === path) assert.ok(Math.abs(height) < 0.05, `${id} reaches ${height}`);
+      else assert.ok(Math.abs(level - map.floor(x, z)!) < 0.02, `${id} ends above the yard`);
+    }
+  }
+  assert.ok(stepped > low * 0.6, `${stepped} of ${low} low decks have steps`);
+});
+test("a raised level leads from its own stair to the lower roof", () => {
+  const raised = plans.filter(([, { shell }]) => shell.raised !== undefined);
+  assert.ok(raised.some(([{ id }]) => id === "B031542"));
+  for (const [{ id }, plan] of raised) {
+    const { shell, levels, stair } = plan,
+      { well, gap, turn } = stair,
+      front = shell.raised!;
+    assert.equal(levels.length, shell.floors + 1);
+    assert.ok(homesOf(shell).at(-1)!.floors.includes(shell.floors), `${id} keeps it with a home`);
+    const [up, down] = [(well.left + gap[0]) / 2, (gap[1] + well.right) / 2];
+    // Up both flights, out through the door, over the landing and onto the roof.
+    const corners: Spot[] = [
+      [up, well.front - 0.6],
+      [up, turn + 0.5],
+      [down, turn + 0.5],
+      [down, well.front - 0.55],
+      [roofDoor, well.front - 0.55],
+      [roofDoor, front - 0.8],
+      [3.2, front - 0.8],
+      [3.6, front - 2.5],
+    ];
+    let height = (shell.floors - 1) * shell.storey;
+    const step = (s: number, t: number) => {
+      const [x, z] = shell.point([s, t]),
+        lift = shell.datum - grade(x, z);
+      const next = map.walkFloor(x, z, height + lift);
+      return next === undefined || map.contact(x, z, next, bodyRadius) ? undefined : next - lift;
+    };
+    for (let i = 1; i < corners.length; i++) {
+      const [[s, t], [S, T]] = [corners[i - 1], corners[i]],
+        count = Math.ceil(Math.hypot(S - s, T - t) / 0.05);
+      for (let k = 0; k <= count; k++) {
+        const spot: Spot = [s + ((S - s) * k) / count, t + ((T - t) * k) / count];
+        const next = step(...spot);
+        assert.ok(next !== undefined, `${id} stops at ${spot}`);
+        assert.ok(Math.abs(next - height) < 0.55, `${id} jumps at ${spot}`);
+        height = next;
+      }
+    }
+    assert.ok(Math.abs(height - lowerRoof(shell)) < 0.01, `${id} ends at ${height}`);
+    // Nobody walks off any edge.
+    for (const [s, t] of [
+      [0, 2],
+      [shell.width, 2],
+      [3.6, 0],
+    ])
+      assert.equal(step(s, t), undefined, `${id} has an open edge at ${[s, t]}`);
+  }
 });

@@ -1,20 +1,35 @@
 import type { Point } from "../generation/geography.ts";
+import type { Assessed } from "./homes.ts";
 
 // Interior coordinates run across the front from the entry side and back from
 // the front wall. Heights are measured from the main floor.
 export type Spot = [across: number, back: number];
 // A window or door in the outer wall. Its ends run left to right from outside.
-export type Opening = { a: Point; b: Point; low: number; high: number; door: boolean };
+export type Opening = {
+  a: Point;
+  b: Point;
+  low: number;
+  high: number;
+  door: boolean;
+  // A door to a roof, white with a window in its upper half.
+  roof?: boolean;
+};
 export type Rect = { left: number; right: number; front: number; back: number };
 // A deck can lose one outer corner, at the high or low end across the house.
 export type Deck = Rect & { first: number; chamfer?: { high: boolean; size: number } };
+// Steps from the back of a deck to the ground.
+export type DeckSteps = { count: number; rise: number; tread: number };
+// The rail stands this far inside the edge.
+export const deckEdge = 0.18;
 export type Shell = {
   id: string;
   datum: number;
   storey: number;
   floors: number;
-  // Assessed dwellings, when the survey knows them.
-  households?: number;
+  // Outer face of the front wall of a level that covers only the back of the house.
+  raised?: number;
+  // Homes and rooms on record, when a parcel matches the house.
+  assessed?: Assessed;
   width: number;
   depth: number;
   // Outer face of both side walls from front to back, the entry side first.
@@ -23,7 +38,7 @@ export type Shell = {
   bay: Spot[];
   entry: number;
   porch?: Deck;
-  rear?: Deck & { door: number };
+  rear?: Deck & { door: number; steps?: DeckSteps & { left: number; right: number } };
   openings: Opening[];
   accent: number;
   point: (spot: Spot) => Point;
@@ -49,6 +64,8 @@ export type Partition = { a: Spot; b: Spot; doors: Doorway[] };
 // A home can fill several levels. Its stair is open to the hall, except where
 // other households share it.
 export type Level = {
+  // Inner face of the outer walls on this floor.
+  envelope: Spot[];
   rooms: Room[];
   partitions: Partition[];
   // The living room and kitchen of this home are on a level below.
@@ -80,9 +97,28 @@ export type Plan = {
 export const shellThickness = 0.15,
   partitionThickness = 0.12,
   slabThickness = 0.24,
+  // The roof beside a raised level lies this much lower than its floor, so rain
+  // stays out. The ceilings on both sides of it drop with it.
+  roofDrop = 0.45,
   // Top of the doorways between rooms.
   doorHead = 2.1,
   outerDoorHalf = 0.47;
+
+// Every floor with rooms, counting a raised level.
+export const levelsIn = ({ floors, raised }: Pick<Shell, "floors" | "raised">) =>
+  floors + (raised === undefined ? 0 : 1);
+// Depth of the ceiling and structure below the next floor or the roof.
+export const slabOver = ({ floors, raised }: Pick<Shell, "floors" | "raised">, floor: number) =>
+  slabThickness + (raised !== undefined && floor >= floors - 1 ? roofDrop : 0);
+// The door from a raised level to the roof in front of it stands beside the stair.
+export const roofDoor = 1.4,
+  // Its landing stands on the roof, with steps on the side away from the corner.
+  roofLanding = { left: 0.5, right: 2.35, deep: 1.5, tread: 0.28 },
+  // A chimney climbs the outside of the same wall.
+  roofChimney = { left: 4.17, right: 4.83, deep: 0.5 };
+// The walking surface of the roof in front of a raised level.
+export const lowerRoof = ({ floors, storey }: Pick<Shell, "floors" | "storey">) =>
+  floors * storey - roofDrop + 0.16;
 
 // Results that depend only on the plan, kept while the plan is in use.
 export function perPlan<T>(make: (plan: Plan) => T) {

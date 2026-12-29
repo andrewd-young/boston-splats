@@ -3,10 +3,15 @@ import { fittings } from "./fittings.ts";
 import { heaters, radiator } from "./heating.ts";
 import {
   inset,
+  deckEdge,
+  lowerRoof,
   onDeck,
   openingsAlong,
   outerDoorHalf,
   partitionThickness,
+  roofChimney,
+  roofDoor,
+  roofLanding,
   shellThickness,
   within,
   type Plan,
@@ -18,8 +23,9 @@ const reach = 0.55;
 
 // Pick the surface nearest the walker's feet. Walls and open wells return null.
 // Elsewhere the ordinary ground and building tests still apply.
-export function interiorSupport({ shell, envelope, levels, stair }: Plan) {
-  const { storey, floors, datum, depth, porch, rear, entry } = shell;
+export function interiorSupport({ shell, levels, stair }: Plan) {
+  const { storey, datum, depth, width, raised, porch, rear, entry } = shell;
+  const floors = levels.length;
   const { well, gap, turn, steps, tread, rise } = stair;
   const half = steps / 2;
   function flight(s: number, t: number, base: number) {
@@ -45,14 +51,47 @@ export function interiorSupport({ shell, envelope, levels, stair }: Plan) {
   }
   const standsOn = (deck: Deck | undefined, floor: number, s: number, t: number) =>
     !!deck && floor >= deck.first && onDeck(deck, s, t);
-  const outline = envelope as Point[];
+  // Down from the rear deck to the yard, between the handrails.
+  function yard(s: number, t: number) {
+    if (!rear?.steps) return;
+    const { left, right, count, rise, tread } = rear.steps,
+      d = t - rear.back - deckEdge;
+    if (s < left || s > right || d < -deckEdge || d > (count - 1) * tread) return;
+    if (count > 2 && d > 0 && Math.min(s - left, right - s) < 0.07) return null;
+    return d < 0 ? 0 : -rise * Math.min(count - 1, Math.floor(d / tread) + 1);
+  }
+  // The roof in front of a raised level, the landing outside its door and the
+  // way through. Null keeps walkers off the edges, the rails and the chimney.
+  function roof(s: number, t: number, feet: number) {
+    if (raised === undefined || t > raised + shellThickness) return;
+    const floor = shell.floors * storey,
+      low = lowerRoof(shell);
+    if (feet < low - reach || feet > floor + reach) return;
+    if (t > raised - 0.05) return Math.abs(s - roofDoor) < outerDoorHalf ? floor : null;
+    const { left, right, deep, tread } = roofLanding,
+      out = raised - t;
+    if (out < deep && s > left && s < right)
+      return s < left + 0.25 || out > deep - 0.25 ? null : floor;
+    // The backs of the rails.
+    if (out < deep + 0.2 && s > left - 0.2 && s < right) return null;
+    if (out > 0.3 && out < deep - 0.2 && s >= right && s < right + tread) return (low + floor) / 2;
+    const pad = 0.25;
+    const stack = s > roofChimney.left - pad && s < roofChimney.right + pad;
+    const edge = Math.min(s - 0.2, width - 0.2 - s, t - 0.3, out - pad);
+    return edge < 0 || (stack && out < roofChimney.deep + pad) ? null : low;
+  }
+  const outlines = levels.map(({ envelope }) => envelope as Point[]);
   return (x: number, z: number, previous?: number): number | null | undefined => {
     if (previous === undefined) return;
     const [s, t] = shell.local(x, z);
     const ground = grade(x, z),
       feet = previous + ground - datum;
     const surface = (y: number) => y + datum - ground;
-    const indoors = inside(s, t, outline);
+    const outside = roof(s, t, feet);
+    if (outside === null) return null;
+    if (outside !== undefined) return surface(outside);
+    const floor = Math.round(feet / storey);
+    const indoors = inside(s, t, outlines[Math.max(0, Math.min(floors - 1, floor))]);
     if (indoors && within(well, s, t)) {
       for (let floor = 0; floor < floors - 1; floor++) {
         const y = flight(s, t, floor * storey);
@@ -60,7 +99,9 @@ export function interiorSupport({ shell, envelope, levels, stair }: Plan) {
       }
       return null;
     }
-    const floor = Math.round(feet / storey);
+    const step = yard(s, t);
+    if (step === null) return null;
+    if (step !== undefined && Math.abs(step - feet) < reach) return surface(step);
     if (floor < 0 || floor >= floors || Math.abs(floor * storey - feet) >= reach) return;
     if (indoors) return wall(floor, s, t) ? null : surface(floor * storey);
     // Thresholds join the rooms to the porches through the outer wall.
@@ -98,8 +139,9 @@ const bodyHeight = 1.7;
 const margin = 0.06;
 
 export function interiorContact(plan: Plan) {
-  const { shell, envelope, levels, stair } = plan;
-  const { storey, floors, datum } = shell;
+  const { shell, levels, stair } = plan;
+  const { storey, datum } = shell,
+    floors = levels.length;
   const { well, gap, turn, rise } = stair;
   const walls: Wall[] = [],
     leaves: Wall[] = [];
@@ -142,7 +184,7 @@ export function interiorContact(plan: Plan) {
     }
   }
   const half = partitionThickness / 2;
-  levels.forEach(({ partitions }, floor) => {
+  levels.forEach(({ partitions, envelope }, floor) => {
     for (const { a, b, doors } of partitions)
       pieces(
         a,
@@ -183,7 +225,7 @@ export function interiorContact(plan: Plan) {
     const [a, b] = out[1] * along[0] - out[0] * along[1] > 0 ? [corner, end] : [end, corner];
     add(a, b, 0, depth, floor * storey, floor * storey + height);
   }
-  const outline = inset(envelope, -shellThickness) as Point[];
+  const outlines = levels.map(({ envelope }) => inset(envelope, -shellThickness) as Point[]);
   return (
     x: number,
     z: number,
@@ -192,9 +234,10 @@ export function interiorContact(plan: Plan) {
     correct?: { x: number; z: number },
   ): boolean => {
     const [s, t] = shell.local(x, z);
-    if (!inside(s, t, outline)) return false;
     const feet = level + grade(x, z) - datum,
       reach = pad + margin;
+    const floor = Math.max(0, Math.min(floors - 1, Math.round(feet / storey)));
+    if (!inside(s, t, outlines[floor])) return false;
     for (const w of plan.shut ? [...walls, ...leaves] : walls) {
       if (feet >= w.high || feet + bodyHeight <= w.low) continue;
       const u = (s - w.s) * w.x + (t - w.t) * w.y,
@@ -216,11 +259,13 @@ export function interiorContact(plan: Plan) {
   };
 }
 
-export function interiorVolume({ shell, envelope }: Plan) {
-  const top = shell.floors * shell.storey;
+export function interiorVolume({ shell, levels }: Plan) {
+  const top = levels.length * shell.storey;
   return (x: number, z: number, level: number) => {
     const feet = level + grade(x, z) - shell.datum;
     if (feet < -0.3 || feet > top) return false;
-    return inside(...shell.local(x, z), envelope as Point[]);
+    // Half a meter covers the drop from the raised level to the roof beside it.
+    const floor = Math.max(0, Math.min(levels.length - 1, Math.floor((feet + 0.5) / shell.storey)));
+    return inside(...shell.local(x, z), levels[floor].envelope as Point[]);
   };
 }

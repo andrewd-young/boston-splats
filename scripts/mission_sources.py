@@ -34,5 +34,6 @@ if __name__=='__main__':
     cache = Path('target')
     cache.mkdir(exist_ok=True)
     (cache/'hill-roofs.json').write_text(json.dumps(roofs(),separators=(',',':')))
-    if not (cache/'hill-assessments.json').exists() or 'res_floor' not in json.loads((cache/'hill-assessments.json').read_text())[0]['properties']:
-        fetch('-71.112,42.325,-71.093,42.337',cache/'hill-assessments.json', ('res_floor','roof_cover','ext_cond','yr_remodel','fireplaces'))
+    if not (cache/'hill-assessments.json').exists() or 'tt_rms' not in json.loads((cache/'hill-assessments.json').read_text())[0]['properties']:
+        fetch('-71.112,42.325,-71.093,42.337',cache/'hill-assessments.json', ('res_floor','roof_cover','ext_cond','yr_remodel','fireplaces',
+              'cd_floor','unit_num','bed_rms','full_bth','hlf_bth','tt_rms'))

@@ -119,8 +119,20 @@ function reserve(plan: Plan, floor: number): Rect[] {
   for (const { a, b, low, door } of shell.openings) {
     if (Math.abs(low - base) > 1) continue;
     const ends = [shell.local(...a), shell.local(...b)];
-    // Casings stand beside the glass. Porch doors swing in.
-    zones.push(around(ends, door ? 1.05 : 0.4));
+    // Porch doors swing in. Only a casing stands beside the glass.
+    if (door) zones.push(around(ends, 1.05));
+    else {
+      const [[s, t], [S, T]] = ends,
+        [beside, before] = [0.2, 0.4],
+        lengthwise = Math.abs(T - t) > Math.abs(S - s);
+      const zone = around(ends, before),
+        spare = before - beside;
+      zones.push(
+        lengthwise
+          ? { ...zone, front: zone.front + spare, back: zone.back - spare }
+          : { ...zone, left: zone.left + spare, right: zone.right - spare },
+      );
+    }
   }
   for (const door of roomDoors(plan))
     if (door.floor === floor) zones.push(around([door.hinge, ...door.stand], 0.07));
@@ -133,7 +145,7 @@ function kitchen(plan: Plan, room: Room, floor: number, dishwasher: boolean): Fi
   const { sides } = faces(room, plan.levels[floor]);
   const taken = [...reserved(plan, floor)];
   // Part of an outer wall can stand back from the clear floor.
-  const outline = plan.envelope as Point[];
+  const outline = plan.levels[floor].envelope as Point[];
   const backed = ({ corner, along, out, outer }: Side, u: number) =>
     !outer ||
     !inside(
@@ -326,7 +338,7 @@ function bath(plan: Plan, room: Room, floor: number, footed: boolean): Fitting[]
 }
 
 export const fittings = perPlan((plan): Fitting[] => {
-  const { flats, footed } = decoration(plan.shell.id, plan.shell.floors);
+  const { flats, footed } = decoration(plan.shell.id, plan.levels.length);
   return plan.levels.flatMap(({ rooms }, floor) =>
     rooms.flatMap((room) => {
       if (room.kind === "kitchen") return kitchen(plan, room, floor, flats[floor].fit.dishwasher);

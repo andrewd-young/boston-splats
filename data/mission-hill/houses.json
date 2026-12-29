@@ -4834,8 +4834,11 @@
     "finish": "M",
     "cover": "R",
     "setback": 6,
-    "left": false,
-    "deep": true
+    "left": true,
+    "deep": true,
+    "deck": false,
+    "raised": 7.6,
+    "paint": 10327176
   },
   "B031543": {
     "floors": 3,

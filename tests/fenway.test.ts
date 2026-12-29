@@ -1992,20 +1992,23 @@ test("front walls stay clear of neighbors and deep lots open to the street", () 
     assert.ok(!map.onRoad(u, v));
     assert.equal(map.walkFloor(u, v), undefined);
   }
-  // 17 Parker Hill Avenue sits behind the corner of its neighbor.
+  // 17 Parker Hill Avenue sits behind the corner of its neighbor. Its door is on
+  // the left, so the way out turns past that corner before it meets the street.
   const [{ ring }] = [...map.houses].find(([lot]) => lot.id === "B031542")!;
   const [a, b] = ring;
-  const { left } = homes.B031542;
   const width = Math.hypot(b[0] - a[0], b[1] - a[1]),
-    door = left ? 2 : width - 2;
+    clear = width - 2;
   const dx = (b[0] - a[0]) / width,
     dz = (b[1] - a[1]) / width;
-  for (let d = 2.4; d < 18; d += 0.25)
-    assert.notEqual(
-      map.walkFloor(a[0] + dx * door + dz * d, a[1] + dz * door - dx * d),
-      undefined,
-      String(d),
-    );
+  assert.ok(homes.B031542.left);
+  const route: [number, number][] = [];
+  for (let u = 2; u < clear; u += 0.25) route.push([u, 2.8]);
+  for (let d = 2.8; d < 18; d += 0.25) route.push([clear, d]);
+  for (const [u, d] of route) {
+    const [x, z] = [a[0] + dx * u + dz * d, a[1] + dz * u - dx * d];
+    const level = map.walkFloor(x, z);
+    assert.ok(level !== undefined && !map.contact(x, z, level, bodyRadius), `${u}, ${d}`);
+  }
 });
 
 test("worn yards spread past a drive while surveyed yards stay free of gravel", () => {

@@ -7,6 +7,7 @@ import boundary from "../../../data/mission-hill/boundary.json" with { type: "js
 import houses from "../../../data/mission-hill/houses.json" with { type: "json" };
 import households from "../../../data/mission-hill/households.json" with { type: "json" };
 import type { Home } from "../../buildings/decker.ts";
+import type { Assessed } from "../../interiors/homes.ts";
 import type { Point } from "../../generation/geography.ts";
 import type { LocalProfile } from "../../generation/neighborhood.ts";
 import { reservation, streetTracks } from "../huntington.ts";
@@ -14,9 +15,9 @@ import { green } from "../transit.ts";
 import { profile as fenway } from "../fenway/profile.ts";
 
 export const walk = boundary as Point[];
-const assessed: Record<string, number> = households;
+const assessed: Record<string, Assessed> = households;
 export const homes: Record<string, Home> = Object.fromEntries(
-  Object.entries(houses).map(([id, home]) => [id, { ...home, households: assessed[id] }]),
+  Object.entries(houses).map(([id, home]) => [id, { ...home, assessed: assessed[id] }]),
 );
 const stations = ["Museum of Fine Arts", "Longwood Medical Area", "Brigham Circle"];
 export const profile: LocalProfile = {

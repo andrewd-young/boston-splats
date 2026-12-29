@@ -1,9 +1,9 @@
-"""Record how many households the City assesses in each Mission Hill house.
+"""Record the homes and rooms the City assesses in each Mission Hill house.
 
 Run after mission.py. It needs only the cached assessments and the standard library.
 """
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 folder = Path('data/mission-hill')
@@ -37,31 +37,69 @@ def samples(corners, count=8):
     return [(a + (c - a) * u + (e - a) * v, b + (d - b) * u + (f - b) * v) for u in steps for v in steps]
 
 
+def whole(value):
+    return int(value) if value == int(value) else value
+
+
+def rooms(row):
+    # Kitchens count as rooms here. Baths and halls do not.
+    return dict(bedrooms=int(row['bed_rms'] or 0), baths=int(row['full_bth'] or 0) + int(row['hlf_bth'] or 0),
+                rooms=int(row['tt_rms'] or 0))
+
+
+def homes(rows):
+    """What one parcel records: a whole house, or each of its condo units."""
+    condos = [r for r in rows if r['lu'] == 'CD']
+    if condos:
+        # Unit floors start at 1. A unit on floor 0 begins in the basement.
+        if any(r['cd_floor'] is None or not r['res_floor'] or not r['tt_rms'] for r in condos):
+            return
+        condos.sort(key=lambda r: (r['cd_floor'], r['unit_num'] or ''))
+        return dict(households=len(condos), units=[
+            dict(floor=int(r['cd_floor']), storeys=whole(r['res_floor']), **rooms(r)) for r in condos])
+    if len(rows) == 1 and rows[0]['lu'] in units:
+        row = rows[0]
+        found = dict(households=units[row['lu']])
+        if row['tt_rms'] and row['res_floor']:
+            found.update(storeys=whole(row['res_floor']), **rooms(row))
+        return found
+
+
 if __name__ == '__main__':
     houses = json.loads((folder / 'houses.json').read_text())
-    parcels = []
+    # The units of a condo building repeat its parcel outline.
+    parcels = defaultdict(list)
     for row in json.loads(Path('target/hill-assessments.json').read_text()):
         if row['geometry']:
             for ring in outlines(row['geometry']):
-                xs, zs = zip(*ring)
-                parcels.append((min(xs), max(xs), min(zs), max(zs), ring, row['properties']['lu']))
-    found, tally = {}, Counter()
+                parcels[tuple(ring)].append(row['properties'])
+    boxes = []
+    for ring, rows in parcels.items():
+        xs, zs = zip(*ring)
+        boxes.append((min(xs), max(xs), min(zs), max(zs), ring, rows))
+    matched, tally = {}, Counter()
     for line in (folder / 'lots.txt').read_text().splitlines():
         key, _, *values = line.split()
         if key not in houses:
             continue
         numbers = list(map(float, values))
         spots = samples(list(zip(numbers[::2], numbers[1::2])))
-        # As in identity.py, most of the footprint must stand on one kind of parcel.
-        shares = Counter()
-        for left, right, low, high, ring, use in parcels:
-            inside = sum(left <= x <= right and low <= z <= high and contains(ring, x, z) for x, z in spots)
-            if inside >= .75 * len(spots):
-                shares[use] += 1
-        use = next(iter(shares)) if len(shares) == 1 else None
-        tally[use] += 1
-        if use in units:
-            found[key] = units[use]
-    lines = ',\n'.join(f'  "{k}": {v}' for k, v in sorted(found.items()))
+        # As in identity.py, most of the footprint must stand on one parcel.
+        hits = [rows for left, right, low, high, ring, rows in boxes
+                if sum(left <= x <= right and low <= z <= high and contains(ring, x, z)
+                       for x, z in spots) >= .75 * len(spots)]
+        if len(hits) == 1:
+            matched[key] = hits[0]
+    # A parcel's rooms cannot be divided between two houses that stand on it.
+    shared = Counter(id(rows) for rows in matched.values())
+    found = {}
+    for key, rows in matched.items():
+        record = homes(rows)
+        if record and shared[id(rows)] > 1:
+            record = dict(households=record['households']) if 'units' not in record else None
+        tally['units' if record and 'units' in record else 'house' if record else 'none'] += 1
+        if record:
+            found[key] = record
+    lines = ',\n'.join(f'  "{k}": {json.dumps(v)}' for k, v in sorted(found.items()))
     (folder / 'households.json').write_text('{\n' + lines + '\n}\n')
     print(tally)

@@ -179,7 +179,7 @@ export function interiors(
   // Doors between rooms share one leaf for each paint and hang from the rooms.
   function hang(plan: Plan, rooms: T.Mesh, lining: T.Material): RoomLeaf[] {
     const { shell } = plan,
-      { flats, common } = decoration(shell.id, shell.floors);
+      { flats, common } = decoration(shell.id, plan.levels.length);
     const shapes = new Map<string, T.BufferGeometry>();
     return roomDoors(plan).map((door) => {
       const { floor, width, hinge, across, into } = door,
@@ -255,24 +255,42 @@ export function interiors(
     group.add(solid.mesh(material), rooms, glass, painted);
     const leaves = shell.openings
       .filter((o) => o.door)
-      .map(({ a, b, low, high }): Leaf => {
+      .map(({ a, b, low, high, roof }): Leaf => {
         const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
         // The street lights the outer half and the rooms light the inner one.
         const [outside, inside] = [new Batch(), new Batch()];
         const [street, room] = [outside, inside].map((b) => frame(b, [0, 0], [1, 0], false, 0));
-        const color = shell.accent;
+        const color = roof ? 0xe9e8e3 : shell.accent;
         street.box(0, width, 0, high - low, -0.022, 0, color, finish.paintedWood);
         room.box(0, width, 0, high - low, -0.045, -0.022, color, roomFinish.trim);
-        for (const [y, Y] of [
-          [0.2, 0.85],
-          [1.02, 1.95],
-        ])
+        for (const [y, Y] of roof
+          ? [[0.2, 0.85]]
+          : [
+              [0.2, 0.85],
+              [1.02, 1.95],
+            ])
           for (const u of [0.1, width / 2 + 0.04])
             street.box(u, u + width / 2 - 0.14, y, Y, 0, 0.012, color, finish.wood);
         street.box(width - 0.1, width - 0.05, 0.94, 1, 0, 0.06, 0xc19d65, finish.metal);
         // Five flat panels inside, the usual door of these houses.
         const face: Face = (u, v, d) => room.at(u, v, -0.045 - d);
-        doorFace(inside, face, width, high - low, { color, surface: roomFinish.trim });
+        if (roof) {
+          // Nine panes in the upper half, seen from both sides.
+          const [l, r, y, Y] = [0.15, width - 0.15, 1.02, 1.96];
+          street.face(l, r, y, Y, 0.004, 0x465059, finish.glass);
+          room.box(l, r, y, Y, -0.049, -0.045, 0xc9d6dc, roomFinish.opal);
+          for (let i = 0; i <= 3; i++) {
+            const u = l + ((r - l) * i) / 3,
+              v = y + ((Y - y) * i) / 3;
+            for (const [f, d, surface] of [
+              [street, 0.004, finish.paintedWood],
+              [room, -0.057, roomFinish.trim],
+            ] as const) {
+              f.box(u - 0.011, u + 0.011, y, Y, d, d + 0.01, color, surface);
+              f.box(l, r, v - 0.011, v + 0.011, d, d + 0.01, color, surface);
+            }
+          }
+        } else doorFace(inside, face, width, high - low, { color, surface: roomFinish.trim });
         const mesh = outside.mesh(material);
         const back = inside.mesh(lining!);
         back.castShadow = false;

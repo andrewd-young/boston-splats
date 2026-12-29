@@ -47,7 +47,7 @@ import {
   doorHead,
   openingsAlong,
   partitionThickness,
-  slabThickness,
+  slabOver,
   type Plan,
   type Rect,
   type RoomKind,
@@ -155,7 +155,7 @@ const bullseye: Profile = [
 ];
 
 export function drawInterior(batch: Batch, plan: Plan) {
-  const style = decoration(plan.shell.id, plan.shell.floors);
+  const style = decoration(plan.shell.id, plan.levels.length);
   drawFlats(batch, plan, style);
   drawHeat(batch, plan, style);
   drawFittings(batch, plan, style);
@@ -184,8 +184,9 @@ function walls(batch: Batch, { point, local, datum }: Shell) {
 }
 
 function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
-  const { shell, envelope, levels, stair } = plan;
-  const { point, storey, floors, datum } = shell;
+  const { shell, levels, stair } = plan;
+  const { point, storey, datum } = shell;
+  const floors = levels.length;
   const { well } = stair;
   const { wall, spotAt } = walls(batch, shell);
   const doors = roomDoors(plan);
@@ -206,8 +207,9 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
   }
   // The well touches the entry wall, so it notches the outline. A hole that
   // shares an edge with its outline does not triangulate.
-  const outer = envelope.map(point),
-    notched = envelope.flatMap(([s, t], i) => {
+  function floorPlate(envelope: Spot[]) {
+    const outer = envelope.map(point);
+    const notched = envelope.flatMap(([s, t], i) => {
       const [S, T] = envelope[(i + 1) % envelope.length];
       const beside = Math.max(Math.abs(s - well.left), Math.abs(S - well.left)) < 0.005;
       const notch = beside && t > well.back && T < well.front;
@@ -215,9 +217,11 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
         point,
       );
     });
-  // A lined well stands clear of the outline and cuts an ordinary hole.
-  const holed =
-    notched.length > outer.length ? [notched] : [outer, outlineOf(well).reverse().map(point)];
+    // A lined well stands clear of the outline and cuts an ordinary hole.
+    const holed =
+      notched.length > outer.length ? [notched] : [outer, outlineOf(well).reverse().map(point)];
+    return { outer, holed };
+  }
   // The stretches of one face that look onto the shared stair and entry. Rooms
   // meet in the middle of a partition, so neighbors join into one stretch.
   function sharedAlong(rooms: Rect[], face: Face, ends: [Spot, Spot], length: number) {
@@ -380,8 +384,11 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
   }
   for (let floor = 0; floor < floors; floor++) {
     const y = floor * storey,
-      top = y + storey - slabThickness;
-    const { rooms, partitions } = levels[floor],
+      top = y + storey - slabOver(shell, floor),
+      // The walls of the well run past the slab below.
+      sunk = y - (floor ? slabOver(shell, floor - 1) : 0);
+    const { rooms, partitions, envelope } = levels[floor],
+      { outer, holed } = floorPlate(envelope),
       { wood, kitchen, paint, trim, tile } = flats[floor],
       baths = rooms.filter(({ kind }) => kind === "bath"),
       halls = commonRooms(plan, floor);
@@ -418,12 +425,12 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
       const [nx, ny] = [away[0] - a[0], away[1] - a[1]];
       const outward = nx * (b[1] - a[1]) - ny * (b[0] - a[0]) > 0 ? 1 : -1;
       // The well needs an unbroken wall past each floor slab.
-      fillAround(f.length, y - (floor ? slabThickness : 0), top, holes, (h) =>
+      fillAround(f.length, sunk, top, holes, (h) =>
         f.face(h.left, h.right, h.low, h.high, 0, paint, roomFinish.plaster),
       );
       const face: Face = (u, h, d) => f.at(u, h, -outward * d);
       const shared = sharedAlong(halls, face, [a, b], f.length);
-      coat(face, f.length, shared, holes, [y - (floor ? slabThickness : 0), top]);
+      coat(face, f.length, shared, holes, [sunk, top]);
       // Miter the moldings by half the turn at each corner of the outline.
       const miter = (p: Spot, q: Spot, r: Spot) => {
         const bend = Math.atan2(r[1] - q[1], r[0] - q[0]) - Math.atan2(q[1] - p[1], q[0] - p[0]);
@@ -724,7 +731,8 @@ function drawStair(
       carpet: runner === undefined ? undefined : { color: runner, surface: roomFinish.carpet },
     };
   });
-  const { storey, floors } = shell;
+  const { storey } = shell,
+    floors = levels.length;
   const { well, gap, turn, steps, tread, rise } = stair;
   const { wall, spotAt } = walls(batch, shell);
   const half = steps / 2,
@@ -951,9 +959,10 @@ function drawStair(
   for (let floor = 1; floor < floors; floor++) {
     const y = floor * storey,
       { stairPaint } = looks[floor],
-      board = deepBoard(slabThickness + 0.02);
+      slabDepth = slabOver(shell, floor - 1),
+      board = deepBoard(slabDepth + 0.02);
     slab(-0.06, 0.02, y - 2 * rise - under, y - rise, gap[1], well.right, stairPaint);
-    slab(-0.06, 0.02, y - slabThickness - 0.02, y - 0.002, well.left, gap[1], stairPaint);
+    slab(-0.06, 0.02, y - slabDepth - 0.02, y - 0.002, well.left, gap[1], stairPaint);
     const corners: ((d: number) => Spot)[] = [
       (d) => [0, well.left + d],
       (d) => [length - d, well.left + d],

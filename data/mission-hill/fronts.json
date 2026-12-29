@@ -95,6 +95,10 @@
     "envelope": [1393.6, -2798.5, 1399, -2791.8, 10.9]
   },
   "B031542": {
-    "yard": "worn"
+    "yard": "worn",
+    "left": true,
+    "deck": false,
+    "raised": 7.6,
+    "paint": 10327176
   }
 }

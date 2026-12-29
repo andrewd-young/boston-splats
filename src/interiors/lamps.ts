@@ -1,5 +1,5 @@
 import { random } from "../generation/geography.ts";
-import { hasWindow, slabThickness, type Plan, type RoomKind, type Spot } from "./plan.ts";
+import { hasWindow, slabOver, type Plan, type RoomKind, type Spot } from "./plan.ts";
 
 export type Lamp = {
   kind: RoomKind;
@@ -29,7 +29,7 @@ export function ceilingLamps({ shell, levels }: Plan): Lamp[] {
       return Array.from({ length: count }, (_, i) => ({
         kind,
         spot: [(left + right) / 2, front + ((back - front) * (i + 0.5)) / count] as Spot,
-        y: (floor + 1) * storey - slabThickness - 0.07,
+        y: (floor + 1) * storey - slabOver(shell, floor) - 0.07,
         daytime,
         lit,
       }));

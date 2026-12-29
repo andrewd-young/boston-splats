@@ -2,17 +2,21 @@ import { grade, inside, random, type Point } from "../generation/geography.ts";
 
 import { bodyRadius } from "../generation/contacts.ts";
 import { fittings } from "./fittings.ts";
+import { homesOf } from "./homes.ts";
 import { interiorContact } from "./support.ts";
 import {
+  clip,
   hasWindow,
   inset,
   outerDoorHalf,
   partitionThickness,
+  roofDoor,
   shellThickness,
   within,
   type Level,
   type Partition,
   type Plan,
+  type Rect,
   type Room,
   type RoomKind,
   type Shell,
@@ -130,10 +134,16 @@ function sidesOf(envelope: Spot[]) {
 }
 
 // Stretches where a side wall stands out from the wall on both sides of it. A
-// bay belongs to one room, so no partition may end between its corners.
-function baysOf(envelope: Spot[], side: number, width: number): [front: number, back: number][] {
+// bay belongs to one room, so no partition may end between its corners. Corners
+// on the front and back walls belong to neither side.
+function baysOf(
+  envelope: Spot[],
+  side: number,
+  width: number,
+  back: number,
+): [front: number, back: number][] {
   const edge = envelope
-    .filter(([s, t]) => +(s > width / 2) === side && t > 0.1)
+    .filter(([s, t]) => +(s > width / 2) === side && t > near + 0.1 && t < back - 0.1)
     .map(([s, t]) => ({ t, out: side ? s : -s }))
     .sort((p, q) => p.t - q.t);
   // Surveyed walls wander this far from straight.
@@ -151,19 +161,20 @@ function baysOf(envelope: Spot[], side: number, width: number): [front: number, 
     if (out - edge[from].out < step || out - edge[to].out < step) return [];
     const [front, back] = [edge[from].t, edge[to].t];
     if (back - front < longestBay) return [[front, back]];
-    // A longer one is a wing. Its rooms may divide away from its middle, where
-    // the windows are, and between the slanted ends.
-    const half = (back - front) / 2,
-      middle = front + half;
-    return [
+    // A longer one is a wing, or the house in front of a step near the back. Its
+    // rooms may divide anywhere between the slanted ends, clear of the windows.
+    // A slant longer than a bay's is only a wall out of true.
+    const slants: [number, number][] = [
       [front, edge[i].t],
-      [middle - half * 0.35, middle + half * 0.35],
       [edge[last].t, back],
     ];
+    return slants.filter(([a, b]) => b - a < 1.6);
   });
 }
 // Bays reach about this far along a side wall. Anything longer is a wing.
 const longestBay = 5.2;
+
+const area = ({ left, right, front, back }: Rect) => (right - left) * (back - front);
 
 // Cut a stretch into rooms near their ideal lengths, only where walls may stand.
 type Share = {
@@ -204,15 +215,6 @@ type Choice = {
   shift: number;
 };
 
-// Which home each floor belongs to. Two households in three storeys share them
-// as a flat below and a home on two levels above.
-function homesOf({ floors, households, depth }: Shell) {
-  // A small footprint holds one home on all its floors.
-  if (households === 1 || depth < 10) return Array<number>(floors).fill(0);
-  if (households === 2 && floors === 3) return [0, 1, 1];
-  return Array.from({ length: floors }, (_, i) => i);
-}
-
 // Every plan has a common stair on the entry side, a hall beside it and rooms
 // along the bay side. The lot, the windows and a stable seed settle the rest.
 export function deckerPlan(shell: Shell): Plan | undefined {
@@ -230,7 +232,11 @@ export function deckerPlan(shell: Shell): Plan | undefined {
   // One room across the whole back suits the shallow houses.
   if (shell.depth > 13.5) rears.sort((a, b) => +(a === "full") - +(b === "full"));
   const landings =
-    shell.depth < 13.5 ? [2.3, 3, 3.6, 2.05] : [3.4 + 0.5 * Math.floor(next() * 2), 3.4, 2.7, 2.2];
+    shell.raised !== undefined
+      ? [3.6, 3, 4.2, 2.3]
+      : shell.depth < 13.5
+        ? [2.3, 3, 3.6, 2.05]
+        : [3.4 + 0.5 * Math.floor(next() * 2), 3.4, 2.7, 2.2];
   const kitchenAt = (rear: Rear) =>
     rear === "entry" || rear === "bay"
       ? rear
@@ -240,9 +246,12 @@ export function deckerPlan(shell: Shell): Plan | undefined {
           ? "entry"
           : "bay";
   let tries = 0;
+  // Rooms that miss a fixture rarely gain it from a small change.
+  const works = (plan: Plan) => ++tries <= 90 && complete(plan) && passable(plan);
   // A house that fits no layout may straighten the wall beside its stair and bath.
   for (const seals of [false, true]) {
     const site = survey(shell, envelope, seals);
+    const others: { plan: Plan; misses: number }[] = [];
     for (const landing of landings)
       for (const corridor of [1.3, 1.12])
         for (const shift of [0, 0.35, 0.7])
@@ -252,13 +261,38 @@ export function deckerPlan(shell: Shell): Plan | undefined {
             for (const rear of rears) {
               const plan = finish(rear, kitchenAt(rear));
               if (!plan) continue;
-              if (complete(plan) && passable(plan)) return plan;
-              // Rooms that miss a fixture rarely gain it from a small change.
-              if (++tries > 30) return;
+              const off = misses(plan);
+              if (off) others.push({ plan, misses: off });
+              else if (works(plan)) return plan;
             }
           }
+    // No layout matches the records exactly. Take the nearest, in seeded order.
+    const nearest = others.sort((a, b) => a.misses - b.misses).find(({ plan }) => works(plan));
+    if (nearest) return nearest.plan;
   }
 }
+
+// Rooms the records count. Baths, halls and closets are not among them.
+const counted: RoomKind[] = ["living", "dining", "kitchen", "bedroom", "den"];
+// How far the rooms of some floors are from the records. Bedrooms weigh most.
+function shortfall(levels: Level[], target?: { bedrooms: number; rooms: number }) {
+  if (!target) return 0;
+  const kinds = levels.flatMap(({ rooms }) => rooms.map(({ kind }) => kind));
+  const count = (list: RoomKind[]) => kinds.filter((kind) => list.includes(kind)).length;
+  return (
+    2 * Math.abs(count(["bedroom"]) - target.bedrooms) + Math.abs(count(counted) - target.rooms)
+  );
+}
+const misses = ({ shell, levels }: Plan) =>
+  homesOf(shell).reduce(
+    (sum, { floors, target }) =>
+      sum +
+      shortfall(
+        floors.map((floor) => levels[floor]),
+        target,
+      ),
+    0,
+  );
 
 // Where partitions may meet the outer walls of one house.
 function survey(shell: Shell, envelope: Spot[], seals: boolean) {
@@ -276,9 +310,9 @@ function survey(shell: Shell, envelope: Spot[], seals: boolean) {
       middle: (t + T) / 2,
     };
   });
-  const beside = openings.filter((o) => o.middle > 0.05 && o.middle < depth - 0.05);
+  const beside = openings.filter((o) => !o.door && o.middle > 0.05 && o.middle < depth - 0.05);
   // Between windows, clear of the steps in the siding and outside every bay.
-  const bays = [0, 1].map((side) => baysOf(envelope, side, width));
+  const bays = [0, 1].map((side) => baysOf(envelope, side, width, back));
   const free = [0, 1].map((side) => {
     const blocked = [
       ...beside
@@ -325,7 +359,7 @@ function arrange(
   }: ReturnType<typeof survey>,
   { wide, landing: goal, corridor, shift }: Choice,
 ) {
-  const { width, depth, bay, floors, storey, entry } = shell,
+  const { width, depth, bay, storey, entry } = shell,
     back = depth - near;
   // The hall runs beside the front bay, so no wall crosses its glass.
   const doorEdge = entry + 0.85;
@@ -339,6 +373,15 @@ function arrange(
   const hall = line - corridor;
   if (line < doorEdge || width - line > 7.4) return;
   if (!wide && entry + outerDoorHalf + 0.17 > hall) return;
+  // A wall of the hall can run to the front of the house, beside a flat window.
+  const ends = wide ? [line] : [hall, line];
+  if (
+    front.some(
+      (o) =>
+        !o.door && o.middle > -0.2 && ends.some((s) => s > o.left - 0.17 && s < o.right + 0.17),
+    )
+  )
+    return;
 
   function fit(target: number, low: number, high: number, fits = free[0]) {
     for (let shift = 0; shift < 1.6; shift += 0.05)
@@ -354,12 +397,16 @@ function arrange(
   const lobby = fit(Math.min(2.4, landing - 0.85), 1.25, landing - 0.7);
   const steps = 2 * Math.ceil(storey / 0.19 / 2),
     flight = (steps / 2 - 1) * tread;
+  // A raised level needs a landing between its front wall and the stair.
+  const raised = shell.raised === undefined ? undefined : shell.raised + near,
+    earliest = raised === undefined ? landing + 1.25 : Math.max(landing + 1.25, raised + 1.15),
+    latest = raised === undefined ? landing + 3.2 : earliest + 0.8;
   let stair: Stair | undefined;
   let lining: Partition | undefined;
   // The well needs a straight wall. Slide it past a step in the siding, or
   // line the step with a partition.
   for (const lined of [false, true])
-    for (let start = landing + 1.25; start < landing + 3.2 && !stair; start += 0.1) {
+    for (let start = earliest; start < latest && !stair; start += 0.1) {
       const turn = start + flight,
         end = fit(turn + 1.2, turn + 1.1, turn + 2.4, (t) => free[0](t) || closable(t));
       if (!end) continue;
@@ -492,17 +539,16 @@ function arrange(
       if (row < lastBay + 1.2 || back - row < 1) row = Math.min(back - 1, lastBay + 1.25);
       if (row < lastBay + 1.2 || row < lastEntry + 1.15) return;
     }
-    const homes = homesOf(shell);
-    const kitchens = homes.map((home, i) => homes.indexOf(home) === i);
+    const homes = homesOf(shell),
+      alone = homes.length === 1;
 
     const bathEnd = entryRooms.cuts[0] ?? (rear === "bay" ? back : row);
     const sealed = [
       [start, wellBack],
       [wellBack, bathEnd],
     ].flatMap(([a, b]) => hidden(a, b, lined(a, b)).map(({ index }) => index));
-    const levels = Array.from({ length: floors }, (_, floor): Level | undefined => {
-      const upper = !kitchens[floor],
-        alone = homes.every((h) => h === homes[0]);
+    // The room beside the kitchen is for dining, or a bedroom when `dine` is false.
+    const level = (floor: number, upper: boolean, dine?: boolean): Level | undefined => {
       const rooms: Room[] = [];
       const add = (kind: RoomKind, left: number, right: number, front: number, back: number) => {
         const { outer, clear } = extent(front, back);
@@ -580,7 +626,7 @@ function arrange(
         const own = rear !== "full";
         const dining = own ? bayRooms.length - 2 : bayRooms.length - 1;
         const spare = entryKinds.includes("bedroom") || floor > 0 || bayRooms.length > 3 || alone;
-        if (dining > 0 && spare) bayRooms[dining].kind = "dining";
+        if (dining > 0 && (dine ?? spare)) bayRooms[dining].kind = "dining";
       }
       bayRooms.forEach((room, i) => {
         const { front: from, back: to } = room;
@@ -666,15 +712,79 @@ function arrange(
           room.kind = "den";
       }
       if (rooms.some(({ clear }) => clear.right - clear.left < 0.9)) return;
-      return { rooms, partitions, upper, open: upper || alone };
-    });
-    if (levels.includes(undefined)) return;
-    const plan: Plan = { shell, envelope, levels: levels as Level[], stair, sealed };
+      return { envelope, rooms, partitions, upper, open: upper || alone };
+    };
+    // A level over the back of the house. Its front wall has a door to the roof
+    // beside the stair, and its rooms share the landing.
+    const above = (from: number): Level | undefined => {
+      if (!free[0](wellBack) || !clearOfGlass(line) || roofDoor + 0.6 > hall) return;
+      const cut = fit(wellBack - 1.35, from + 2.4, wellBack - 1.1, free[1]);
+      if (!cut) return;
+      const room = (kind: RoomKind, left: number, right: number, front: number, back: number) => {
+        const { outer, clear } = extent(front, back);
+        const edges = [left || clear[0], right < width ? right : clear[1]];
+        // Nobody sleeps in a room without a window.
+        const rect = {
+          left: left || outer[0],
+          right: right < width ? right : outer[1],
+          front,
+          back,
+        };
+        const dark = kind === "bedroom" && !hasWindow(shell, rect, shell.floors);
+        const found: Room = {
+          ...rect,
+          kind: dark ? "den" : kind,
+          clear: { left: edges[0], right: edges[1], front, back },
+        };
+        return found;
+      };
+      return {
+        envelope: clip(envelope, { left: -1, right: width + 1, front: from, back: depth }),
+        rooms: [
+          room("stair", 0, hall, from, start),
+          room("hall", hall, line, from, wellBack),
+          room("bedroom", 0, line, wellBack, back),
+          room("den", line, width, from, cut),
+          room("bedroom", line, width, cut, back),
+        ],
+        partitions: [
+          along(hall, start, wellBack, []),
+          across(wellBack, span(wellBack)[0] - 0.03, line, [(hall + line) / 2]),
+          along(line, from, back, [cut - 0.62, cut + 0.62]),
+          across(cut, line, span(cut)[1] + 0.03),
+          ...(lining ? [lining] : []),
+        ],
+        upper: true,
+        open: true,
+      };
+    };
+    const levels: Level[] = [];
+    for (const { floors: own, target } of homes) {
+      let best: { levels: Level[]; misses: number } | undefined;
+      for (const dine of target ? [true, false] : [undefined]) {
+        const all = own.map((floor, i) =>
+          raised !== undefined && floor === shell.floors
+            ? above(raised)
+            : level(floor, i > 0, dine),
+        );
+        if (!all.every((l) => l !== undefined)) continue;
+        // Bedrooms the records leave out are the smallest ones, kept as dens.
+        const beds = all
+          .flatMap(({ rooms }) => rooms.filter(({ kind }) => kind === "bedroom"))
+          .sort((a, b) => area(b.clear) - area(a.clear));
+        if (target) for (const room of beds.slice(Math.max(1, target.bedrooms))) room.kind = "den";
+        const misses = shortfall(all, target);
+        if (!best || misses < best.misses) best = { levels: all, misses };
+      }
+      if (!best) return;
+      levels.push(...best.levels);
+    }
+    const plan: Plan = { shell, envelope, levels, stair, sealed };
     // Every home needs somewhere to sleep and a front room of a useful width.
     const sleeps = homes.every((home) =>
-      levels.some((l, i) => homes[i] === home && l!.rooms.some((r) => r.kind === "bedroom")),
+      home.floors.some((floor) => levels[floor].rooms.some((r) => r.kind === "bedroom")),
     );
-    const parlorRoom = levels[0]!.rooms.find((r) => r.kind === "living")!;
+    const parlorRoom = levels[0].rooms.find((r) => r.kind === "living")!;
     if (!sleeps || parlorRoom.clear.right - parlorRoom.clear.left < 2.3) return;
     return plan;
   };
@@ -691,8 +801,10 @@ function complete(plan: Plan) {
       }),
     );
     return (
-      ["tub", "toilet", "basin"].every((kind) => here.has(kind as never)) &&
-      (upper || ["sink", "range", "fridge"].every((kind) => here.has(kind as never)))
+      // A raised level shares the bath below it.
+      floor === plan.shell.floors ||
+      (["tub", "toilet", "basin"].every((kind) => here.has(kind as never)) &&
+        (upper || ["sink", "range", "fridge"].every((kind) => here.has(kind as never))))
     );
   });
 }
@@ -742,6 +854,8 @@ function passable(plan: Plan) {
         floor < shell.rear.first ||
         crossed(shell.rear.door, shell.depth - shellThickness, floor * storey, false, -1.1, 0.65),
     ) &&
+    (shell.raised === undefined ||
+      crossed(roofDoor, shell.raised + near, shell.floors * storey, false, -0.65, 0.55)) &&
     flights.every((s, way) =>
       Array.from({ length: Math.floor((turn + 0.4 - well.front) / 0.13) }, (_, i) => i).every(
         (i) => {
@@ -757,13 +871,13 @@ function passable(plan: Plan) {
 
 // Whether someone who leaves the stair can walk into every room of a floor.
 function roams(
-  { shell, envelope, levels, stair: { well } }: Plan,
+  { shell, levels, stair: { well } }: Plan,
   floor: number,
   clear: (s: number, t: number, y: number) => boolean,
 ) {
   const step = 0.13,
     y = floor * shell.storey,
-    outline = envelope as Point[];
+    outline = levels[floor].envelope as Point[];
   const from: Spot = [(well.left + well.right) / 2, well.front - 0.6];
   const seen = new Set<number>(),
     queue: Spot[] = [[0, 0]],

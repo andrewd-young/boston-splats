@@ -512,11 +512,11 @@ export function furnishRoof(
   y: number,
   datum: number,
   look: Look,
-  options: { chimney?: boolean; stair?: Point; curb?: number } = {},
+  options: { chimney?: boolean; stair?: Point; curb?: number; bare?: boolean } = {},
 ) {
   const { a, b, fixtures } = rooftopPlan(id, ring, options);
   const f = frame(batch, a, b, false, datum);
-  const { curb = 0.09 } = options;
+  const { curb = 0.09, bare } = options;
   flatRoof(batch, ring, y, datum, a, b);
   ring.forEach((p, i) => {
     const q = ring[(i + 1) % ring.length];
@@ -533,7 +533,7 @@ export function furnishRoof(
       finish.metal,
     );
   });
-  for (const { kind, u, d, w, deep } of fixtures) {
+  for (const { kind, u, d, w, deep } of bare ? [] : fixtures) {
     const size = seed(kind + id + Math.round(u * 10));
     if (kind === "bulkhead") bulkhead(batch, f, u, y, d, deep, look);
     else if (kind === "chimney") chimney(f, u, d, y - 0.05, y + 0.95 + (size % 5) * 0.14, w, deep);
