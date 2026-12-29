@@ -9,10 +9,10 @@ import {
   type Span,
   type Vector,
 } from "../render/geometry.ts";
-import { brass, decoration, roomFinish, type Heads } from "./finishes.ts";
+import { blackEnamel, brass, decoration, register, roomFinish, type Heads } from "./finishes.ts";
 import { roomDoors } from "./doors.ts";
 import { drawFittings } from "./drawFittings.ts";
-import { heaters, radiator } from "./heating.ts";
+import { grille, heaters, radiator } from "./heating.ts";
 import { ceilingLamps } from "./lamps.ts";
 import {
   apron,
@@ -48,11 +48,13 @@ import {
   openingsAlong,
   partitionThickness,
   slabOver,
+  stairsAt,
   type Plan,
   type Rect,
   type RoomKind,
   type Shell,
   type Spot,
+  type Stair,
   within,
 } from "./plan.ts";
 
@@ -155,11 +157,11 @@ const bullseye: Profile = [
 ];
 
 export function drawInterior(batch: Batch, plan: Plan) {
-  const style = decoration(plan.shell.id, plan.levels.length);
+  const style = decoration(plan.shell);
   drawFlats(batch, plan, style);
   drawHeat(batch, plan, style);
   drawFittings(batch, plan, style);
-  drawStair(batch, plan, style);
+  for (const stair of plan.stairs) drawStair(batch, plan, stair, style);
   drawLamps(batch, plan, style);
 }
 
@@ -184,10 +186,9 @@ function walls(batch: Batch, { point, local, datum }: Shell) {
 }
 
 function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
-  const { shell, levels, stair } = plan;
+  const { shell, levels } = plan;
   const { point, storey, datum } = shell;
   const floors = levels.length;
-  const { well } = stair;
   const { wall, spotAt } = walls(batch, shell);
   const doors = roomDoors(plan);
   // The part of a wall that one face shares with a rectangle.
@@ -205,22 +206,29 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
       .sort((p, q) => p - q);
     if (to > 0 && from < length) return [{ left: Math.max(0, from), right: Math.min(length, to) }];
   }
-  // The well touches the entry wall, so it notches the outline. A hole that
-  // shares an edge with its outline does not triangulate.
-  function floorPlate(envelope: Spot[]) {
-    const outer = envelope.map(point);
-    const notched = envelope.flatMap(([s, t], i) => {
+  // A well that touches the entry wall notches the outline. A hole that shares an
+  // edge with its outline does not triangulate.
+  function floorPlate(envelope: Spot[], floor: number) {
+    // The entry wall runs toward the front, so it meets the rear well first.
+    const wells = stairsAt(plan, floor)
+      .map(({ well }) => well)
+      .sort((a, b) => b.back - a.back);
+    const notches = new Set<Rect>();
+    const outline = envelope.flatMap(([s, t], i) => {
       const [S, T] = envelope[(i + 1) % envelope.length];
-      const beside = Math.max(Math.abs(s - well.left), Math.abs(S - well.left)) < 0.005;
-      const notch = beside && t > well.back && T < well.front;
-      return [[s, t] as Spot, ...(notch ? outlineOf({ ...well, left: s }).reverse() : [])].map(
-        point,
+      const here = wells.filter(
+        ({ left, front, back }) =>
+          Math.max(Math.abs(s - left), Math.abs(S - left)) < 0.005 && t > back && T < front,
       );
+      here.forEach((well) => notches.add(well));
+      return [
+        [s, t] as Spot,
+        ...here.flatMap((well) => outlineOf({ ...well, left: s }).reverse()),
+      ].map(point);
     });
     // A lined well stands clear of the outline and cuts an ordinary hole.
-    const holed =
-      notched.length > outer.length ? [notched] : [outer, outlineOf(well).reverse().map(point)];
-    return { outer, holed };
+    const holes = wells.filter((well) => !notches.has(well));
+    return [outline, ...holes.map((well) => outlineOf(well).reverse().map(point))];
   }
   // The stretches of one face that look onto the shared stair and entry. Rooms
   // meet in the middle of a partition, so neighbors join into one stretch.
@@ -290,16 +298,17 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
   ) {
     // Tile replaces the baseboard along a bathroom.
     const wet = baths.flatMap((room) => alongFace(room, face, [a, b], length) ?? []);
-    // The open well has no ceiling below the top floor and carries its own board.
-    const shaft = top < (floors - 1) * storey;
     const holes = doors.map((h) => ({
       left: h.left - casingBeside(h.left) + 0.004,
       right: h.right + casingBeside(length - h.right) - 0.004,
       low: y - 1,
       high: y + 1,
     }));
-    for (const { left, right } of alongFace(well, face, [a, b], length, 0.1) ?? [])
-      holes.push({ left, right, low: y - 1, high: shaft ? top + 1 : y + 1 });
+    // An open well has no ceiling below its top floor and carries its own board.
+    const floor = Math.round(y / storey);
+    for (const { well, top: last } of stairsAt(plan, floor))
+      for (const { left, right } of alongFace(well, face, [a, b], length, 0.1) ?? [])
+        holes.push({ left, right, low: y - 1, high: floor < last ? top + 1 : y + 1 });
     for (const range of wet) holes.push({ ...range, low: y - 1, high: y + 1 });
     const draw = (profile: Profile, height: number, piece: Hole, paint: Paint) => {
       const cut =
@@ -388,7 +397,7 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
       // The walls of the well run past the slab below.
       sunk = y - (floor ? slabOver(shell, floor - 1) : 0);
     const { rooms, partitions, envelope } = levels[floor],
-      { outer, holed } = floorPlate(envelope),
+      wells = stairsAt(plan, floor).map(({ well }) => well),
       { wood, kitchen, paint, trim, tile } = flats[floor],
       baths = rooms.filter(({ kind }) => kind === "bath"),
       halls = commonRooms(plan, floor);
@@ -397,8 +406,9 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
       kitchen,
       vestibule: roomFinish.checker,
     };
-    batch.cap(floor ? holed : [outer], y, white, wood, datum);
-    batch.cap(floor < floors - 1 ? holed : [outer], top, ceiling, roomFinish.plaster, datum);
+    const plate = floor ? floorPlate(envelope, floor) : [envelope.map(point)];
+    batch.cap(plate, y, white, wood, datum);
+    batch.cap(floorPlate(envelope, floor + 1), top, ceiling, roomFinish.plaster, datum);
     for (const room of rooms) {
       const ground = tiled[room.kind];
       const hall = halls.includes(room) && room.kind === "stair";
@@ -411,7 +421,7 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
           datum,
         );
     }
-    if (halls.length) {
+    for (const well of halls.length ? wells : []) {
       const nook = clip(envelope, { ...well, left: 0, right: well.left - partitionThickness });
       const deep = nook.length ? well.left - Math.min(...nook.map(([s]) => s)) : 0;
       if (deep > partitionThickness + 0.05)
@@ -523,7 +533,7 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
         sides.some(({ shared }) => shared.length) &&
         sides.some(({ face }) => {
           const spot = spotAt(face(f.length / 2, 0, 0.05));
-          return ![...rooms, stair.well].some((r) => within(r, ...spot));
+          return ![...rooms, ...wells].some((r) => within(r, ...spot));
         });
       const body = lines
         ? { color: common.wall, surface: roomFinish.wornPlaster }
@@ -611,11 +621,11 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
   }
 }
 
-// Steam radiators under the windows, or low covers after a renovation.
+// Radiators, low covers or floor grilles under the windows.
 function drawHeat(batch: Batch, plan: Plan, { flats, iron }: Style) {
   const { shell } = plan;
   const { wall, spotAt } = walls(batch, shell);
-  for (const { floor, a, b, cast } of heaters(plan)) {
+  for (const { floor, a, b, kind } of heaters(plan)) {
     const f = wall(a, b),
       y = floor * shell.storey;
     // The room is on the side nearer the middle of the house.
@@ -625,7 +635,31 @@ function drawHeat(batch: Batch, plan: Plan, { flats, iron }: Style) {
     });
     const way = ahead < behind ? 1 : -1;
     const face: Face = (u, v, d) => f.at(u, y + v, way * d);
-    if (!cast) {
+    if (kind === "grille") {
+      const { near, far } = grille;
+      const bar = (
+        from: number,
+        to: number,
+        high: number,
+        inner: number,
+        outer: number,
+        { color, surface } = register,
+      ) => {
+        const [p, q] = [way * inner, way * outer].sort((m, n) => m - n);
+        f.box(from, to, y, y + high, p, q, color, surface);
+      };
+      bar(0, f.length, 0.002, near, far, blackEnamel);
+      for (const [p, q] of [
+        [near, near + 0.014],
+        [far - 0.014, far],
+      ])
+        bar(0, f.length, 0.007, p, q);
+      const slats = 12,
+        pitch = (f.length - 0.01) / slats;
+      for (let i = 0; i <= slats; i++) bar(i * pitch, i * pitch + 0.01, 0.006, near, far);
+      continue;
+    }
+    if (kind === "cover") {
       const paint = flats[floor].trim;
       sweep(
         batch,
@@ -719,7 +753,8 @@ const cover: Profile = [
 
 function drawStair(
   batch: Batch,
-  { shell, stair, levels }: Plan,
+  { shell, levels }: Plan,
+  stair: Stair,
   { runner: ownRunner, rail, stair: ownPaint, flats, common }: Style,
 ) {
   // The flight up to a floor belongs to the house or to the home it opens into.
@@ -732,7 +767,7 @@ function drawStair(
     };
   });
   const { storey } = shell,
-    floors = levels.length;
+    floors = stair.top + 1;
   const { well, gap, turn, steps, tread, rise } = stair;
   const { wall, spotAt } = walls(batch, shell);
   const half = steps / 2,
@@ -925,12 +960,32 @@ function drawStair(
     climb(handrail, mid - 0.03, 1, base + rise + 0.87, y + 0.87, rail);
     climb(handrail, mid + 0.03, 1, base + storey - rise + 0.87, y + 0.87, rail);
   }
+  // Where the shared stair ends, a wall fills the gap between the two private
+  // flights above it, from the steps of one to the underside of the other.
+  for (const floor of stair.own) {
+    const y = floor * storey,
+      own = { color: flats[floor].paint, surface: roomFinish.plaster },
+      hall = { color: common.wall, surface: roomFinish.wornPlaster };
+    for (const [s, { color, surface }] of [
+      [gap[0], own],
+      [gap[1], hall],
+    ] as const)
+      batch.quad(
+        place(-0.005, y - rise, s),
+        place(end, y + (half - 1) * rise, s),
+        place(end, y + (half + 1) * rise, s),
+        place(-0.005, y + storey - rise, s),
+        color,
+        surface,
+      );
+  }
   // Newel posts receive the rails at every turn.
   const post = (u: number, low: number, high: number, paint: Paint) =>
     lathe(batch, eased, newel(high - low), (a, b, h) => place(u + a, low + h, mid + b), paint);
   for (let floor = 0; floor < floors; floor++) {
     const y = floor * storey;
-    post(0, y - (floor ? 2 * rise : 0), y + 1.22, looks[floor].stairPaint);
+    if (!stair.own.includes(floor))
+      post(0, y - (floor ? 2 * rise : 0), y + 1.22, looks[floor].stairPaint);
     if (floor < floors - 1)
       post(end, y + (half - 2) * rise, y + half * rise + 1.05, looks[floor + 1].stairPaint);
   }

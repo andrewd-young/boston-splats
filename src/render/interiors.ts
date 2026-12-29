@@ -248,7 +248,7 @@ export function interiors(
   // Doors between rooms share one leaf for each paint and hang from the rooms.
   function hang(plan: Plan, rooms: T.Mesh, lining: T.Material): RoomLeaf[] {
     const { shell } = plan,
-      { flats, common } = decoration(shell.id, plan.levels.length);
+      { flats, common } = decoration(shell);
     const shapes = new Map<string, T.BufferGeometry>();
     return roomDoors(plan).map((door) => {
       const { floor, width, hinge, across, into } = door,

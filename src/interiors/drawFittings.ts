@@ -843,7 +843,13 @@ function drawBasin(
   ];
   if (vanity) {
     const box = [0.02, width - 0.02] as [number, number];
-    block(batch, face, box, [0.09, height - 0.05], [0, depth - 0.03], fit.cabinet);
+    // The bowl hangs inside the top of the case.
+    const under = height - 0.13,
+      top: [number, number] = [under, height - 0.05];
+    block(batch, face, box, [0.09, under], [0, depth - 0.03], fit.cabinet);
+    block(batch, face, box, top, [depth - 0.045, depth - 0.03], fit.cabinet);
+    for (const side of [box[0], box[1] - 0.015])
+      block(batch, face, [side, side + 0.015], top, [0, depth - 0.045], fit.cabinet);
     block(batch, face, box, [0, 0.09], [0, depth - 0.1], blackEnamel);
     doors(batch, face, box, [0.1, height - 0.06], depth - 0.03, fit, false);
   } else {

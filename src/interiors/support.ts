@@ -13,22 +13,27 @@ import {
   roofDoor,
   roofLanding,
   shellThickness,
-  within,
+  stairOver,
   type Plan,
   type Deck,
   type Spot,
+  type Stair,
 } from "./plan.ts";
 
 const reach = 0.55;
 
 // Pick the surface nearest the walker's feet. Walls and open wells return null.
 // Elsewhere the ordinary ground and building tests still apply.
-export function interiorSupport({ shell, levels, stair }: Plan) {
+export function interiorSupport({ shell, levels, stairs }: Plan) {
   const { storey, datum, depth, width, raised, porch, rear, entry } = shell;
   const floors = levels.length;
-  const { well, gap, turn, steps, tread, rise } = stair;
-  const half = steps / 2;
-  function flight(s: number, t: number, base: number) {
+  function flight(
+    { well, gap, turn, steps, tread, rise }: Stair,
+    s: number,
+    t: number,
+    base: number,
+  ) {
+    const half = steps / 2;
     if (t >= turn) return base + half * rise;
     const step = Math.floor((t - well.front) / tread);
     if (s <= gap[0]) return base + (step + 1) * rise;
@@ -50,7 +55,7 @@ export function interiorSupport({ shell, levels, stair }: Plan) {
     });
   }
   const standsOn = (deck: Deck | undefined, floor: number, s: number, t: number) =>
-    !!deck && floor >= deck.first && onDeck(deck, s, t);
+    !!deck && floor >= deck.first && floor < shell.floors && onDeck(deck, s, t);
   // Down from the rear deck to the yard, between the handrails.
   function yard(s: number, t: number) {
     if (!rear?.steps) return;
@@ -92,9 +97,10 @@ export function interiorSupport({ shell, levels, stair }: Plan) {
     if (outside !== undefined) return surface(outside);
     const floor = Math.round(feet / storey);
     const indoors = inside(s, t, outlines[Math.max(0, Math.min(floors - 1, floor))]);
-    if (indoors && within(well, s, t)) {
-      for (let floor = 0; floor < floors - 1; floor++) {
-        const y = flight(s, t, floor * storey);
+    const stair = indoors && stairOver({ stairs }, floor, s, t);
+    if (stair) {
+      for (let floor = 0; floor < stair.top; floor++) {
+        const y = flight(stair, s, t, floor * storey);
         if (y !== undefined && Math.abs(y - feet) < reach) return surface(y);
       }
       return null;
@@ -139,10 +145,9 @@ const bodyHeight = 1.7;
 const margin = 0.06;
 
 export function interiorContact(plan: Plan) {
-  const { shell, levels, stair } = plan;
+  const { shell, levels, stairs } = plan;
   const { storey, datum } = shell,
     floors = levels.length;
-  const { well, gap, turn, rise } = stair;
   const walls: Wall[] = [],
     leaves: Wall[] = [];
   function add(
@@ -210,15 +215,18 @@ export function interiorContact(plan: Plan) {
       }
     });
   });
-  const top = (floors - 1) * storey,
-    spine = (gap[0] + gap[1]) / 2,
-    thick = (gap[1] - gap[0]) / 2;
-  // The rail between the flights, the top guard and the panel below the return flight.
-  add([spine, well.front], [spine, turn], thick, thick, 0, top + 0.9);
-  add([well.left, well.front], [gap[1], well.front], 0.03, 0.03, top, top + 0.9);
-  add([gap[0], well.front], [well.right, well.front], 0.03, 0.03, 0, storey - 2.5 * rise);
-  for (const { floor, a, b, cast } of heaters(plan))
-    if (cast) add(a, b, 0, radiator.far, floor * storey, floor * storey + radiator.height);
+  for (const { well, gap, turn, rise, top: last } of stairs) {
+    const top = last * storey,
+      spine = (gap[0] + gap[1]) / 2,
+      thick = (gap[1] - gap[0]) / 2;
+    // The rail between the flights, the top guard and the panel below the return flight.
+    add([spine, well.front], [spine, turn], thick, thick, 0, top + 0.9);
+    add([well.left, well.front], [gap[1], well.front], 0.03, 0.03, top, top + 0.9);
+    add([gap[0], well.front], [well.right, well.front], 0.03, 0.03, 0, storey - 2.5 * rise);
+  }
+  for (const { floor, a, b, kind } of heaters(plan))
+    if (kind === "radiator")
+      add(a, b, 0, radiator.far, floor * storey, floor * storey + radiator.height);
   for (const { floor, corner, along, out, width, depth, height } of fittings(plan)) {
     const end: Spot = [corner[0] + along[0] * width, corner[1] + along[1] * width];
     // Depth counts toward the left of the direction of travel.

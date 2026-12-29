@@ -13,6 +13,7 @@ import {
   type Profile,
 } from "./molding.ts";
 import {
+  commonWells,
   doorHead,
   isCommon,
   partitionThickness,
@@ -49,9 +50,17 @@ export type Door = {
 const shared = new Set<RoomKind>(["hall", "living", "dining", "kitchen"]);
 
 // Leaves stand flat against a wall when open, so nobody has to walk around one.
-export const roomDoors = perPlan(({ shell, levels }): Door[] =>
-  levels.flatMap((level, floor) => {
-    const { rooms, partitions, open } = level;
+export const roomDoors = perPlan((plan): Door[] => {
+  const { shell, levels } = plan;
+  return levels.flatMap((level, floor) => {
+    const { partitions, open } = level;
+    // A door can open straight onto the shared stairs.
+    const wells = commonWells(plan, floor).map((well): Room => ({
+      ...well,
+      kind: "stair",
+      clear: well,
+    }));
+    const rooms = [...level.rooms, ...wells];
     // The stair belongs to the hall in a house with one household.
     const flows = ({ kind }: Room) => shared.has(kind) || (open && kind === "stair");
     // Where the leaves already hung on this floor stand when open.
@@ -71,7 +80,9 @@ export const roomDoors = perPlan(({ shell, levels }): Door[] =>
         if (!near || !far || (flows(near) && flows(far))) return [];
         const next = random(`door:${shell.id}:${floor}:${index}:${which}`);
         const [nearShared, farShared] = [near, far].map((room) => isCommon(level, room));
-        const way = opensInto(near, far) ? 1 : -1,
+        // Such a door swings out over the steps, against the wall of the well. Inside,
+        // its leaf would cover the foot of the stair beside it.
+        const way = wells.includes(far) || (!wells.includes(near) && opensInto(near, far)) ? 1 : -1,
           room = way > 0 ? far : near;
         const ends = lengthwise ? [room.front, room.back] : [room.left, room.right],
           start = lengthwise ? a[1] : a[0];
@@ -128,8 +139,8 @@ export const roomDoors = perPlan(({ shell, levels }): Door[] =>
         ];
       });
     });
-  }),
-);
+  });
+});
 // True when the leaf swings into the second room. Closets open outward.
 function opensInto({ kind: near }: Room, { kind: far }: Room) {
   if (near === "storage" || far === "storage") return near === "storage";

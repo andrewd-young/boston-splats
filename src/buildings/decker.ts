@@ -40,6 +40,8 @@ export type Home = {
   porch?: string;
   paint?: number;
   shutters?: boolean;
+  // "angled" or "square", where the shape of the front bay is known.
+  bay?: string;
   garage?: boolean;
   // False where the back of the house is known to have no deck.
   deck?: boolean;
@@ -73,7 +75,8 @@ function porchStyle(home: Home, style: number) {
   return style % 4 === 0 ? "plain" : "single";
 }
 
-export function housePlan({ id, ring, top }: Lot, home: Home) {
+// `reach` is how far the front steps may run out from the front of the lot.
+export function housePlan({ id, ring, top }: Lot, home: Home, reach = 2.15) {
   const [a, b, c] = ring;
   const width = Math.hypot(b[0] - a[0], b[1] - a[1]),
     depth = Math.hypot(c[0] - b[0], c[1] - b[1]);
@@ -91,7 +94,9 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   const style = seed("elevation:" + id);
   const porch = porchStyle(home, style);
   const paired = porch === "paired";
-  const square = !paired && (porch === "recessed" || (!home.garage && style % 5 === 1));
+  const square = home.bay
+    ? home.bay === "square"
+    : !paired && (porch === "recessed" || (!home.garage && style % 5 === 1));
   const flat = porch === "plain" && !home.garage;
   const shutters = home.shutters ?? (flat || style % 9 === 0);
   const left = home.left,
@@ -99,7 +104,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   const l = paired ? width / 2 - 1.55 : left ? 0.12 : width - span,
     r = paired ? width - l : left ? span : width - 0.12;
   const door = (l + r) / 2;
-  const foot = Math.min(2.15, home.setback);
+  const foot = Math.min(reach, home.setback);
   const ground = grade(...point(door, foot));
   const corners = ring.map((p) => grade(...p));
   const high = Math.max(...corners);
@@ -114,6 +119,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     tread = 0.286,
     landing = foot - steps * tread;
   const wall = Math.min(landing - 1.38, -1.14) - (porch === "recessed" ? 0.93 : 0);
+  // A side wall that steps in near the back stays in to the rear corner.
+  const settled = (profile: number[] = []) => profile.at(-1) ?? 0;
   // Share side returns between both draw distances and walking collisions.
   function outline(u: number, sign: number, profile: number[] = []) {
     const points = [point(u, wall)];
@@ -121,7 +128,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       const t = profile[i];
       if (t > -wall + 0.25 && t < depth - 0.2) points.push(point(u + sign * profile[i + 1], -t));
     }
-    points.push(point(u, -depth));
+    points.push(point(u + sign * settled(profile), -depth));
     return points;
   }
   const rightSide = outline(width, -1, home.rightWall),
@@ -165,6 +172,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     doorSeed % 10 < 4 ? "half" : doorSeed % 10 < 7 ? "lights" : "none";
   const rearGlass: DoorLook["glass"] = (doorSeed >>> 8) % 4 ? "half" : "lights";
   const stacked = porch === "enclosed" || porch === "open";
+  // The rear wall, from the left of the rear elevation.
+  const back = { from: settled(home.rightWall), to: width - settled(home.leftWall) };
   // Rear access uses an existing window bay. Reserve the entire projection
   // once, after neighboring foundations and yard fences have been indexed.
   const bays = Math.max(1, Math.floor(width / 3.05));
@@ -193,8 +202,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   // then keep the largest deck that fits and still reaches a door.
   function fitRear(clear: (x: number, z: number) => boolean) {
     if (home.deck === false || home.floors < 2 || rearSeed % 10 >= 7) return;
-    const edge = 0.12,
-      usable = width - 2 * edge;
+    const edge = back.from + 0.12,
+      usable = back.to - back.from - 0.24;
     const target = Math.min(9.5, usable * [1, 0.94, 0.86, 0.76, 0.62][(rearSeed >>> 4) % 5]);
     const deepest = 2.15 + ((rearSeed >>> 8) % 5) * 0.22;
     const columns = Math.ceil(usable / 0.35),
@@ -897,20 +906,25 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     function elevation(start: Point, end: Point, rear = false) {
       const f = frame(batch, start, end, false, datum);
       const w = f.length;
-      const count = Math.max(1, Math.floor(w / 3.05));
-      const spacing = w / count;
+      // Bays divide the whole width of the house at the back, so a side wall that
+      // steps in leaves the windows where they are.
+      const [whole, wallStart] = rear ? [width, back.from] : [w, 0];
+      const count = Math.max(1, Math.floor(whole / 3.05));
+      const spacing = whole / count;
+      const within = (u: number, margin = 0) =>
+        Math.min(w - margin, Math.max(margin, u - wallStart));
       // A steep lot uncovers a walk-out storey. Step the siding and its windows
       // down each bay of a side wall, or level along the back of the house.
       const drops = Array.from({ length: count + 1 }, (_, i) => {
-        const [x, , z] = f.at(i * spacing, 0, 0);
+        const [x, , z] = f.at(within(i * spacing), 0, 0);
         return datum - grade(x, -z);
       });
       const exposure = (i: number) =>
         rear ? Math.min(...drops) : Math.min(drops[i], drops[i + 1]);
       if (!near) {
         for (let i = 0; i < count; i++) {
-          const l = i * spacing,
-            r = l + spacing,
+          const l = within(i * spacing),
+            r = within((i + 1) * spacing),
             open = exposure(i);
           const sill = exposedStoreys(open, storey, walkout) ? 0.35 - open : 0;
           f.face(l, r, bottom, sill, 0, 0x8a7f71, finish.stone);
@@ -935,10 +949,13 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       };
       const exit = rear ? (balcony?.bay ?? Math.floor(count / 2)) : -1;
       for (let i = 0; i < count; i++) {
-        const u = (i + 0.5) * spacing;
         const cellars = exposedStoreys(exposure(i), storey, walkout);
         const paired = spacing > 3.45 && (style + i) % 3 === 0;
         const size = paired ? 0.85 : Math.min(0.98, w - 0.38);
+        const middle = (i + 0.5) * spacing,
+          u = within(middle, Math.min(w / 2, size / 2 + (paired ? 0.72 : 0.18)));
+        // A window slides a little to clear a corner. Past that its bay has none.
+        if (rear && count > 1 && i !== exit && Math.abs(u + wallStart - middle) > 0.4) continue;
         // A neighbor can cover one window of a pair.
         const windows = (paired ? [-0.54, 0.54] : [0]).filter(
           (offset) => !hidden(u + offset, size / 2),
@@ -957,7 +974,10 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           }
           if (rear && balcony && i === balcony.bay && j >= balcony.first) {
             if (!near)
-              outerDoor(f, balcony.door, j * storey, { glass: rearGlass, variant: hash + j });
+              outerDoor(f, balcony.door - back.from, j * storey, {
+                glass: rearGlass,
+                variant: hash + j,
+              });
             continue;
           }
           for (const offset of windows)
@@ -1003,7 +1023,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       }
     }
     service = false;
-    elevation(point(width, -depth), point(0, -depth), true);
+    elevation(rightSide.at(-1)!, leftSide.at(-1)!, true);
     // The scan has nine boards across two metres. Run the grain along
     // each member and stagger the cuts so adjacent pickets age differently.
     function member(
@@ -1532,6 +1552,12 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       crowded = overlapped;
     },
     support,
+    // Where the steps must end to stay clear of a building in front of them.
+    stepsClear(taken: (x: number, z: number) => boolean | undefined) {
+      for (let d = 0.3; d < foot + 0.1; d += 0.05)
+        for (let u = door - 1.05; u < door + 1.06; u += 0.15)
+          if (taken(...point(u, d))) return d - 0.1;
+    },
     footprint,
     body,
     eaves: datum + eave,

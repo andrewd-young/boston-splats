@@ -159,9 +159,8 @@ export function district(
     roofs.push(lot);
     const home = profile.homes?.[id];
     if (home) {
-      const plan = housePlan(lot, home);
-      houses.set(lot, plan);
-      indexStairs(plan, ring, home.setback + 0.2);
+      houses.set(lot, housePlan(lot, home));
+      continue;
     }
     if (id === "mass" || special.has(id)) {
       ring.forEach((a, i) =>
@@ -179,7 +178,7 @@ export function district(
     const openings = passages.filter((p) => p.id === id);
     const solid = openings.length
       ? clip.difference([ring], ...openings.map((p) => [p.ring])).map(([outer]) => outer)
-      : [houses.get(lot)?.footprint ?? ring];
+      : [ring];
     indexObstacle(ring, solid);
   }
   function indexObstacle(ring: Point[], solid = [ring]) {
@@ -209,6 +208,24 @@ export function district(
       ?.some(
         (r) => x >= r.left && x <= r.right && z >= r.low && z <= r.high && inside(x, z, r.ring),
       );
+  // Fit the front steps once every wall is known. A neighbor can stand closer to
+  // the street, with its corner in front of this house.
+  for (const [lot, first] of houses) {
+    const { ring } = lot,
+      home = profile.homes![lot.id];
+    const near = [...houses].filter(
+      ([other]) =>
+        other !== lot &&
+        Math.hypot(other.ring[0][0] - ring[0][0], other.ring[0][1] - ring[0][1]) < 50,
+    );
+    const reach = first.stepsClear(
+      (x, z) => blocked(x, z) || near.some(([, { body }]) => inside(x, z, body)),
+    );
+    const plan = reach === undefined ? first : housePlan(lot, home, reach);
+    houses.set(lot, plan);
+    indexStairs(plan, ring, home.setback + 0.2);
+    indexObstacle(ring, [plan.footprint]);
+  }
   const groves: number[][] = [],
     treeRows: number[][] = [];
   const layers: Record<string, Polygon[]> = {};

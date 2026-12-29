@@ -57,7 +57,8 @@ export type RoomKind =
   | "storage";
 // A side wall can step inside a room. The clear part is the largest rectangle
 // that no step enters, still measured to the middle of each partition.
-export type Room = Rect & { kind: RoomKind; clear: Rect };
+// A half bath has no tub.
+export type Room = Rect & { kind: RoomKind; clear: Rect; half?: boolean };
 export type Doorway = { at: number; width: number };
 // Partitions follow one axis. Doorways are measured along it.
 export type Partition = { a: Spot; b: Spot; doors: Doorway[] };
@@ -72,7 +73,13 @@ export type Level = {
   upper: boolean;
   open: boolean;
 };
+// One stair from the main floor up. A house can have a second one at the back.
 export type Stair = {
+  // The highest level it reaches.
+  top: number;
+  // Levels where the shared part ends at the door of a home that continues above.
+  // A wall along the middle of the well keeps the next flight inside that home.
+  own: number[];
   // The whole well, open through every upper floor.
   well: Rect;
   // The two flights meet at a landing against the back of the well.
@@ -87,7 +94,8 @@ export type Plan = {
   shell: Shell;
   envelope: Spot[];
   levels: Level[];
-  stair: Stair;
+  // The front stair first.
+  stairs: Stair[];
   // Openings that a false wall covers, by their order in the shell.
   sealed: number[];
   // The renderer sets this while the rooms are not drawn. The outer doors block then.
@@ -145,14 +153,23 @@ export function perPlan<T>(make: (plan: Plan) => T) {
 // have their own doors. A home keeps the stair between its own floors.
 export const isCommon = ({ open }: Level, { kind }: Room) =>
   !open && (kind === "stair" || kind === "vestibule");
-export const commonRooms = ({ levels, stair: { well } }: Plan, floor: number): Rect[] =>
-  levels[floor].open
+export const stairsAt = ({ stairs }: Pick<Plan, "stairs">, floor: number) =>
+  stairs.filter(({ top }) => floor <= top);
+// The stair whose well holds this point.
+export const stairOver = ({ stairs }: Pick<Plan, "stairs">, floor: number, s: number, t: number) =>
+  stairs.find(({ top, well }) => floor <= top && within(well, s, t));
+export const commonWells = (plan: Plan, floor: number): Rect[] =>
+  plan.levels[floor].open
     ? []
-    : [
-        ...levels[floor].rooms.filter((room) => isCommon(levels[floor], room)),
+    : stairsAt(plan, floor).map(({ well, gap, own }) => ({
+        ...well,
         // A lined well leaves a nook against the outer wall.
-        { ...well, left: Math.min(0, well.left) },
-      ];
+        left: own.includes(floor) ? gap[0] : Math.min(0, well.left),
+      }));
+export const commonRooms = (plan: Plan, floor: number): Rect[] => [
+  ...plan.levels[floor].rooms.filter((room) => isCommon(plan.levels[floor], room)),
+  ...commonWells(plan, floor),
+];
 
 export const within = (r: Rect, s: number, t: number) =>
   s >= r.left && s <= r.right && t >= r.front && t <= r.back;

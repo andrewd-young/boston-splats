@@ -130,8 +130,13 @@ function reserve(plan: Plan, floor: number): Rect[] {
   }
   for (const door of roomDoors(plan))
     if (door.floor === floor) zones.push(around([door.hinge, ...door.stand], 0.07));
-  for (const { floor: f, a, b } of heaters(plan))
-    if (f === floor) zones.push(around([a, b], radiator.far + 0.05));
+  for (const { floor: f, a, b } of heaters(plan)) {
+    if (f !== floor) continue;
+    // One that ends at a partition takes no floor from the room behind it.
+    const deep = radiator.far + 0.05,
+      [across, along] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
+    zones.push(around([a, b], across > 0.01 ? 0 : deep, along > 0.01 ? 0 : deep));
+  }
   return zones;
 }
 
@@ -288,11 +293,12 @@ function bath(plan: Plan, room: Room, floor: number, footed: boolean): Fitting[]
     far.out[1] ? far.corner[1] : beside.corner[1],
   ];
   const toDoor = far.out,
-    tubDepth = 0.76;
+    tubDepth = room.half ? 0 : 0.76;
   const common = { floor, corner };
   const at = (u: number): Spot => [corner[0] + toDoor[0] * u, corner[1] + toDoor[1] * u];
-  const list: Fitting[] = [
-    {
+  const list: Fitting[] = [];
+  if (!room.half)
+    list.push({
       ...common,
       kind: "tub",
       along: beside.out,
@@ -303,8 +309,7 @@ function bath(plan: Plan, room: Room, floor: number, footed: boolean): Fitting[]
       height: 0.52,
       footed,
       surround: !footed && !hasWindow(shell, room, floor),
-    },
-  ];
+    });
   const free = reach - tubDepth;
   if (free > 0.75)
     list.push({
@@ -332,11 +337,11 @@ function bath(plan: Plan, room: Room, floor: number, footed: boolean): Fitting[]
 }
 
 export const fittings = perPlan((plan): Fitting[] => {
-  const { flats, footed } = decoration(plan.shell.id, plan.levels.length);
+  const { flats } = decoration(plan.shell);
   return plan.levels.flatMap(({ rooms }, floor) =>
     rooms.flatMap((room) => {
       if (room.kind === "kitchen") return kitchen(plan, room, floor, flats[floor].fit.dishwasher);
-      if (room.kind === "bath") return bath(plan, room, floor, footed);
+      if (room.kind === "bath") return bath(plan, room, floor, flats[floor].footed);
       return [];
     }),
   );

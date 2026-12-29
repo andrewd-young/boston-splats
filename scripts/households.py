@@ -43,8 +43,21 @@ def whole(value):
 
 def rooms(row):
     # Kitchens count as rooms here. Baths and halls do not.
-    return dict(bedrooms=int(row['bed_rms'] or 0), baths=int(row['full_bth'] or 0) + int(row['hlf_bth'] or 0),
-                rooms=int(row['tt_rms'] or 0))
+    half = int(row['hlf_bth'] or 0)
+    return dict(bedrooms=int(row['bed_rms'] or 0), baths=int(row['full_bth'] or 0) + half,
+                **(dict(half=half) if half else {}), rooms=int(row['tt_rms'] or 0))
+
+
+def styles(row, room):
+    # One letter a flat: not remodeled, semi-modern, modern or luxury.
+    return ''.join((row[f'{room}_style{i}'] or '')[:1] for i in (1, 2, 3))
+
+
+def upkeep(row):
+    """How the City describes the inside. Each value keeps only its code."""
+    found = dict(kitchen=styles(row, 'kitchen'), bath=styles(row, 'bthrm'),
+                 condition=(row['int_cond'] or '')[:1], heat=(row['heat_type'] or '')[:1])
+    return {k: v for k, v in found.items() if v}
 
 
 def homes(rows):
@@ -56,10 +69,10 @@ def homes(rows):
             return
         condos.sort(key=lambda r: (r['cd_floor'], r['unit_num'] or ''))
         return dict(households=len(condos), units=[
-            dict(floor=int(r['cd_floor']), storeys=whole(r['res_floor']), **rooms(r)) for r in condos])
+            dict(floor=int(r['cd_floor']), storeys=whole(r['res_floor']), **rooms(r), **upkeep(r)) for r in condos])
     if len(rows) == 1 and rows[0]['lu'] in units:
         row = rows[0]
-        found = dict(households=units[row['lu']])
+        found = dict(households=units[row['lu']], **upkeep(row))
         if row['tt_rms'] and row['res_floor']:
             found.update(storeys=whole(row['res_floor']), **rooms(row))
         return found

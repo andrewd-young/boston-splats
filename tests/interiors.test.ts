@@ -19,7 +19,7 @@ import { ceilingLamps, windowLamps } from "../src/interiors/lamps.ts";
 import { pruning } from "../src/vegetation/pruning.ts";
 import { roomLight } from "../src/render/roomLight.ts";
 import { deckerPlan } from "../src/interiors/decker.ts";
-import { homesOf } from "../src/interiors/homes.ts";
+import { homesOf, upkeepOf, type Assessed } from "../src/interiors/homes.ts";
 import {
   commonRooms,
   inset,
@@ -39,6 +39,8 @@ const plans = [...map.interiors].flatMap(([lot, home]) => {
 });
 // Walking and lighting take a while, so they visit a spread of the houses.
 const visited = plans.filter(([{ id }], i) => ["B030999", "B031542"].includes(id) || i % 37 === 0);
+
+const sample = (id: string, assessed?: Assessed) => ({ id, floors: 3, depth: 16, assessed });
 
 // Walk outward from the sidewalk with the same step and clearance rules as the player.
 function explore({ shell }: Plan) {
@@ -234,7 +236,7 @@ test("flats keep their own finishes behind a door off the shared stair", () => {
     });
   }
   assert.ok(shared > 400, `${shared} floors`);
-  const { common, flats } = decoration("sample", 3);
+  const { common, flats } = decoration(sample("sample"));
   assert.ok(flats.every(({ trim }) => trim.surface !== common.trim.surface));
 });
 test("walls keep the camera clear while the walker slides along them at an indoor pace", () => {
@@ -275,10 +277,9 @@ test("walls keep the camera clear while the walker slides along them at an indoo
 });
 test("the stairwell stays open through every floor and ceiling", () => {
   for (const [, plan] of visited) {
-    const { shell, levels, stair } = plan;
+    const { shell, stairs } = plan;
     const batch = new Batch();
     drawInterior(batch, plan);
-    const { well, tread } = stair;
     const { positions, indices } = batch;
     const corner = (k: number) => {
       const i = indices[k] * 3;
@@ -286,7 +287,9 @@ test("the stairwell stays open through every floor and ceiling", () => {
       return [s, t, positions[i + 1] - shell.datum];
     };
     // Look down through the first three treads, which lie clear of each slab.
-    for (const s of [well.left + 0.4, well.right - 0.4]) {
+    for (const { s, well, tread, top } of stairs.flatMap((stair) =>
+      [stair.well.left + 0.4, stair.well.right - 0.4].map((s) => ({ ...stair, s })),
+    )) {
       const t = well.front + tread * 1.5;
       for (let i = 0; i < indices.length; i += 3) {
         const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)];
@@ -295,7 +298,7 @@ test("the stairwell stays open through every floor and ceiling", () => {
           Math.sign((q[0] - p[0]) * (t - p[1]) - (q[1] - p[1]) * (s - p[0]));
         if (side(a, b) !== side(b, c) || side(b, c) !== side(c, a)) continue;
         // Only the slabs repeat at whole storeys, and the lowest floor stays solid.
-        for (let floor = 1; floor < levels.length; floor++) {
+        for (let floor = 1; floor <= top; floor++) {
           const y = floor * shell.storey;
           for (const slab of [y, y - slabOver(shell, floor - 1)])
             assert.ok(Math.abs(a[2] - slab) > 0.01, `slab at ${a[2]}`);
@@ -305,8 +308,11 @@ test("the stairwell stays open through every floor and ceiling", () => {
   }
 });
 test("the walker climbs and descends every flight without stalling or jolting", () => {
-  for (const [, { shell, levels, stair }] of visited) {
-    const { well, gap, steps, tread } = stair;
+  // At a home's own door the way back up leads through its rooms, so stop there.
+  const flights = visited.flatMap(([, { shell, stairs }]) =>
+    stairs.map((stair) => ({ ...stair, shell, last: Math.min(stair.top, ...stair.own) })),
+  );
+  for (const { shell, well, gap, steps, tread, last } of flights) {
     const up = (well.left + gap[0]) / 2,
       down = (gap[1] + well.right) / 2;
     const front = well.front - 0.6,
@@ -317,7 +323,7 @@ test("the walker climbs and descends every flight without stalling or jolting", 
       [down, turn],
       [down, front],
     ];
-    const route = Array.from({ length: levels.length - 1 }, () => climb).flat();
+    const route = Array.from({ length: last }, () => climb).flat();
     for (const running of [false, true]) {
       const { advance, arrive, body } = motion(map);
       const [x, z] = shell.point(route[0]);
@@ -335,7 +341,7 @@ test("the walker climbs and descends every flight without stalling or jolting", 
             assert.ok(++frames < 300, `stuck near ${spot} at ${height()}`);
           }
         }
-        const goal = path === route ? (levels.length - 1) * shell.storey : 0;
+        const goal = path === route ? last * shell.storey : 0;
         assert.ok(Math.abs(height() - goal) < 0.01, `${height()}`);
       }
     }
@@ -343,7 +349,11 @@ test("the walker climbs and descends every flight without stalling or jolting", 
 });
 test("daylight enters through the windows and lamps light the inner halls", () => {
   for (const [, plan] of visited.slice(0, 4)) {
-    const { shell, levels, stair } = plan;
+    const {
+      shell,
+      levels,
+      stairs: [stair],
+    } = plan;
     // A worker receives the job, so it must survive a structured clone.
     const field = (() => {
       const job = structuredClone(houseJob(shell, map.blocked));
@@ -578,8 +588,8 @@ test("houses differ in their finishes while each one stays consistent", () => {
   const looks = new Set<string>(),
     heads = new Set<string>();
   for (let i = 0; i < 200; i++) {
-    const house = decoration(`house-${i}`, 3);
-    assert.deepEqual(house, decoration(`house-${i}`, 3));
+    const house = decoration(sample(`house-${i}`));
+    assert.deepEqual(house, decoration(sample(`house-${i}`)));
     const trims = [house.stair, house.rail, ...house.flats.map(({ trim }) => trim)];
     for (const surface of [roomFinish.stain, roomFinish.trim])
       assert.ok(
@@ -594,6 +604,51 @@ test("houses differ in their finishes while each one stays consistent", () => {
   }
   assert.equal(heads.size, 3);
   assert.ok(looks.size > 180, `${looks.size} different houses out of 200`);
+});
+
+test("recorded kitchens, baths and heat reach the flats they describe", () => {
+  // Three flats in one record, then condo units listed on their own.
+  const whole = { households: 3, kitchen: "NSL", bath: "NSM", condition: "A", heat: "F" };
+  assert.deepEqual(
+    upkeepOf(sample("whole", whole)).map(({ kitchen, bath }) => `${kitchen}${bath}`),
+    ["NN", "SS", "LM"],
+  );
+  const unit = { storeys: 1, bedrooms: 2, baths: 1, rooms: 5 };
+  const units = [
+    { ...unit, floor: 1, kitchen: "N", heat: "W" },
+    { ...unit, floor: 2, storeys: 2, kitchen: "M", heat: "E" },
+  ];
+  assert.deepEqual(
+    upkeepOf(sample("condos", { households: 2, units })).map(({ kitchen }) => kitchen),
+    ["N", "M", "M"],
+  );
+  const share = (assessed: Assessed, test: (house: ReturnType<typeof decoration>) => boolean) =>
+    Array.from({ length: 200 }, (_, i) => decoration(sample(`share-${i}`, assessed))).filter(test)
+      .length / 200;
+  for (const [heat, kind] of [
+    ["F", "grille"],
+    ["P", "grille"],
+    ["E", "cover"],
+  ])
+    assert.equal(
+      share({ households: 3, heat }, ({ flats }) => flats.every((f) => f.heat === kind)),
+      1,
+    );
+  assert.equal(
+    share({ households: 3, heat: "W" }, ({ flats }) => flats.some((f) => f.heat === "grille")),
+    0,
+  );
+  const gutted = ({ heads }: { heads: string }) => heads === "plain";
+  assert.equal(share({ households: 3, kitchen: "NNN" }, gutted), 0);
+  assert.equal(share({ households: 3, kitchen: "LLL" }, gutted), 1);
+  const [good, average] = ["G", "A"].map((condition) =>
+    share({ households: 3, kitchen: "MMM", condition }, gutted),
+  );
+  assert.ok(good > 0.5 && average < 0.3, `${good} and ${average} renovated`);
+  // A footed tub never stands in a modern bath.
+  const footed = (house: ReturnType<typeof decoration>) => house.flats.some((f) => f.footed);
+  assert.equal(share({ households: 3, kitchen: "NNN", bath: "MMM" }, footed), 0);
+  assert.ok(share({ households: 3, bath: "NNN" }, footed) > 0.5);
 });
 
 test("a molding turns back to the wall at both ends", () => {
@@ -668,13 +723,16 @@ test("heaters stand under windows and clear of the doorways", () => {
   for (const [, plan] of plans) {
     const all = heaters(plan);
     assert.ok(all.length >= plan.shell.floors * 2.5);
+    // Low covers carry on around the bay of every floor.
+    for (let floor = 0; floor < plan.shell.floors; floor++) {
+      const here = all.filter((heater) => heater.floor === floor);
+      if (here[0].kind === "cover" && plan.shell.bay.length)
+        assert.ok(here.some(({ a, b }) => Math.min(a[1], b[1]) < 0));
+    }
     for (const { floor, a, b } of all)
       for (const { floor: f, middle } of roomDoors(plan)) {
-        const [s, t] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const clear = Math.hypot(s - middle[0], t - middle[1]);
-        assert.ok(
-          f !== floor || clear > Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + radiator.far + 0.6,
-        );
+        const clear = distanceTo(...middle, [a, b]);
+        assert.ok(f !== floor || clear > radiator.far + 0.6, `${plan.shell.id} ${clear}`);
       }
   }
 });
@@ -859,7 +917,54 @@ test("most homes have the bedrooms on record", () => {
       exact += +(rooms.filter(({ kind }) => kind === "bedroom").length === target.bedrooms);
     }
   assert.ok(known > 500, `${known} homes on record`);
-  assert.ok(exact > known * 0.75, `${exact} of ${known} match`);
+  assert.ok(exact > known * 0.8, `${exact} of ${known} match`);
+});
+test("second baths go where the records have more baths than floors", () => {
+  const extras = (assessed: object, floors = 3) =>
+    homesOf({ floors, depth: 16, assessed: { households: 3, storeys: 3, ...assessed } }).map(
+      ({ target }) => target!.extra,
+    );
+  const rooms = { bedrooms: 9, rooms: 18 };
+  assert.deepEqual(
+    extras({ ...rooms, baths: 3 }).map(({ baths }) => baths),
+    [0, 0, 0],
+  );
+  // One of the five is a half bath. No flat gets more than one extra.
+  const five = extras({ ...rooms, baths: 5, half: 1 });
+  assert.equal(
+    five.reduce((sum, { baths }) => sum + baths, 0),
+    2,
+  );
+  assert.equal(
+    five.reduce((sum, { half }) => sum + half, 0),
+    1,
+  );
+  assert.ok(extras({ ...rooms, baths: 12 }).every(({ baths }) => baths === 1));
+
+  let wanted = 0,
+    built = 0,
+    halves = 0;
+  for (const [, plan] of plans) {
+    const { shell, levels } = plan,
+      all = fittings(plan);
+    for (const { floors, target } of homesOf(shell)) {
+      const second = floors.filter(
+        (floor) => levels[floor].rooms.filter(({ kind }) => kind === "bath").length > 1,
+      );
+      assert.ok(second.length <= (target?.extra.baths ?? 0), `${shell.id} has a bath to spare`);
+      wanted += target?.extra.baths ?? 0;
+      built += second.length;
+      for (const floor of second) {
+        const count = (kind: string) =>
+          all.filter((item) => item.floor === floor && item.kind === kind).length;
+        const half = levels[floor].rooms.filter((room) => room.half).length;
+        halves += half;
+        assert.deepEqual([count("toilet"), count("basin"), count("tub")], [2, 2, 2 - half]);
+      }
+    }
+  }
+  assert.ok(built > wanted * 0.5, `${built} of ${wanted} second baths`);
+  assert.ok(halves > 10, `${halves} half baths`);
 });
 test("a step at the back of a house does not close it", () => {
   // These match open neighbors except for a notch behind the last room.
@@ -920,9 +1025,27 @@ test("a raised level leads from its own stair to the lower roof", () => {
   const raised = plans.filter(([, { shell }]) => shell.raised !== undefined);
   assert.ok(raised.some(([{ id }]) => id === "B031542"));
   for (const [{ id }, plan] of raised) {
-    const { shell, levels, stair } = plan,
-      { well, gap, turn } = stair,
-      front = shell.raised!;
+    const { shell, levels, stairs } = plan,
+      [shared, { well, gap, turn, own }] = stairs,
+      front = shell.raised!,
+      floor = shell.floors - 1;
+    // The front stair ends below, and the flight up starts inside the home. The
+    // shared rear stair comes up behind a door beside it.
+    assert.equal(shared.top, floor);
+    assert.deepEqual(own, [floor]);
+    assert.ok(well.back > shell.depth - 0.5, `${id} climbs at the very back`);
+    const entries = roomDoors(plan).filter((door) => door.floor === floor && door.entry);
+    const rear = entries.find(({ middle: [s, t] }) => s > gap[0] && Math.abs(t - well.front) < 0.1);
+    assert.ok(rear, `${id} has a door to the rear stairs`);
+    assert.ok(
+      rear.stand.every(([s, t]) => s > gap[1] && t > well.front - partitionThickness),
+      `${id} opens it clear of its own stair`,
+    );
+    const home = { left: well.left, right: gap[0], front: well.front - 0.5, back: well.front };
+    assert.ok(
+      commonRooms(plan, floor).every((r) => r.left >= home.right || r.back <= home.front),
+      `${id} keeps the foot of its stair to itself`,
+    );
     assert.equal(levels.length, shell.floors + 1);
     assert.ok(homesOf(shell).at(-1)!.floors.includes(shell.floors), `${id} keeps it with a home`);
     const [up, down] = [(well.left + gap[0]) / 2, (gap[1] + well.right) / 2];
@@ -963,5 +1086,35 @@ test("a raised level leads from its own stair to the lower roof", () => {
       [3.6, 0],
     ])
       assert.equal(step(s, t), undefined, `${id} has an open edge at ${[s, t]}`);
+  }
+});
+test("a side wall that steps in near the back stays in to the rear corner", () => {
+  let stepped = 0;
+  for (const [{ id, ring }, { body }] of map.houses) {
+    const { leftWall, rightWall } = map.profile.homes![id];
+    const [left, right] = [leftWall, rightWall].map((wall) => wall?.at(-1) ?? 0);
+    if (left + right > 0.2) stepped++;
+    const corner = ([x, z]: Spot, inset: number) =>
+      body.some(([u, v]) => Math.abs(Math.hypot(u - x, v - z) - inset) < 0.05);
+    assert.ok(corner(ring[2], right) && corner(ring[3], left), id);
+  }
+  assert.ok(stepped > 300, `${stepped} houses step in`);
+});
+test("front steps stay clear of the house next door", () => {
+  const all = [...map.houses];
+  for (const [{ id, ring }, { support }] of all) {
+    const [[x, z], [X, Z]] = ring,
+      width = Math.hypot(X - x, Z - z),
+      [dx, dz] = [(X - x) / width, (Z - z) / width];
+    const near = all.filter(
+      ([other]) => other.id !== id && Math.hypot(other.ring[0][0] - x, other.ring[0][1] - z) < 50,
+    );
+    for (let u = 0; u < width; u += 0.15)
+      for (let d = 0; d < 2.4; d += 0.1) {
+        const p: Spot = [x + dx * u + dz * d, z + dz * u - dx * d];
+        if (support(...p) === undefined) continue;
+        const hit = near.find(([, { body }]) => inside(...p, body));
+        assert.ok(!hit, `${hit?.[0].id} stands in the steps of ${id}`);
+      }
   }
 });

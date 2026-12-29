@@ -3,11 +3,13 @@ import { ceilingLamps, type Lamp } from "./lamps.ts";
 import {
   doorHead,
   openingsAlong,
+  stairOver,
   within,
   type Opening,
   type Plan,
   type Shell,
   type Spot,
+  type Stair,
 } from "./plan.ts";
 
 // Solve indoor light on a coarse grid. Radiance crosses the grid along fixed
@@ -159,10 +161,9 @@ function divide(from: number, to: number, walls: number[]) {
 export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField {
   const [[ox, oz], [sx, sz], [tx, tz]] = axes,
     { shell } = plan;
-  const { envelope, levels, stair } = plan;
+  const { envelope, levels } = plan;
   const { storey } = shell,
     floors = levels.length;
-  const { well, gap, turn, steps, tread, rise } = stair;
   const ss = envelope.map((p) => p[0]),
     ts = envelope.map((p) => p[1]);
   const [s0, s1, t0, t1] = [Math.min(...ss), Math.max(...ss), Math.min(...ts), Math.max(...ts)];
@@ -267,7 +268,12 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
   const pass = [0, 1, 2].map(() => new Float32Array(count).fill(1));
   const window = [0, 1].map(() => new Uint8Array(count));
   const taps = [-1 / 3, 0, 1 / 3];
-  function flight(s: number, t: number, floor: number) {
+  function flight(
+    { well, gap, turn, steps, tread, rise }: Stair,
+    s: number,
+    t: number,
+    floor: number,
+  ) {
     const base = floor * storey;
     if (t >= turn) return base + (steps / 2) * rise;
     const climb = ((t - well.front) / tread + 0.5) * rise;
@@ -335,17 +341,17 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
           pass[axis][c] = open;
         }
         const level = k % rows === 0;
-        if (level || within(well, s, t)) {
+        if (level || stairOver(plan, floor, s, t)) {
           let open = 0;
           for (const ds of taps)
             for (const dt of taps) {
               const ps = s + ds * widths[0][i],
                 pt = t + dt * widths[1][j];
-              const shaft = within(well, ps, pt);
+              const shaft = stairOver(plan, floor, ps, pt);
               if (level && (!k || !shaft)) continue;
               let blocked = false;
-              for (let f = 0; shaft && f < floors - 1; f++) {
-                const height = flight(ps, pt, f);
+              for (let f = 0; shaft && f < shaft.top; f++) {
+                const height = flight(shaft, ps, pt, f);
                 blocked ||= height !== undefined && Math.round(height / (storey / rows)) === k;
               }
               if (!blocked) open += 1 / 9;

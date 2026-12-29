@@ -98,7 +98,8 @@
     "yard": "worn",
     "left": true,
     "deck": false,
-    "raised": 7.6,
+    "raised": 6.4,
+    "bay": "angled",
     "paint": 10327176
   }
 }
