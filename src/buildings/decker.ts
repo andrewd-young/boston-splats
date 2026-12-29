@@ -12,6 +12,7 @@ import {
   outerDoorHalf,
   roofChimney,
   roofDoor,
+  roofBuild,
   roofDrop,
   roofLanding,
   type DeckSteps,
@@ -283,11 +284,12 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     if (balcony) balcony.steps = yardSteps(balcony, clear);
     return balcony;
   }
+  const postSpaces = (length: number) => Math.max(1, Math.ceil(length / 2.7));
   // The back edge of a deck, between its corners.
   const backEdge = ({ left, right, chamfer }: Balcony) => {
     const from = left + (chamfer?.side === "left" ? chamfer.size : 0),
       to = right - (chamfer?.side === "right" ? chamfer.size : 0);
-    return { from, to, spaces: Math.max(1, Math.ceil((to - from) / 2.7)) };
+    return { from, to, spaces: postSpaces(to - from) };
   };
   // A deck near the ground gets steps between two of its posts, as close to the
   // door as the yard allows.
@@ -594,7 +596,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         if (v > u) box(u, v, -0.08, 0.112, wall, wall + 0.08, trim, finish.paintedWood);
       const look = { slate, trim, wall: color, siding, accent };
       if (home.roof === "F") {
-        const y = eave + 0.16;
+        const y = eave + roofBuild;
         const roof = [
           point(-0.3, wall + 0.36),
           point(width + 0.3, wall + 0.36),
@@ -1226,10 +1228,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         if (!i) return [];
         const [p, q] = [outer[i], outer[i + 1]];
         if (i === sides.length - 1) return [[f, inset] as const];
-        const n =
-          i === backSide
-            ? backEdge(balcony!).spaces
-            : Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.7));
+        const n = postSpaces(Math.hypot(q[0] - p[0], q[1] - p[1]));
         return Array.from({ length: n }, (_, k) => [f, k ? (f.length * k) / n : inset] as const);
       });
       if (!near) {
@@ -1536,6 +1535,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     footprint,
     body,
     eaves: datum + eave,
+    // Top of the highest rooms.
+    crown: datum + (upper?.crown ?? eave),
     fitRear,
     get balcony() {
       return balcony;

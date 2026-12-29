@@ -782,7 +782,7 @@ export function district(
       const near = Math.hypot(ring[0][0] - x, ring[0][1] - z) < 80;
       if (!near || ring === lot.ring) return false;
       // Lower eaves next door reach past their walls, into the rooms here.
-      const lower = (houses.get(other)?.eaves ?? Infinity) < house.eaves - 0.3;
+      const lower = (houses.get(other)?.eaves ?? Infinity) < house.crown - 0.3;
       const edge = lower ? inset(ring, -0.32) : ring;
       return edge.some(([u, v], i) => {
         const [U, V] = edge[(i + 1) % edge.length],
@@ -811,6 +811,7 @@ export function district(
       adopt(found) {
         plan = found;
         surface = undefined;
+        rooms();
       },
     });
     indexStairs(

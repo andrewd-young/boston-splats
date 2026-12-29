@@ -247,7 +247,10 @@ export class Batch {
     const source = geo.attributes.normal.array;
     const normals = new Int16Array(source.length);
     for (let i = 0; i < normals.length; i++) normals[i] = Math.round(source[i] * 32767);
+    geo.computeBoundingBox();
+    const { min, max } = geo.boundingBox!;
     return {
+      bounds: new Float32Array([...min.toArray(), ...max.toArray()]),
       position: geo.attributes.position.array as Float32Array<ArrayBuffer>,
       course: uv,
       color: colors,
@@ -257,13 +260,18 @@ export class Batch {
   }
 }
 export type Packed = {
+  // Lowest corner, then the highest.
+  bounds: Float32Array<ArrayBuffer>;
   position: Float32Array<ArrayBuffer>;
   course: Float32Array<ArrayBuffer>;
   color: Uint8Array<ArrayBuffer>;
   normal: Int16Array<ArrayBuffer>;
   index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
 };
-export function assemble({ position, course, color, normal, index }: Packed, material: T.Material) {
+export function assemble(
+  { bounds, position, course, color, normal, index }: Packed,
+  material: T.Material,
+) {
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.BufferAttribute(position, 3));
   geo.setAttribute("course", new T.BufferAttribute(course, 2));
@@ -273,7 +281,10 @@ export function assemble({ position, course, color, normal, index }: Packed, mat
   const mesh = new T.Mesh(geo, material);
   // Batches bake their vertices in world space. Test the actual slab,
   // especially for wide, nearly flat paths and tall narrow buildings.
-  geo.computeBoundingBox();
+  geo.boundingBox = new T.Box3(
+    new T.Vector3().fromArray(bounds),
+    new T.Vector3().fromArray(bounds, 3),
+  );
   mesh.intersectsFrustum = (frustum) => frustum.intersectsBox(geo.boundingBox!);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;

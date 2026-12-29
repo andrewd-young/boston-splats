@@ -3,7 +3,7 @@ import * as T from "three";
 import assert from "node:assert/strict";
 import { map } from "./city.ts";
 import { bodyRadius } from "../src/generation/contacts.ts";
-import { grade, inside } from "../src/generation/geography.ts";
+import { distanceTo, grade, inside } from "../src/generation/geography.ts";
 import { hasClearance, motion } from "../src/viewer/motion.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
 import { doorGlass, doorPaint, doorStreet } from "../src/buildings/outerDoor.ts";
@@ -103,10 +103,14 @@ test("every open house connects the sidewalk to all of its rooms and porches", (
           `rear porch ${floor}`,
         );
     });
-    // Nobody falls through the well or leaves through a wall.
+    // Nobody falls through the well or leaves through a wall, which can step out in a bay.
+    // Deck steps lead down to the yard, so the ground beside the house is fair to stand on.
+    const walls = [...shell.sides[0], ...shell.sides[1].toReversed()] as Spot[];
     for (const { s, t, y } of reached) {
       if (t < 0.1 || t > shell.depth - 0.1) continue;
-      assert.ok(s > 0.1 && s < shell.width - 0.1);
+      const yard = grade(...shell.point([s, t])) - shell.datum;
+      if (shell.rear?.steps && Math.abs(y - yard) < 0.05 && !inside(s, t, walls)) continue;
+      assert.ok(inside(s, t, walls), `${lot.id} lets someone out at ${s}, ${t}`);
       assert.ok(y > -0.05 && y < (levels.length - 1) * shell.storey + 0.05);
     }
   }
@@ -403,8 +407,17 @@ test("daylight enters through the windows and lamps light the inner halls", () =
       beam: new T.DirectionalLight(),
       dir: new T.Vector3(0, 1, 0),
     } as unknown as Parameters<typeof roomLight>[2];
-    const { uniforms, dispose } = roomLight(field, shell, light);
-    const { data } = uniforms.indoorLight.value.image as { data: Uint16Array };
+    const { uniforms, mix, dispose } = roomLight(field, shell, light);
+    const texture = uniforms.indoorLight.value;
+    const { data } = texture.image as { data: Uint16Array };
+    // A frame only pays for one slice, and never shows a half mixed house.
+    const work = mix();
+    let slices = 0;
+    while (!work.next().done) {
+      slices++;
+      assert.equal(texture.version, 0);
+    }
+    assert.ok(slices > 20 && texture.version === 1, `${slices} slices`);
     for (const axis of [0, 1]) {
       const e = edges[axis];
       for (let i = 0; i < e.length - 1; i++) {
@@ -418,6 +431,17 @@ test("daylight enters through the windows and lamps light the inner halls", () =
     }
     dispose();
   }
+});
+test("a deep house is as near as its closest wall", () => {
+  const ring: [number, number][] = [
+    [0, 0],
+    [8, 0],
+    [8, 20],
+    [0, 20],
+  ];
+  assert.equal(distanceTo(4, 10, ring), 0);
+  assert.equal(distanceTo(4, -6, ring), 6);
+  assert.equal(distanceTo(11, 24, ring), 5);
 });
 test("a house without drawn rooms keeps its outer doors shut", () => {
   for (const [, plan] of visited) {
@@ -841,7 +865,7 @@ test("a step at the back of a house does not close it", () => {
   // These match open neighbors except for a notch behind the last room.
   const open = new Set(plans.map(([{ id }]) => id));
   for (const id of ["B030827", "B030875", "B031041"]) assert.ok(open.has(id), id);
-  assert.ok(plans.length > 290, `${plans.length} open houses`);
+  assert.ok(plans.length > 335, `${plans.length} open houses`);
 });
 test("rear doors open into the house, clear of a stepped side wall", () => {
   for (const [{ id }, { shell }] of plans) {

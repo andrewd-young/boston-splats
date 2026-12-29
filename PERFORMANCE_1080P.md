@@ -69,6 +69,18 @@ Repeating the three 30-second Newbury runs in the regular build raised pooled FP
 | 2   |       834 |    27.77 |      33.3 |   50.0 |   66.6 |     83.4 |      98.7% |
 | 3   |       827 |    27.54 |      33.3 |   50.0 |   50.1 |     66.8 |      98.8% |
 
+## Walking up to open houses
+
+Measured December 29, 2026 on the M2 MacBook Air in Chrome at 1440 × 810, on Mission Hill streets. Machine load varied between runs, so compare these loosely.
+
+| Walk                                 | Houses open when passed | Frames over 100 ms | Slowest frame |
+| ------------------------------------ | ----------------------: | -----------------: | ------------: |
+| 4 m/s, before, dense routes          |                 0 of 10 |                 75 |        417 ms |
+| 4 m/s, after, first route only       |                  8 of 8 |                  0 |         67 ms |
+| Running, after, production, profiled |             not counted |                  0 |         45 ms |
+
+On the same dense routes under heavy load, the new code opened 9 of 9 houses with 11 to 12 frames over 100 ms, but some opened late. Light solves took 0.6 to 2.6 s and finished 35 to 40 m ahead of the walker. Opening the audio device on the first keypress can still stall one frame for about half a second.
+
 ## Earlier optimization recommendations
 
 1. **Reduce hidden street shading.** Profile smaller spatial batches for the largest [tile meshes](src/render/tiles.ts) and front-to-back sorting within opaque groups. Measure the trade between fragment savings and draw calls. Preserve [surface shading](src/render/material.ts), alpha-tested vegetation and glass ordering. A depth prepass would also duplicate vertex work, so benchmark it separately.

@@ -93,7 +93,9 @@ export function tiles(
     for (const [x, z] of [w.a, w.b]) t.reach = Math.max(t.reach, Math.hypot(x - t.x, z - t.z) + 3);
   }
   const homes = new Map<Lot, Tile>(),
-    veiled = new Set<Lot>();
+    veiled = new Set<Lot>(),
+    // Houses whose lamps changed while their tile was away or being built.
+    late = new Set<Lot>();
   // Collapse the triangles of one closed house while its open shell stands there.
   function cover({ base, houses }: Tile, lot: Lot) {
     const range = houses?.get(lot),
@@ -121,7 +123,10 @@ export function tiles(
   function relight(lot: Lot) {
     const { base, houses } = homes.get(lot)!,
       range = houses?.get(lot);
-    if (!base || !range) return;
+    if (!base || !range) {
+      late.add(lot);
+      return;
+    }
     const batch = new Batch(),
       course = base.geometry.attributes.course as T.BufferAttribute;
     map.houses.get(lot)!.draw(batch, false);
@@ -409,7 +414,9 @@ export function tiles(
         continue;
       }
       if (!t.loaded) {
-        t.loaded = true;
+        // A map jump can abandon this at any yield, so the tile appears at the end.
+        const ranges: NonNullable<Tile["houses"]> = new Map(),
+          sprays: NonNullable<Tile["sprays"]> = [];
         const fixed = new Batch(),
           b = new Batch(),
           cards = distantFoliage();
@@ -423,33 +430,45 @@ export function tiles(
             water: map.water,
           });
           if (place.cascade) {
-            const points = spray(place.cascade, seconds, light.uniforms.night);
-            (t.sprays ??= []).push(points);
-            scene.add(points);
+            sprays.push(spray(place.cascade, seconds, light.uniforms.night));
           }
+          yield;
         }
         for (const lot of t.roofs) {
           const house = map.houses.get(lot);
           if (house) {
             const start = fixed.indices.length,
               vertex = fixed.positions.length / 3;
+            late.delete(lot);
             house.draw(fixed, false);
-            (t.houses ??= new Map()).set(lot, {
+            ranges.set(lot, {
               start,
               count: fixed.indices.length - start,
               vertex,
             });
+            yield;
           } else lotRoof(fixed, lot);
         }
-        for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage);
+        for (const w of t.walls) {
+          frontage(b, w, w.style ?? map.profile.frontage);
+          yield;
+        }
         for (const site of t.sites) {
           if (site.kind === "tree")
             distantTree(b, site, cards, map.terrain.elevation(site.x, site.z));
           else if (site.kind === "outcrop") outcrop(fixed, site);
           else if (site.kind === "boat") furniture(fixed, site, map.profile.waterfront?.level);
         }
+        yield;
+        t.loaded = true;
+        t.sprays = sprays;
+        for (const points of sprays) scene.add(points);
         t.base = attach(fixed, material);
-        for (const lot of t.houses?.keys() ?? []) if (veiled.has(lot)) cover(t, lot);
+        t.houses = ranges;
+        for (const lot of ranges.keys()) {
+          if (veiled.has(lot)) cover(t, lot);
+          if (late.delete(lot)) relight(lot);
+        }
         if (panes?.indices.length) {
           t.landmarkGlass = attach(panes, glazing);
           if (t.landmarkGlass) t.landmarkGlass.castShadow = false;
@@ -517,7 +536,9 @@ export function tiles(
         // before another step would exhaust the remaining allowance.
         // Bound travel from both scan centres, even if the walker turns back.
         const travel = Math.max(distance, Math.hypot(x - scanX, z - scanZ));
-        advance(travel >= 5.8 ? Infinity : performance.now() + 2);
+        // Work harder as that step comes closer, or it would all fall in one frame.
+        const share = 2 + 6 * T.MathUtils.smoothstep(travel, 3, 5.8);
+        advance(travel >= 5.8 ? Infinity : performance.now() + share);
         updates.streamed = !pending;
       }
       for (const tree of active) tree.animate(eye);

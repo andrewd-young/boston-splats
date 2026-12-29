@@ -100,6 +100,8 @@ export const shellThickness = 0.15,
   // The roof beside a raised level lies this much lower than its floor, so rain
   // stays out. The ceilings on both sides of it drop with it.
   roofDrop = 0.45,
+  // Thickness of a flat roof above the eave.
+  roofBuild = 0.16,
   // Top of the doorways between rooms.
   doorHead = 2.1,
   outerDoorHalf = 0.47;
@@ -118,7 +120,16 @@ export const roofDoor = 1.4,
   roofChimney = { left: 4.17, right: 4.83, deep: 0.5 };
 // The walking surface of the roof in front of a raised level.
 export const lowerRoof = ({ floors, storey }: Pick<Shell, "floors" | "storey">) =>
-  floors * storey - roofDrop + 0.16;
+  floors * storey - roofDrop + roofBuild;
+
+// Rooms people live in. Radiators heat them and city records count them.
+export const livedIn: ReadonlySet<RoomKind> = new Set<RoomKind>([
+  "living",
+  "dining",
+  "kitchen",
+  "bedroom",
+  "den",
+]);
 
 // Results that depend only on the plan, kept while the plan is in use.
 export function perPlan<T>(make: (plan: Plan) => T) {

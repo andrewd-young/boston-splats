@@ -1,5 +1,5 @@
 import { decoration } from "./finishes.ts";
-import { openingsAlong, perPlan, within, type Spot } from "./plan.ts";
+import { livedIn, openingsAlong, perPlan, within, type Spot } from "./plan.ts";
 
 // A heater under the windows of one room, along the inner face of the wall.
 export type Heater = { floor: number; a: Spot; b: Spot; cast: boolean };
@@ -8,7 +8,6 @@ export const radiator = { height: 0.6, near: 0.045, far: 0.215, pitch: 0.058 };
 // Kept houses still have steam radiators. Renovations run low covers instead.
 export const heaters = perPlan(({ shell, levels }): Heater[] => {
   const cast = decoration(shell.id, levels.length).heads !== "plain";
-  const heated = new Set(["living", "dining", "kitchen", "bedroom", "den"]);
   const wallsOf = (envelope: Spot[]) =>
     envelope.map((a, i) => {
       const b = envelope[(i + 1) % envelope.length],
@@ -22,7 +21,7 @@ export const heaters = perPlan(({ shell, levels }): Heater[] => {
   return levels.flatMap(({ rooms, envelope }, floor) => {
     const walls = wallsOf(envelope);
     return rooms.flatMap((room) => {
-      if (!heated.has(room.kind)) return [];
+      if (!livedIn.has(room.kind)) return [];
       const base = floor * shell.storey;
       const windows = walls.flatMap(({ at, length, holes }) =>
         holes.flatMap(({ left, right, low, door }) => {

@@ -4,10 +4,9 @@ import type { Shell } from "../interiors/plan.ts";
 import type { Daylight } from "./daylight.ts";
 
 // Eyes adapt as they move from a window to an inner hall. The display meter
-// covers a narrow range, so compress the daylight here: a tenth of the open
+// covers a narrow range, so take the square root of the daylight here: a tenth of the open
 // sky reads almost like daylight, and a hundredth stays legible.
-const adaptation = 4.2,
-  compression = 0.5;
+const adaptation = 4.2;
 const plaster = new T.Color(1.06, 1, 0.9);
 const lampColor = new T.Color(1, 0.7, 0.42);
 // The display brightens the night, so lamps need less power then.
@@ -19,6 +18,8 @@ const windowGlare = { day: 5, night: 0.6 },
   bowlRadius = 0.14;
 // Share of the direct sun on a wall that comes through its windows and bounces.
 const sunBounce = 0.3;
+// Cells mixed between two pauses, well under a millisecond.
+const slice = 2048;
 // Meters per entry of the cell lookup. The shader repeats both numbers.
 const lookupStep = 0.02,
   nominalCells = 4;
@@ -111,7 +112,8 @@ export function roomLight(
   const sky = new T.Color(),
     beam = new T.Color(),
     outward = new T.Vector3();
-  function mix() {
+  // A caller can spread this over several frames. Nothing shows until it is done.
+  function* mix() {
     const { night, sunlight } = light.uniforms;
     // Irradiance of an open horizontal surface, as a radiance per unit source.
     sky.copy(light.ambient.color).multiplyScalar(light.ambient.intensity / Math.PI);
@@ -139,6 +141,7 @@ export function roomLight(
       (h < daylightChannels ? later[h] : lamps[h - daylightChannels]).toArray(tints, h * 6 + 3);
     }
     for (let i = 0; i < count; i++) {
+      if (i % slice === slice - 1) yield;
       const start = i * width;
       let r = 0,
         g = 0,
@@ -149,7 +152,7 @@ export function roomLight(
       for (let h = 0; h < channels; h++) {
         // Scale the daylight before the lamps join it.
         if (h === daylightChannels && g) {
-          const eye = adaptation * (g / reference) ** -compression;
+          const eye = adaptation * Math.sqrt(reference / g);
           r *= eye;
           g *= eye;
           b *= eye;

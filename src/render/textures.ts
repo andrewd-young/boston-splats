@@ -52,7 +52,6 @@ async function upload(
   layers: string[],
   texture: T.DataArrayTexture,
   suffix: string,
-  gently: boolean,
 ) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
@@ -63,7 +62,6 @@ async function upload(
   texture.mipmapsAutoUpdate = false;
   async function fill(id: string, i: number) {
     const image = await loader.loadAsync(url(id + suffix));
-    if (gently) await image.decode();
     // Retain the original Canvas resampling of rectangular 2:1 scans.
     ctx.drawImage(image, 0, 0, 1024, 1024);
     const pixels = ctx.getImageData(0, 0, 1024, 1024).data;
@@ -71,24 +69,46 @@ async function upload(
     texture.mipmapsAutoUpdate = --remaining === 0;
     renderer.copyTextureToTexture(slice, texture, null, new T.Vector3(0, 0, i));
   }
-  if (!gently) await Promise.all(layers.map(fill));
-  // Someone is walking. Spread the uploads over many frames.
-  else
-    for (const [i, id] of layers.entries()) {
-      await fill(id, i);
-      await new Promise(requestAnimationFrame);
-    }
+  await Promise.all(layers.map(fill));
+}
+
+// Someone is walking while these load. The browser decodes and flips each scan in
+// the background, and each frame uploads one. They already have the right size.
+async function uploadGently(
+  renderer: T.WebGLRenderer,
+  layers: string[],
+  texture: T.DataArrayTexture,
+  suffix: string,
+) {
+  texture.mipmapsAutoUpdate = false;
+  for (const [i, id] of layers.entries()) {
+    const response = await fetch(url(id + suffix));
+    if (!response.ok) throw new Error(`${id + suffix} returned ${response.status}`);
+    const image = await createImageBitmap(await response.blob(), {
+      imageOrientation: "flipY",
+      premultiplyAlpha: "none",
+      colorSpaceConversion: "none",
+    });
+    await new Promise(requestAnimationFrame);
+    texture.mipmapsAutoUpdate = i === layers.length - 1;
+    renderer.copyTextureToTexture(new T.Texture(image), texture, null, new T.Vector3(0, 0, i));
+    image.close();
+  }
 }
 
 // Load a color array with its matching normals and roughness.
 async function scans(renderer: T.WebGLRenderer, layers: string[], gently = false) {
   const color = surfaceArray(layers, true),
     data = surfaceArray(layers, false);
-  const fill = () =>
-    Promise.all([
-      upload(renderer, layers, color, "", gently),
-      upload(renderer, layers, data, "-nr", gently),
-    ]);
+  const fill = async () => {
+    if (!gently)
+      return Promise.all([
+        upload(renderer, layers, color, ""),
+        upload(renderer, layers, data, "-nr"),
+      ]);
+    await uploadGently(renderer, layers, color, "");
+    await uploadGently(renderer, layers, data, "-nr");
+  };
   try {
     await fill();
   } catch (error) {

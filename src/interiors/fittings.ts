@@ -90,11 +90,11 @@ export const overlaps = (a: Rect, b: Rect) =>
   b.left < a.right - 0.001 &&
   a.front < b.back - 0.001 &&
   b.front < a.back - 0.001;
-const around = (spots: Spot[], pad: number): Rect => ({
-  left: Math.min(...spots.map(([s]) => s)) - pad,
-  right: Math.max(...spots.map(([s]) => s)) + pad,
-  front: Math.min(...spots.map(([, t]) => t)) - pad,
-  back: Math.max(...spots.map(([, t]) => t)) + pad,
+const around = (spots: Spot[], across: number, along = across): Rect => ({
+  left: Math.min(...spots.map(([s]) => s)) - across,
+  right: Math.max(...spots.map(([s]) => s)) + across,
+  front: Math.min(...spots.map(([, t]) => t)) - along,
+  back: Math.max(...spots.map(([, t]) => t)) + along,
 });
 
 // Floor that must stay free: approaches to doorways, open leaves, glass, heaters.
@@ -125,13 +125,7 @@ function reserve(plan: Plan, floor: number): Rect[] {
       const [[s, t], [S, T]] = ends,
         [beside, before] = [0.2, 0.4],
         lengthwise = Math.abs(T - t) > Math.abs(S - s);
-      const zone = around(ends, before),
-        spare = before - beside;
-      zones.push(
-        lengthwise
-          ? { ...zone, front: zone.front + spare, back: zone.back - spare }
-          : { ...zone, left: zone.left + spare, right: zone.right - spare },
-      );
+      zones.push(lengthwise ? around(ends, before, beside) : around(ends, beside, before));
     }
   }
   for (const door of roomDoors(plan))

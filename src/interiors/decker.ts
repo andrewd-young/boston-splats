@@ -1,4 +1,4 @@
-import { grade, inside, random, type Point } from "../generation/geography.ts";
+import { distanceTo, grade, inside, random, type Point } from "../generation/geography.ts";
 
 import { bodyRadius } from "../generation/contacts.ts";
 import { fittings } from "./fittings.ts";
@@ -8,6 +8,7 @@ import {
   clip,
   hasWindow,
   inset,
+  livedIn,
   outerDoorHalf,
   partitionThickness,
   roofDoor,
@@ -215,6 +216,19 @@ type Choice = {
   shift: number;
 };
 
+// The longest that rooms may run.
+const usual = { across: 7.4, bath: 4.2, room: 6.7, parlor: 7.4, closet: 2.6 };
+type Limits = typeof usual;
+// Odd lots and crowded side windows leave few places for a wall. Their rooms may
+// run longer before the house has to stay closed.
+const generous: Limits = {
+  across: 9.2,
+  bath: 5.6,
+  room: 7.8,
+  parlor: 8.4,
+  closet: 3.4,
+};
+
 // Every plan has a common stair on the entry side, a hall beside it and rooms
 // along the bay side. The lot, the windows and a stable seed settle the rest.
 export function deckerPlan(shell: Shell): Plan | undefined {
@@ -245,12 +259,18 @@ export function deckerPlan(shell: Shell): Plan | undefined {
         : door < shell.width / 2
           ? "entry"
           : "bay";
-  let tries = 0;
+  let tries: number;
   // Rooms that miss a fixture rarely gain it from a small change.
-  const works = (plan: Plan) => ++tries <= 90 && complete(plan) && passable(plan);
+  const works = (plan: Plan) => ++tries <= 90 && spared(plan) && complete(plan) && passable(plan);
   // A house that fits no layout may straighten the wall beside its stair and bath.
-  for (const seals of [false, true]) {
-    const site = survey(shell, envelope, seals);
+  for (const [limits, seals] of [
+    [usual, false],
+    [usual, true],
+    [generous, false],
+    [generous, true],
+  ] as const) {
+    if (!seals) tries = 0;
+    const site = survey(shell, envelope, seals, limits);
     const others: { plan: Plan; misses: number }[] = [];
     for (const landing of landings)
       for (const corridor of [1.3, 1.12])
@@ -272,16 +292,13 @@ export function deckerPlan(shell: Shell): Plan | undefined {
   }
 }
 
-// Rooms the records count. Baths, halls and closets are not among them.
-const counted: RoomKind[] = ["living", "dining", "kitchen", "bedroom", "den"];
 // How far the rooms of some floors are from the records. Bedrooms weigh most.
 function shortfall(levels: Level[], target?: { bedrooms: number; rooms: number }) {
   if (!target) return 0;
   const kinds = levels.flatMap(({ rooms }) => rooms.map(({ kind }) => kind));
-  const count = (list: RoomKind[]) => kinds.filter((kind) => list.includes(kind)).length;
-  return (
-    2 * Math.abs(count(["bedroom"]) - target.bedrooms) + Math.abs(count(counted) - target.rooms)
-  );
+  const bedrooms = kinds.filter((kind) => kind === "bedroom").length,
+    rooms = kinds.filter((kind) => livedIn.has(kind)).length;
+  return 2 * Math.abs(bedrooms - target.bedrooms) + Math.abs(rooms - target.rooms);
 }
 const misses = ({ shell, levels }: Plan) =>
   homesOf(shell).reduce(
@@ -295,14 +312,15 @@ const misses = ({ shell, levels }: Plan) =>
   );
 
 // Where partitions may meet the outer walls of one house.
-function survey(shell: Shell, envelope: Spot[], seals: boolean) {
+function survey(shell: Shell, envelope: Spot[], seals: boolean, limits: Limits) {
   const { width, depth } = shell,
     back = depth - near;
-  const openings = shell.openings.map(({ a, b, door }, index) => {
+  const openings = shell.openings.map(({ a, b, low, door }, index) => {
     const [[s, t], [S, T]] = [shell.local(...a), shell.local(...b)];
     return {
       index,
       door,
+      low,
       left: Math.min(s, S),
       right: Math.max(s, S),
       front: Math.min(t, T),
@@ -335,6 +353,7 @@ function survey(shell: Shell, envelope: Spot[], seals: boolean) {
     // A straight wall can close a whole bay behind the stair and the bath.
     closable: (t: number) => seals && bays[0].some(([a, b]) => t > a && t < b),
     seals,
+    limits,
     // Windows behind a false wall. They keep their painted rooms.
     hidden: (front: number, back: number, wallAt: number) =>
       beside.filter(
@@ -356,6 +375,7 @@ function arrange(
     closable,
     hidden,
     seals,
+    limits,
   }: ReturnType<typeof survey>,
   { wide, landing: goal, corridor, shift }: Choice,
 ) {
@@ -371,7 +391,7 @@ function arrange(
   const line =
     -shift + Math.min(glass, Math.max(doorEdge, extent(goal, goal + 5).clear[0] + 2.7 + corridor));
   const hall = line - corridor;
-  if (line < doorEdge || width - line > 7.4) return;
+  if (line < doorEdge || width - line > limits.across) return;
   if (!wide && entry + outerDoorHalf + 0.17 > hall) return;
   // A wall of the hall can run to the front of the house, beside a flat window.
   const ends = wide ? [line] : [hall, line];
@@ -455,7 +475,7 @@ function arrange(
     const bathRoom: Share = {
       least: 1.55,
       ideal: 1.85,
-      most: 4.2,
+      most: limits.bath,
       fits(a, b) {
         const wallAt = lined(a, b),
           across = hall - wallAt;
@@ -465,13 +485,13 @@ function arrange(
         return across > 2.12 || (across > 1.72 && b - a > 2.3);
       },
     };
-    const bedroom: Share = { least: 2.4, ideal: 3.5, most: 6.7 },
-      kitchenRoom: Share = { least: 2.7, ideal: 3.7, most: 6.7 },
-      closet: Share = { least: 0.95, ideal: 1.3, most: 2.6 };
+    const bedroom: Share = { least: 2.4, ideal: 3.5, most: limits.room },
+      kitchenRoom: Share = { least: 2.7, ideal: 3.7, most: limits.room },
+      closet: Share = { least: 0.95, ideal: 1.3, most: limits.closet };
     const parlor: Share = {
       least: Math.max(3.1, landing + 1.12 - near),
       ideal: 4.5,
-      most: 7.4,
+      most: limits.parlor,
     };
     // Rooms behind the stair and rooms behind the parlor, for a given back wall.
     function behindStair(end: number, last?: Share) {
@@ -543,24 +563,37 @@ function arrange(
       alone = homes.length === 1;
 
     const bathEnd = entryRooms.cuts[0] ?? (rear === "bay" ? back : row);
+    // The false wall of the bath stops below a raised level.
     const sealed = [
-      [start, wellBack],
-      [wellBack, bathEnd],
-    ].flatMap(([a, b]) => hidden(a, b, lined(a, b)).map(({ index }) => index));
+      ...hidden(start, wellBack, lined(start, wellBack)),
+      ...hidden(wellBack, bathEnd, lined(wellBack, bathEnd)).filter(
+        ({ low }) => low < shell.floors * storey,
+      ),
+    ].map(({ index }) => index);
+    // Rooms on either side of the hall run out to the walls of the house.
+    const roomAt = (
+      kind: RoomKind,
+      left: number,
+      right: number,
+      front: number,
+      back: number,
+    ): Room => {
+      const { outer, clear } = extent(front, back);
+      const [l, r] = [left < hall ? 0 : 1, right > line ? 0 : 1];
+      return {
+        kind,
+        left: l ? left : outer[0],
+        right: r ? right : outer[1],
+        front,
+        back,
+        clear: { left: l ? left : clear[0], right: r ? right : clear[1], front, back },
+      };
+    };
     // The room beside the kitchen is for dining, or a bedroom when `dine` is false.
     const level = (floor: number, upper: boolean, dine?: boolean): Level | undefined => {
       const rooms: Room[] = [];
-      const add = (kind: RoomKind, left: number, right: number, front: number, back: number) => {
-        const { outer, clear } = extent(front, back);
-        const [l, r] = [left < hall ? 0 : 1, right > line ? 0 : 1];
-        const room: Room = {
-          kind,
-          left: l ? left : outer[0],
-          right: r ? right : outer[1],
-          front,
-          back,
-          clear: { left: l ? left : clear[0], right: r ? right : clear[1], front, back },
-        };
+      const add = (...place: Parameters<typeof roomAt>) => {
+        const room = roomAt(...place);
         rooms.push(room);
         return room;
       };
@@ -721,21 +754,9 @@ function arrange(
       const cut = fit(wellBack - 1.35, from + 2.4, wellBack - 1.1, free[1]);
       if (!cut) return;
       const room = (kind: RoomKind, left: number, right: number, front: number, back: number) => {
-        const { outer, clear } = extent(front, back);
-        const edges = [left || clear[0], right < width ? right : clear[1]];
+        const found = roomAt(kind, left, right, front, back);
         // Nobody sleeps in a room without a window.
-        const rect = {
-          left: left || outer[0],
-          right: right < width ? right : outer[1],
-          front,
-          back,
-        };
-        const dark = kind === "bedroom" && !hasWindow(shell, rect, shell.floors);
-        const found: Room = {
-          ...rect,
-          kind: dark ? "den" : kind,
-          clear: { left: edges[0], right: edges[1], front, back },
-        };
+        if (kind === "bedroom" && !hasWindow(shell, found, shell.floors)) found.kind = "den";
         return found;
       };
       return {
@@ -760,7 +781,7 @@ function arrange(
     };
     const levels: Level[] = [];
     for (const { floors: own, target } of homes) {
-      let best: { levels: Level[]; misses: number } | undefined;
+      let best: { levels: Level[]; off: number } | undefined;
       for (const dine of target ? [true, false] : [undefined]) {
         const all = own.map((floor, i) =>
           raised !== undefined && floor === shell.floors
@@ -773,8 +794,8 @@ function arrange(
           .flatMap(({ rooms }) => rooms.filter(({ kind }) => kind === "bedroom"))
           .sort((a, b) => area(b.clear) - area(a.clear));
         if (target) for (const room of beds.slice(Math.max(1, target.bedrooms))) room.kind = "den";
-        const misses = shortfall(all, target);
-        if (!best || misses < best.misses) best = { levels: all, misses };
+        const off = shortfall(all, target);
+        if (!best || off < best.off) best = { levels: all, off };
       }
       if (!best) return;
       levels.push(...best.levels);
@@ -788,6 +809,18 @@ function arrange(
     if (!sleeps || parlorRoom.clear.right - parlorRoom.clear.left < 2.3) return;
     return plan;
   };
+}
+
+// Whether every wall ends clear of the glass, apart from windows behind a false wall.
+function spared({ shell, levels, sealed }: Plan) {
+  const panes = shell.openings.flatMap(({ a, b }, i) =>
+    sealed.includes(i) ? [] : [[shell.local(...a), shell.local(...b)] as Point[]],
+  );
+  return levels.every(({ partitions }) =>
+    partitions.every(({ a, b }) =>
+      [a, b].every((end) => panes.every((pane) => distanceTo(...end, pane) > 0.15)),
+    ),
+  );
 }
 
 // Whether every kitchen and bath holds all of its fixtures.

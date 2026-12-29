@@ -2,7 +2,7 @@ import * as T from "three";
 import { Batch, assemble, type Packed } from "./geometry.ts";
 import { doorGlass, doorPaint, doorRoom, doorStreet } from "../buildings/outerDoor.ts";
 import type { District } from "../generation/district.ts";
-import { grade, type Lot } from "../generation/geography.ts";
+import { distanceTo, grade, type Lot } from "../generation/geography.ts";
 import type { HouseResult } from "../interiors/house.worker.ts";
 import { houseJob, sendShell } from "../interiors/light.ts";
 import { windowLamps } from "../interiors/lamps.ts";
@@ -14,23 +14,28 @@ import { loadRooms } from "./textures.ts";
 import type { Daylight } from "./daylight.ts";
 import type { streetscape } from "./material.ts";
 
+// Meters to the nearest wall, so a deep house opens as early as a shallow one.
 // Rooms open well before the door is in reach. The gap between the distances
 // stops a house at the edge from switching back and forth.
-const openAt = 27,
-  closeAt = 34,
+const openAt = 20,
+  closeAt = 26,
   // Rooms are planned, lit and built over this approach, nearest first.
-  readyAt = 64,
-  dropAt = 84,
+  readyAt = 58,
+  dropAt = 78,
   // Painted windows learn which lamps are on from this far.
   glowAt = 240,
+  // The room scans download from this far, well before the first door.
+  fetchFrom = 160,
   // Painted windows cover the rooms at the far distance and are gone at the near
   // one. A house that opens late takes this many seconds instead.
-  clearAt = 16,
-  coverAt = 25,
+  clearAt = 9,
+  coverAt = 17,
   dissolveSeconds = 1.4,
   // Rows stand close together, so only the nearest houses keep their rooms.
-  mostOpen = 4,
-  mostReady = 9;
+  mostOpen = 6,
+  mostReady = 14,
+  // Milliseconds of each frame for getting rooms ready, one small step at a time.
+  budget = 2;
 
 // Every house stands closed in its tile. Near the walker it gives way to a cut
 // shell with rooms behind it. Only nearby houses keep their rooms in memory.
@@ -54,14 +59,17 @@ export function interiors(
   };
   type Leaf = { mesh: T.Mesh; x: number; z: number; y: number; swing: number };
   const houses = [...map.interiors].map(([lot, home]) => {
-    const [a, , c] = lot.ring;
     return {
       lot,
       home,
       house: map.houses.get(lot)!,
-      x: (a[0] + c[0]) / 2,
-      z: (a[1] + c[1]) / 2,
       distance: Infinity,
+      // The same from where the walker will be once another house is done.
+      ahead: Infinity,
+      // Surveyed once. A house without one stays closed.
+      shell: undefined as Shell | undefined,
+      // Steps under way for this house.
+      work: undefined as Generator<"frame" | undefined, void> | undefined,
       // Its painted windows match the lamps in its rooms, or it has none.
       glows: false,
       // Solving stops for good when no layout fits the house.
@@ -82,13 +90,19 @@ export function interiors(
   });
   type House = (typeof houses)[number];
   type Ready = House & { plan: Plan; rooms: T.Mesh };
-  const mostWorkers = navigator.hardwareConcurrency >= 6 ? 2 : 1;
+  const cores = navigator.hardwareConcurrency,
+    mostWorkers = cores >= 8 ? 3 : cores >= 6 ? 2 : 1;
   // Workers pick a house only when they are free, so a fast walk never queues
   // up rooms that are already behind.
-  const workers: { worker: Worker; item?: House; shell?: Shell; since: number }[] = [];
+  const workers: { worker: Worker; item?: House; since: number }[] = [];
   // Seconds a recent house took. Someone walking is that much farther along
   // when the next one is done.
   let lag = 2;
+  function shellOf(item: House) {
+    item.shell ??= item.house.shell();
+    if (!item.shell) item.state = "closed";
+    return item.shell;
+  }
   function solve(item: House) {
     let free = workers.find((w) => !w.item);
     if (!free) {
@@ -104,10 +118,10 @@ export function interiors(
         lag += 0.3 * ((performance.now() - entry.since) / 1000 - lag);
         entry.item = undefined;
         // Someone who already walked away has no use for the rooms.
-        const passed = item.distance >= dropAt;
+        const passed = !kept.has(item);
         item.state = !data ? "closed" : passed ? "idle" : "ready";
         if (!data || passed) return;
-        const plan: Plan = { shell: entry.shell!, ...data.layout, shut: true };
+        const plan: Plan = { shell: item.shell!, ...data.layout, shut: true };
         if (!item.glows) glow(item, windowLamps(plan));
         item.plan = plan;
         item.packed = data.rooms;
@@ -124,14 +138,10 @@ export function interiors(
       entry.worker.onmessageerror = skip;
       workers.push((free = entry));
     }
-    const shell = item.house.shell();
-    if (!shell) {
-      item.state = "closed";
-      return;
-    }
+    const shell = shellOf(item);
+    if (!shell) return;
     item.state = "solving";
     free.item = item;
-    free.shell = shell;
     free.since = performance.now();
     free.worker.postMessage(houseJob(shell, map.blocked));
   }
@@ -150,7 +160,7 @@ export function interiors(
     let next: House | undefined,
       least = glowAt;
     for (const item of houses) {
-      const away = item.glows ? Infinity : Math.hypot(x - item.x, z - item.z);
+      const away = item.glows ? Infinity : distanceTo(x, z, item.lot.ring);
       if (away < least) {
         least = away;
         next = item;
@@ -161,7 +171,7 @@ export function interiors(
       settled = true;
       return;
     }
-    const shell = next.house.shell();
+    const shell = shellOf(next);
     if (!shell) {
       next.glows = true;
       return;
@@ -175,8 +185,11 @@ export function interiors(
         planning = undefined;
         if (item && !item.glows) glow(item, lamps);
       };
-      planner.onmessage = ({ data }: MessageEvent<(boolean | undefined)[] | undefined>) =>
+      planner.onmessage = ({ data }: MessageEvent<(boolean | undefined)[] | undefined>) => {
+        // No layout fits, so the house needs neither a worker nor a place in line.
+        if (!data && planning?.state === "idle") planning.state = "closed";
         done(data);
+      };
       const skip = (event: Event) => {
         console.error(`No lamps for ${planning?.lot.id}`, event);
         done();
@@ -187,25 +200,29 @@ export function interiors(
     planning = next;
     planner.postMessage(sendShell(shell));
   }
-  // Compile the indoor shader with the rest of the street, not at the door.
-  if (houses.length) {
-    const sample = new Batch();
-    sample.quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], 0);
-    const mesh = sample.mesh(indoors({}));
-    mesh.visible = false;
-    scene.add(mesh);
-    // Street lamps switch off by day, which takes another program. An empty
-    // window draws in the first frame and then keeps both in memory.
+  // A program compiles on its first draw and goes away with its last material. Empty
+  // windows that draw once keep both of ours, so no door ever waits for one. Street
+  // lamps switch off by day, which takes other programs, so a new sky draws them again.
+  const samples = [
+    indoors({
+      indoorLight: { value: new T.Data3DTexture(new Uint8Array(4), 1, 1, 1) },
+      indoorPlace: { value: new T.Matrix4() },
+      indoorSize: { value: new T.Vector3(1, 1, 1) },
+      indoorWindows: { value: 0 },
+    }),
+    dissolving(),
+  ].map((sample) => {
     const empty = new Batch();
     empty.quad([0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], 0);
-    const window = empty.mesh(dissolving());
-    window.castShadow = false;
-    window.intersectsFrustum = () => true;
-    window.onAfterRender = () => {
-      window.visible = false;
+    const mesh = empty.mesh(sample);
+    mesh.castShadow = false;
+    mesh.intersectsFrustum = () => true;
+    mesh.onAfterRender = () => {
+      mesh.visible = false;
     };
-    scene.add(window);
-  }
+    if (houses.length) scene.add(mesh);
+    return mesh;
+  });
   let mixAt = 0;
   let scans: Awaited<ReturnType<typeof loadRooms>> | undefined,
     fetchAt = 0;
@@ -292,11 +309,14 @@ export function interiors(
       leaf.pivot.rotation.y = leaf.yaw + leaf.turn * (rest + (1 - rest) * share);
     }
   }
-  function build({ house, plan, lining, rooms }: Ready) {
-    const { shell } = plan;
+  // Draw the cut shell and its doors, then swap them for the closed house.
+  function* build(item: Ready) {
+    const { house, plan, lining, rooms } = item,
+      { shell } = plan;
     const solid = new Batch(),
       panes = { glass: new Batch(), painted: new Batch() };
     house.draw(solid, false, undefined, panes, plan.sealed);
+    yield;
     const group = new T.Group();
     const cover = dissolving();
     const glass = panes.glass.mesh(glazing),
@@ -304,12 +324,14 @@ export function interiors(
     glass.castShadow = painted.castShadow = false;
     // The paint lies just outside the glass.
     painted.renderOrder = glass.renderOrder + 1;
-    group.add(solid.mesh(material), rooms, glass, painted);
+    group.add(solid.mesh(material), glass, painted);
     const fades = [painted],
+      leaves: Leaf[] = [],
       lamps = windowLamps(plan);
-    const leaves = shell.openings.flatMap((opening, index): Leaf[] => {
+    for (const [index, opening] of shell.openings.entries()) {
       const { a, b, low, high, door } = opening;
-      if (!door) return [];
+      if (!door) continue;
+      yield;
       const place = { ...opening, door };
       const [street, room, pane, paint] = Array.from({ length: 4 }, () => new Batch());
       // The street lights the outer half and the rooms light the inner one.
@@ -340,18 +362,21 @@ export function interiors(
       }
       mesh.position.set(...hinge);
       group.add(mesh);
-      return [
-        {
-          mesh,
-          x: (a[0] + b[0]) / 2,
-          z: (a[1] + b[1]) / 2,
-          y: shell.datum + low,
-          swing: 0,
-        },
-      ];
-    });
+      leaves.push({
+        mesh,
+        x: (a[0] + b[0]) / 2,
+        z: (a[1] + b[1]) / 2,
+        y: shell.datum + low,
+        swing: 0,
+      });
+    }
+    yield;
+    group.add(rooms);
     scene.add(group);
-    return { group, leaves, fades, cover };
+    item.open = { group, leaves, fades, cover };
+    plan.shut = false;
+    veil(item.lot, true);
+    changed = true;
   }
   function fetchScans() {
     fetchAt = Infinity;
@@ -384,53 +409,60 @@ export function interiors(
     item.lining?.dispose();
     if (item.rooms) dispose(item.rooms);
     item.doors = [];
+    // Unfinished work was never drawn, so it holds nothing on the GPU.
+    item.work = undefined;
     item.plan = item.packed = item.field = item.lining = item.rooms = undefined;
     item.state = "idle";
   }
-  // Finish one costly step for the nearest house that needs it.
-  function advance(item: House) {
-    if (item.stale && item.field && item.distance < closeAt) {
-      item.field.mix();
-      item.stale = false;
-      return true;
-    }
-    if (item.packed && item.field && scans) {
-      item.lining = indoors({
-        ...item.field.uniforms,
-        earth: { value: scans[0] },
-        earthNR: { value: scans[1] },
-      });
-      item.rooms = assemble(item.packed, item.lining);
-      item.packed = undefined;
-      item.doors = hang(item.plan!, item.rooms, item.lining);
-      return true;
-    }
-    return false;
+  function* mix(item: House) {
+    // The sky can change again before this ends.
+    item.stale = false;
+    yield* item.field!.mix();
+    renderer.initTexture(item.field!.uniforms.indoorLight.value);
   }
-  // The nearest waiting house to where the walker will be once it is ready.
-  function choose(candidates: House[], x: number, z: number) {
-    const lead = Math.min(lag, 40 / Math.max(0.1, Math.hypot(...pace)));
-    const [u, v] = [x + pace[0] * lead, z + pace[1] * lead];
-    let best: House | undefined,
-      least = Infinity;
-    for (const item of candidates) {
-      if (item.state !== "idle" || item.distance >= readyAt) continue;
-      const far = Math.hypot(item.x - u, item.z - v);
-      if (far < least) {
-        least = far;
-        best = item;
-      }
-    }
-    return best;
+  function* furnish(item: House, [earth, earthNR]: NonNullable<typeof scans>) {
+    const lining = indoors({
+      ...item.field!.uniforms,
+      earth: { value: earth },
+      earthNR: { value: earthNR },
+    });
+    const rooms = assemble(item.packed!, lining);
+    Object.assign(item, { lining, rooms });
+    // Draw nothing of it for one frame, so its buffers reach the GPU before the
+    // frame that opens the house.
+    const { intersectsFrustum } = rooms;
+    rooms.geometry.setDrawRange(0, 0);
+    rooms.castShadow = false;
+    rooms.intersectsFrustum = () => true;
+    scene.add(rooms);
+    yield "frame";
+    rooms.removeFromParent();
+    rooms.geometry.setDrawRange(0, Infinity);
+    rooms.castShadow = true;
+    rooms.intersectsFrustum = intersectsFrustum;
+    item.doors = hang(item.plan!, rooms, lining);
+    yield;
+    // Walls and floors take hold now. The outer doors stay shut until it opens.
+    item.home.adopt(item.plan);
+    item.packed = undefined;
+  }
+  // What a solved house needs next. Its rank counts the nearest open ones.
+  function task(item: House, rank: number) {
+    if (item.stale) return mix(item);
+    if (item.packed) return scans && furnish(item, scans);
+    if (!item.open && rank < mostOpen && item.distance < openAt) return build(item as Ready);
   }
   const pace: Spot = [0, 0];
   let lastX = NaN,
     lastZ = NaN;
   let near: House[] = [],
+    line: House[] = [],
+    kept = new Set<House>(),
+    changed = false,
     sortedX = Infinity,
     sortedZ = Infinity;
   return (x: number, z: number, level: number, gaze: Spot, dt: number, relit: boolean) => {
-    let changed = false;
+    changed = false;
     // A jump across the map is not a pace.
     const [dx, dz] = [x - lastX, z - lastZ];
     if (dt > 0) {
@@ -450,52 +482,57 @@ export function interiors(
       sortedX = x;
       sortedZ = z;
       const before = near;
+      const lead = Math.min(lag, 40 / Math.max(0.1, Math.hypot(...pace))),
+        [u, v] = [x + pace[0] * lead, z + pace[1] * lead];
+      let first = Infinity;
       near = houses.filter((item) => {
-        item.distance = Math.hypot(x - item.x, z - item.z);
+        item.distance = distanceTo(x, z, item.lot.ring);
+        item.ahead = distanceTo(u, v, item.lot.ring);
+        first = Math.min(first, item.distance);
         return item.distance < dropAt;
       });
+      if (first < fetchFrom && !scans && performance.now() >= fetchAt) fetchScans();
       near.sort((a, b) => a.distance - b.distance);
+      const due = (h: House) => Math.min(h.distance, h.ahead);
+      line = near.toSorted((a, b) => due(a) - due(b));
       // Keep a few spare houses, or two at the limit would trade places.
-      const kept = new Set(near.filter((h) => h.state !== "closed").slice(0, mostReady + 3));
+      kept = new Set(line.filter((h) => h.state !== "closed").slice(0, mostReady + 3));
       for (const item of [...before, ...near])
         if (item.state === "ready" && !kept.has(item)) {
           changed ||= !!item.open;
           release(item);
         }
     }
-    survey(x, z);
-    if (near[0]?.distance < readyAt && !scans && performance.now() >= fetchAt) fetchScans();
-    if (mix) for (const item of near) item.stale = true;
-    if (workers.length < mostWorkers || workers.some((w) => !w.item)) {
-      const open = near.filter((h) => h.state !== "closed").slice(0, mostReady);
-      const next = choose(open, x, z);
-      if (next) solve(next);
+    if (mix) {
+      for (const item of near) item.stale = true;
+      for (const mesh of samples) mesh.visible = true;
     }
-    let worked = false,
-      rank = 0;
+    if (workers.length < mostWorkers || workers.some((w) => !w.item)) {
+      // Rooms the walker is about to leave behind come last.
+      const [next] = line
+        .filter((h) => h.state !== "closed")
+        .slice(0, mostReady)
+        .filter((h) => h.state === "idle" && h.distance < readyAt)
+        .sort((a, b) => a.ahead - b.ahead);
+      if (next) solve(next);
+      else survey(x, z);
+    } else survey(x, z);
+    const deadline = performance.now() + budget;
+    let rank = 0;
     for (const item of near) {
       if (item.state === "closed") continue;
       const place = rank++;
       if (item.state !== "ready") continue;
-      worked ||= advance(item);
-      if (
-        !item.open &&
-        item.rooms &&
-        !item.stale &&
-        !worked &&
-        place < mostOpen &&
-        item.distance < openAt
-      ) {
-        item.home.adopt(item.plan);
-        item.open = build(item as Ready);
-        item.plan!.shut = false;
-        veil(item.lot, true);
-        worked = changed = true;
+      while (performance.now() < deadline && (item.work ??= task(item, place))) {
+        const { done, value } = item.work.next();
+        if (done) item.work = undefined;
+        // The rest waits until this frame is drawn.
+        else if (value === "frame") break;
       }
       if (!item.open) continue;
       const leaving = item.distance > closeAt || place >= mostOpen + 2;
       const { fades, cover } = item.open;
-      const away = Math.hypot(x - item.x, z - item.z);
+      const away = distanceTo(x, z, item.lot.ring);
       const goal = leaving ? 1 : T.MathUtils.smoothstep(away, clearAt, coverAt);
       cover.opacity += T.MathUtils.clamp(
         goal - cover.opacity,

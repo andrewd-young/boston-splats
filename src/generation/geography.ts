@@ -119,6 +119,21 @@ export function random(id: string) {
 function crossesRay(x: number, z: number, a: Point, b: Point) {
   return a[1] > z !== b[1] > z && x < a[0] + ((z - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
 }
+// Meters from a point to the nearest edge of an outline, or zero within it.
+export function distanceTo(x: number, z: number, ring: Point[]) {
+  if (inside(x, z, ring)) return 0;
+  let least = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const [a, b] = ring[i],
+      [c, d] = ring[(i + 1) % ring.length];
+    const u = c - a,
+      v = d - b,
+      along = ((x - a) * u + (z - b) * v) / (u * u + v * v || 1),
+      share = Math.max(0, Math.min(1, along));
+    least = Math.min(least, Math.hypot(x - a - u * share, z - b - v * share));
+  }
+  return least;
+}
 export function inside(x: number, z: number, ring: Point[]) {
   let hit = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

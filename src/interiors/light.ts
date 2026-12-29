@@ -38,9 +38,10 @@ export type LightField = {
   edges: [number[], number[], number[]];
   // One bit for each face that a wall or slab closes: lower and upper, by axis.
   closed: Uint8Array;
-  // Fluence and net flow for each cell and channel.
-  direct: Float32Array;
-  bounced: Float32Array;
+  // Fluence and net flow for each cell and channel. Half floats, because every
+  // house near the walker keeps some ten megabytes of them.
+  direct: Float16Array;
+  bounced: Float16Array;
   // Outward direction of each side in interior coordinates and its open sky.
   sides: { out: Spot; sky: number }[];
   // What a polished surface can mirror. Each window lists its lower corners.
@@ -95,19 +96,27 @@ export function houseJob(
       t < rear.back + pad
     );
   };
+  // Distance to whatever hides the sky at each bearing. Stacked windows share it.
+  const around = new Map<string, number[]>();
   const skylines = shell.openings.map(({ a, b, low, high }) => {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const out = [(b[1] - a[1]) / length, (a[0] - b[0]) / length];
     const x = (a[0] + b[0]) / 2 + out[0] * 0.4,
       z = (a[1] + b[1]) / 2 + out[1] * 0.4,
       rise = Math.max(0, top - (low + high) / 2);
-    return Float32Array.from({ length: bearings }, (_, i) => {
-      const angle = (i * 2 * Math.PI) / bearings,
-        dx = Math.cos(angle),
-        dz = Math.sin(angle);
-      for (let d = 0.4; d < 30; d *= 1.15) if (hides(x + dx * d, z + dz * d)) return rise / d;
-      return 0.1;
-    });
+    const key = `${x},${z}`;
+    let hidden = around.get(key);
+    if (!hidden) {
+      hidden = Array.from({ length: bearings }, (_, i) => {
+        const angle = (i * 2 * Math.PI) / bearings,
+          dx = Math.cos(angle),
+          dz = Math.sin(angle);
+        for (let d = 0.4; d < 30; d *= 1.15) if (hides(x + dx * d, z + dz * d)) return d;
+        return Infinity;
+      });
+      around.set(key, hidden);
+    }
+    return Float32Array.from(hidden, (d) => (d < Infinity ? rise / d : 0.1));
   });
   return { ...sent, skylines };
 }
@@ -511,8 +520,7 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
       });
     }
 
-  const psi = new Float32Array(count * channels),
-    weight = (4 * Math.PI) / directions;
+  const weight = (4 * Math.PI) / directions;
   // Light leaving each face of a cell, the same in every direction. Faces go by
   // axis, first the upper one, then the lower.
   const glow = new Float32Array(count * 6 * channels);
@@ -535,81 +543,108 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
         }
     }
   }
-  for (let bounce = 0; bounce <= bounces; bounce++) {
-    next.fill(0);
-    if (bounce) reflect();
-    for (let r = 0; r < directions; r++) {
-      const [rs, rt, ry] = rays[r];
-      const fs = rs > 0,
-        ft = rt > 0,
-        fy = ry > 0;
-      const my = Math.abs(ry) / widths[2][0];
-      // Offsets from a cell to its upstream neighbor, shared face and glow.
-      const us = fs ? -1 : 1,
-        ut = ft ? -ns : ns,
-        uy = fy ? -layer : layer;
-      const faceS = fs ? 0 : 1,
-        faceT = ft ? 0 : ns,
-        faceY = fy ? 0 : layer;
-      const gs = +fs * channels,
-        gt = (2 + +ft) * channels,
-        gy = (4 + +fy) * channels;
-      for (let kk = 0; kk < ny; kk++) {
-        const k = fy ? kk : ny - 1 - kk;
-        for (let jj = 1; jj < nt - 1; jj++) {
-          const j = ft ? jj : nt - 1 - jj,
-            mt = Math.abs(rt) / widths[1][j];
-          for (let ii = 1; ii < ns - 1; ii++) {
-            const i = fs ? ii : ns - 1 - ii,
-              c = at(i, j, k);
-            if (!room[c]) continue;
-            const ms = Math.abs(rs) / widths[0][i],
-              total = ms + mt + my;
-            const ws = ms / total,
-              wt = mt / total,
-              wy = my / total;
-            const openS = passS[c + faceS],
-              openT = passT[c + faceT];
-            // Cells outside the rooms hold no light, so they need no test.
-            const os = ws * openS,
-              ot = wt * openT,
-              oy = kk ? wy * passY[c + faceY] : 0;
-            const p = c * channels,
-              ps = (c + us) * channels,
-              pt = (c + ut) * channels,
-              py = kk ? (c + uy) * channels : p,
-              g = p * 6;
-            for (let h = 0; h < channels; h++)
-              psi[p + h] =
-                os * psi[ps + h] +
-                ot * psi[pt + h] +
-                oy * psi[py + h] +
-                ws * glow[g + gs + h] +
-                wt * glow[g + gt + h] +
-                wy * glow[g + gy + h];
-            if (!bounce) {
-              if (openS > 0 && !room[c + us]) {
-                const { side, radiance } = windows[window[0][c + faceS] - 1];
-                psi[p + side] += os * radiance[r];
-              }
-              if (openT > 0 && !room[c + ut]) {
-                const { side, radiance } = windows[window[1][c + faceT] - 1];
-                psi[p + side] += ot * radiance[r];
-              }
+  // Directions with the same signs cross the grid from the same corner. One pass
+  // carries them all, so each cell loads its faces and stores its totals once.
+  const octants = Array.from({ length: 8 }, (_, corner) =>
+    rays.flatMap(([s, t, y], r) => (+(s > 0) + 2 * +(t > 0) + 4 * +(y > 0) === corner ? [r] : [])),
+  ).map((own) => {
+    const n = own.length,
+      [rs, rt, ry] = [0, 1, 2].map((axis) => Float64Array.from(own, (r) => rays[r][axis]));
+    // How much of the light in a cell arrives through its face on each axis.
+    const shares = new Float64Array(ns * nt * n * 3);
+    for (let j = 0, o = 0; j < nt; j++)
+      for (let i = 0; i < ns; i++)
+        for (let d = 0; d < n; d++, o += 3) {
+          const ms = Math.abs(rs[d]) / widths[0][i],
+            mt = Math.abs(rt[d]) / widths[1][j],
+            my = Math.abs(ry[d]) / widths[2][0],
+            total = ms + mt + my;
+          shares[o] = ms / total;
+          shares[o + 1] = mt / total;
+          shares[o + 2] = my / total;
+        }
+    return { own, n, rs, rt, ry, shares };
+  });
+  function sweep({ own, n, rs, rt, ry, shares }: (typeof octants)[number], first: boolean) {
+    const fs = rs[0] > 0,
+      ft = rt[0] > 0,
+      fy = ry[0] > 0;
+    // Offsets from a cell to its upstream neighbor, shared face and glow.
+    const us = fs ? -1 : 1,
+      ut = ft ? -ns : ns;
+    const faceS = fs ? 0 : 1,
+      faceT = ft ? 0 : ns,
+      faceY = fy ? 0 : layer;
+    const gs = +fs * channels,
+      gt = (2 + +ft) * channels,
+      gy = (4 + +fy) * channels;
+    // Light on its way through this layer and the one before it.
+    const lanes = channels * n;
+    let here = new Float32Array(layer * lanes),
+      before = new Float32Array(layer * lanes);
+    // A window shines from the empty cell outside it.
+    function shine(cell: number, id: number, on: boolean) {
+      const { side, radiance } = windows[id - 1];
+      for (let d = 0; d < n; d++) here[cell * lanes + side * n + d] = on ? radiance[own[d]] : 0;
+    }
+    for (let kk = 0; kk < ny; kk++) {
+      const k = fy ? kk : ny - 1 - kk;
+      [here, before] = [before, here];
+      here.fill(0);
+      for (let jj = 1; jj < nt - 1; jj++) {
+        const j = ft ? jj : nt - 1 - jj;
+        for (let ii = 1; ii < ns - 1; ii++) {
+          const i = fs ? ii : ns - 1 - ii,
+            m = i + ns * j,
+            c = m + layer * k;
+          if (!room[c]) continue;
+          // Cells outside the rooms hold no light, so they need no test.
+          const openS = passS[c + faceS],
+            openT = passT[c + faceT],
+            openY = kk ? passY[c + faceY] : 0;
+          const litS = first && openS > 0 && !room[c + us],
+            litT = first && openT > 0 && !room[c + ut];
+          if (litS) shine(m + us, window[0][c + faceS], true);
+          if (litT) shine(m + ut, window[1][c + faceT], true);
+          for (let h = 0; h < channels; h++) {
+            const p = m * lanes + h * n,
+              ps = p + us * lanes,
+              pt = p + ut * lanes,
+              g = c * 6 * channels + h;
+            const glowS = glow[g + gs],
+              glowT = glow[g + gt],
+              glowY = glow[g + gy];
+            let sum = 0,
+              sumS = 0,
+              sumT = 0,
+              sumY = 0;
+            for (let d = 0, w = m * n * 3; d < n; d++, w += 3) {
+              const light =
+                shares[w] * (openS * here[ps + d] + glowS) +
+                shares[w + 1] * (openT * here[pt + d] + glowT) +
+                shares[w + 2] * (openY * before[p + d] + glowY);
+              here[p + d] = light;
+              sum += light;
+              sumS += light * rs[d];
+              sumT += light * rt[d];
+              sumY += light * ry[d];
             }
-            const o = c * width;
-            for (let h = 0; h < channels; h++) {
-              const flux = psi[p + h] * weight,
-                q = o + h * terms;
-              next[q] += flux;
-              next[q + 1] += flux * rs;
-              next[q + 2] += flux * rt;
-              next[q + 3] += flux * ry;
-            }
+            const q = c * width + h * terms;
+            next[q] += sum * weight;
+            next[q + 1] += sumS * weight;
+            next[q + 2] += sumT * weight;
+            next[q + 3] += sumY * weight;
           }
+          if (litS) shine(m + us, window[0][c + faceS], false);
+          if (litT) shine(m + ut, window[1][c + faceT], false);
         }
       }
     }
+  }
+  for (let bounce = 0; bounce <= bounces; bounce++) {
+    next.fill(0);
+    if (bounce) reflect();
+    for (const octant of octants) sweep(octant, !bounce);
     if (bounce) for (let i = 0; i < next.length; i++) bounced[i] += next[i];
     else {
       for (let i = 0; i < next.length; i++) direct[i] += next[i];
@@ -621,8 +656,8 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
     size,
     edges,
     closed,
-    direct,
-    bounced,
+    direct: new Float16Array(direct),
+    bounced: new Float16Array(bounced),
     windows: windows.map(({ a, b, low, high, side }) => ({ a, b, low, high, side })),
     zones: zones.map(({ lamp, first, last }) => ({ lamp, first, last })),
     marks,
