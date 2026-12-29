@@ -20,6 +20,7 @@ import { daylight } from "../src/render/daylight.ts";
 import { district } from "../src/generation/district.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
 import { loadTextures } from "../src/render/textures.ts";
+import { contact } from "../src/render/contact.ts";
 import { streetscape } from "../src/render/material.ts";
 
 // A frozen tree must cast the same shadow after its tile is rebuilt,
@@ -98,6 +99,75 @@ function checkGardenWind(renderer: T.WebGLRenderer, foliage: T.Material) {
     throw Error("Garden wind must move nearby reeds and settle beyond 60 m");
 }
 
+// An isolated edge must keep its material and texel phase across a contact refresh.
+function checkBoundaries(map: ReturnType<typeof district>) {
+  function strip(x: number): typeof map.grass {
+    return [
+      [
+        [
+          [x, -2],
+          [x + 2, -2],
+          [x + 2, 2],
+          [x, 2],
+          [x, -2],
+        ],
+      ],
+    ];
+  }
+  const shade = contact({
+    ...map,
+    grass: strip(0),
+    parking: strip(8),
+    walls: [],
+    sites: [],
+    pitches: [],
+    walkMaterials: { ...map.walkMaterials, gravel: [...strip(4), ...strip(6)], packed: [] },
+  });
+  const canvas = shade.texture.image as HTMLCanvasElement;
+  const ctx = canvas.getContext("2d")!;
+  function sample(x: number) {
+    shade.bake(x, 0);
+    const row = ctx.getImageData(512 - 8 * x, 1536, 80, 1).data;
+    const pixel = (meters: number) => meters * 8 * 4;
+    const red = 0,
+      green = 1,
+      blue = 2;
+    for (const channel of [red, green]) {
+      const edge = pixel(channel === red ? 0 : 4);
+      const other = channel === red ? green : red;
+      if (
+        row[edge + channel] < 200 ||
+        row[edge + other] ||
+        row[edge + blue] ||
+        row[edge + pixel(0.25) + channel] >= row[edge + channel] ||
+        row[edge + pixel(1) + channel]
+      )
+        throw Error("Incorrect ground boundary falloff or material");
+    }
+    // Gravel ends exactly where asphalt starts. Both channels must survive
+    // at that join, and the blue midpoint must lie between the two texels.
+    const drive = pixel(8);
+    const asphalt = (offset: number) => row[drive + 4 * offset + blue];
+    if (
+      row[drive + green] < 200 ||
+      !(
+        asphalt(-2) < asphalt(-1) &&
+        asphalt(-1) < 128 &&
+        asphalt(0) > 128 &&
+        asphalt(0) < asphalt(1)
+      ) ||
+      asphalt(5) !== 255
+    )
+      throw Error("Lost the signed asphalt edge at a gravel junction");
+    return row;
+  }
+  const initial = sample(0),
+    shifted = sample(30);
+  if (initial.some((v, i) => v !== shifted[i])) throw Error("Ground boundaries moved with camera");
+  shade.texture.dispose();
+  shade.sky.dispose();
+}
+
 export async function renderShaders() {
   const renderer = new T.WebGLRenderer({ antialias: true });
   renderer.setSize(32, 32);
@@ -113,6 +183,7 @@ export async function renderShaders() {
   const light = await daylight(scene, 1015);
   light.follow(0, 0);
   const map = district(await records(backBay), profile);
+  checkBoundaries(map);
   const textures = await loadTextures(renderer);
   // Check actual GPU slices and the last mip after the staging buffers are gone.
   const framebuffer = gl.createFramebuffer();

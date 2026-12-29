@@ -1,4 +1,7 @@
 // Adapted from Mote's field, stones and skin stages (public/licenses/Mote.txt).
+// Repeat lengths in metres must agree on both sides of a joint.
+const float tarRepeat=2.08,slabRepeat=3.4,loamRepeat=2.36,litterRepeat=2.30;
+
 // Narrow waves fade to their mean instead of shimmering at grazing angles.
 float soilWave(vec2 p,float width,float footprint){
   float keep=1.-smoothstep(.18,.72,footprint/width);
@@ -45,8 +48,8 @@ vec3 groundColour(vec2 p,bool bare,vec3 habitat,vec3 terrainNormal,float verge){
   slope=mix(roughSlope,slope,mowing);
   finishRough=mix(rough,finishRough,mowing);
   vec3 tint=mix(vec3(.92,1.,.82),vec3(1.76,1.17,.76),smoothstep(.16,.62,1.-density));
-  vec3 packedSoil=texture(earthNR,vec3(p/2.36,loam)).rgb;
-  vec3 soil=texture(earth,vec3(p/2.36,loam)).rgb;
+  vec3 packedSoil=texture(earthNR,vec3(p/loamRepeat,loam)).rgb;
+  vec3 soil=texture(earth,vec3(p/loamRepeat,loam)).rgb;
   vec3 moss=mix(vec3(.057,.081,.023),vec3(.114,.131,.04),noiseAt(p*1.62));
   soil=mix(soil,vec3(.121,.073,.04),.28);
   soil=mix(soil,moss,(.53*wet+.24*verge)*(1.-rock));
@@ -58,10 +61,10 @@ vec3 groundColour(vec2 p,bool bare,vec3 habitat,vec3 terrainNormal,float verge){
   vec2 px=dFdx(p),py=dFdy(p);
   if(leaves>0.){
     mat2 rot=mat2(.8,.6,-.6,.8);
-    vec2 uv=p/2.30,uv2=rot*p/1.70;
-    vec3 fall=textureGrad(earth,vec3(uv,16.),px/2.30,py/2.30).rgb;
+    vec2 uv=p/litterRepeat,uv2=rot*p/1.70;
+    vec3 fall=textureGrad(earth,vec3(uv,16.),px/litterRepeat,py/litterRepeat).rgb;
     vec3 mulch=textureGrad(earth,vec3(uv2,17.),rot*px/1.70,rot*py/1.70).rgb;
-    vec3 a=textureGrad(earthNR,vec3(uv,16.),px/2.30,py/2.30).rgb;
+    vec3 a=textureGrad(earthNR,vec3(uv,16.),px/litterRepeat,py/litterRepeat).rgb;
     vec3 b=textureGrad(earthNR,vec3(uv2,17.),rot*px/1.70,rot*py/1.70).rgb;
     float drift=smoothstep(-.34,.19,broad+.52*soilWave(p,.56,footprint)+.26*fine);
     float weight=leaves*smoothstep(-.65,-.18,.78*broad+.4*fine);
@@ -158,4 +161,48 @@ vec3 pitchColour(vec2 uv,bool football,bool softball){
     turf=mix(turf,vec3(.53,.46,.14),.34*fieldLine(grid,aa));
   }
   return mix(turf,vec3(.8,.81,.72),paint*.91);
+}
+
+
+// Lay the same joint across both meshes. Blue increases toward the drive.
+// A shallow bevel catches light on the mineral side of the narrow gap.
+vec3 driveJoint(vec3 base,vec2 p,float offset,float weight,float contact,float footprint){
+  vec2 dx=dFdx(p),dy=dFdy(p);
+  float chips=soilWave(p,.027,footprint)+.56*soilWave(p,.009,footprint);
+  float wear=soilWave(p,.18,footprint);
+  float cut=offset+.008*wear+.006*chips+.019*smoothstep(.16,.51,wear+.6*chips);
+  float aa=clamp(.38*footprint,.001,.023);
+  float tarShare=smoothstep(-aa,aa,cut);
+  float gap=1.-smoothstep(.003,.008+aa,abs(cut));
+  float bevel=1.-smoothstep(.004,.021+aa,abs(cut+.004));
+  float cover=weight*(1.-smoothstep(.038,.125,abs(offset)));
+  vec2 uv=p/tarRepeat;
+  vec3 aggregate=textureGrad(earth,vec3(uv,tar),dx/tarRepeat,dy/tarRepeat).rgb;
+  vec3 asphalt=aggregate*vec3(.66,.74,.87);
+  vec3 mortar=textureGrad(earth,vec3(p/slabRepeat,slab),dx/slabRepeat,dy/slabRepeat).rgb*vec3(1.12,1.17,1.25);
+  vec3 lip=mix(mortar,asphalt,tarShare)*(1.+.18*wear+.33*chips);
+  lip*=1.-.70*gap+.13*bevel;
+  float scale=tarShare>.5?tarRepeat:slabRepeat;
+  vec3 nr=textureGrad(earthNR,vec3(p/scale,tarShare>.5?tar:slab),dx/scale,dy/scale).rgb;
+  slope=mix(slope,normalSlope(nr.rg)*(1.2+.6*bevel),cover);
+  finishRough=mix(finishRough,.94,cover);
+  pavementBump(p,-cover*(.007*gap+.004*bevel));
+  metric=p;
+  return mix(base,contact*lip,cover);
+}
+
+vec3 plantedEdge(vec3 paving,vec2 p,float amount,float footprint,float contact){
+  vec2 dx=dFdx(p),dy=dFdy(p);
+  bool leaves=habitatAt(p).b>.06;
+  float scale=leaves?litterRepeat:loamRepeat;
+  vec3 uv=vec3(p/scale,leaves?16.:loam);
+  vec3 data=textureGrad(earthNR,uv,dx/scale,dy/scale).rgb;
+  vec3 tint=leaves?vec3(1.44,1.21,1.06):vec3(.96,.88,.77);
+  vec3 debris=textureGrad(earth,uv,dx/scale,dy/scale).rgb*tint;
+  slope=mix(slope,normalSlope(data.rg)*1.25,amount);
+  finishRough=mix(finishRough,data.b,amount);
+  metric=p;
+  vec3 colour=mix(paving,contact*debris,amount);
+  gravel(colour,p,.017,amount*.21,footprint);
+  return colour;
 }

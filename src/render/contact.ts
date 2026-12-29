@@ -8,13 +8,25 @@ import type { District } from "../generation/district.ts";
 // resident street changes.
 export function contact(map: District) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1024;
+  canvas.width = 1024;
+  canvas.height = 2048;
   const ctx = canvas.getContext("2d")!;
   const texture = new T.CanvasTexture(canvas);
   texture.flipY = false;
   texture.generateMipmaps = false;
   texture.minFilter = T.LinearFilter;
   const center = new T.Vector2();
+  function beginPlane(top: number, color: string) {
+    const { x, y: z } = center;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, 1024, 1024);
+    ctx.clip();
+    ctx.setTransform(8, 0, 0, 8, 512 - 8 * x, top + 512 - 8 * z);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - 64, z - 64, 128, 128);
+  }
+
   let field = new Float32Array(2 * planeSize);
   const previous = { field: new Float32Array(2 * planeSize), left: Infinity, bottom: Infinity };
   const bytes = new Uint8Array(field.length);
@@ -33,6 +45,7 @@ export function contact(map: District) {
     return edges;
   }
   const lawns = outline(map.grass);
+  const drives = outline(map.parking);
   const edges = new Path2D(lawns);
   const gravel = outline(map.walkMaterials.gravel);
   const packed = outline(map.walkMaterials.packed);
@@ -104,9 +117,7 @@ export function contact(map: District) {
       x = Math.round(x * 8) / 8;
       z = Math.round(z * 8) / 8;
       center.set(x, z);
-      ctx.setTransform(8, 0, 0, 8, 512 - 8 * x, 512 - 8 * z);
-      ctx.fillStyle = "red";
-      ctx.fillRect(x - 64, z - 64, 128, 128);
+      beginPlane(0, "red");
       const path = new Path2D();
       for (const { a, b, base, courts } of map.walls) {
         if (
@@ -261,6 +272,30 @@ export function contact(map: District) {
         g.addColorStop(1, "#000000");
         ctx.fillStyle = g;
         ctx.fillRect(site.x - r, site.z - r, 2 * r, 2 * r);
+      }
+      ctx.restore();
+      ctx.restore();
+      // The lower plane shares the contact map's texel phase. Keep actual
+      // material boundaries separate from fence and planter shadows.
+      beginPlane(1024, "black");
+      // Blue crosses 50% at the lot boundary. Temper the fill toward
+      // mid-blue in two steps to give both meshes a shared signed distance.
+      ctx.fillStyle = "blue";
+      ctx.fill(drives, "evenodd");
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(0,0,128,.3)";
+      ctx.lineWidth = 0.5;
+      ctx.stroke(drives);
+      ctx.strokeStyle = "rgba(0,0,128,.56)";
+      ctx.lineWidth = 0.25;
+      ctx.stroke(drives);
+      ctx.globalCompositeOperation = "lighter";
+      for (const width of [0.16, 0.36, 0.68, 1.08]) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = "#400000";
+        ctx.stroke(lawns);
+        ctx.strokeStyle = "#004000";
+        ctx.stroke(loose);
       }
       ctx.restore();
       texture.needsUpdate = true;
