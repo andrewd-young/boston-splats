@@ -69,7 +69,8 @@ export type Lot = {
   top: number;
   ring: Point[];
   // Present where the roof is drawn in detail. The pitch is undefined on a flat one.
-  roof?: { pitch?: "G" | "H" | "L" };
+  // A gable continues the material of the wall below it.
+  roof?: { pitch?: "G" | "H" | "L"; wall?: Wall };
 };
 export type Span = Run & {
   treads?: number;

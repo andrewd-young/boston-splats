@@ -2,6 +2,7 @@ import { ShapeUtils, Vector2 } from "three";
 import { inside, random, seed, type Lot, type Point } from "../generation/geography.ts";
 import { finish, frame, type Batch, type Vector } from "../render/geometry.ts";
 import { cut } from "../interiors/plan.ts";
+import { wallSurface } from "./frontage.ts";
 
 // Codes from the city assessment: flat, gable, hip, mansard and gambrel.
 export type Pitch = "G" | "H" | "M" | "L";
@@ -792,7 +793,8 @@ export function outset(ring: Point[], distance: number): Point[] {
 const cladding = [0xb9b6ac, 0x9a9c98, 0xcfcabd, 0x8d8378];
 // The roof of a building drawn wall by wall. A surveyed slope needs a nearly
 // rectangular plan. Other roofs stay flat.
-export function lotRoof(batch: Batch, { id, ring, top, datum, roof }: Lot) {
+export function lotRoof(batch: Batch, lot: Lot) {
+  const { id, ring, top, datum, roof } = lot;
   if (!roof || datum === undefined || top < 3) {
     batch.cap([ring], top, 0x665e56, 0, datum);
     return;
@@ -805,32 +807,15 @@ export function lotRoof(batch: Batch, { id, ring, top, datum, roof }: Lot) {
     accent: 0x4a4d4c,
   };
   const plan = roof.pitch && roofRectangle(ring);
-  if (plan) {
-    const [a, b, depth] = plan,
-      f = frame(batch, a, b, false, datum);
-    if (f.length < 16) {
-      batch.cap([ring], top, 0x665e56, 0, datum);
-      f.box(
-        -0.28,
-        f.length + 0.28,
-        top - 0.05,
-        top + 0.06,
-        -depth - 0.27,
-        0.35,
-        look.trim,
-        finish.paintedWood,
-      );
-      const size = { width: f.length, front: 0, back: -depth, eave: top + 0.06 };
-      pitchedRoof(
-        batch,
-        f,
-        id,
-        roof.pitch!,
-        { ...size, rise: roofRise(id, roof.pitch!, f.length) },
-        look,
-      );
-      return;
-    }
+  const width = plan ? Math.hypot(plan[1][0] - plan[0][0], plan[1][1] - plan[0][1]) : 0;
+  if (plan && width < 16) {
+    batch.cap([ring], top, 0x665e56, 0, datum);
+    const surface = roof.wall?.style
+      ? wallSurface(roof.wall, roof.wall.style)
+      : { wall: look.wall, material: look.siding };
+    const rise = roofRise(id, roof.pitch!, width);
+    outlineRoof(batch, lot, plan, roof.pitch!, top + 0.06, rise, look, surface);
+    return;
   }
   furnishRoof(batch, id, ring, top, datum, look, { curb: top > 5 ? 0.32 : 0.12 });
 }

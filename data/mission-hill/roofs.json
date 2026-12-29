@@ -1,0 +1,1535 @@
+{
+  "B030556": {
+    "form": "compound",
+    "height": 12.0,
+    "sections": [
+      { "form": "flat", "height": 12.0, "area": 54, "box": [0.0, 0.0, 7.4, 18.0] },
+      { "form": "flat", "height": 3.2, "area": 20, "box": [0.0, 18.0, 7.4, 24.1] },
+      {
+        "form": "cross-gable",
+        "height": 4.3,
+        "slope": 22,
+        "area": 11,
+        "box": [1.5, 18.0, 7.4, 22.5]
+      }
+    ]
+  },
+  "B030557": { "form": "flat", "height": 11.9 },
+  "B030558": { "form": "flat", "height": 12.1 },
+  "B030580": { "form": "flat", "height": 11.1 },
+  "B030582": { "form": "cross-gable", "height": 12.4, "slope": 43 },
+  "B030583": { "form": "cross-gable", "height": 12.3, "slope": 43 },
+  "B030584": { "form": "gable", "height": 11.8, "slope": 43 },
+  "B030585": { "form": "cross-gable", "height": 11.6, "slope": 43 },
+  "B030586": { "form": "cross-gable", "height": 12.2, "slope": 41 },
+  "B030589": { "form": "gable", "height": 14.3, "slope": 41 },
+  "B030590": { "form": "gable", "height": 14.6, "slope": 43 },
+  "B030591": { "form": "gable", "height": 14.8, "slope": 40 },
+  "B030619": { "form": "cross-gable", "height": 12.4, "slope": 42 },
+  "B030625": { "form": "flat", "height": 10.9 },
+  "B030673": { "form": "cross-gable", "height": 12.4, "slope": 42 },
+  "B030677": { "form": "flat", "height": 13.7 },
+  "B030679": { "form": "flat", "height": 10.6 },
+  "B030680": {
+    "form": "split",
+    "height": 10.1,
+    "lower": 9.2,
+    "raised": "front",
+    "depth": 9.9,
+    "sections": [
+      { "form": "flat", "height": 10.1, "area": 56, "box": [0.0, 0.0, 7.7, 10.0] },
+      { "form": "flat", "height": 9.2, "area": 10, "box": [1.0, 10.0, 6.5, 12.7] }
+    ]
+  },
+  "B030686": {
+    "form": "compound",
+    "height": 9.0,
+    "sections": [
+      { "form": "gable", "height": 9.0, "slope": 35, "area": 78, "box": [0.0, 0.0, 10.4, 11.2] },
+      {
+        "form": "cross-gable",
+        "height": 3.8,
+        "slope": 19,
+        "area": 10,
+        "box": [0.0, 7.0, 4.5, 11.2]
+      }
+    ]
+  },
+  "B030687": {
+    "form": "compound",
+    "height": 10.7,
+    "sections": [
+      { "form": "flat", "height": 7.1, "area": 50, "box": [0.0, 0.0, 6.7, 19.1] },
+      { "form": "half-hip", "height": 10.7, "slope": 24, "area": 25, "box": [0.0, 13.0, 6.7, 19.1] }
+    ]
+  },
+  "B030696": { "form": "flat", "height": 10.7 },
+  "B030699": {
+    "form": "compound",
+    "height": 12.2,
+    "sections": [
+      { "form": "flat", "height": 12.2, "area": 79, "box": [0.0, 0.0, 7.7, 14.0] },
+      { "form": "gable", "height": 6.0, "slope": 12, "area": 19, "box": [0.0, 15.5, 7.7, 19.4] },
+      { "form": "shed", "height": 11.6, "slope": 12, "area": 10, "box": [0.0, 13.5, 7.7, 15.5] }
+    ]
+  },
+  "B030700": { "form": "flat", "height": 11.4 },
+  "B030702": { "form": "flat", "height": 13.7 },
+  "B030703": { "form": "half-hip", "height": 11.8, "slope": 35 },
+  "B030704": {
+    "form": "split",
+    "height": 12.1,
+    "lower": 5.0,
+    "raised": "front",
+    "depth": 14.1,
+    "sections": [
+      { "form": "flat", "height": 12.1, "area": 86, "box": [0.0, 0.0, 8.0, 14.5] },
+      { "form": "flat", "height": 5.0, "area": 14, "box": [1.0, 14.0, 8.0, 17.0] }
+    ]
+  },
+  "B030706": { "form": "flat", "height": 12.8 },
+  "B030707": { "form": "flat", "height": 12.6 },
+  "B030708": {
+    "form": "compound",
+    "height": 12.2,
+    "sections": [
+      { "form": "flat", "height": 12.2, "area": 115, "box": [0.0, 0.0, 8.8, 17.5] },
+      { "form": "shed", "height": 5.6, "slope": 16, "area": 10, "box": [0.0, 16.5, 7.5, 19.4] }
+    ]
+  },
+  "B030710": { "form": "gable", "height": 12.1, "slope": 23 },
+  "B030718": {
+    "form": "compound",
+    "height": 10.9,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 8.9,
+        "slope": 31,
+        "area": 150,
+        "box": [0.0, 0.0, 11.2, 21.8]
+      },
+      { "form": "flat", "height": 10.9, "area": 11, "box": [3.5, 8.5, 7.5, 12.0] }
+    ]
+  },
+  "B030719": {
+    "form": "compound",
+    "height": 10.2,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 10.2,
+        "slope": 31,
+        "area": 75,
+        "box": [0.0, 0.0, 8.1, 11.5]
+      },
+      { "form": "flat", "height": 7.1, "area": 46, "box": [2.0, 11.0, 8.1, 21.7] }
+    ]
+  },
+  "B030720": {
+    "form": "compound",
+    "height": 9.5,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 9.5,
+        "slope": 32,
+        "area": 71,
+        "box": [0.0, 0.0, 8.0, 10.5]
+      },
+      { "form": "flat", "height": 6.6, "area": 30, "box": [0.0, 10.0, 8.0, 15.1] }
+    ]
+  },
+  "B030722": { "form": "hip", "height": 12.6, "slope": 26 },
+  "B030723": { "form": "flat", "height": 10.0 },
+  "B030725": { "form": "flat", "height": 11.1 },
+  "B030726": {
+    "form": "compound",
+    "height": 10.9,
+    "sections": [
+      { "form": "flat", "height": 10.9, "area": 94, "box": [0.0, 0.0, 8.5, 14.5] },
+      {
+        "form": "cross-gable",
+        "height": 8.2,
+        "slope": 30,
+        "area": 14,
+        "box": [0.0, 13.5, 7.5, 16.5]
+      }
+    ]
+  },
+  "B030727": {
+    "form": "compound",
+    "height": 9.1,
+    "sections": [
+      { "form": "gable", "height": 9.1, "slope": 32, "area": 78, "box": [0.0, 0.0, 8.8, 11.5] },
+      { "form": "flat", "height": 3.8, "area": 23, "box": [1.0, 12.5, 8.8, 17.0] },
+      { "form": "flat", "height": 6.5, "area": 11, "box": [1.0, 11.0, 8.8, 13.0] }
+    ]
+  },
+  "B030737": {
+    "form": "compound",
+    "height": 11.0,
+    "sections": [
+      { "form": "gable", "height": 11.0, "slope": 31, "area": 206, "box": [0.0, 3.0, 10.4, 27.0] },
+      { "form": "gable", "height": 8.6, "slope": 28, "area": 23, "box": [0.0, 0.0, 10.4, 3.5] }
+    ]
+  },
+  "B030744": { "form": "flat", "height": 11.0 },
+  "B030745": { "form": "flat", "height": 10.3 },
+  "B030746": {
+    "form": "compound",
+    "height": 10.4,
+    "sections": [
+      { "form": "flat", "height": 7.0, "area": 67, "box": [0.0, 5.5, 14.0, 12.3] },
+      {
+        "form": "cross-gable",
+        "height": 10.4,
+        "slope": 41,
+        "area": 67,
+        "box": [0.0, 0.0, 12.5, 7.0]
+      }
+    ]
+  },
+  "B030747": { "form": "flat", "height": 10.5 },
+  "B030799": { "form": "flat", "height": 10.1 },
+  "B030800": { "form": "flat", "height": 11.5 },
+  "B030802": { "form": "flat", "height": 11.7 },
+  "B030803": { "form": "flat", "height": 10.9 },
+  "B030804": { "form": "flat", "height": 10.7 },
+  "B030806": { "form": "flat", "height": 11.1 },
+  "B030807": { "form": "flat-topped", "height": 10.9, "slope": 48 },
+  "B030808": { "form": "flat-topped", "height": 10.8, "slope": 48 },
+  "B030809": { "form": "flat-topped", "height": 11.4, "slope": 46 },
+  "B030810": { "form": "hip", "height": 14.0, "slope": 22 },
+  "B030817": { "form": "flat", "height": 11.3 },
+  "B030818": { "form": "flat", "height": 11.2 },
+  "B030820": { "form": "flat", "height": 11.0 },
+  "B030823": { "form": "hip", "height": 12.5, "slope": 29 },
+  "B030824": {
+    "form": "split",
+    "height": 14.0,
+    "lower": 11.3,
+    "raised": "rear",
+    "depth": 7.0,
+    "sections": [
+      { "form": "flat", "height": 11.3, "area": 51, "box": [0.0, 0.0, 6.9, 17.5] },
+      { "form": "flat", "height": 14.0, "area": 27, "box": [1.5, 10.5, 6.9, 17.5] }
+    ]
+  },
+  "B030825": { "form": "flat", "height": 11.1 },
+  "B030826": {
+    "form": "compound",
+    "height": 11.5,
+    "sections": [
+      { "form": "hip", "height": 11.5, "slope": 25, "area": 63, "box": [0.0, 0.0, 7.2, 11.5] },
+      {
+        "form": "cross-gable",
+        "height": 8.3,
+        "slope": 23,
+        "area": 27,
+        "box": [0.0, 11.0, 7.2, 17.6]
+      }
+    ]
+  },
+  "B030827": {
+    "form": "compound",
+    "height": 11.7,
+    "sections": [
+      { "form": "hip", "height": 11.7, "slope": 24, "area": 70, "box": [0.0, 0.0, 8.4, 11.0] },
+      { "form": "flat", "height": 7.0, "area": 31, "box": [2.0, 11.0, 8.4, 17.5] }
+    ]
+  },
+  "B030828": {
+    "form": "compound",
+    "height": 10.7,
+    "sections": [
+      { "form": "gable", "height": 10.7, "slope": 30, "area": 77, "box": [0.0, 0.0, 8.7, 11.0] },
+      { "form": "flat", "height": 7.3, "area": 22, "box": [1.5, 10.5, 7.5, 15.9] }
+    ]
+  },
+  "B030829": { "form": "hip", "height": 11.8, "slope": 29 },
+  "B030831": {
+    "form": "compound",
+    "height": 10.4,
+    "sections": [
+      { "form": "gable", "height": 10.4, "slope": 37, "area": 84, "box": [0.0, 0.0, 9.9, 10.5] },
+      { "form": "half-hip", "height": 7.8, "slope": 26, "area": 32, "box": [2.5, 10.5, 9.9, 16.9] }
+    ]
+  },
+  "B030832": { "form": "flat", "height": 11.0 },
+  "B030833": { "form": "flat", "height": 10.6 },
+  "B030834": { "form": "hip", "height": 12.1, "slope": 19 },
+  "B030844": {
+    "form": "split",
+    "height": 11.6,
+    "lower": 10.5,
+    "raised": "front",
+    "depth": 18.6,
+    "sections": [
+      { "form": "flat", "height": 11.6, "area": 236, "box": [0.0, 0.0, 15.3, 21.4] },
+      { "form": "flat", "height": 10.5, "area": 20, "box": [1.0, 18.5, 15.3, 21.4] }
+    ]
+  },
+  "B030845": { "form": "flat-topped", "height": 13.2, "slope": 30 },
+  "B030846": { "form": "flat", "height": 11.6 },
+  "B030850": { "form": "cross-gable", "height": 13.8, "slope": 32 },
+  "B030851": { "form": "cross-gable", "height": 12.5, "slope": 43 },
+  "B030852": { "form": "cross-gable", "height": 14.3, "slope": 38 },
+  "B030857": { "form": "gable", "height": 14.4, "slope": 42 },
+  "B030858": { "form": "gable", "height": 14.3, "slope": 41 },
+  "B030859": { "form": "gable", "height": 14.1, "slope": 42 },
+  "B030860": { "form": "half-hip", "height": 14.4, "slope": 42 },
+  "B030861": { "form": "gable", "height": 14.3, "slope": 43 },
+  "B030862": { "form": "hip", "height": 13.3, "slope": 35 },
+  "B030863": { "form": "gable", "height": 13.8, "slope": 39 },
+  "B030864": { "form": "gable", "height": 13.6, "slope": 38 },
+  "B030865": { "form": "gable", "height": 13.7, "slope": 40 },
+  "B030866": { "form": "gable", "height": 13.2, "slope": 39 },
+  "B030867": {
+    "form": "compound",
+    "height": 14.7,
+    "sections": [
+      { "form": "hip", "height": 14.7, "slope": 39, "area": 138, "box": [0.0, 0.0, 10.6, 18.5] },
+      {
+        "form": "cross-gable",
+        "height": 3.9,
+        "slope": 13,
+        "area": 22,
+        "box": [0.0, 18.5, 10.6, 24.1]
+      },
+      { "form": "flat", "height": 7.5, "area": 15, "box": [2.5, 18.0, 9.0, 21.0] }
+    ]
+  },
+  "B030868": { "form": "gable", "height": 13.4, "slope": 36 },
+  "B030869": { "form": "hip", "height": 13.8, "slope": 36 },
+  "B030870": { "form": "half-hip", "height": 12.4, "slope": 43 },
+  "B030871": { "form": "gable", "height": 14.4, "slope": 39 },
+  "B030873": { "form": "hip", "height": 13.9, "slope": 38 },
+  "B030874": { "form": "gable", "height": 12.8, "slope": 37 },
+  "B030875": { "form": "gable", "height": 14.0, "slope": 33 },
+  "B030876": { "form": "flat", "height": 11.2 },
+  "B030877": { "form": "flat", "height": 10.0 },
+  "B030878": { "form": "cross-gable", "height": 12.4, "slope": 35 },
+  "B030885": {
+    "form": "compound",
+    "height": 11.9,
+    "sections": [
+      { "form": "hip", "height": 11.9, "slope": 29, "area": 104, "box": [1.5, 0.0, 13.6, 11.5] },
+      { "form": "flat", "height": 4.0, "area": 44, "box": [0.0, 0.0, 7.5, 15.5] }
+    ]
+  },
+  "B030887": { "form": "hip", "height": 13.5, "slope": 30 },
+  "B030889": { "form": "flat", "height": 10.6 },
+  "B030890": { "form": "hip", "height": 11.7, "slope": 29 },
+  "B030893": { "form": "flat", "height": 8.6 },
+  "B030894": { "form": "hip", "height": 13.2, "slope": 35 },
+  "B030895": { "form": "hip", "height": 12.4, "slope": 29 },
+  "B030896": { "form": "gable", "height": 12.0, "slope": 28 },
+  "B030897": { "form": "hip", "height": 11.7, "slope": 31 },
+  "B030898": { "form": "flat", "height": 10.1 },
+  "B030899": { "form": "flat", "height": 9.6 },
+  "B030901": {
+    "form": "compound",
+    "height": 11.2,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 11.2,
+        "slope": 37,
+        "area": 49,
+        "box": [0.0, 0.0, 7.6, 8.5]
+      },
+      {
+        "form": "flat-topped",
+        "height": 7.7,
+        "slope": 18,
+        "area": 33,
+        "box": [1.5, 8.0, 7.6, 16.1]
+      }
+    ]
+  },
+  "B030902": { "form": "cross-gable", "height": 12.9, "slope": 32 },
+  "B030903": { "form": "flat", "height": 9.6 },
+  "B030904": { "form": "hip", "height": 12.4, "slope": 33 },
+  "B030905": { "form": "gable", "height": 13.5, "slope": 33 },
+  "B030906": { "form": "cross-gable", "height": 11.7, "slope": 42 },
+  "B030907": { "form": "hip", "height": 13.7, "slope": 36 },
+  "B030908": { "form": "hip", "height": 13.9, "slope": 39 },
+  "B030909": { "form": "cross-gable", "height": 14.2, "slope": 30 },
+  "B030910": {
+    "form": "compound",
+    "height": 13.9,
+    "sections": [
+      {
+        "form": "half-hip",
+        "height": 13.9,
+        "slope": 40,
+        "area": 102,
+        "box": [0.0, 0.0, 8.0, 20.5]
+      },
+      {
+        "form": "cross-gable",
+        "height": 10.2,
+        "slope": 11,
+        "area": 12,
+        "box": [1.5, 19.0, 8.0, 23.2]
+      }
+    ]
+  },
+  "B030912": { "form": "half-hip", "height": 12.7, "slope": 42 },
+  "B030913": { "form": "gable", "height": 15.1, "slope": 38 },
+  "B030914": {
+    "form": "compound",
+    "height": 14.4,
+    "sections": [
+      { "form": "gable", "height": 14.0, "slope": 39, "area": 116, "box": [0.0, 0.0, 9.4, 16.0] },
+      {
+        "form": "cross-gable",
+        "height": 14.4,
+        "slope": 38,
+        "area": 12,
+        "box": [0.0, 15.5, 9.4, 19.8]
+      }
+    ]
+  },
+  "B030915": { "form": "gable", "height": 13.9, "slope": 37 },
+  "B030919": { "form": "gable", "height": 12.9, "slope": 34 },
+  "B030920": { "form": "gable", "height": 14.2, "slope": 39 },
+  "B030921": { "form": "gable", "height": 14.4, "slope": 41 },
+  "B030922": { "form": "gable", "height": 14.5, "slope": 41 },
+  "B030923": { "form": "gable", "height": 13.9, "slope": 41 },
+  "B030925": { "form": "gable", "height": 14.2, "slope": 42 },
+  "B030931": { "form": "gable", "height": 14.3, "slope": 39 },
+  "B030932": { "form": "half-hip", "height": 13.5, "slope": 36 },
+  "B030933": { "form": "gable", "height": 14.4, "slope": 35 },
+  "B030935": {
+    "form": "compound",
+    "height": 14.4,
+    "sections": [
+      {
+        "form": "flat-topped",
+        "height": 12.4,
+        "slope": 24,
+        "area": 90,
+        "box": [0.0, 0.0, 11.0, 19.0]
+      },
+      { "form": "flat", "height": 11.3, "area": 18, "box": [0.0, 15.0, 6.5, 19.0] },
+      {
+        "form": "cross-gable",
+        "height": 14.4,
+        "slope": 18,
+        "area": 11,
+        "box": [0.0, 13.0, 5.0, 15.5]
+      }
+    ]
+  },
+  "B030937": {
+    "form": "compound",
+    "height": 11.9,
+    "sections": [
+      {
+        "form": "flat-topped",
+        "height": 11.9,
+        "slope": 43,
+        "area": 50,
+        "box": [0.0, 0.0, 7.6, 13.0]
+      },
+      { "form": "gable", "height": 8.6, "slope": 23, "area": 28, "box": [1.0, 10.0, 7.6, 20.1] }
+    ]
+  },
+  "B030939": { "form": "gable", "height": 11.9, "slope": 20 },
+  "B030940": { "form": "half-hip", "height": 13.7, "slope": 31 },
+  "B030942": { "form": "flat-topped", "height": 11.1, "slope": 42 },
+  "B030944": { "form": "half-hip", "height": 13.5, "slope": 37 },
+  "B030945": { "form": "half-hip", "height": 11.1, "slope": 35 },
+  "B030946": { "form": "cross-gable", "height": 10.6, "slope": 40 },
+  "B030947": { "form": "cross-gable", "height": 12.5, "slope": 44 },
+  "B030948": { "form": "cross-gable", "height": 11.8, "slope": 44 },
+  "B030949": {
+    "form": "compound",
+    "height": 10.2,
+    "sections": [
+      { "form": "gable", "height": 10.2, "slope": 38, "area": 94, "box": [0.0, 1.0, 11.0, 13.5] },
+      { "form": "flat", "height": 4.0, "area": 14, "box": [1.0, 13.5, 9.0, 16.5] },
+      {
+        "form": "cross-gable",
+        "height": 4.6,
+        "slope": 26,
+        "area": 12,
+        "box": [0.0, 0.0, 11.0, 8.5]
+      }
+    ]
+  },
+  "B030950": { "form": "cross-gable", "height": 11.0, "slope": 37 },
+  "B030952": { "form": "cross-gable", "height": 12.8, "slope": 43 },
+  "B030953": { "form": "cross-gable", "height": 12.0, "slope": 44 },
+  "B030954": { "form": "cross-gable", "height": 11.0, "slope": 40 },
+  "B030955": { "form": "cross-gable", "height": 12.0, "slope": 43 },
+  "B030956": {
+    "form": "compound",
+    "height": 12.1,
+    "sections": [
+      { "form": "hip", "height": 12.1, "slope": 20, "area": 73, "box": [1.0, 0.0, 10.0, 12.0] },
+      {
+        "form": "cross-gable",
+        "height": 8.4,
+        "slope": 13,
+        "area": 52,
+        "box": [2.0, 8.5, 10.0, 19.0]
+      }
+    ]
+  },
+  "B030957": {
+    "form": "compound",
+    "height": 9.9,
+    "sections": [
+      { "form": "hip", "height": 9.9, "slope": 26, "area": 183, "box": [0.0, 0.0, 13.2, 18.5] },
+      { "form": "flat", "height": 3.9, "area": 32, "box": [3.5, 17.5, 13.2, 22.6] }
+    ]
+  },
+  "B030958": {
+    "form": "compound",
+    "height": 10.3,
+    "sections": [
+      { "form": "gable", "height": 10.3, "slope": 33, "area": 78, "box": [0.0, 0.0, 8.9, 11.5] },
+      { "form": "flat", "height": 7.4, "area": 21, "box": [3.5, 11.0, 8.9, 17.2] }
+    ]
+  },
+  "B030959": {
+    "form": "compound",
+    "height": 11.0,
+    "sections": [
+      { "form": "gable", "height": 11.0, "slope": 31, "area": 87, "box": [0.0, 0.0, 9.5, 11.5] },
+      { "form": "gable", "height": 6.9, "slope": 33, "area": 48, "box": [2.0, 17.5, 9.5, 26.3] },
+      { "form": "gable", "height": 8.9, "slope": 32, "area": 40, "box": [2.0, 11.0, 9.5, 18.0] }
+    ]
+  },
+  "B030960": {
+    "form": "compound",
+    "height": 8.4,
+    "sections": [
+      { "form": "hip", "height": 8.4, "slope": 20, "area": 103, "box": [0.0, 1.5, 11.4, 15.5] },
+      {
+        "form": "cross-gable",
+        "height": 5.7,
+        "slope": 33,
+        "area": 20,
+        "box": [2.5, 10.5, 11.4, 18.0]
+      },
+      { "form": "shed", "height": 4.1, "slope": 13, "area": 10, "box": [0.0, 0.0, 11.4, 1.5] }
+    ]
+  },
+  "B030961": {
+    "form": "compound",
+    "height": 10.6,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 10.6,
+        "slope": 28,
+        "area": 17,
+        "box": [0.0, 0.0, 6.4, 5.5]
+      },
+      { "form": "flat", "height": 6.5, "area": 15, "box": [0.0, 10.5, 4.5, 15.5] }
+    ]
+  },
+  "B030962": {
+    "form": "compound",
+    "height": 11.2,
+    "sections": [
+      { "form": "half-hip", "height": 11.2, "slope": 24, "area": 36, "box": [0.0, 0.0, 7.0, 11.0] },
+      { "form": "flat", "height": 7.1, "area": 18, "box": [2.0, 10.5, 7.0, 15.5] },
+      { "form": "shed", "height": 4.5, "slope": 15, "area": 15, "box": [0.0, 15.0, 7.0, 18.5] }
+    ]
+  },
+  "B030966": {
+    "form": "compound",
+    "height": 8.4,
+    "sections": [
+      { "form": "gable", "height": 8.4, "slope": 27, "area": 62, "box": [0.0, 0.0, 13.6, 6.5] },
+      { "form": "flat", "height": 6.8, "area": 29, "box": [7.5, 6.5, 13.6, 15.0] },
+      { "form": "flat", "height": 6.8, "area": 28, "box": [0.0, 6.5, 6.0, 15.0] },
+      { "form": "flat", "height": 6.1, "area": 22, "box": [3.0, 14.5, 9.5, 19.4] },
+      { "form": "flat", "height": 7.1, "area": 20, "box": [5.0, 5.5, 13.6, 15.0] },
+      {
+        "form": "cross-gable",
+        "height": 3.9,
+        "slope": 24,
+        "area": 12,
+        "box": [0.0, 7.5, 3.0, 16.5]
+      }
+    ]
+  },
+  "B030972": { "form": "flat", "height": 10.6 },
+  "B030973": {
+    "form": "compound",
+    "height": 12.4,
+    "sections": [
+      { "form": "gable", "height": 12.4, "slope": 35, "area": 88, "box": [0.0, 0.0, 13.4, 8.5] },
+      {
+        "form": "cross-gable",
+        "height": 8.9,
+        "slope": 19,
+        "area": 42,
+        "box": [1.0, 8.0, 11.5, 16.1]
+      },
+      { "form": "flat", "height": 7.5, "area": 22, "box": [6.5, 8.5, 13.4, 16.1] },
+      { "form": "flat", "height": 7.5, "area": 18, "box": [0.0, 8.5, 6.0, 16.1] }
+    ]
+  },
+  "B030974": { "form": "half-hip", "height": 13.7, "slope": 39 },
+  "B030975": { "form": "flat", "height": 11.5 },
+  "B030976": { "form": "half-hip", "height": 13.1, "slope": 35 },
+  "B030977": { "form": "cross-gable", "height": 13.5, "slope": 37 },
+  "B030978": { "form": "hip", "height": 14.5, "slope": 36 },
+  "B030979": { "form": "half-hip", "height": 13.7, "slope": 39 },
+  "B030980": { "form": "hip", "height": 15.3, "slope": 38 },
+  "B030981": { "form": "gable", "height": 14.0, "slope": 38 },
+  "B030982": { "form": "cross-gable", "height": 14.7, "slope": 34 },
+  "B030983": {
+    "form": "split",
+    "height": 13.7,
+    "lower": 11.0,
+    "raised": "centre",
+    "sections": [
+      { "form": "flat", "height": 11.0, "area": 42, "box": [0.0, 0.0, 12.9, 7.5] },
+      { "form": "flat", "height": 13.7, "area": 15, "box": [3.0, 3.0, 8.5, 7.0] }
+    ]
+  },
+  "B030984": {
+    "form": "split",
+    "height": 13.8,
+    "lower": 11.2,
+    "raised": "centre",
+    "sections": [
+      { "form": "flat", "height": 11.2, "area": 42, "box": [0.0, 0.0, 12.9, 8.9] },
+      { "form": "flat", "height": 13.8, "area": 11, "box": [4.5, 2.5, 9.5, 7.0] }
+    ]
+  },
+  "B030985": { "form": "hip", "height": 10.4, "slope": 29 },
+  "B030986": { "form": "hip", "height": 10.4, "slope": 31 },
+  "B030987": { "form": "half-hip", "height": 10.4, "slope": 30 },
+  "B030988": { "form": "gable", "height": 13.9, "slope": 41 },
+  "B030989": { "form": "gable", "height": 14.4, "slope": 44 },
+  "B030990": { "form": "flat", "height": 10.6 },
+  "B030991": { "form": "gable", "height": 11.9, "slope": 41 },
+  "B030992": { "form": "cross-gable", "height": 10.8, "slope": 39 },
+  "B030993": { "form": "gable", "height": 11.2, "slope": 39 },
+  "B030994": { "form": "gable", "height": 11.3, "slope": 43 },
+  "B030995": {
+    "form": "compound",
+    "height": 10.1,
+    "sections": [
+      { "form": "gable", "height": 10.1, "slope": 43, "area": 71, "box": [0.0, 0.0, 7.7, 12.0] },
+      { "form": "flat", "height": 6.7, "area": 13, "box": [0.0, 12.0, 5.0, 15.9] }
+    ]
+  },
+  "B030996": {
+    "form": "compound",
+    "height": 10.3,
+    "sections": [
+      { "form": "gable", "height": 10.3, "slope": 42, "area": 65, "box": [0.0, 0.0, 7.4, 12.0] },
+      { "form": "flat", "height": 6.9, "area": 14, "box": [0.0, 12.0, 5.0, 15.7] }
+    ]
+  },
+  "B030997": { "form": "hip", "height": 14.0, "slope": 34 },
+  "B030998": { "form": "half-hip", "height": 13.6, "slope": 30 },
+  "B030999": { "form": "half-hip", "height": 14.4, "slope": 30 },
+  "B031000": { "form": "half-hip", "height": 14.1, "slope": 40 },
+  "B031001": { "form": "hip", "height": 14.0, "slope": 38 },
+  "B031002": { "form": "gable", "height": 10.2, "slope": 42 },
+  "B031003": { "form": "hip", "height": 12.6, "slope": 32 },
+  "B031004": { "form": "hip", "height": 12.2, "slope": 31 },
+  "B031005": { "form": "flat", "height": 11.1 },
+  "B031007": { "form": "gable", "height": 13.5, "slope": 34 },
+  "B031008": { "form": "flat", "height": 10.6 },
+  "B031009": { "form": "hip", "height": 13.1, "slope": 35 },
+  "B031010": { "form": "hip", "height": 13.2, "slope": 36 },
+  "B031011": { "form": "gable", "height": 13.3, "slope": 40 },
+  "B031012": { "form": "gable", "height": 14.4, "slope": 39 },
+  "B031013": { "form": "hip", "height": 14.9, "slope": 42 },
+  "B031014": { "form": "flat", "height": 10.8 },
+  "B031015": { "form": "gable", "height": 14.2, "slope": 43 },
+  "B031016": { "form": "flat", "height": 10.6 },
+  "B031017": { "form": "hip", "height": 13.0, "slope": 31 },
+  "B031018": { "form": "hip", "height": 12.9, "slope": 33 },
+  "B031019": { "form": "gable", "height": 14.0, "slope": 42 },
+  "B031020": { "form": "flat", "height": 11.6 },
+  "B031021": { "form": "hip", "height": 13.4, "slope": 34 },
+  "B031022": { "form": "half-hip", "height": 12.8, "slope": 33 },
+  "B031023": { "form": "cross-gable", "height": 13.6, "slope": 36 },
+  "B031024": { "form": "cross-gable", "height": 13.4, "slope": 31 },
+  "B031026": { "form": "gable", "height": 14.4, "slope": 41 },
+  "B031027": {
+    "form": "compound",
+    "height": 12.0,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 12.0,
+        "slope": 48,
+        "area": 83,
+        "box": [0.0, 1.5, 10.6, 13.6]
+      },
+      { "form": "shed", "height": 4.8, "slope": 29, "area": 10, "box": [0.0, 7.5, 3.0, 12.5] }
+    ]
+  },
+  "B031028": { "form": "gable", "height": 11.1, "slope": 19 },
+  "B031029": { "form": "flat", "height": 11.1 },
+  "B031030": { "form": "half-hip", "height": 13.5, "slope": 43 },
+  "B031031": { "form": "gable", "height": 12.7, "slope": 33 },
+  "B031032": { "form": "gable", "height": 13.6, "slope": 40 },
+  "B031033": { "form": "gable", "height": 13.5, "slope": 39 },
+  "B031034": { "form": "gable", "height": 14.0, "slope": 41 },
+  "B031035": { "form": "gable", "height": 14.2, "slope": 42 },
+  "B031036": { "form": "cross-gable", "height": 13.8, "slope": 38 },
+  "B031037": { "form": "cross-gable", "height": 11.7, "slope": 32 },
+  "B031038": { "form": "cross-gable", "height": 14.2, "slope": 40 },
+  "B031039": { "form": "half-hip", "height": 12.7, "slope": 35 },
+  "B031040": { "form": "cross-gable", "height": 12.0, "slope": 44 },
+  "B031041": { "form": "flat", "height": 10.1 },
+  "B031042": { "form": "flat", "height": 10.2 },
+  "B031043": { "form": "flat", "height": 10.2 },
+  "B031044": { "form": "flat", "height": 10.4 },
+  "B031047": { "form": "gable", "height": 13.1, "slope": 42 },
+  "B031048": { "form": "flat", "height": 11.0 },
+  "B031049": { "form": "half-hip", "height": 13.1, "slope": 37 },
+  "B031051": { "form": "flat-topped", "height": 13.5, "slope": 37 },
+  "B031052": { "form": "cross-gable", "height": 14.3, "slope": 39 },
+  "B031053": { "form": "half-hip", "height": 12.4, "slope": 35 },
+  "B031054": { "form": "gable", "height": 14.2, "slope": 36 },
+  "B031055": { "form": "half-hip", "height": 13.3, "slope": 35 },
+  "B031056": { "form": "cross-gable", "height": 13.4, "slope": 37 },
+  "B031057": { "form": "gable", "height": 13.6, "slope": 39 },
+  "B031058": { "form": "flat", "height": 10.6 },
+  "B031059": { "form": "flat", "height": 10.0 },
+  "B031060": {
+    "form": "compound",
+    "height": 13.6,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 9.1,
+        "slope": 14,
+        "area": 82,
+        "box": [0.0, 0.0, 13.9, 13.0]
+      },
+      { "form": "hip", "height": 12.0, "slope": 21, "area": 79, "box": [2.0, 11.0, 13.9, 19.1] },
+      {
+        "form": "cross-gable",
+        "height": 13.6,
+        "slope": 37,
+        "area": 20,
+        "box": [4.5, 1.5, 9.5, 6.5]
+      }
+    ]
+  },
+  "B031061": { "form": "cross-gable", "height": 13.7, "slope": 33 },
+  "B031062": { "form": "flat", "height": 10.3 },
+  "B031067": { "form": "cross-gable", "height": 11.2, "slope": 41 },
+  "B031068": { "form": "gable", "height": 10.8, "slope": 36 },
+  "B031069": { "form": "gable", "height": 9.8, "slope": 34 },
+  "B031076": { "form": "flat", "height": 11.4 },
+  "B031078": { "form": "flat", "height": 10.4 },
+  "B031096": { "form": "flat", "height": 12.0 },
+  "B031097": { "form": "flat", "height": 11.8 },
+  "B031098": { "form": "flat", "height": 13.0 },
+  "B031099": { "form": "flat", "height": 15.2 },
+  "B031100": { "form": "flat", "height": 11.5 },
+  "B031116": {
+    "form": "compound",
+    "height": 11.1,
+    "sections": [
+      { "form": "gable", "height": 11.1, "slope": 14, "area": 68, "box": [0.0, 4.5, 8.8, 14.5] },
+      { "form": "half-hip", "height": 10.0, "slope": 27, "area": 33, "box": [0.0, 0.0, 8.8, 5.0] },
+      { "form": "gable", "height": 10.0, "slope": 33, "area": 17, "box": [0.0, 14.0, 8.8, 17.0] }
+    ]
+  },
+  "B031117": { "form": "gable", "height": 9.3, "slope": 30 },
+  "B031118": { "form": "cross-gable", "height": 9.5, "slope": 28 },
+  "B031119": {
+    "form": "compound",
+    "height": 11.4,
+    "sections": [
+      { "form": "gable", "height": 11.4, "slope": 19, "area": 66, "box": [0.0, 0.0, 9.5, 9.0] },
+      { "form": "flat", "height": 8.2, "area": 21, "box": [0.0, 8.0, 9.5, 11.8] }
+    ]
+  },
+  "B031120": {
+    "form": "compound",
+    "height": 11.9,
+    "sections": [
+      { "form": "gable", "height": 11.9, "slope": 29, "area": 59, "box": [2.0, 0.0, 10.5, 11.4] },
+      { "form": "flat", "height": 8.5, "area": 14, "box": [0.0, 6.0, 5.0, 11.4] },
+      { "form": "flat", "height": 8.5, "area": 11, "box": [0.0, 0.0, 5.0, 4.5] }
+    ]
+  },
+  "B031121": { "form": "gable", "height": 9.4, "slope": 31 },
+  "B031122": { "form": "gable", "height": 10.0, "slope": 30 },
+  "B031123": { "form": "gable", "height": 9.2, "slope": 31 },
+  "B031124": { "form": "gable", "height": 9.4, "slope": 29 },
+  "B031125": { "form": "hip", "height": 10.5, "slope": 32 },
+  "B031128": { "form": "gable", "height": 10.1, "slope": 30 },
+  "B031129": { "form": "gable", "height": 8.9, "slope": 29 },
+  "B031134": { "form": "flat", "height": 10.6 },
+  "B031135": { "form": "flat", "height": 10.0 },
+  "B031136": { "form": "flat", "height": 11.5 },
+  "B031137": { "form": "cross-gable", "height": 14.2, "slope": 38 },
+  "B031151": { "form": "gable", "height": 11.0, "slope": 33 },
+  "B031152": { "form": "flat", "height": 10.0 },
+  "B031154": { "form": "gable", "height": 9.6, "slope": 30 },
+  "B031156": { "form": "cross-gable", "height": 8.8, "slope": 37 },
+  "B031163": { "form": "hip", "height": 9.5, "slope": 31 },
+  "B031165": {
+    "form": "compound",
+    "height": 11.2,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 11.2,
+        "slope": 19,
+        "area": 108,
+        "box": [0.0, 3.0, 9.0, 18.0]
+      },
+      { "form": "flat", "height": 7.7, "area": 19, "box": [0.0, 0.0, 9.0, 3.5] }
+    ]
+  },
+  "B031166": { "form": "flat", "height": 10.6 },
+  "B031167": { "form": "hip", "height": 13.4, "slope": 35 },
+  "B031168": { "form": "half-hip", "height": 12.0, "slope": 26 },
+  "B031169": { "form": "hip", "height": 10.7, "slope": 31 },
+  "B031170": { "form": "hip", "height": 9.4, "slope": 32 },
+  "B031171": { "form": "gable", "height": 9.5, "slope": 34 },
+  "B031172": { "form": "gable", "height": 9.1, "slope": 33 },
+  "B031173": {
+    "form": "compound",
+    "height": 9.5,
+    "sections": [
+      { "form": "hip", "height": 9.5, "slope": 33, "area": 100, "box": [0.0, 2.5, 8.9, 18.4] },
+      { "form": "flat", "height": 6.8, "area": 15, "box": [0.0, 0.0, 8.9, 2.5] }
+    ]
+  },
+  "B031174": {
+    "form": "compound",
+    "height": 9.5,
+    "sections": [
+      { "form": "half-hip", "height": 9.5, "slope": 32, "area": 112, "box": [0.0, 2.0, 8.9, 18.4] },
+      { "form": "flat", "height": 6.8, "area": 13, "box": [0.0, 0.0, 8.9, 2.5] }
+    ]
+  },
+  "B031175": { "form": "hip", "height": 10.6, "slope": 33 },
+  "B031176": {
+    "form": "compound",
+    "height": 9.7,
+    "sections": [
+      { "form": "half-hip", "height": 9.7, "slope": 31, "area": 114, "box": [0.0, 2.0, 8.9, 18.6] },
+      { "form": "flat", "height": 7.0, "area": 11, "box": [0.0, 0.0, 6.0, 3.0] }
+    ]
+  },
+  "B031177": { "form": "gable", "height": 10.9, "slope": 33 },
+  "B031178": {
+    "form": "compound",
+    "height": 11.2,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 11.2,
+        "slope": 32,
+        "area": 97,
+        "box": [0.0, 0.0, 11.6, 15.0]
+      },
+      {
+        "form": "cross-gable",
+        "height": 11.1,
+        "slope": 14,
+        "area": 18,
+        "box": [5.5, 5.5, 9.0, 14.5]
+      }
+    ]
+  },
+  "B031179": { "form": "cross-gable", "height": 10.8, "slope": 32 },
+  "B031180": { "form": "half-hip", "height": 11.4, "slope": 32 },
+  "B031181": { "form": "half-hip", "height": 11.2, "slope": 32 },
+  "B031182": { "form": "gable", "height": 11.4, "slope": 37 },
+  "B031183": { "form": "half-hip", "height": 11.1, "slope": 32 },
+  "B031184": {
+    "form": "split",
+    "height": 15.7,
+    "lower": 14.6,
+    "raised": "left",
+    "depth": 6.1,
+    "sections": [
+      { "form": "flat", "height": 14.6, "area": 74, "box": [0.0, 0.0, 9.1, 15.5] },
+      { "form": "flat", "height": 15.7, "area": 14, "box": [0.0, 5.5, 6.5, 9.5] }
+    ]
+  },
+  "B031185": { "form": "cross-gable", "height": 13.4, "slope": 36 },
+  "B031186": {
+    "form": "compound",
+    "height": 14.4,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 14.4,
+        "slope": 27,
+        "area": 90,
+        "box": [0.0, 2.5, 8.2, 16.0]
+      },
+      { "form": "flat", "height": 11.0, "area": 12, "box": [0.0, 0.0, 8.2, 2.5] }
+    ]
+  },
+  "B031187": {
+    "form": "compound",
+    "height": 13.9,
+    "sections": [
+      { "form": "half-hip", "height": 13.9, "slope": 41, "area": 88, "box": [0.0, 0.0, 8.3, 16.0] },
+      { "form": "flat", "height": 10.7, "area": 11, "box": [1.0, 12.5, 8.3, 16.0] }
+    ]
+  },
+  "B031188": { "form": "gable", "height": 13.5, "slope": 40 },
+  "B031189": {
+    "form": "compound",
+    "height": 12.6,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 12.6,
+        "slope": 35,
+        "area": 48,
+        "box": [0.0, 0.0, 5.5, 15.2]
+      },
+      {
+        "form": "flat-topped",
+        "height": 11.8,
+        "slope": 40,
+        "area": 34,
+        "box": [5.0, 0.0, 8.2, 15.2]
+      },
+      { "form": "flat", "height": 11.8, "area": 10, "box": [0.0, 8.5, 3.5, 13.0] }
+    ]
+  },
+  "B031190": { "form": "gable", "height": 13.3, "slope": 37 },
+  "B031192": { "form": "half-hip", "height": 13.0, "slope": 34 },
+  "B031193": {
+    "form": "compound",
+    "height": 11.2,
+    "sections": [
+      { "form": "flat", "height": 9.8, "area": 72, "box": [0.0, 0.0, 13.5, 9.4] },
+      {
+        "form": "cross-gable",
+        "height": 11.2,
+        "slope": 30,
+        "area": 10,
+        "box": [6.5, 1.0, 13.5, 7.5]
+      }
+    ]
+  },
+  "B031194": { "form": "flat", "height": 11.0 },
+  "B031195": { "form": "flat-topped", "height": 13.2, "slope": 32 },
+  "B031197": {
+    "form": "compound",
+    "height": 13.1,
+    "sections": [
+      { "form": "half-hip", "height": 12.8, "slope": 34, "area": 74, "box": [0.0, 8.0, 8.5, 20.0] },
+      {
+        "form": "cross-gable",
+        "height": 11.0,
+        "slope": 17,
+        "area": 22,
+        "box": [0.0, 0.0, 8.5, 5.5]
+      },
+      { "form": "flat", "height": 13.1, "area": 20, "box": [1.0, 3.5, 7.5, 8.5] }
+    ]
+  },
+  "B031200": {
+    "form": "compound",
+    "height": 10.5,
+    "sections": [
+      { "form": "gable", "height": 10.5, "slope": 35, "area": 63, "box": [0.0, 1.5, 7.4, 12.5] },
+      { "form": "shed", "height": 6.2, "slope": 17, "area": 12, "box": [0.0, 12.0, 7.4, 15.0] }
+    ]
+  },
+  "B031201": { "form": "hip", "height": 9.0, "slope": 28 },
+  "B031202": { "form": "hip", "height": 7.0, "slope": 34 },
+  "B031203": { "form": "cross-gable", "height": 10.8, "slope": 39 },
+  "B031205": { "form": "flat", "height": 9.0 },
+  "B031206": {
+    "form": "compound",
+    "height": 15.7,
+    "sections": [
+      { "form": "hip", "height": 15.7, "slope": 33, "area": 231, "box": [0.0, 0.0, 14.8, 19.0] },
+      { "form": "flat", "height": 11.1, "area": 30, "box": [0.0, 18.5, 14.8, 21.5] }
+    ]
+  },
+  "B031208": { "form": "cross-gable", "height": 9.8, "slope": 35 },
+  "B031210": { "form": "gable", "height": 9.3, "slope": 36 },
+  "B031211": { "form": "cross-gable", "height": 9.4, "slope": 35 },
+  "B031212": { "form": "hip", "height": 12.9, "slope": 35 },
+  "B031213": { "form": "gable", "height": 12.2, "slope": 36 },
+  "B031215": { "form": "hip", "height": 10.7, "slope": 15 },
+  "B031217": { "form": "flat", "height": 11.2 },
+  "B031219": { "form": "flat", "height": 10.8 },
+  "B031220": { "form": "flat", "height": 11.5 },
+  "B031221": { "form": "flat", "height": 10.5 },
+  "B031223": { "form": "flat", "height": 9.1 },
+  "B031224": { "form": "cross-gable", "height": 10.0, "slope": 44 },
+  "B031230": { "form": "cross-gable", "height": 11.9, "slope": 43 },
+  "B031231": { "form": "flat-topped", "height": 10.8, "slope": 35 },
+  "B031232": { "form": "shed", "height": 8.8, "slope": 35 },
+  "B031233": { "form": "flat", "height": 11.5 },
+  "B031234": { "form": "gable", "height": 13.8, "slope": 38 },
+  "B031235": { "form": "cross-gable", "height": 10.1, "slope": 38 },
+  "B031236": {
+    "form": "compound",
+    "height": 7.5,
+    "sections": [
+      { "form": "gable", "height": 7.5, "slope": 31, "area": 84, "box": [0.0, 0.0, 9.0, 11.5] },
+      { "form": "flat", "height": 4.6, "area": 16, "box": [0.0, 11.0, 5.0, 15.3] }
+    ]
+  },
+  "B031237": { "form": "gable", "height": 7.0, "slope": 33 },
+  "B031240": { "form": "gable", "height": 9.0, "slope": 33 },
+  "B031241": { "form": "half-hip", "height": 8.7, "slope": 28 },
+  "B031242": { "form": "cross-gable", "height": 10.0, "slope": 16 },
+  "B031243": { "form": "cross-gable", "height": 10.4, "slope": 15 },
+  "B031244": { "form": "cross-gable", "height": 11.5, "slope": 23 },
+  "B031245": { "form": "half-hip", "height": 8.8, "slope": 34 },
+  "B031246": { "form": "cross-gable", "height": 9.6, "slope": 41 },
+  "B031250": { "form": "cross-gable", "height": 9.6, "slope": 30 },
+  "B031252": { "form": "half-hip", "height": 9.6, "slope": 33 },
+  "B031253": {
+    "form": "compound",
+    "height": 9.9,
+    "sections": [
+      { "form": "flat", "height": 9.9, "area": 72, "box": [0.0, 1.0, 9.3, 15.5] },
+      {
+        "form": "cross-gable",
+        "height": 8.5,
+        "slope": 27,
+        "area": 13,
+        "box": [0.0, 11.5, 6.5, 17.3]
+      }
+    ]
+  },
+  "B031254": { "form": "half-hip", "height": 9.0, "slope": 32 },
+  "B031257": { "form": "gable", "height": 14.4, "slope": 37 },
+  "B031259": { "form": "gable", "height": 13.4, "slope": 37 },
+  "B031260": { "form": "gable", "height": 9.7, "slope": 41 },
+  "B031261": { "form": "gable", "height": 9.5, "slope": 34 },
+  "B031262": { "form": "half-hip", "height": 10.1, "slope": 31 },
+  "B031263": {
+    "form": "compound",
+    "height": 9.1,
+    "sections": [
+      { "form": "half-hip", "height": 9.1, "slope": 32, "area": 114, "box": [0.0, 0.0, 9.1, 16.0] },
+      { "form": "flat", "height": 6.5, "area": 13, "box": [1.0, 16.0, 9.1, 18.8] }
+    ]
+  },
+  "B031264": { "form": "half-hip", "height": 9.0, "slope": 31 },
+  "B031266": { "form": "hip", "height": 14.3, "slope": 34 },
+  "B031267": { "form": "half-hip", "height": 13.1, "slope": 39 },
+  "B031268": { "form": "gable", "height": 12.5, "slope": 38 },
+  "B031269": { "form": "gable", "height": 12.6, "slope": 40 },
+  "B031270": { "form": "gable", "height": 12.3, "slope": 34 },
+  "B031271": { "form": "gable", "height": 12.1, "slope": 34 },
+  "B031272": { "form": "flat", "height": 9.9 },
+  "B031274": { "form": "flat", "height": 9.3 },
+  "B031276": { "form": "half-hip", "height": 13.7, "slope": 40 },
+  "B031277": {
+    "form": "compound",
+    "height": 10.8,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 10.8,
+        "slope": 30,
+        "area": 134,
+        "box": [1.0, 0.0, 14.8, 13.5]
+      },
+      { "form": "shed", "height": 4.8, "slope": 24, "area": 20, "box": [0.0, 5.0, 4.0, 15.0] }
+    ]
+  },
+  "B031279": { "form": "half-hip", "height": 9.2, "slope": 30 },
+  "B031280": {
+    "form": "compound",
+    "height": 11.6,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 11.6,
+        "slope": 38,
+        "area": 201,
+        "box": [1.0, 0.0, 11.2, 27.9]
+      },
+      {
+        "form": "cross-gable",
+        "height": 8.8,
+        "slope": 26,
+        "area": 10,
+        "box": [1.5, 10.5, 5.0, 15.0]
+      }
+    ]
+  },
+  "B031281": { "form": "cross-gable", "height": 11.7, "slope": 45 },
+  "B031283": {
+    "form": "compound",
+    "height": 10.9,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 10.9,
+        "slope": 31,
+        "area": 144,
+        "box": [1.0, 0.0, 14.3, 15.0]
+      },
+      { "form": "shed", "height": 4.3, "slope": 15, "area": 28, "box": [2.5, 14.5, 14.3, 18.8] },
+      { "form": "shed", "height": 4.5, "slope": 17, "area": 25, "box": [0.0, 2.5, 4.5, 11.0] }
+    ]
+  },
+  "B031286": {
+    "form": "compound",
+    "height": 10.3,
+    "sections": [
+      { "form": "half-hip", "height": 10.3, "slope": 18, "area": 67, "box": [1.5, 0.0, 8.9, 12.0] },
+      { "form": "flat", "height": 6.9, "area": 22, "box": [2.5, 11.5, 8.9, 17.0] },
+      {
+        "form": "cross-gable",
+        "height": 3.7,
+        "slope": 16,
+        "area": 11,
+        "box": [0.0, 0.0, 2.0, 12.0]
+      }
+    ]
+  },
+  "B031288": {
+    "form": "compound",
+    "height": 10.1,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 10.1,
+        "slope": 18,
+        "area": 117,
+        "box": [1.0, 0.0, 9.4, 18.5]
+      },
+      { "form": "flat", "height": 3.3, "area": 16, "box": [3.5, 18.0, 9.4, 22.4] },
+      {
+        "form": "cross-gable",
+        "height": 3.7,
+        "slope": 12,
+        "area": 11,
+        "box": [0.0, 0.0, 2.0, 12.0]
+      }
+    ]
+  },
+  "B031289": {
+    "form": "compound",
+    "height": 10.4,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 10.4,
+        "slope": 33,
+        "area": 143,
+        "box": [0.0, 0.0, 13.6, 16.5]
+      },
+      { "form": "flat", "height": 4.0, "area": 38, "box": [1.5, 7.5, 6.5, 16.0] }
+    ]
+  },
+  "B031290": { "form": "cross-gable", "height": 11.6, "slope": 31 },
+  "B031291": {
+    "form": "compound",
+    "height": 6.9,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 6.2,
+        "slope": 32,
+        "area": 52,
+        "box": [2.5, 0.0, 10.0, 10.0]
+      },
+      { "form": "flat", "height": 6.9, "area": 39, "box": [0.0, 0.0, 10.0, 14.9] }
+    ]
+  },
+  "B031292": {
+    "form": "compound",
+    "height": 12.3,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 12.3,
+        "slope": 40,
+        "area": 108,
+        "box": [0.0, 1.0, 10.3, 15.5]
+      },
+      {
+        "form": "cross-gable",
+        "height": 9.7,
+        "slope": 40,
+        "area": 14,
+        "box": [4.5, 15.0, 10.3, 19.0]
+      },
+      { "form": "flat", "height": 7.1, "area": 11, "box": [5.0, 18.0, 10.3, 22.2] }
+    ]
+  },
+  "B031294": { "form": "half-hip", "height": 13.7, "slope": 39 },
+  "B031295": {
+    "form": "compound",
+    "height": 11.5,
+    "sections": [
+      { "form": "gable", "height": 11.5, "slope": 34, "area": 69, "box": [1.5, 0.0, 9.3, 11.0] },
+      { "form": "half-hip", "height": 8.2, "slope": 20, "area": 28, "box": [1.5, 11.0, 9.3, 15.5] },
+      { "form": "gable", "height": 5.0, "slope": 35, "area": 12, "box": [0.0, 14.0, 7.0, 17.8] }
+    ]
+  },
+  "B031298": { "form": "cross-gable", "height": 11.7, "slope": 31 },
+  "B031299": {
+    "form": "compound",
+    "height": 15.3,
+    "sections": [
+      { "form": "flat", "height": 12.1, "area": 122, "box": [0.0, 0.0, 13.7, 15.0] },
+      { "form": "shed", "height": 15.3, "slope": 28, "area": 14, "box": [7.0, 9.5, 10.5, 15.0] }
+    ]
+  },
+  "B031300": { "form": "cross-gable", "height": 11.7, "slope": 37 },
+  "B031301": { "form": "flat", "height": 11.4 },
+  "B031302": {
+    "form": "compound",
+    "height": 14.5,
+    "sections": [
+      { "form": "gable", "height": 14.5, "slope": 38, "area": 154, "box": [0.0, 0.0, 10.2, 18.5] },
+      { "form": "flat", "height": 4.4, "area": 16, "box": [1.5, 18.0, 10.2, 21.1] }
+    ]
+  },
+  "B031303": { "form": "gable", "height": 14.0, "slope": 38 },
+  "B031304": { "form": "gable", "height": 9.9, "slope": 29 },
+  "B031306": { "form": "half-hip", "height": 10.5, "slope": 37 },
+  "B031308": { "form": "gable", "height": 10.3, "slope": 37 },
+  "B031310": { "form": "gable", "height": 9.9, "slope": 33 },
+  "B031311": { "form": "gable", "height": 10.1, "slope": 33 },
+  "B031312": { "form": "hip", "height": 10.0, "slope": 32 },
+  "B031313": { "form": "gable", "height": 9.7, "slope": 33 },
+  "B031314": { "form": "cross-gable", "height": 10.7, "slope": 22 },
+  "B031315": { "form": "gable", "height": 10.0, "slope": 34 },
+  "B031316": { "form": "gable", "height": 9.4, "slope": 33 },
+  "B031317": { "form": "gable", "height": 15.3, "slope": 37 },
+  "B031318": { "form": "gable", "height": 14.0, "slope": 41 },
+  "B031319": { "form": "gable", "height": 11.4, "slope": 43 },
+  "B031320": { "form": "gable", "height": 13.4, "slope": 36 },
+  "B031321": { "form": "gable", "height": 16.3, "slope": 35 },
+  "B031322": { "form": "half-hip", "height": 14.6, "slope": 34 },
+  "B031323": { "form": "flat", "height": 11.1 },
+  "B031324": { "form": "gable", "height": 14.2, "slope": 13 },
+  "B031325": { "form": "gable", "height": 14.4, "slope": 39 },
+  "B031326": { "form": "flat", "height": 10.1 },
+  "B031327": { "form": "flat", "height": 10.0 },
+  "B031329": { "form": "cross-gable", "height": 12.5, "slope": 34 },
+  "B031330": {
+    "form": "compound",
+    "height": 11.1,
+    "sections": [
+      { "form": "gable", "height": 11.1, "slope": 22, "area": 113, "box": [0.0, 0.0, 9.0, 16.5] },
+      { "form": "flat", "height": 6.9, "area": 30, "box": [0.0, 8.0, 10.2, 18.7] }
+    ]
+  },
+  "B031331": { "form": "cross-gable", "height": 10.7, "slope": 40 },
+  "B031332": { "form": "cross-gable", "height": 10.7, "slope": 38 },
+  "B031333": { "form": "gable", "height": 10.0, "slope": 36 },
+  "B031334": { "form": "cross-gable", "height": 10.6, "slope": 38 },
+  "B031335": { "form": "cross-gable", "height": 11.4, "slope": 39 },
+  "B031336": {
+    "form": "compound",
+    "height": 12.1,
+    "sections": [
+      {
+        "form": "half-hip",
+        "height": 12.1,
+        "slope": 41,
+        "area": 102,
+        "box": [0.0, 0.0, 9.8, 21.6]
+      },
+      { "form": "flat", "height": 7.0, "area": 23, "box": [2.0, 17.0, 8.0, 21.6] },
+      { "form": "flat", "height": 8.7, "area": 22, "box": [0.0, 6.5, 6.0, 11.5] }
+    ]
+  },
+  "B031337": { "form": "half-hip", "height": 11.8, "slope": 31 },
+  "B031338": { "form": "half-hip", "height": 6.7, "slope": 33 },
+  "B031339": { "form": "gable", "height": 13.0, "slope": 35 },
+  "B031340": { "form": "cross-gable", "height": 11.7, "slope": 27 },
+  "B031341": { "form": "gable", "height": 11.7, "slope": 37 },
+  "B031342": { "form": "gable", "height": 13.5, "slope": 40 },
+  "B031343": { "form": "gable", "height": 13.0, "slope": 38 },
+  "B031344": { "form": "cross-gable", "height": 10.5, "slope": 32 },
+  "B031345": { "form": "gable", "height": 11.4, "slope": 32 },
+  "B031347": { "form": "cross-gable", "height": 7.8, "slope": 36 },
+  "B031349": { "form": "gable", "height": 13.9, "slope": 42 },
+  "B031350": { "form": "cross-gable", "height": 10.6, "slope": 43 },
+  "B031351": { "form": "gable", "height": 10.0, "slope": 27 },
+  "B031353": {
+    "form": "compound",
+    "height": 13.0,
+    "sections": [
+      { "form": "gable", "height": 13.0, "slope": 20, "area": 63, "box": [1.0, 5.5, 8.9, 16.5] },
+      {
+        "form": "cross-gable",
+        "height": 9.1,
+        "slope": 34,
+        "area": 30,
+        "box": [0.0, 1.5, 8.9, 6.5]
+      },
+      { "form": "flat", "height": 6.3, "area": 10, "box": [2.0, 16.0, 8.9, 18.8] }
+    ]
+  },
+  "B031354": { "form": "gable", "height": 8.4, "slope": 32 },
+  "B031355": { "form": "gable", "height": 11.5, "slope": 27 },
+  "B031356": { "form": "flat-topped", "height": 8.5, "slope": 33 },
+  "B031357": { "form": "gable", "height": 8.2, "slope": 32 },
+  "B031358": { "form": "gable", "height": 8.5, "slope": 32 },
+  "B031367": { "form": "flat", "height": 10.2 },
+  "B031368": { "form": "half-hip", "height": 9.5, "slope": 32 },
+  "B031369": { "form": "hip", "height": 9.1, "slope": 32 },
+  "B031370": { "form": "cross-gable", "height": 10.9, "slope": 31 },
+  "B031372": { "form": "flat", "height": 10.8 },
+  "B031373": { "form": "flat", "height": 12.3 },
+  "B031374": { "form": "flat", "height": 12.0 },
+  "B031375": { "form": "half-hip", "height": 5.9, "slope": 18 },
+  "B031376": { "form": "hip", "height": 6.6, "slope": 26 },
+  "B031377": {
+    "form": "compound",
+    "height": 15.1,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 7.8,
+        "slope": 15,
+        "area": 82,
+        "box": [0.0, 15.0, 13.5, 27.5]
+      },
+      {
+        "form": "cross-gable",
+        "height": 4.6,
+        "slope": 13,
+        "area": 38,
+        "box": [1.5, 12.5, 13.5, 19.0]
+      },
+      {
+        "form": "cross-gable",
+        "height": 15.1,
+        "slope": 14,
+        "area": 20,
+        "box": [5.0, 24.0, 11.0, 30.0]
+      }
+    ]
+  },
+  "B031378": { "form": "gable", "height": 6.5, "slope": 29 },
+  "B031382": { "form": "gable", "height": 12.2, "slope": 26 },
+  "B031383": { "form": "hip", "height": 12.0, "slope": 35 },
+  "B031384": { "form": "hip", "height": 11.7, "slope": 35 },
+  "B031385": { "form": "hip", "height": 13.8, "slope": 35 },
+  "B031386": { "form": "flat", "height": 11.1 },
+  "B031387": { "form": "gable", "height": 13.4, "slope": 36 },
+  "B031388": {
+    "form": "compound",
+    "height": 13.7,
+    "sections": [
+      { "form": "flat", "height": 13.7, "area": 57, "box": [1.5, 0.0, 8.3, 17.3] },
+      { "form": "shed", "height": 13.3, "slope": 37, "area": 36, "box": [0.0, 0.0, 3.5, 17.3] }
+    ]
+  },
+  "B031389": { "form": "gable", "height": 13.8, "slope": 36 },
+  "B031390": { "form": "flat-topped", "height": 9.2, "slope": 34 },
+  "B031391": { "form": "cross-gable", "height": 10.3, "slope": 34 },
+  "B031393": {
+    "form": "compound",
+    "height": 9.5,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 9.5,
+        "slope": 36,
+        "area": 64,
+        "box": [0.0, 1.5, 8.1, 11.0]
+      },
+      {
+        "form": "cross-gable",
+        "height": 4.7,
+        "slope": 31,
+        "area": 19,
+        "box": [0.0, 10.5, 5.0, 15.9]
+      }
+    ]
+  },
+  "B031401": { "form": "flat", "height": 10.1 },
+  "B031405": { "form": "flat", "height": 10.4 },
+  "B031406": { "form": "flat", "height": 9.0 },
+  "B031407": { "form": "flat", "height": 10.4 },
+  "B031410": { "form": "flat", "height": 8.9 },
+  "B031412": { "form": "half-hip", "height": 10.0, "slope": 40 },
+  "B031413": { "form": "half-hip", "height": 11.5, "slope": 39 },
+  "B031414": { "form": "half-hip", "height": 11.4, "slope": 39 },
+  "B031415": { "form": "half-hip", "height": 11.0, "slope": 39 },
+  "B031416": { "form": "flat", "height": 9.2 },
+  "B031417": { "form": "flat", "height": 10.8 },
+  "B031418": { "form": "flat", "height": 10.7 },
+  "B031421": {
+    "form": "compound",
+    "height": 8.3,
+    "sections": [
+      { "form": "half-hip", "height": 8.3, "slope": 21, "area": 91, "box": [0.0, 2.0, 8.3, 21.1] },
+      {
+        "form": "cross-gable",
+        "height": 4.7,
+        "slope": 13,
+        "area": 17,
+        "box": [0.0, 0.0, 8.3, 11.0]
+      }
+    ]
+  },
+  "B031422": {
+    "form": "compound",
+    "height": 8.1,
+    "sections": [
+      { "form": "half-hip", "height": 8.1, "slope": 20, "area": 98, "box": [0.0, 2.0, 8.6, 21.1] },
+      {
+        "form": "cross-gable",
+        "height": 4.2,
+        "slope": 16,
+        "area": 14,
+        "box": [0.0, 0.0, 8.6, 11.0]
+      }
+    ]
+  },
+  "B031427": { "form": "flat", "height": 12.0 },
+  "B031428": { "form": "flat", "height": 11.0 },
+  "B031434": {
+    "form": "split",
+    "height": 10.7,
+    "lower": 7.9,
+    "raised": "front",
+    "depth": 7.5,
+    "sections": [
+      { "form": "flat", "height": 10.7, "area": 28, "box": [0.0, 0.0, 5.8, 7.5] },
+      { "form": "flat", "height": 7.9, "area": 10, "box": [0.0, 7.5, 3.5, 11.0] }
+    ]
+  },
+  "B031435": {
+    "form": "split",
+    "height": 8.9,
+    "lower": 6.1,
+    "raised": "front",
+    "depth": 8.1,
+    "sections": [
+      { "form": "flat", "height": 8.9, "area": 35, "box": [0.0, 0.0, 6.8, 8.0] },
+      { "form": "flat", "height": 6.1, "area": 14, "box": [2.0, 8.0, 6.8, 12.6] }
+    ]
+  },
+  "B031436": { "form": "gable", "height": 10.9, "slope": 40 },
+  "B031437": { "form": "shed", "height": 10.7, "slope": 39 },
+  "B031440": { "form": "flat", "height": 9.0 },
+  "B031441": { "form": "flat", "height": 6.2 },
+  "B031442": { "form": "flat", "height": 10.5 },
+  "B031443": { "form": "flat", "height": 8.8 },
+  "B031444": { "form": "flat", "height": 11.5 },
+  "B031445": { "form": "flat", "height": 8.9 },
+  "B031446": { "form": "flat", "height": 7.5 },
+  "B031447": { "form": "flat", "height": 9.1 },
+  "B031448": { "form": "flat", "height": 7.1 },
+  "B031449": { "form": "gable", "height": 7.0, "slope": 18 },
+  "B031450": { "form": "flat", "height": 11.6 },
+  "B031453": { "form": "flat", "height": 10.9 },
+  "B031454": { "form": "flat", "height": 10.8 },
+  "B031455": { "form": "flat", "height": 10.7 },
+  "B031457": { "form": "gable", "height": 12.6, "slope": 44 },
+  "B031458": { "form": "half-hip", "height": 11.1, "slope": 39 },
+  "B031459": { "form": "half-hip", "height": 10.6, "slope": 39 },
+  "B031462": { "form": "flat", "height": 14.2 },
+  "B031465": { "form": "flat", "height": 9.9 },
+  "B031467": { "form": "flat", "height": 10.8 },
+  "B031468": { "form": "flat", "height": 11.4 },
+  "B031469": { "form": "flat", "height": 10.6 },
+  "B031470": { "form": "flat", "height": 10.9 },
+  "B031471": { "form": "flat", "height": 11.0 },
+  "B031472": {
+    "form": "compound",
+    "height": 6.9,
+    "sections": [
+      { "form": "gable", "height": 6.9, "slope": 22, "area": 148, "box": [0.0, 0.0, 10.0, 17.1] },
+      { "form": "shed", "height": 3.0, "slope": 15, "area": 18, "box": [9.5, 0.0, 12.6, 9.5] }
+    ]
+  },
+  "B031473": { "form": "flat", "height": 10.0 },
+  "B031475": { "form": "gable", "height": 9.4, "slope": 31 },
+  "B031479": { "form": "flat", "height": 10.5 },
+  "B031480": { "form": "flat", "height": 10.6 },
+  "B031481": { "form": "flat", "height": 10.8 },
+  "B031482": { "form": "flat", "height": 11.1 },
+  "B031483": { "form": "flat", "height": 11.0 },
+  "B031484": { "form": "hip", "height": 13.4, "slope": 30 },
+  "B031485": { "form": "gable", "height": 11.1, "slope": 33 },
+  "B031486": {
+    "form": "compound",
+    "height": 9.4,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 9.4,
+        "slope": 23,
+        "area": 89,
+        "box": [0.0, 0.0, 8.8, 17.0]
+      },
+      { "form": "flat", "height": 5.0, "area": 14, "box": [0.0, 11.0, 4.5, 15.0] }
+    ]
+  },
+  "B031488": { "form": "gable", "height": 7.6, "slope": 22 },
+  "B031490": { "form": "flat", "height": 11.6 },
+  "B031491": { "form": "flat", "height": 10.4 },
+  "B031493": {
+    "form": "compound",
+    "height": 9.1,
+    "sections": [
+      { "form": "gable", "height": 9.1, "slope": 23, "area": 140, "box": [0.0, 0.0, 9.5, 17.0] },
+      { "form": "gable", "height": 6.4, "slope": 23, "area": 46, "box": [0.0, 17.0, 9.5, 23.2] }
+    ]
+  },
+  "B031530": { "form": "flat", "height": 10.9 },
+  "B031541": { "form": "flat", "height": 11.1 },
+  "B031542": {
+    "form": "split",
+    "height": 14.4,
+    "lower": 11.3,
+    "raised": "rear",
+    "depth": 6.4,
+    "sections": [
+      { "form": "flat", "height": 11.3, "area": 53, "box": [0.0, 0.0, 8.1, 8.5] },
+      { "form": "flat", "height": 14.4, "area": 41, "box": [0.0, 8.0, 8.1, 14.6] }
+    ]
+  },
+  "B031543": { "form": "gable", "height": 14.5, "slope": 39 },
+  "B031544": { "form": "cross-gable", "height": 11.5, "slope": 35 },
+  "B031545": { "form": "gable", "height": 13.6, "slope": 37 },
+  "B031546": { "form": "hip", "height": 11.0, "slope": 21 },
+  "B031549": { "form": "hip", "height": 9.1, "slope": 22 },
+  "B031550": {
+    "form": "compound",
+    "height": 11.9,
+    "sections": [
+      {
+        "form": "cross-gable",
+        "height": 11.9,
+        "slope": 37,
+        "area": 127,
+        "box": [0.0, 1.0, 9.0, 17.5]
+      },
+      { "form": "flat", "height": 8.3, "area": 18, "box": [0.0, 17.0, 9.0, 20.5] }
+    ]
+  },
+  "B031551": { "form": "flat", "height": 11.5 },
+  "B031552": { "form": "flat", "height": 11.2 },
+  "B031553": { "form": "gable", "height": 15.1, "slope": 40 },
+  "B031554": { "form": "gable", "height": 14.6, "slope": 43 },
+  "B031555": { "form": "gable", "height": 14.5, "slope": 42 },
+  "B031556": { "form": "cross-gable", "height": 14.9, "slope": 42 },
+  "B031566": { "form": "flat", "height": 10.8 },
+  "B112464": { "form": "flat-topped", "height": 11.2, "slope": 38 },
+  "B112465": { "form": "cross-gable", "height": 10.9, "slope": 42 }
+}

@@ -485,9 +485,12 @@ export function district(
     (x, z) => clearGround(x, z) && !inWater(x, z),
   );
   const detailed = new Map(
-    local.facades.flatMap((w) => (w.style?.roofscape ? [[w.id, w.identity?.pitch] as const] : [])),
+    local.facades.flatMap((w) => (w.style?.roofscape ? [[w.id, w] as const] : [])),
   );
-  for (const lot of roofs) if (detailed.has(lot.id)) lot.roof = { pitch: detailed.get(lot.id) };
+  for (const lot of roofs) {
+    const wall = detailed.get(lot.id);
+    if (wall) lot.roof = { pitch: wall.identity?.pitch, wall };
+  }
   // Projecting bays can leave a rowhouse with only short wall fragments.
   // A single door still fits the widest clear return beside the bay.
   for (const w of entries.values()) {

@@ -71,6 +71,54 @@ function openingWidth(
   return small ? width * 0.9 : width;
 }
 
+// The colour and material of a building's walls. A pitched roof
+// takes it from one wall so its gables continue the material below.
+export function wallSurface(w: Wall, style: FrontageStyle) {
+  const { kind, id } = w,
+    n = seed(id);
+  const facing = kind === "brick" || kind === "shop" ? w.identity?.finish : undefined;
+  const stone = kind === "stone",
+    glass = kind === "glass",
+    loft = w.elevation?.form === "loft";
+  const wall =
+      w.store?.form === "tiles"
+        ? 0xcbb89b
+        : stone || facing === "stone"
+          ? 0xcbb092
+          : facing === "precast"
+            ? 0xc9c4b9
+            : facing === "concrete"
+              ? 0xb6b2a8
+              : glass
+                ? 0x667684
+                : loft
+                  ? [0xbaab92, 0x97765c, 0xb1a18b][n % 3]
+                  : style.bricks[seed("kiln:" + id) % style.bricks.length],
+    pale = style.apartment && !stone && wall >> 16 >= 205;
+  const brick = seed("brick:" + id) % 10;
+  const bond =
+    facing === "brick" && w.identity?.era === "early"
+      ? brick < 4
+        ? finish.wornBrick
+        : finish.redBrick
+      : pale || loft
+        ? finish.brick
+        : brick < 2
+          ? finish.wornBrick
+          : finish.redBrick;
+  const material =
+    w.store?.form === "tiles"
+      ? finish.litStone
+      : stone || facing === "stone"
+        ? finish.stone
+        : facing === "concrete" || facing === "precast"
+          ? finish.concrete
+          : glass
+            ? finish.plain
+            : bond;
+  return { wall, pale, material, facing };
+}
+
 export function frontage(
   batch: Batch,
   w: Wall,
@@ -97,37 +145,22 @@ export function frontage(
   const { base, top, kind, id } = w,
     h = top - base,
     n = seed(id);
-  const facing = kind === "brick" || kind === "shop" ? w.identity?.finish : undefined;
   const stone = kind === "stone",
     glass = kind === "glass";
   const elevation = w.elevation,
     form = elevation?.form;
   const loft = form === "loft",
     ashlar = form === "stone";
-  const wall =
-      w.store?.form === "tiles"
-        ? 0xcbb89b
-        : stone || facing === "stone"
-          ? 0xcbb092
-          : facing === "precast"
-            ? 0xc9c4b9
-            : facing === "concrete"
-              ? 0xb6b2a8
-              : glass
-                ? 0x667684
-                : loft
-                  ? [0xbaab92, 0x97765c, 0xb1a18b][n % 3]
-                  : style.bricks[seed("kiln:" + id) % style.bricks.length],
-    pale = style.apartment && !stone && wall >> 16 >= 205,
-    trim = loft
-      ? 0x424546
-      : ashlar
-        ? 0xbfa485
-        : pale
-          ? 0xede0c6
-          : stone
-            ? 0xe0c6a2
-            : [0xb18a71, 0xc19f82, 0x835847][n % 3];
+  const { wall, pale, material, facing } = wallSurface(w, style);
+  const trim = loft
+    ? 0x424546
+    : ashlar
+      ? 0xbfa485
+      : pale
+        ? 0xede0c6
+        : stone
+          ? 0xe0c6a2
+          : [0xb18a71, 0xc19f82, 0x835847][n % 3];
   const paints = style.sashColors;
   const sash = loft
     ? 0x25292a
@@ -135,27 +168,6 @@ export function frontage(
       ? 0x283532
       : paints[seed("sash" + id) % paints.length];
   const tenant = seed(id + ":" + w.a.join(","));
-  const brick = seed("brick:" + id) % 10;
-  const bond =
-    facing === "brick" && w.identity?.era === "early"
-      ? brick < 4
-        ? finish.wornBrick
-        : finish.redBrick
-      : pale || loft
-        ? finish.brick
-        : brick < 2
-          ? finish.wornBrick
-          : finish.redBrick;
-  const material =
-    w.store?.form === "tiles"
-      ? finish.litStone
-      : stone || facing === "stone"
-        ? finish.stone
-        : facing === "concrete" || facing === "precast"
-          ? finish.concrete
-          : glass
-            ? finish.plain
-            : bond;
   if (kind === "mass") {
     face(0, length, base, top, 0, 0x847f76, 12);
     return;

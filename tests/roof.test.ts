@@ -12,6 +12,7 @@ import {
 } from "../src/buildings/roof.ts";
 import { housePlan } from "../src/buildings/decker.ts";
 import { onDeck } from "../src/interiors/plan.ts";
+import { wallSurface } from "../src/buildings/frontage.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
 import { map } from "./city.ts";
 
@@ -142,4 +143,38 @@ test("the roof of a house with a deep return follows its walls and covers all of
     assert.ok(sum > 0.98 * whole && sum < 1.1 * whole, `${id}: ${sum} of ${whole}`);
   }
   assert.ok(checked > 150, `${checked} houses have a deep return`);
+});
+
+test("a pitched roof stops at a notch and its gable continues the wall", () => {
+  // The front corner steps back, as it does on many brick houses on the hill.
+  const notched: Point[] = [
+    [1200, -3042],
+    [1200, -3060],
+    [1210, -3060],
+    [1210, -3045],
+    [1206, -3045],
+    [1206, -3042],
+  ];
+  for (const shape of [notched, notched.toReversed()])
+    for (const pitch of ["G", "H", "L"] as const) {
+      const b = new Batch();
+      lotRoof(b, { id: "lot", ring: shape, top: 10, datum: 0, roof: { pitch } });
+      assert.ok([...b.positions, ...b.courses].every(Number.isFinite));
+      assert.ok(peak(b) > 12.5, pitch);
+      for (let i = 0; i < b.positions.length; i += 3) {
+        const [x, , z] = b.positions.slice(i, i + 3);
+        assert.ok(!(x > 1206.5 && -z > -3044.5), `${pitch} overhangs the notch at ${x}, ${-z}`);
+      }
+    }
+  const wall = map.facades.find((w) => w.id === "B031191" && w.style)!;
+  const { material } = wallSurface(wall, wall.style!);
+  const b = new Batch();
+  lotRoof(
+    b,
+    map.roofs.find((l) => l.id === "B031191")!,
+  );
+  const highest = Math.max(
+    ...b.positions.filter((_, i) => i % 3 === 1 && b.courses[i + 1] === material),
+  );
+  assert.ok(highest > peak(b) - 1, "the gable is not the brick of the wall");
 });
