@@ -42,6 +42,10 @@ export const roomFinish = {
   enamel: 83,
   glass: 84,
   iron: 85,
+  // Shared halls take more use than a flat: scuffed walls, chipped paint, dull boards.
+  wornPlaster: 86,
+  wornTrim: 87,
+  wornStain: 88,
 };
 
 const { oak, walnut, pine, checker, linoleum, terracotta, diamond } = roomFinish;
@@ -163,6 +167,12 @@ const histories: History[] = [
     footed: 0,
   },
 ];
+// Landlords paint a shared stairwell for wear, in whatever was on sale.
+const commonWalls = [0xd9cfb4, 0xd6d1c2, 0xc9c6bb, 0xcdbf9e, 0xbfc4b8],
+  commonPaints = [0xd8d2c2, 0x6b4a36, 0x5a5f5e, 0x77706a],
+  commonDoors = [0x5c3b29, 0xd5cfbf, 0x4d5452, 0x6e4a33],
+  commonFloors = [pine, linoleum, linoleum, checker],
+  commonRunners = [undefined, undefined, 0x2c2d2d, 0x55504a, 0x57413a];
 const stains = [0x5b2f20, 0x4b3022, 0x7d4c2b],
   runners = [0x6b3a33, 0x4c5a50, 0x5a5650, 0x46506a];
 
@@ -179,7 +189,21 @@ export function decoration(id: string, floors: number) {
     white = painted(pick(history.whites)),
     wood = pick(history.woods),
     first = Math.floor(next() * history.kitchens.length);
+  const hall = picker(`${id}:common`);
+  // The entry and stair belong to the whole house where each flat has its own door.
+  const common = {
+    wall: hall.pick(commonWalls),
+    trim: {
+      color: hall.next() < history.stainedStairs ? stain.color : hall.pick(commonPaints),
+      surface: roomFinish.wornTrim,
+    },
+    treads: { color: hall.pick([0x7d5a3e, 0x6b4a33, 0x74695c]), surface: roomFinish.wornStain },
+    door: { color: hall.pick(commonDoors), surface: roomFinish.wornTrim },
+    floor: hall.pick(commonFloors),
+    runner: hall.pick(commonRunners),
+  };
   return {
+    common,
     heads: pick(history.heads),
     runner: pick(runners),
     rail: stain,

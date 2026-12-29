@@ -55,6 +55,22 @@ function straighten(edge: Spot[], sign: number): Spot[] {
       last.to = to;
     } else runs.push(run);
   }
+  // A slanted step starts and ends on the straight walls beside it. Without this
+  // it leaves a spur, and the inner wall cuts across the real corner.
+  runs.forEach((run, i) => {
+    if (run.s === run.S) return;
+    const { from, to, s, S } = run;
+    const meet = (wall: number) => from + ((wall - s) / (S - s)) * (to - from);
+    const [before, after] = [runs[i - 1], runs[i + 1]];
+    if (before && before.s === before.S && (before.s - s) * (before.s - S) < 0) {
+      run.s = before.s;
+      run.from = before.to = meet(before.s);
+    }
+    if (after && after.s === after.S && (after.s - s) * (after.s - S) < 0) {
+      run.S = after.s;
+      run.to = after.from = meet(after.s);
+    }
+  });
   return runs.flatMap(({ from, to, s, S }): Spot[] => [
     [s, from],
     [S, to],

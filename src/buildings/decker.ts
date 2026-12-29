@@ -44,14 +44,12 @@ const finishes: Record<string, number> = {
   P: finish.panel,
 };
 
-function porchStyle(home: Home, style: number, hash: number) {
+// Stacked front porches are rare on the hill, so only the survey places them.
+// Decks belong at the back. See fitRear.
+function porchStyle(home: Home, style: number) {
   if (home.porch) return home.porch;
   if (home.garage) return "plain";
   if (home.updated && home.finish === "C") return "recessed";
-  if (home.floors === 3) {
-    if (style % 7 === 0) return "enclosed";
-    if (home.roof === "F" || hash % 3 === 0) return "open";
-  }
   return style % 4 === 0 ? "plain" : "single";
 }
 
@@ -71,7 +69,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   const slate = roofColors[home.cover ?? ""] ?? asphalt[seed("shingles:" + id) % asphalt.length];
   const siding = finishes[home.finish] ?? finish.clapboard;
   const style = seed("elevation:" + id);
-  const porch = porchStyle(home, style, hash);
+  const porch = porchStyle(home, style);
   const paired = porch === "paired";
   const square = !paired && (porch === "recessed" || (!home.garage && style % 5 === 1));
   const flat = porch === "plain" && !home.garage;
@@ -239,7 +237,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   }
   // An open house swaps painted windows and doors for real gaps. The closed
   // pass draws them painted, the recording pass surveys them and the cut pass,
-  // given a batch for its glass, leaves them open.
+  // given batches for its windows, leaves them open.
+  // Its painted windows match the closed ones and fade as the walker comes near.
   let survey: { openings: Opening[]; bay: Spot[] } | undefined;
   let recording = false;
   // Neighbors can share a side wall. Nothing on it has room for glass or pipes.
@@ -251,7 +250,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     batch: Batch,
     near: boolean,
     models?: Instances,
-    panes?: Batch,
+    panes?: { glass: Batch; painted: Batch },
     sealed: number[] = [],
   ) {
     const main = frame(batch, a, b, false, datum);
@@ -287,7 +286,9 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           u: (i - x) * ux + (-j - z) * uz,
           d: Math.abs((i - x) * uz - (-j - z) * ux),
         }));
-        if (Math.max(p.d, q.d) < 0.06 && q.u > p.u) gaps.push({ left: p.u, right: q.u, low, high });
+        // Another wall can stand in line with this one. Its openings lie past the ends.
+        const [left, right] = [Math.max(0, p.u), Math.min(f.length, q.u)];
+        if (Math.max(p.d, q.d) < 0.06 && right > left) gaps.push({ left, right, low, high });
       }
       fillAround(f.length, 0, eave, gaps, ({ left, right, low, high }) =>
         f.face(left, right, low, high, d, color, siding),
@@ -343,13 +344,17 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         X = u + w / 2;
       if (!near) {
         const closed = painted || gap(f, x, X, lo, hi, d);
+        // An open house paints its windows into the batch that fades.
+        let target = f;
         if (cut && !closed) {
-          const pane = frame(panes, onWall(f, 0), onWall(f, f.length), false, datum);
-          pane.face(x, X, lo, hi, d + 0.03, 0x465059, finish.glass);
-          return;
+          const [glassFrame, paintedFrame] = [panes.glass, panes.painted].map((batch) =>
+            frame(batch, onWall(f, 0), onWall(f, f.length), false, datum),
+          );
+          glassFrame.face(x, X, lo, hi, d + 0.03, 0x465059, finish.glass);
+          target = paintedFrame;
         }
-        f.face(x - 0.1, X + 0.1, lo - 0.1, hi + 0.12, d + 0.025, trim, finish.paintedWood);
-        f.room(x, X, lo, hi, d + 0.04, 0x465059, hash + Math.round(u * 57 + y * 13), "home");
+        target.face(x - 0.1, X + 0.1, lo - 0.1, hi + 0.12, d + 0.025, trim, finish.paintedWood);
+        target.room(x, X, lo, hi, d + 0.04, 0x465059, hash + Math.round(u * 57 + y * 13), "home");
         return;
       }
       if (shade)
@@ -424,17 +429,15 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       cap(l - 0.12, r + 0.12, wall, landing + 0.2, 0);
     }
     if (!near && !flat && home.roof === "F") {
-      box(
-        -0.15,
-        width + 0.15,
-        eave - 0.48,
-        eave - 0.42,
-        wall,
-        wall + 0.15,
-        trim,
-        finish.paintedWood,
-      );
-      for (let u = 0.18; u < width; u += 0.68)
+      // The bay covers this part of the wall, and an open one has its room there.
+      const [from, to] = paired || home.garage ? [width, width] : [bay - half, bay + half];
+      for (const [u, v] of [
+        [-0.15, from],
+        [to, width + 0.15],
+      ])
+        if (v > u) box(u, v, eave - 0.48, eave - 0.42, wall, wall + 0.15, trim, finish.paintedWood);
+      for (let u = 0.18; u < width; u += 0.68) {
+        if (u > from - 0.07 && u < to + 0.07) continue;
         box(
           u - 0.07,
           u + 0.07,
@@ -445,6 +448,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           trim,
           finish.paintedWood,
         );
+      }
     }
     if (!near) {
       face(0, width, bottom, 0, wall, 0x807970, finish.stone);
@@ -456,7 +460,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       box(
         -0.22,
         width + 0.22,
-        eave - 0.24,
+        // Above the top ceiling, which lies a slab below the eave.
+        eave - 0.22,
         eave,
         -depth - 0.2,
         roofFront - 0.07,

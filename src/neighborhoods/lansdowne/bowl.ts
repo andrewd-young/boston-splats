@@ -1,6 +1,6 @@
 import { grade, inside, type Lot, type Point } from "../../generation/geography.ts";
 import { absolute, facing, mix, stands, type Station } from "../../buildings/stands.ts";
-import { finish, frame, type Batch } from "../../render/geometry.ts";
+import { finish, frame, type Batch, shaded } from "../../render/geometry.ts";
 import { panelUV } from "../../render/signs.ts";
 
 // The playing field is level. Street grades around it differ by more than a metre.
@@ -88,7 +88,7 @@ const red = 0x9c2a2e,
 const worn = (tint: number, row: number, k: number) => {
   if (k < 0) return tint;
   const n = 0.88 + 0.2 * (((row * 37 + k * 61) % 17) / 17);
-  return [16, 8, 0].reduce((c, s) => c | (Math.min(255, ((tint >> s) & 255) * n) << s), 0);
+  return shaded(tint, n);
 };
 const pairs = (items: Station[]): [Station, Station][] =>
   items.slice(0, -1).map((a, i) => [a, items[i + 1]]);

@@ -1,9 +1,20 @@
 import { random } from "../generation/geography.ts";
 import { frame, type Batch } from "../render/geometry.ts";
 import { brass } from "./finishes.ts";
-import { border, fine, knob, lathe, panelMold, sweep, type Face, type Paint } from "./molding.ts";
+import {
+  border,
+  fine,
+  knob,
+  lathe,
+  panelMold,
+  sweep,
+  type Face,
+  type Paint,
+  type Profile,
+} from "./molding.ts";
 import {
   doorHead,
+  isCommon,
   partitionThickness,
   perPlan,
   within,
@@ -27,6 +38,9 @@ export type Door = {
   // The widest angle, and the share of it where the leaf stands on arrival.
   swing: number;
   rest: number;
+  // On the shared stair or entry, and the way from there into a flat.
+  common: boolean;
+  entry: boolean;
   // Points along the leaf when it is open.
   stand: Spot[];
 };
@@ -36,7 +50,8 @@ const shared = new Set<RoomKind>(["hall", "living", "dining", "kitchen"]);
 
 // Leaves stand flat against a wall when open, so nobody has to walk around one.
 export const roomDoors = perPlan(({ shell, levels }): Door[] =>
-  levels.flatMap(({ rooms, partitions, open }, floor) => {
+  levels.flatMap((level, floor) => {
+    const { rooms, partitions, open } = level;
     // The stair belongs to the hall in a house with one household.
     const flows = ({ kind }: Room) => shared.has(kind) || (open && kind === "stair");
     // Where the leaves already hung on this floor stand when open.
@@ -55,6 +70,7 @@ export const roomDoors = perPlan(({ shell, levels }): Door[] =>
         );
         if (!near || !far || (flows(near) && flows(far))) return [];
         const next = random(`door:${shell.id}:${floor}:${index}:${which}`);
+        const [nearShared, farShared] = [near, far].map((room) => isCommon(level, room));
         const way = opensInto(near, far) ? 1 : -1,
           room = way > 0 ? far : near;
         const ends = lengthwise ? [room.front, room.back] : [room.left, room.right],
@@ -106,6 +122,8 @@ export const roomDoors = perPlan(({ shell, levels }): Door[] =>
             swing: best.swing,
             stand: best.leaf,
             rest: standing([near.kind, far.kind], next),
+            common: nearShared || farShared,
+            entry: nearShared !== farShared,
           },
         ];
       });
@@ -172,13 +190,26 @@ export function doorFace(batch: Batch, face: Face, width: number, height: number
     );
   lathe(batch, fine, knob, (a, b, d) => face(width - 0.06 + a, 0.97 + b, d), brass);
 }
+const deadbolt: Profile = [
+  [0, 0.031],
+  [0.008, 0.031],
+  [0.013, 0.025],
+  [0.015, 0.012],
+  [0.013, 0],
+];
 // One leaf, centered on its thickness and hung from its pin.
-export function doorLeaf(batch: Batch, width: number, { color, surface }: Paint) {
+export function doorLeaf(batch: Batch, width: number, { color, surface }: Paint, entry = false) {
   const f = frame(batch, [0, 0], [1, 0], false, 0),
     half = thickness / 2,
     height = doorHead - 0.012,
     wide = width - 0.012;
   f.box(0.006, wide, 0.01, height, -half, half, color, surface);
-  for (const way of [-1, 1])
-    doorFace(batch, (u, v, d) => f.at(u, v, way * (half + d)), wide, height, { color, surface });
+  for (const way of [-1, 1]) {
+    const face: Face = (u, v, d) => f.at(u, v, way * (half + d));
+    doorFace(batch, face, wide, height, { color, surface });
+    // A deadbolt above the knob, and a peephole.
+    if (!entry) continue;
+    lathe(batch, fine, deadbolt, (a, b, d) => face(wide - 0.06 + a, 1.13 + b, d), brass);
+    lathe(batch, fine, deadbolt, (a, b, d) => face(wide / 2 + a * 0.4, 1.52 + b * 0.4, d), brass);
+  }
 }

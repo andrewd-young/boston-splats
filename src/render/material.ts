@@ -320,6 +320,16 @@ export function streetscape(
     };
     return lit;
   }
+  // Painted windows dissolve over the rooms of an open house.
+  function dissolving() {
+    const fading = material.clone();
+    fading.onBeforeCompile = material.onBeforeCompile;
+    fading.transparent = true;
+    fading.depthWrite = false;
+    // Otherwise three draws each side with its own program, every frame.
+    fading.forceSinglePass = true;
+    return fading;
+  }
   leaves.colorSpace = T.SRGBColorSpace;
   leaves.anisotropy = 4;
   const foliage = material.clone();
@@ -350,6 +360,7 @@ export function streetscape(
     foliage,
     bark,
     material,
+    dissolving,
     indoors,
     seconds,
     glazing,

@@ -94,6 +94,19 @@ export function perPlan<T>(make: (plan: Plan) => T) {
   };
 }
 
+// The entry, the stair and its well serve the whole house wherever the flats
+// have their own doors. A home keeps the stair between its own floors.
+export const isCommon = ({ open }: Level, { kind }: Room) =>
+  !open && (kind === "stair" || kind === "vestibule");
+export const commonRooms = ({ levels, stair: { well } }: Plan, floor: number): Rect[] =>
+  levels[floor].open
+    ? []
+    : [
+        ...levels[floor].rooms.filter((room) => isCommon(levels[floor], room)),
+        // A lined well leaves a nook against the outer wall.
+        { ...well, left: Math.min(0, well.left) },
+      ];
+
 export const within = (r: Rect, s: number, t: number) =>
   s >= r.left && s <= r.right && t >= r.front && t <= r.back;
 

@@ -305,6 +305,25 @@ export function fillAround(
     if (y < high) draw({ left, right, low: y, high });
   }
 }
+export type Span = { left: number; right: number };
+// The same pieces, cut to the given stretches of the wall.
+export function fillWithin(
+  spans: Span[],
+  length: number,
+  low: number,
+  high: number,
+  holes: Hole[],
+  draw: (piece: Hole) => void,
+) {
+  for (const span of spans)
+    fillAround(length, low, high, holes, (piece) => {
+      const [left, right] = [Math.max(span.left, piece.left), Math.min(span.right, piece.right)];
+      if (right - left > 0.005) draw({ ...piece, left, right });
+    });
+}
+// A hex color made lighter or darker.
+export const shaded = (tint: number, amount: number) =>
+  [16, 8, 0].reduce((c, s) => c | (Math.min(255, ((tint >> s) & 255) * amount) << s), 0);
 // Lot rings run counterclockwise. Their outward normal in map space is (dz,-dx).
 export function frame(
   batch: Batch,
@@ -408,8 +427,25 @@ export function frame(
     const cap = brick || stone ? finish.granite : kind;
     batch.quad(a, h, k, g, color, side, l - (d - back), d - back, inset ? leftReturn : undefined);
     batch.quad(i, e, f, j, color, side, r, d - back, inset ? rightReturn : undefined);
+    const level = batch.courses.length;
     batch.quad(k, j, f, g, color, cap, 0, 1, inset ? topReturn : undefined);
     batch.quad(a, e, i, h, color, side ? cap : 0, 0, 1, inset ? underside : undefined);
+    // Room finishes measure level faces in meters, with the grain along the longer side.
+    if (kind >= firstRoomFinish)
+      for (const [n, [u, v]] of [
+        [l, d],
+        [r, d],
+        [r, back],
+        [l, back],
+        [l, back],
+        [r, back],
+        [r, d],
+        [l, d],
+      ].entries()) {
+        const long = r - l > d - back;
+        batch.courses[level + n * 3] = long ? u : v;
+        batch.courses[level + n * 3 + 1] = long ? v : u;
+      }
     batch.quad(e, a, g, f, color, side, -r, r - l);
   }
   return { at, face, box, room, length };

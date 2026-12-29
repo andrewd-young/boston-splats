@@ -762,6 +762,18 @@ export function district(
     !onRoad(x, z) &&
     !blocked(x, z) &&
     !contact(x, z, 0, 0.25);
+  // A back wall with nothing between it and a street reads as another front.
+  function backsOntoStreet([a, b, c, d]: Point[]) {
+    const [x, z] = [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2],
+      [u, v] = [x - (a[0] + b[0]) / 2, z - (a[1] + b[1]) / 2],
+      length = Math.hypot(u, v);
+    for (let far = 1; far < 16; far += 0.5) {
+      const p: Point = [x + (u * far) / length, z + (v * far) / length];
+      if (blocked(...p)) return false;
+      if (onRoad(...p)) return true;
+    }
+    return false;
+  }
   for (const [lot, house] of houses) {
     const inner = inset(house.body, 0.02),
       [x, z] = lot.ring[0];
@@ -781,7 +793,7 @@ export function district(
       });
     });
     house.adjoin(blocked, overlapped);
-    const deck = house.fitRear(rearClear);
+    const deck = backsOntoStreet(lot.ring) ? undefined : house.fitRear(rearClear);
     if (deck) indexObstacle(deck);
   }
   // Rooms need the fitted rear porch. Test them before the stoop, which has no

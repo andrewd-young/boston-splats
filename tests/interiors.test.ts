@@ -17,7 +17,14 @@ import { bakeLight, channels, houseJob, outside, reviveShell } from "../src/inte
 import { pruning } from "../src/vegetation/pruning.ts";
 import { roomLight } from "../src/render/roomLight.ts";
 import { deckerPlan } from "../src/interiors/decker.ts";
-import { partitionThickness, slabThickness, type Plan, type Spot } from "../src/interiors/plan.ts";
+import {
+  commonRooms,
+  inset,
+  partitionThickness,
+  slabThickness,
+  type Plan,
+  type Spot,
+} from "../src/interiors/plan.ts";
 
 const plans = [...map.interiors].flatMap(([lot, home]) => {
   const shell = map.houses.get(lot)!.shell(),
@@ -153,6 +160,67 @@ test("bedrooms have windows and nothing from next door enters the rooms", () => 
       }
     }
   }
+});
+test("no outside surface shows in the rooms of an open house", () => {
+  for (const [lot, plan] of plans) {
+    const { shell, envelope, sealed } = plan;
+    const outer = new Batch();
+    map.houses
+      .get(lot)!
+      .draw(outer, false, undefined, { glass: new Batch(), painted: new Batch() }, sealed);
+    const { positions, indices } = outer,
+      core = inset(envelope, 0.05);
+    const corner = (k: number) => {
+      const i = indices[k] * 3;
+      return [...shell.local(positions[i], -positions[i + 2]), positions[i + 1] - shell.datum];
+    };
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)];
+      for (let j = 0; j <= 6; j++)
+        for (let k = 0; k <= 6 - j; k++) {
+          const [s, t, y] = a.map((v, n) => (v * j + b[n] * k + c[n] * (6 - j - k)) / 6);
+          // Clear of the top ceiling too, or the two flicker.
+          if (y < 0.02 || y > shell.floors * shell.storey - slabThickness + 0.01) continue;
+          if (inside(s, t, core)) assert.fail(`${lot.id} at ${[s, t, y].map((v) => v.toFixed(2))}`);
+        }
+    }
+  }
+});
+test("decks stay off the fronts of houses unless the survey has one", () => {
+  let fronts = 0;
+  for (const [lot, house] of map.houses) {
+    if (house.shell()?.porch) fronts++;
+    if (!house.balcony) continue;
+    const [a, b, c, d] = lot.ring;
+    const [x, z] = [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2],
+      [u, v] = [x - (a[0] + b[0]) / 2, z - (a[1] + b[1]) / 2],
+      length = Math.hypot(u, v);
+    for (let far = 1; far < 16; far += 0.5) {
+      const [X, Z] = [x + (u * far) / length, z + (v * far) / length];
+      if (map.blocked(X, Z)) break;
+      assert.ok(!map.onRoad(X, Z), `${lot.id} has a deck facing a street`);
+    }
+  }
+  assert.ok(fronts > 0 && fronts <= 6, `${fronts} open front porches`);
+});
+test("flats keep their own finishes behind a door off the shared stair", () => {
+  let shared = 0;
+  for (const [lot, plan] of plans) {
+    const doors = roomDoors(plan);
+    plan.levels.forEach(({ open }, floor) => {
+      const halls = commonRooms(plan, floor);
+      assert.equal(halls.length > 0, !open);
+      if (open) return;
+      shared++;
+      assert.ok(
+        doors.some((d) => d.floor === floor && d.entry && d.rest === 0),
+        `${lot.id} floor ${floor} has a front door of its own`,
+      );
+    });
+  }
+  assert.ok(shared > 400, `${shared} floors`);
+  const { common, flats } = decoration("sample", 3);
+  assert.ok(flats.every(({ trim }) => trim.surface !== common.trim.surface));
 });
 test("walls keep the camera clear while the walker slides along them at an indoor pace", () => {
   for (const [, plan] of visited) {

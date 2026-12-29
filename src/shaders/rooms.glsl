@@ -28,7 +28,7 @@ vec3 roomSurface(vec3 base,float kind,vec2 course,vec3 world){
   // The paint and dye come from the vertex. Each scan only varies them around
   // its own mean, which divides it here.
   if(kind==roomCarpet)return base*dot(roomLayer(roomCarpet-roomOak,uv/1.1,1.1,1.),luma)/.416;
-  if(kind==roomStain){
+  if(kind==roomStain||kind==roomWornStain){
     // Long grain in one board: broad bands, then pores that fade with distance.
     vec2 p=course*vec2(1.1,42.);
     p.y+=2.4*noiseAt(course*vec2(.8,5.));
@@ -37,10 +37,18 @@ vec3 roomSurface(vec3 base,float kind,vec2 course,vec3 world){
     metric=course;
     mapped=true;
     slope=vec2(0.);
-    finishRough=.24+.08*bands*keep;
-    return base*(1.+.5*bands*mix(.4,1.,keep)+.28*pores*keep);
+    // Old varnish has a satin shine. A sharper one mirrors the coarse light cells.
+    finishRough=.42+.08*bands*keep;
+    vec3 board=base*(1.+.5*bands*mix(.4,1.,keep)+.28*pores*keep);
+    if(kind==roomStain)return board;
+    // Feet take the varnish off in patches and leave gray, dry wood.
+    float bare=smoothstep(.42,.72,.7*noiseAt(q.xy*3.1+q.z)+.3*noiseAt(q.xy*17.));
+    float grit=noiseAt(q.xy*61.)-.5;
+    finishRough=.66+.16*bare;
+    return mix(board,vec3(dot(board,luma))*vec3(1.42,1.27,1.1),.55*bare)*(1.+.16*grit*keep);
   }
-  if(kind>=roomSteel){
+  bool worn=kind>=roomWornPlaster;
+  if(!worn&&kind>=roomSteel){
     vec2 p=course, span=fwidth(p);
     // Hands leave broad, faint smears that dull the shine.
     float smear=smoothstep(.45,.8,.65*noiseAt(p*5.)+.35*noiseAt(p*17.));
@@ -85,7 +93,7 @@ vec3 roomSurface(vec3 base,float kind,vec2 course,vec3 world){
     stone=mix(stone,base*.35,.8*mix(.12,chips,keep));
     return mix(stone,min(base*1.7+.05,vec3(.8)),.7*mix(.1,flecks,keep));
   }
-  if(kind>=roomTile){
+  if(!worn&&kind>=roomTile){
     // Pressed tiles with rounded edges. Each sits at a slightly different angle.
     vec2 size=kind==roomTile?vec2(.108):vec2(.152,.076);
     vec2 p=course/size;
@@ -103,7 +111,7 @@ vec3 roomSurface(vec3 base,float kind,vec2 course,vec3 world){
     finishRough=mix(.08,.85,grout);
     return base*mix(1.+.05*(tone-.5)*keep,.62,grout);
   }
-  if(kind>=roomBrass){
+  if(!worn&&kind>=roomBrass){
     // Smooth castings and glass.
     metric=uv;
     mapped=true;
@@ -111,9 +119,26 @@ vec3 roomSurface(vec3 base,float kind,vec2 course,vec3 world){
     finishRough=kind==roomBrass?.2:.09;
     return base;
   }
-  bool trim=kind==roomTrim;
+  bool trim=kind==roomTrim||kind==roomWornTrim;
   float mottle=dot(roomLayer(roomPlaster-roomOak,uv/(trim?.9:2.4),trim?.3:.85,trim?.3:.8),luma)/.268;
   // Rollers and years of touching up leave broad, faint patches.
   float patches=noiseAt(uv*.9)+.5*noiseAt(uv*2.7)-.75;
-  return base*mix(1.,mottle,trim?.5:1.)*(1.+(trim?.015:.03)*patches);
+  vec3 coat=base*mix(1.,mottle,trim?.5:1.)*(1.+(trim?.015:.03)*patches);
+  if(!worn)return coat;
+  float near=1.-smoothstep(.002,.012,max(fwidth(uv.x),fwidth(uv.y)));
+  if(trim){
+    // Knocks chip the top coat down to an older, darker one.
+    float chip=smoothstep(.79,.83,.55*noiseAt(course*47.)+.45*noiseAt(course*131.))*smoothstep(.5,.75,noiseAt(course*2.3+5.));
+    float handled=smoothstep(.4,.8,noiseAt(course*vec2(4.,2.3)+9.));
+    finishRough=.56+.2*chip*near;
+    coat*=1.-.1*handled;
+    return mix(coat,coat*vec3(.5,.43,.36)+.012,chip*near*.6);
+  }
+  // Paint for shared halls has a low sheen. Hands, bags and furniture leave it
+  // grimy, with dark scuffs along the way and touched up in slightly wrong colors.
+  float grime=smoothstep(.42,.85,.65*noiseAt(uv*1.3+3.)+.35*noiseAt(uv*5.1));
+  float scuff=smoothstep(.78,.95,noiseAt(uv*vec2(4.,115.)+1.6*noiseAt(uv*3.)))*smoothstep(.55,.85,noiseAt(uv*1.4+21.));
+  float patched=smoothstep(.62,.64,noiseAt(uv*vec2(1.1,1.6)+40.));
+  finishRough=.6;
+  return coat*(1.-.15*grime-.2*scuff*near)*mix(vec3(1.),vec3(1.05,1.045,1.02),patched);
 }

@@ -27,6 +27,11 @@ const openAt = 27,
   // Rooms are planned, lit and built over this approach, nearest first.
   readyAt = 64,
   dropAt = 84,
+  // Painted windows cover the rooms at the far distance and are gone at the near
+  // one. A house that opens late takes this many seconds instead.
+  clearAt = 16,
+  coverAt = 25,
+  dissolveSeconds = 1.4,
   // Rows stand close together, so only the nearest houses keep their rooms.
   mostOpen = 4,
   mostReady = 9;
@@ -37,7 +42,7 @@ export function interiors(
   map: Pick<District, "interiors" | "houses" | "blocked">,
   scene: T.Scene,
   light: Daylight,
-  { material, glazing, indoors }: ReturnType<typeof streetscape>,
+  { material, glazing, indoors, dissolving }: ReturnType<typeof streetscape>,
   renderer: T.WebGLRenderer,
   veil: (lot: Lot, hidden: boolean) => void,
 ) {
@@ -72,7 +77,8 @@ export function interiors(
       rooms: undefined as T.Mesh | undefined,
       doors: [] as RoomLeaf[],
       last: [0, 0] as Spot,
-      open: undefined as { group: T.Group; leaves: Leaf[] } | undefined,
+      open: undefined as
+        { group: T.Group; leaves: Leaf[]; painted: T.Mesh; cover: T.Material } | undefined,
     };
   });
   type House = (typeof houses)[number];
@@ -136,6 +142,17 @@ export function interiors(
     const mesh = sample.mesh(indoors({}));
     mesh.visible = false;
     scene.add(mesh);
+    // Street lamps switch off by day, which takes another program. An empty
+    // window draws in the first frame and then keeps both in memory.
+    const empty = new Batch();
+    empty.quad([0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], 0);
+    const window = empty.mesh(dissolving());
+    window.castShadow = false;
+    window.intersectsFrustum = () => true;
+    window.onAfterRender = () => {
+      window.visible = false;
+    };
+    scene.add(window);
   }
   let mixAt = 0;
   let scans: Awaited<ReturnType<typeof loadRooms>> | undefined,
@@ -162,16 +179,16 @@ export function interiors(
   // Doors between rooms share one leaf for each paint and hang from the rooms.
   function hang(plan: Plan, rooms: T.Mesh, lining: T.Material): RoomLeaf[] {
     const { shell } = plan,
-      { flats } = decoration(shell.id, shell.floors);
+      { flats, common } = decoration(shell.id, shell.floors);
     const shapes = new Map<string, T.BufferGeometry>();
     return roomDoors(plan).map((door) => {
       const { floor, width, hinge, across, into } = door,
-        paint = flats[floor].trim;
-      const key = `${width}:${paint.color}:${paint.surface}`;
+        paint = door.common ? common.door : flats[floor].trim;
+      const key = `${width}:${paint.color}:${paint.surface}:${door.entry}`;
       let shape = shapes.get(key);
       if (!shape) {
         const batch = new Batch();
-        doorLeaf(batch, width, paint);
+        doorLeaf(batch, width, paint, door.entry);
         shapes.set(key, (shape = batch.mesh(lining).geometry));
       }
       const [x, z] = shell.point([hinge[0] + into[0] * pin.out, hinge[1] + into[1] * pin.out]);
@@ -226,12 +243,16 @@ export function interiors(
   function build({ house, plan, lining, rooms }: Ready) {
     const { shell } = plan;
     const solid = new Batch(),
-      panes = new Batch();
+      panes = { glass: new Batch(), painted: new Batch() };
     house.draw(solid, false, undefined, panes, plan.sealed);
     const group = new T.Group();
-    const glass = panes.mesh(glazing);
-    glass.castShadow = false;
-    group.add(solid.mesh(material), rooms, glass);
+    const cover = dissolving();
+    const glass = panes.glass.mesh(glazing),
+      painted = panes.painted.mesh(cover);
+    glass.castShadow = painted.castShadow = false;
+    // The paint lies just outside the glass.
+    painted.renderOrder = glass.renderOrder + 1;
+    group.add(solid.mesh(material), rooms, glass, painted);
     const leaves = shell.openings
       .filter((o) => o.door)
       .map(({ a, b, low, high }): Leaf => {
@@ -272,7 +293,7 @@ export function interiors(
         };
       });
     scene.add(group);
-    return { group, leaves };
+    return { group, leaves, painted, cover };
   }
   function fetchScans() {
     fetchAt = Infinity;
@@ -293,6 +314,7 @@ export function interiors(
       leaf.pivot.rotation.y = leaf.yaw + leaf.turn * leaf.swing;
     }
     dispose(item.open.group);
+    item.open.cover.dispose();
     item.open = undefined;
     item.plan!.shut = true;
     veil(item.lot, false);
@@ -409,11 +431,23 @@ export function interiors(
         item.plan!.shut = false;
         veil(item.lot, true);
         worked = changed = true;
-      } else if (item.open && (item.distance > closeAt || place >= mostOpen + 2)) {
-        close(item);
-        changed = true;
       }
       if (!item.open) continue;
+      const leaving = item.distance > closeAt || place >= mostOpen + 2;
+      const { painted, cover } = item.open;
+      const away = Math.hypot(x - item.x, z - item.z);
+      const goal = leaving ? 1 : T.MathUtils.smoothstep(away, clearAt, coverAt);
+      cover.opacity += T.MathUtils.clamp(
+        goal - cover.opacity,
+        -dt / dissolveSeconds,
+        dt / dissolveSeconds,
+      );
+      painted.visible = cover.opacity > 0;
+      if (leaving && cover.opacity === 1) {
+        close(item);
+        changed = true;
+        continue;
+      }
       const feet = level + grade(x, z);
       attend(item as Ready, x, z, feet, gaze, dt);
       for (const leaf of item.open.leaves) {
