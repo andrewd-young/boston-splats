@@ -52,9 +52,10 @@ export type LightField = {
   // the window it leaves through. Both count from one.
   marks: Uint8Array;
 };
-// Everything the solver needs, without functions, so a worker can receive it.
-export type LightJob = {
-  plan: Omit<Plan, "shell"> & { shell: Omit<Shell, "point" | "local"> };
+// Everything the planner and solver need, without functions, so a worker can
+// receive it.
+export type HouseJob = {
+  shell: Omit<Shell, "point" | "local">;
   // Map positions of the interior origin and of one meter across and back.
   axes: [Point, Point, Point];
   // Tangent of the elevation that hides the sky, for each opening and bearing.
@@ -62,14 +63,30 @@ export type LightJob = {
 };
 const bearings = 16;
 
-export function lightJob(
-  { shell, ...plan }: Plan,
+export function houseJob(
+  source: Shell,
   blocked: (x: number, z: number) => boolean | undefined,
-): LightJob {
-  const { point } = shell,
-    data = { ...shell, point: undefined, local: undefined };
+): HouseJob {
+  const { point, local, rear } = source;
+  // Functions cannot be sent to a worker.
+  const shell: Omit<Shell, "point" | "local"> & Partial<Shell> = { ...source };
+  delete shell.point;
+  delete shell.local;
   // Neighbors in these rows match this house's height closely enough.
   const top = shell.floors * shell.storey;
+  // The house's own porch hangs below the sky its upper windows see.
+  const hides = (x: number, z: number) => {
+    if (!blocked(x, z)) return false;
+    const [s, t] = local(x, z),
+      pad = 0.25;
+    return !(
+      rear &&
+      s > rear.left - pad &&
+      s < rear.right + pad &&
+      t > rear.front &&
+      t < rear.back + pad
+    );
+  };
   const skylines = shell.openings.map(({ a, b, low, high }) => {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const out = [(b[1] - a[1]) / length, (a[0] - b[0]) / length];
@@ -80,14 +97,21 @@ export function lightJob(
       const angle = (i * 2 * Math.PI) / bearings,
         dx = Math.cos(angle),
         dz = Math.sin(angle);
-      for (let d = 0.4; d < 30; d *= 1.15) if (blocked(x + dx * d, z + dz * d)) return rise / d;
+      for (let d = 0.4; d < 30; d *= 1.15) if (hides(x + dx * d, z + dz * d)) return rise / d;
       return 0.1;
     });
   });
+  return { shell, axes: [point([0, 0]), point([1, 0]), point([0, 1])], skylines };
+}
+export function reviveShell({ shell, axes }: HouseJob): Shell {
+  const [[ox, oz], [sx, sz], [tx, tz]] = axes;
   return {
-    plan: { ...plan, shell: data },
-    axes: [point([0, 0]), point([1, 0]), point([0, 1])],
-    skylines,
+    ...shell,
+    point: ([s, t]) => [ox + s * (sx - ox) + t * (tx - ox), oz + s * (sz - oz) + t * (tz - oz)],
+    local: (x, z) => [
+      (x - ox) * (sx - ox) + (z - oz) * (sz - oz),
+      (x - ox) * (tx - ox) + (z - oz) * (tz - oz),
+    ],
   };
 }
 
@@ -115,17 +139,9 @@ function divide(from: number, to: number, walls: number[]) {
   return edges;
 }
 
-export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField {
-  const [[ox, oz], [sx, sz], [tx, tz]] = axes;
-  const shell: Shell = {
-    ...data.shell,
-    point: ([s, t]) => [ox + s * (sx - ox) + t * (tx - ox), oz + s * (sz - oz) + t * (tz - oz)],
-    local: (x, z) => [
-      (x - ox) * (sx - ox) + (z - oz) * (sz - oz),
-      (x - ox) * (tx - ox) + (z - oz) * (tz - oz),
-    ],
-  };
-  const plan: Plan = { ...data, shell };
+export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField {
+  const [[ox, oz], [sx, sz], [tx, tz]] = axes,
+    { shell } = plan;
   const { envelope, levels, stair } = plan;
   const { storey, floors } = shell;
   const { well, gap, turn, steps, tread, rise } = stair;
@@ -135,11 +151,7 @@ export function bakeLight({ plan: data, axes, skylines }: LightJob): LightField 
   // One empty cell surrounds the rooms, so the outer walls are ordinary faces.
   const lines = levels.flatMap((l) => l.partitions);
   const edges: LightField["edges"] = [
-    divide(
-      s0,
-      s1,
-      lines.flatMap(({ a, b }) => (a[0] === b[0] ? [a[0]] : [])),
-    ),
+    divide(s0, s1, [...ss, ...lines.flatMap(({ a, b }) => (a[0] === b[0] ? [a[0]] : []))]),
     divide(t0, t1, [
       ...envelope.map((p) => p[1]),
       ...lines.flatMap(({ a, b }) => (a[1] === b[1] ? [a[1]] : [])),

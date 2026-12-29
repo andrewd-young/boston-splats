@@ -1,12 +1,12 @@
 import { decoration } from "./finishes.ts";
-import { openingsAlong, within, type Plan, type Spot } from "./plan.ts";
+import { openingsAlong, perPlan, within, type Spot } from "./plan.ts";
 
 // A heater under the windows of one room, along the inner face of the wall.
 export type Heater = { floor: number; a: Spot; b: Spot; cast: boolean };
 export const radiator = { height: 0.6, near: 0.045, far: 0.215, pitch: 0.058 };
 
 // Kept houses still have steam radiators. Renovations run low covers instead.
-export function heaters({ shell, envelope, levels }: Plan): Heater[] {
+export const heaters = perPlan(({ shell, envelope, levels }): Heater[] => {
   const cast = decoration(shell.id, shell.floors).heads !== "plain";
   const heated = new Set(["living", "dining", "kitchen", "bedroom", "den"]);
   const walls = envelope.map((a, i) => {
@@ -42,4 +42,4 @@ export function heaters({ shell, envelope, levels }: Plan): Heater[] {
       ];
     }),
   );
-}
+});

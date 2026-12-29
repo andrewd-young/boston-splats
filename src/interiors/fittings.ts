@@ -1,14 +1,15 @@
 import { decoration } from "./finishes.ts";
 import { heaters, radiator } from "./heating.ts";
 import { roomDoors } from "./doors.ts";
+import { inside, type Point } from "../generation/geography.ts";
 import {
   hasWindow,
   partitionThickness,
+  perPlan,
   type Level,
   type Plan,
   type Rect,
   type Room,
-  type Shell,
   type Spot,
 } from "./plan.ts";
 
@@ -42,28 +43,29 @@ const fridge = { width: 0.76, depth: 0.74, height: 1.7 },
   dishwasherWidth = 0.61;
 
 // The plaster faces around a room. Rooms meet at the middle of a partition.
-function faces(room: Rect, { width, depth }: Shell) {
+function faces({ left, right, front, back, clear }: Room, { partitions }: Level) {
   const half = partitionThickness / 2;
-  const edge = (v: number, limit: number) => Math.min(v, limit - v) < 0.2;
+  const outside = (axis: 0 | 1, v: number) =>
+    !partitions.some(({ a, b }) => a[axis] === b[axis] && Math.abs(a[axis] - v) < 0.001);
   const outer = {
-    left: edge(room.left, width),
-    right: edge(room.right, width),
-    front: edge(room.front, depth),
-    back: edge(room.back, depth),
+    left: outside(0, left),
+    right: outside(0, right),
+    front: outside(1, front),
+    back: outside(1, back),
   };
   const inner = {
-    left: room.left + (outer.left ? 0 : half),
-    right: room.right - (outer.right ? 0 : half),
-    front: room.front + (outer.front ? 0 : half),
-    back: room.back - (outer.back ? 0 : half),
+    left: clear.left + (outer.left ? 0 : half),
+    right: clear.right - (outer.right ? 0 : half),
+    front: clear.front + (outer.front ? 0 : half),
+    back: clear.back - (outer.back ? 0 : half),
   };
-  const { left, right, front, back } = inner,
-    [across, deep] = [right - left, back - front];
+  const { left: l, right: r, front: f, back: b } = inner,
+    [across, deep] = [r - l, b - f];
   const sides: Side[] = [
-    { corner: [left, front], along: [0, 1], out: [1, 0], length: deep, outer: outer.left },
-    { corner: [right, front], along: [0, 1], out: [-1, 0], length: deep, outer: outer.right },
-    { corner: [left, front], along: [1, 0], out: [0, 1], length: across, outer: outer.front },
-    { corner: [left, back], along: [1, 0], out: [0, -1], length: across, outer: outer.back },
+    { corner: [l, f], along: [0, 1], out: [1, 0], length: deep, outer: outer.left },
+    { corner: [r, f], along: [0, 1], out: [-1, 0], length: deep, outer: outer.right },
+    { corner: [l, f], along: [1, 0], out: [0, 1], length: across, outer: outer.front },
+    { corner: [l, b], along: [1, 0], out: [0, -1], length: across, outer: outer.back },
   ];
   return { inner, sides };
 }
@@ -96,7 +98,9 @@ const around = (spots: Spot[], pad: number): Rect => ({
 });
 
 // Floor that must stay free: approaches to doorways, open leaves, glass, heaters.
-export function reserved(plan: Plan, floor: number): Rect[] {
+export const reserved = (plan: Plan, floor: number) => allReserved(plan)[floor];
+const allReserved = perPlan((plan) => plan.levels.map((_, floor) => reserve(plan, floor)));
+function reserve(plan: Plan, floor: number): Rect[] {
   const { shell, levels } = plan,
     base = floor * shell.storey;
   const zones: Rect[] = [];
@@ -126,8 +130,17 @@ export function reserved(plan: Plan, floor: number): Rect[] {
 }
 
 function kitchen(plan: Plan, room: Room, floor: number, dishwasher: boolean): Fitting[] {
-  const { sides } = faces(room, plan.shell);
-  const taken = reserved(plan, floor);
+  const { sides } = faces(room, plan.levels[floor]);
+  const taken = [...reserved(plan, floor)];
+  // Part of an outer wall can stand back from the clear floor.
+  const outline = plan.envelope as Point[];
+  const backed = ({ corner, along, out, outer }: Side, u: number) =>
+    !outer ||
+    !inside(
+      corner[0] + along[0] * u - out[0] * 0.03,
+      corner[1] + along[1] * u - out[1] * 0.03,
+      outline,
+    );
   // Stretches of wall with clear floor for a counter.
   function runs(depth: number) {
     const step = 0.02;
@@ -137,7 +150,10 @@ function kitchen(plan: Plan, room: Room, floor: number, dishwasher: boolean): Fi
       for (let i = 0; i <= Math.floor(side.length / step); i++) {
         const u = i * step,
           strip = footprint(side, u, u + step, depth);
-        const free = u + step <= side.length + 1e-6 && !taken.some((zone) => overlaps(zone, strip));
+        const free =
+          u + step <= side.length + 1e-6 &&
+          !taken.some((zone) => overlaps(zone, strip)) &&
+          backed(side, u + step / 2);
         if (free) start ??= u;
         else if (start !== undefined) {
           found.push({ side, from: start, to: u });
@@ -236,31 +252,36 @@ function kitchen(plan: Plan, room: Room, floor: number, dishwasher: boolean): Fi
   return list;
 }
 
-// The tub fills the wall across from the door. The toilet and basin share the
-// wall that the open door leaves free.
+// The tub fills the wall across from the door, or the far end of a long narrow
+// room whose door is near the other end. The toilet and basin share the wall
+// that the open door leaves free.
 function bath(plan: Plan, room: Room, floor: number, footed: boolean): Fitting[] {
   const { shell } = plan,
-    { inner, sides } = faces(room, shell);
+    { inner, sides } = faces(room, plan.levels[floor]);
   const inside = (spot: Spot) =>
     spot[0] > room.left && spot[0] < room.right && spot[1] > room.front && spot[1] < room.back;
   const door = roomDoors(plan).find((d) => d.floor === floor && inside(d.stand[1]));
   if (!door) return [];
   const { into, stand } = door;
-  const far = sides.find(({ out }) => out[0] === -into[0] && out[1] === -into[1])!;
+  const across = sides.find(({ out }) => out[0] === -into[0] && out[1] === -into[1])!;
   const middle = (inner.front + inner.back) / 2,
     center = (inner.left + inner.right) / 2;
   // The side wall away from the leaf.
-  const beside = sides.find(({ out }) => {
+  const open = sides.find(({ out }) => {
     if (out[0] * into[0] + out[1] * into[1]) return false;
     return (stand[1][0] - center) * out[0] + (stand[1][1] - middle) * out[1] > 0;
   })!;
-  const reach = into[0] ? inner.right - inner.left : inner.back - inner.front;
+  const aside = into[0] ? door.middle[1] - middle : door.middle[0] - center;
+  const lengthwise = Math.abs(aside) > 0.35 && across.length > 2.15;
+  const end = sides.find(({ out }) => (into[0] ? out[1] : out[0]) === Math.sign(aside))!;
+  const [far, beside] = lengthwise ? [end, across] : [across, open];
+  const reach = beside.length;
   // Measure both walls from the corner that they share.
   const corner: Spot = [
     far.out[0] ? far.corner[0] : beside.corner[0],
     far.out[1] ? far.corner[1] : beside.corner[1],
   ];
-  const toDoor: Spot = [-into[0], -into[1]],
+  const toDoor = far.out,
     tubDepth = 0.76;
   const common = { floor, corner };
   const at = (u: number): Spot => [corner[0] + toDoor[0] * u, corner[1] + toDoor[1] * u];
@@ -304,13 +325,13 @@ function bath(plan: Plan, room: Room, floor: number, footed: boolean): Fitting[]
   return list;
 }
 
-export function fittings(plan: Plan): Fitting[] {
+export const fittings = perPlan((plan): Fitting[] => {
   const { flats, footed } = decoration(plan.shell.id, plan.shell.floors);
-  return plan.levels.flatMap(({ rooms }: Level, floor) =>
+  return plan.levels.flatMap(({ rooms }, floor) =>
     rooms.flatMap((room) => {
       if (room.kind === "kitchen") return kitchen(plan, room, floor, flats[floor].fit.dishwasher);
       if (room.kind === "bath") return bath(plan, room, floor, footed);
       return [];
     }),
   );
-}
+});

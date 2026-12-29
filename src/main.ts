@@ -69,7 +69,7 @@ async function boot() {
   const blades = meadow(map, scene);
 
   await loading("Building Newbury Street…");
-  const { prepare, update } = tiles(
+  const { prepare, update, veil } = tiles(
     terrain,
     map,
     start,
@@ -83,7 +83,7 @@ async function boot() {
     kit,
     seconds,
   );
-  const rooms = interiors(map, scene, light, street, renderer);
+  const rooms = interiors(map, scene, light, street, renderer, veil);
   const move = walk(camera, renderer.domElement, map, start, prepare);
   const hear = sound(map, terrain.surface);
   const water = river(map, light);

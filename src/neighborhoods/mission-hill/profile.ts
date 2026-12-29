@@ -5,6 +5,8 @@ import { fitzgerald, summit } from "./fitzgerald.ts";
 import { circle, shoppingCenter } from "./brigham.ts";
 import boundary from "../../../data/mission-hill/boundary.json" with { type: "json" };
 import houses from "../../../data/mission-hill/houses.json" with { type: "json" };
+import households from "../../../data/mission-hill/households.json" with { type: "json" };
+import type { Home } from "../../buildings/decker.ts";
 import type { Point } from "../../generation/geography.ts";
 import type { LocalProfile } from "../../generation/neighborhood.ts";
 import { reservation, streetTracks } from "../huntington.ts";
@@ -12,9 +14,10 @@ import { green } from "../transit.ts";
 import { profile as fenway } from "../fenway/profile.ts";
 
 export const walk = boundary as Point[];
-export const homes = houses;
-// A generic plan on Hillside Street tests stairs, porches and stacked flats.
-export const interiors = ["B030999"];
+const assessed: Record<string, number> = households;
+export const homes: Record<string, Home> = Object.fromEntries(
+  Object.entries(houses).map(([id, home]) => [id, { ...home, households: assessed[id] }]),
+);
 const stations = ["Museum of Fine Arts", "Longwood Medical Area", "Brigham Circle"];
 export const profile: LocalProfile = {
   name: "Mission Hill",

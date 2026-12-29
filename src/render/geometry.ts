@@ -186,6 +186,10 @@ export class Batch {
     this.indices.length = 0;
   }
   mesh(material: T.Material) {
+    return assemble(this.pack(), material);
+  }
+  // Typed arrays that a worker can hand over without copying them.
+  pack(): Packed {
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.Float32BufferAttribute(this.positions, 3));
     // Keep positions and texture coordinates at full precision. A byte per
@@ -200,22 +204,41 @@ export class Batch {
       uv[2 * i] = this.courses[3 * i];
       uv[2 * i + 1] = this.courses[3 * i + 1];
     }
-    geo.setAttribute("course", new T.BufferAttribute(uv, 2));
-    geo.setAttribute("color", new T.BufferAttribute(colors, 4, true));
     geo.setIndex(this.indices);
     geo.computeVertexNormals();
     const source = geo.attributes.normal.array;
     const normals = new Int16Array(source.length);
     for (let i = 0; i < normals.length; i++) normals[i] = Math.round(source[i] * 32767);
-    geo.setAttribute("normal", new T.BufferAttribute(normals, 3, true));
-    const mesh = new T.Mesh(geo, material);
-    // Batches bake their vertices in world space. Test the actual slab,
-    // especially for wide, nearly flat paths and tall narrow buildings.
-    geo.computeBoundingBox();
-    mesh.intersectsFrustum = (frustum) => frustum.intersectsBox(geo.boundingBox!);
-    mesh.castShadow = mesh.receiveShadow = true;
-    return mesh;
+    return {
+      position: geo.attributes.position.array as Float32Array<ArrayBuffer>,
+      course: uv,
+      color: colors,
+      normal: normals,
+      index: geo.index!.array as Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>,
+    };
   }
+}
+export type Packed = {
+  position: Float32Array<ArrayBuffer>;
+  course: Float32Array<ArrayBuffer>;
+  color: Uint8Array<ArrayBuffer>;
+  normal: Int16Array<ArrayBuffer>;
+  index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
+};
+export function assemble({ position, course, color, normal, index }: Packed, material: T.Material) {
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.BufferAttribute(position, 3));
+  geo.setAttribute("course", new T.BufferAttribute(course, 2));
+  geo.setAttribute("color", new T.BufferAttribute(color, 4, true));
+  geo.setAttribute("normal", new T.BufferAttribute(normal, 3, true));
+  geo.setIndex(new T.BufferAttribute(index, 1));
+  const mesh = new T.Mesh(geo, material);
+  // Batches bake their vertices in world space. Test the actual slab,
+  // especially for wide, nearly flat paths and tall narrow buildings.
+  geo.computeBoundingBox();
+  mesh.intersectsFrustum = (frustum) => frustum.intersectsBox(geo.boundingBox!);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
 // Finishes from here on belong to rooms. See interiors/finishes.ts.
 export const firstRoomFinish = 64;

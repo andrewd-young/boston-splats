@@ -16,7 +16,8 @@ export function ceilingLamps({ shell, levels }: Plan): Lamp[] {
   const { id, storey } = shell;
   return levels.flatMap(({ rooms }, floor) =>
     rooms.flatMap((room, index) => {
-      const { kind, left, right, front, back } = room;
+      const { kind } = room,
+        { left, right, front, back } = room.clear;
       if (kind === "storage") return [];
       const passage = kind === "stair" || kind === "vestibule" || kind === "hall",
         daytime = passage || !hasWindow(shell, room, floor);

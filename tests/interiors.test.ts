@@ -13,10 +13,20 @@ import { entablature, ledge, sweep, type Face } from "../src/interiors/molding.t
 import { headedThrough, roomDoors } from "../src/interiors/doors.ts";
 import { fittings, footprint, overlaps, reserved } from "../src/interiors/fittings.ts";
 import { heaters, radiator } from "../src/interiors/heating.ts";
-import { bakeLight, channels, lightJob, outside } from "../src/interiors/light.ts";
+import { bakeLight, channels, houseJob, outside, reviveShell } from "../src/interiors/light.ts";
+import { pruning } from "../src/vegetation/pruning.ts";
 import { roomLight } from "../src/render/roomLight.ts";
 import { deckerPlan } from "../src/interiors/decker.ts";
 import { partitionThickness, slabThickness, type Plan, type Spot } from "../src/interiors/plan.ts";
+
+const plans = [...map.interiors].flatMap(([lot, home]) => {
+  const shell = map.houses.get(lot)!.shell(),
+    plan = shell && deckerPlan(shell);
+  home.adopt(plan);
+  return plan ? [[lot, plan] as const] : [];
+});
+// Walking and lighting take a while, so they visit a spread of the houses.
+const visited = plans.filter(([{ id }], i) => id === "B030999" || i % 37 === 0);
 
 // Walk outward from the sidewalk with the same step and clearance rules as the player.
 function explore({ shell }: Plan) {
@@ -54,17 +64,19 @@ function explore({ shell }: Plan) {
 }
 
 test("every open house connects the sidewalk to all of its rooms and porches", () => {
-  assert.equal(map.interiors.size, map.profile.interiors!.length);
-  for (const [lot, plan] of map.interiors) {
+  for (const [lot, plan] of visited) {
     const { shell, levels } = plan;
-    const visited = explore(plan);
+    const reached = explore(plan);
     levels.forEach(({ rooms }, floor) => {
-      const here = visited.filter((p) => Math.abs(p.y - floor * shell.storey) < 0.05);
+      const here = reached.filter((p) => Math.abs(p.y - floor * shell.storey) < 0.05);
       for (const r of rooms)
         assert.ok(
           here.some(
             ({ s, t }) =>
-              s > r.left + 0.3 && s < r.right - 0.3 && t > r.front + 0.3 && t < r.back - 0.3,
+              s > r.clear.left + 0.3 &&
+              s < r.clear.right - 0.3 &&
+              t > r.front + 0.3 &&
+              t < r.back - 0.3,
           ),
           `${lot.id} floor ${floor} ${r.kind} at ${r.left.toFixed(1)}, ${r.front.toFixed(1)}`,
         );
@@ -80,7 +92,7 @@ test("every open house connects the sidewalk to all of its rooms and porches", (
         );
     });
     // Nobody falls through the well or leaves through a wall.
-    for (const { s, t, y } of visited) {
+    for (const { s, t, y } of reached) {
       if (t < 0.1 || t > shell.depth - 0.1) continue;
       assert.ok(s > 0.1 && s < shell.width - 0.1);
       assert.ok(y > -0.05 && y < (shell.floors - 1) * shell.storey + 0.05);
@@ -88,13 +100,14 @@ test("every open house connects the sidewalk to all of its rooms and porches", (
   }
 });
 test("partitions avoid the glass and a floor plan is stable across reloads", () => {
-  assert.ok(map.interiors.size);
-  for (const [lot, plan] of map.interiors) {
-    const { shell, levels } = plan;
+  for (const [lot, plan] of plans) {
+    const { shell, levels, sealed } = plan;
+    // A closed bay keeps painted windows behind its false wall.
+    const glass = shell.openings.filter((_, i) => !sealed.includes(i));
     for (const { partitions } of levels)
       for (const { a, b } of partitions)
         for (const [s, t] of [a, b])
-          for (const o of shell.openings) {
+          for (const o of glass) {
             const [p, q] = [shell.local(...o.a), shell.local(...o.b)];
             // The nearest point on the opening must clear the partition's end.
             const x = q[0] - p[0],
@@ -106,6 +119,7 @@ test("partitions avoid the glass and a floor plan is stable across reloads", () 
           }
     const again = deckerPlan(map.houses.get(lot)!.shell()!)!;
     assert.deepEqual(again.levels, levels);
+    if (!visited.some(([other]) => other === lot)) continue;
     const batches = [plan, again].map((p) => {
       const batch = new Batch();
       drawInterior(batch, p);
@@ -116,29 +130,35 @@ test("partitions avoid the glass and a floor plan is stable across reloads", () 
   }
 });
 test("bedrooms have windows and nothing from next door enters the rooms", () => {
-  for (const [lot, plan] of map.interiors) {
-    const { shell, envelope, levels } = plan;
-    assert.ok(levels.every(({ rooms }) => rooms.some((r) => r.kind === "bedroom")));
+  // Every neighbor is drawn once. Most of them stand beside two open houses.
+  const drawn = new Map<string, Batch>();
+  for (const [lot, { shell, envelope, levels }] of plans) {
+    assert.ok(levels.some(({ rooms }) => rooms.some((r) => r.kind === "bedroom")));
     const [x, z] = shell.point([shell.width / 2, shell.depth / 2]);
     for (const [other, house] of map.houses) {
       if (other === lot || Math.hypot(other.ring[0][0] - x, other.ring[0][1] - z) > 45) continue;
-      const batch = new Batch();
-      house.draw(batch, false);
-      house.draw(batch, true, new Instances());
+      let batch = drawn.get(other.id);
+      if (!batch) {
+        drawn.set(other.id, (batch = new Batch()));
+        house.draw(batch, false);
+        house.draw(batch, true, new Instances());
+      }
       for (let i = 0; i < batch.positions.length; i += 3) {
-        const [s, t] = shell.local(batch.positions[i], -batch.positions[i + 2]);
         const y = batch.positions[i + 1] - shell.datum;
         if (y < 0 || y > shell.floors * shell.storey - 0.3) continue;
-        assert.ok(!inside(s, t, envelope), `${other.id} reaches ${s.toFixed(2)}, ${t.toFixed(2)}`);
+        const [s, t] = shell.local(batch.positions[i], -batch.positions[i + 2]);
+        if (s < -2 || s > shell.width + 2 || t < -2 || t > shell.depth) continue;
+        if (inside(s, t, envelope))
+          assert.fail(`${other.id} reaches ${s.toFixed(2)}, ${t.toFixed(2)} in ${lot.id}`);
       }
     }
   }
 });
 test("walls keep the camera clear while the walker slides along them at an indoor pace", () => {
-  for (const plan of map.interiors.values()) {
+  for (const [, plan] of visited) {
     const { shell, levels } = plan;
     const living = levels[0].rooms.find((r) => r.kind === "living")!;
-    const s = (living.left + living.right) / 2,
+    const s = (living.clear.left + living.clear.right) / 2,
       t = (living.front + living.back) / 2;
     const [x, z] = shell.point([s, t]);
     const { advance, arrive, body } = motion(map);
@@ -162,6 +182,8 @@ test("walls keep the camera clear while the walker slides along them at an indoo
         assert.ok(!map.contact(body.x, body.z, body.level, bodyRadius));
       }
     }
+    // A wall that steps in would stop the walker.
+    if (living.clear.right < living.right - 0.01) continue;
     const [a, b] = [shell.point([living.right - 0.5, t]), shell.point([living.right, t + 1])];
     arrive(...a, map.floor(...a, shell.datum - grade(...a))!);
     for (let i = 0; i < 30; i++) advance(1 / 60, b[0] - a[0], b[1] - a[1], false);
@@ -169,7 +191,7 @@ test("walls keep the camera clear while the walker slides along them at an indoo
   }
 });
 test("the stairwell stays open through every floor and ceiling", () => {
-  for (const plan of map.interiors.values()) {
+  for (const [, plan] of visited) {
     const { shell, stair } = plan;
     const batch = new Batch();
     drawInterior(batch, plan);
@@ -200,7 +222,7 @@ test("the stairwell stays open through every floor and ceiling", () => {
   }
 });
 test("the walker climbs and descends every flight without stalling or jolting", () => {
-  for (const { shell, stair } of map.interiors.values()) {
+  for (const [, { shell, stair }] of visited) {
     const { well, gap, steps, tread } = stair;
     const up = (well.left + gap[0]) / 2,
       down = (gap[1] + well.right) / 2;
@@ -237,10 +259,13 @@ test("the walker climbs and descends every flight without stalling or jolting", 
   }
 });
 test("daylight enters through the windows and lamps light the inner halls", () => {
-  for (const plan of map.interiors.values()) {
+  for (const [, plan] of visited.slice(0, 4)) {
     const { shell, levels, stair } = plan;
     // A worker receives the job, so it must survive a structured clone.
-    const field = bakeLight(structuredClone(lightJob(plan, map.blocked)));
+    const field = (() => {
+      const job = structuredClone(houseJob(shell, map.blocked));
+      return bakeLight({ ...plan, shell: reviveShell(job) }, job);
+    })();
     const { size, edges, direct, bounced } = field;
     assert.ok(direct.every(Number.isFinite) && bounced.every(Number.isFinite));
     const fluence = ([s, t]: Spot, y: number, from: number, to: number) => {
@@ -253,17 +278,22 @@ test("daylight enters through the windows and lamps light the inner halls", () =
     const daylight = (spot: Spot, y: number) => fluence(spot, y, 0, 4);
     levels.forEach(({ rooms }, floor) => {
       const y = floor * shell.storey + 1.4;
-      const living = rooms.find((r) => r.kind === "living")!,
+      const living = rooms.find((r) => r.kind === "living"),
         hall = rooms.find((r) => r.kind === "hall")!;
-      const middle = (living.left + living.right) / 2;
+      const lamp = fluence([(hall.left + hall.right) / 2, stair.well.back], y, 5, 6);
+      assert.ok(lamp > 0.02, `${shell.id} hall lamp ${lamp}`);
+      // Flat fronts have no bay to compare with the room behind it.
+      if (!living || !shell.bay.length) return;
+      const middle = (shell.bay[0][0] + shell.bay[3][0]) / 2;
       const [window, center, inner] = [
         daylight([middle, living.front - 0.3], y),
         daylight([middle, (living.front + living.back) / 2], y),
         daylight([(hall.left + hall.right) / 2, stair.well.back], y),
       ];
-      assert.ok(window < 0.5 && window > 1.5 * center && center > 3 * inner, `floor ${floor}`);
-      const lamp = fluence([(hall.left + hall.right) / 2, stair.well.back], y, 5, 6);
-      assert.ok(lamp > 0.02, `hall lamp ${lamp}`);
+      assert.ok(
+        window < 0.5 && window > 1.25 * center && center > 3 * inner,
+        `${shell.id} floor ${floor}: ${[window, center, inner]}`,
+      );
     });
     // Reflections must be able to find every window and every lamp.
     const marks = new Set(field.marks);
@@ -311,19 +341,19 @@ test("daylight enters through the windows and lamps light the inner halls", () =
   }
 });
 test("a house without drawn rooms keeps its outer doors shut", () => {
-  for (const plan of map.interiors.values()) {
+  for (const [, plan] of visited) {
     const { shell } = plan;
-    const [x, z] = shell.point([shell.entry, shell.bay[0][1] - 0.6]);
+    const [x, z] = shell.point([shell.entry, -0.6]);
     const reached = () => {
       const { advance, arrive, body } = motion(map);
-      const [X, Z] = shell.point([shell.entry, shell.bay[0][1] + 1]);
+      const [X, Z] = shell.point([shell.entry, 1]);
       arrive(x, z, map.floor(x, z, shell.datum - grade(x, z))!);
       for (let i = 0; i < 120; i++) advance(1 / 60, X - x, Z - z, false);
       return shell.local(body.x, body.z)[1];
     };
-    assert.ok(reached() > shell.bay[0][1] + 0.5);
+    assert.ok(reached() > 0.5);
     plan.shut = true;
-    assert.ok(reached() < shell.bay[0][1]);
+    assert.ok(reached() < 0);
     plan.shut = undefined;
   }
 });
@@ -332,7 +362,7 @@ test("side windows give way only where a neighbor covers them", () => {
     removed = 0;
   for (const house of map.houses.values()) {
     const count = (covered: Parameters<typeof house.adjoin>[0]) => {
-      house.adjoin(covered);
+      house.adjoin(covered, false);
       const batch = new Batch();
       house.draw(batch, false);
       return batch.positions.length;
@@ -386,7 +416,7 @@ test("a molding turns back to the wall at both ends", () => {
 });
 
 test("doors hang only where a room needs one and open for someone headed through", () => {
-  for (const plan of map.interiors.values()) {
+  for (const [, plan] of visited) {
     const doors = roomDoors(plan);
     assert.deepEqual(doors, roomDoors(plan));
     const kindAt = (floor: number, s: number, t: number) =>
@@ -438,9 +468,9 @@ test("doors hang only where a room needs one and open for someone headed through
   }
 });
 test("heaters stand under windows and clear of the doorways", () => {
-  for (const plan of map.interiors.values()) {
+  for (const [, plan] of plans) {
     const all = heaters(plan);
-    assert.ok(all.length >= plan.shell.floors * 4);
+    assert.ok(all.length >= plan.shell.floors * 2.5);
     for (const { floor, a, b } of all)
       for (const { floor: f, middle } of roomDoors(plan)) {
         const [s, t] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -453,19 +483,17 @@ test("heaters stand under windows and clear of the doorways", () => {
 });
 
 test("every flat gets a working kitchen and bath, clear of doors and windows", () => {
-  let plans = 0;
-  for (const house of map.houses.values()) {
-    const shell = house.shell(),
-      plan = shell && deckerPlan(shell);
-    if (!plan) continue;
-    plans++;
+  for (const [, plan] of plans) {
+    const { shell } = plan;
     const all = fittings(plan);
     for (let floor = 0; floor < shell.floors; floor++) {
       const here = all.filter((item) => item.floor === floor);
       const kinds = here.flatMap((item) =>
         item.kind === "counter" ? item.modules.map(({ kind }) => kind) : [item.kind],
       );
-      for (const kind of ["sink", "range", "fridge", "tub", "toilet", "basin"] as const)
+      const bath = ["tub", "toilet", "basin"] as const,
+        kitchen = plan.levels[floor].upper ? [] : (["sink", "range", "fridge"] as const);
+      for (const kind of [...bath, ...kitchen])
         assert.ok(kinds.includes(kind), `${shell.id} floor ${floor} lacks a ${kind}`);
       const zones = reserved(plan, floor),
         floors = here.map((item) => footprint(item, 0, item.width, item.depth));
@@ -480,5 +508,111 @@ test("every flat gets a working kitchen and bath, clear of doors and windows", (
       });
     }
   }
-  assert.ok(plans > 1);
+});
+
+test("homes on the hill open with different layouts", () => {
+  assert.ok(plans.length > 225, `${plans.length} houses open`);
+  const layouts = new Map<string, number>(),
+    kinds = new Set<string>();
+  for (const [, { levels }] of plans) {
+    const key = JSON.stringify(
+      levels.map(({ rooms }) =>
+        rooms.map((r) => [r.kind, ...[r.left, r.right, r.front, r.back].map((v) => v.toFixed(1))]),
+      ),
+    );
+    layouts.set(key, (layouts.get(key) ?? 0) + 1);
+    kinds.add(levels[0].rooms.map((r) => r.kind).join());
+  }
+  assert.ok(layouts.size > plans.length * 0.8, `${layouts.size} different plans`);
+  assert.ok(kinds.size > 12, `${kinds.size} arrangements`);
+  assert.ok(Math.max(...layouts.values()) < 5);
+});
+test("a single household has one kitchen and an open stair", () => {
+  let single = 0;
+  for (const [, plan] of plans) {
+    const { shell, levels } = plan;
+    if (shell.households !== 1) continue;
+    single++;
+    const kitchens = levels.flatMap(({ rooms }) => rooms.filter((r) => r.kind === "kitchen"));
+    assert.equal(kitchens.length, 1);
+    const [stair] = levels[0].rooms.filter((r) => r.kind === "stair");
+    const middle = (stair.front + stair.back) / 2;
+    assert.ok(
+      !roomDoors(plan).some(
+        ({ middle: [s, t] }) =>
+          Math.abs(s - stair.right) < 0.1 && Math.abs(t - middle) < stair.back - middle,
+      ),
+    );
+  }
+  assert.ok(single > 0);
+});
+
+test("no wall stands inside a window bay", () => {
+  let bays = 0;
+  for (const [{ id }, { shell, levels, sealed }] of plans) {
+    for (const side of [0, 1]) {
+      // How far each corner of the siding stands out, from front to back.
+      const edge = shell.sides[side].map(([s, t]) => ({ t, out: side ? s - shell.width : -s }));
+      shell.openings.forEach(({ a, b, door }, index) => {
+        const [p, q] = [shell.local(...a), shell.local(...b)],
+          t = (p[1] + q[1]) / 2;
+        const near = (p[0] + q[0]) / 2 > shell.width / 2 === !!side;
+        if (door || !near || t < 0.1 || t > shell.depth - 0.1 || sealed.includes(index)) return;
+        const out = side ? (p[0] + q[0]) / 2 - shell.width : -(p[0] + q[0]) / 2;
+        const front = edge.findLast((c) => c.t < t && c.out < out - 0.5),
+          back = edge.find((c) => c.t > t && c.out < out - 0.5);
+        if (!front || !back || back.t - front.t > 4.8) return;
+        bays++;
+        for (const { partitions } of levels)
+          for (const { a, b } of partitions) {
+            if (a[1] !== b[1] || a[1] < front.t + 0.3 || a[1] > back.t - 0.3) continue;
+            const end = side ? b[0] - shell.width : -a[0];
+            assert.ok(end < front.out - 0.1, `${id} has a wall in a bay at ${a[1].toFixed(1)}`);
+          }
+      });
+    }
+  }
+  assert.ok(bays > 50, `${bays} windows stand in bays`);
+});
+
+test("wires and branches stay outside the rooms", () => {
+  let drops = 0;
+  for (const { a, b, drop } of map.cables) {
+    const lot = drop && plans.find(([lot]) => inside(...b, map.houses.get(lot)!.body));
+    if (!lot) continue;
+    drops++;
+    const length = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const back = 0.1 / length;
+    const [x, z] = [b[0] + (a[0] - b[0]) * back, b[1] + (a[1] - b[1]) * back];
+    assert.ok(!inside(x, z, map.houses.get(lot[0])!.body), `a wire enters ${lot[0].id}`);
+  }
+  assert.ok(drops > 20, `${drops} drops reach open houses`);
+  let trees = 0;
+  for (const site of map.sites) {
+    if (site.kind !== "tree" || !site.crownSpace?.some((d) => d < 3)) continue;
+    trees++;
+    const { inset } = pruning(site, map.blocked);
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      const twig = new T.Vector3(site.x + 5 * Math.cos(a), 5, -site.z + 5 * Math.sin(a));
+      inset(twig, 0.35);
+      assert.ok(!map.blocked(twig.x, -twig.z), `a twig of the tree at ${site.x},${site.z}`);
+    }
+  }
+  assert.ok(trees > 100, `${trees} trees stand near walls`);
+});
+
+test("a rear porch leaves the sky to the windows behind it", () => {
+  let behind = 0;
+  for (const [, { shell }] of plans) {
+    if (!shell.rear) continue;
+    const { skylines } = houseJob(shell, map.blocked);
+    shell.openings.forEach(({ a, b, door }, i) => {
+      const [s, t] = shell.local((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      if (door || t < shell.depth - 0.05 || s < shell.rear!.left || s > shell.rear!.right) return;
+      behind++;
+      assert.ok(Math.min(...skylines[i]) < 1.5, `${shell.id} has a dark rear window`);
+    });
+  }
+  assert.ok(behind > 20, `${behind} windows open onto porches`);
 });

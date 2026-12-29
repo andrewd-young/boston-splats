@@ -5,9 +5,9 @@ import { border, fine, knob, lathe, panelMold, sweep, type Face, type Paint } fr
 import {
   doorHead,
   partitionThickness,
+  perPlan,
   within,
   type Partition,
-  type Plan,
   type Room,
   type RoomKind,
   type Spot,
@@ -35,8 +35,10 @@ export type Door = {
 const shared = new Set<RoomKind>(["hall", "living", "dining", "kitchen"]);
 
 // Leaves stand flat against a wall when open, so nobody has to walk around one.
-export function roomDoors({ shell, levels }: Plan): Door[] {
-  return levels.flatMap(({ rooms, partitions }, floor) => {
+export const roomDoors = perPlan(({ shell, levels }): Door[] =>
+  levels.flatMap(({ rooms, partitions, open }, floor) => {
+    // The stair belongs to the hall in a house with one household.
+    const flows = ({ kind }: Room) => shared.has(kind) || (open && kind === "stair");
     // Where the leaves already hung on this floor stand when open.
     const taken: Spot[] = [];
     const doorways = partitions.flatMap(({ a, b, doors }) =>
@@ -51,7 +53,7 @@ export function roomDoors({ shell, levels }: Plan): Door[] {
         const [near, far] = [-0.3, 0.3].map((d) =>
           rooms.find((room) => within(room, ...spot(at, d))),
         );
-        if (!near || !far || (shared.has(near.kind) && shared.has(far.kind))) return [];
+        if (!near || !far || (flows(near) && flows(far))) return [];
         const next = random(`door:${shell.id}:${floor}:${index}:${which}`);
         const way = opensInto(near, far) ? 1 : -1,
           room = way > 0 ? far : near;
@@ -108,8 +110,8 @@ export function roomDoors({ shell, levels }: Plan): Door[] {
         ];
       });
     });
-  });
-}
+  }),
+);
 // True when the leaf swings into the second room. Closets open outward.
 function opensInto({ kind: near }: Room, { kind: far }: Room) {
   if (near === "storage" || far === "storage") return near === "storage";

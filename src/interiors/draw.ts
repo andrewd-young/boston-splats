@@ -39,6 +39,7 @@ import {
   type Profile,
 } from "./molding.ts";
 import {
+  clip,
   doorHead,
   openingsAlong,
   partitionThickness,
@@ -195,12 +196,17 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
   // The well touches the entry wall, so it notches the outline. A hole that
   // shares an edge with its outline does not triangulate.
   const outer = envelope.map(point),
-    notched = [
-      ...outer,
-      ...outlineOf({ ...well, left: envelope[0][0] })
-        .reverse()
-        .map(point),
-    ];
+    notched = envelope.flatMap(([s, t], i) => {
+      const [S, T] = envelope[(i + 1) % envelope.length];
+      const beside = Math.max(Math.abs(s - well.left), Math.abs(S - well.left)) < 0.005;
+      const notch = beside && t > well.back && T < well.front;
+      return [[s, t] as Spot, ...(notch ? outlineOf({ ...well, left: s }).reverse() : [])].map(
+        point,
+      );
+    });
+  // A lined well stands clear of the outline and cuts an ordinary hole.
+  const holed =
+    notched.length > outer.length ? [notched] : [outer, outlineOf(well).reverse().map(point)];
   // Baseboard and picture molding along one face, clear of doors and the stairwell.
   function runningTrim(
     face: Face,
@@ -320,18 +326,11 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats }: Style) {
       kitchen,
       vestibule: roomFinish.checker,
     };
-    batch.cap([floor ? notched : outer], y, white, wood, datum);
-    batch.cap([floor < floors - 1 ? notched : outer], top, ceiling, roomFinish.plaster, datum);
-    for (const { kind, left, right, front, back } of rooms) {
-      const ground = tiled[kind];
-      if (ground)
-        batch.cap(
-          [outlineOf({ left, right, front, back }).map(point)],
-          y + 0.004,
-          white,
-          ground,
-          datum,
-        );
+    batch.cap(floor ? holed : [outer], y, white, wood, datum);
+    batch.cap(floor < floors - 1 ? holed : [outer], top, ceiling, roomFinish.plaster, datum);
+    for (const room of rooms) {
+      const ground = tiled[room.kind];
+      if (ground) batch.cap([clip(envelope, room).map(point)], y + 0.004, white, ground, datum);
     }
     envelope.forEach((a, i) => {
       const b = envelope[(i + 1) % envelope.length];

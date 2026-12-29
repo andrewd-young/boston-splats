@@ -37,6 +37,8 @@ type Tile = {
   sites: Site[];
   loaded?: boolean;
   base?: T.Mesh;
+  // Where each closed house lies in the index of the base.
+  houses?: Map<Lot, { start: number; count: number; kept?: ArrayLike<number> }>;
   landmarkGlass?: T.Mesh;
   far?: T.Mesh;
   near?: T.Mesh;
@@ -89,10 +91,36 @@ export function tiles(
     t.walls.push(w);
     for (const [x, z] of [w.a, w.b]) t.reach = Math.max(t.reach, Math.hypot(x - t.x, z - t.z) + 3);
   }
+  const homes = new Map<Lot, Tile>(),
+    veiled = new Set<Lot>();
+  // Collapse the triangles of one closed house while its open shell stands there.
+  function cover({ base, houses }: Tile, lot: Lot) {
+    const range = houses?.get(lot),
+      index = base?.geometry.index;
+    if (!range || !index) return;
+    const { start, count } = range,
+      array = index.array as Uint32Array;
+    if (veiled.has(lot)) {
+      range.kept ??= array.slice(start, start + count);
+      array.fill(0, start, start + count);
+    } else if (range.kept) {
+      array.set(range.kept, start);
+      range.kept = undefined;
+    }
+    index.addUpdateRange(start, count);
+    index.needsUpdate = true;
+  }
+  function veil(lot: Lot, hidden: boolean) {
+    if (hidden) veiled.add(lot);
+    else veiled.delete(lot);
+    cover(homes.get(lot)!, lot);
+  }
   for (const lot of map.roofs) {
     if (map.replaced(lot)) continue;
     const center = lot.ring.reduce(([x, z], [a, b]) => [x + a, z + b], [0, 0]);
-    tile(center[0] / lot.ring.length, center[1] / lot.ring.length).roofs.push(lot);
+    const t = tile(center[0] / lot.ring.length, center[1] / lot.ring.length);
+    t.roofs.push(lot);
+    if (map.houses.has(lot)) homes.set(lot, t);
   }
   for (const site of map.sites) tile(site.x, site.z).sites.push(site);
   for (const site of fringe) tile(site.x, site.z).sites.push(site);
@@ -361,7 +389,7 @@ export function tiles(
         t.landmarkGlass = undefined;
         remove(t.far);
         remove(t.foliage);
-        t.base = t.far = t.foliage = undefined;
+        t.base = t.far = t.foliage = t.houses = undefined;
         continue;
       }
       if (!t.loaded) {
@@ -386,10 +414,11 @@ export function tiles(
         }
         for (const lot of t.roofs) {
           const house = map.houses.get(lot);
-          // Open houses switch between a closed and an open shell on their own.
-          if (map.interiors.has(lot)) continue;
-          if (house) house.draw(fixed, false);
-          else fixed.cap([lot.ring], lot.top, 0x665e56, 0, lot.datum);
+          if (house) {
+            const start = fixed.indices.length;
+            house.draw(fixed, false);
+            (t.houses ??= new Map()).set(lot, { start, count: fixed.indices.length - start });
+          } else fixed.cap([lot.ring], lot.top, 0x665e56, 0, lot.datum);
         }
         for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage);
         for (const site of t.sites) {
@@ -399,6 +428,7 @@ export function tiles(
           else if (site.kind === "boat") furniture(fixed, site, map.profile.waterfront?.level);
         }
         t.base = attach(fixed, material);
+        for (const lot of t.houses?.keys() ?? []) if (veiled.has(lot)) cover(t, lot);
         if (panes?.indices.length) {
           t.landmarkGlass = attach(panes, glazing);
           if (t.landmarkGlass) t.landmarkGlass.castShadow = false;
@@ -442,6 +472,7 @@ export function tiles(
   const updates = { streamed: false, refresh: false, jumped: false };
   prepare(start.x, start.z);
   return {
+    veil,
     prepare,
     update(camera: T.PerspectiveCamera) {
       const eye = camera.position;

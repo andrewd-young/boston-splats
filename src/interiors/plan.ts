@@ -12,8 +12,12 @@ export type Shell = {
   datum: number;
   storey: number;
   floors: number;
+  // Assessed dwellings, when the survey knows them.
+  households?: number;
   width: number;
   depth: number;
+  // Outer face of both side walls from front to back, the entry side first.
+  sides: [Spot[], Spot[]];
   // Outer face of the front bay, from the entry side.
   bay: Spot[];
   entry: number;
@@ -35,11 +39,21 @@ export type RoomKind =
   | "bedroom"
   | "den"
   | "storage";
-export type Room = Rect & { kind: RoomKind };
+// A side wall can step inside a room. The clear part is the largest rectangle
+// that no step enters, still measured to the middle of each partition.
+export type Room = Rect & { kind: RoomKind; clear: Rect };
 export type Doorway = { at: number; width: number };
 // Partitions follow one axis. Doorways are measured along it.
 export type Partition = { a: Spot; b: Spot; doors: Doorway[] };
-export type Level = { rooms: Room[]; partitions: Partition[] };
+// A home can fill several levels. Its stair is open to the hall, except where
+// other households share it.
+export type Level = {
+  rooms: Room[];
+  partitions: Partition[];
+  // The living room and kitchen of this home are on a level below.
+  upper: boolean;
+  open: boolean;
+};
 export type Stair = {
   // The whole well, open through every upper floor.
   well: Rect;
@@ -56,6 +70,8 @@ export type Plan = {
   envelope: Spot[];
   levels: Level[];
   stair: Stair;
+  // Openings that a false wall covers, by their order in the shell.
+  sealed: number[];
   // The renderer sets this while the rooms are not drawn. The outer doors block then.
   shut?: boolean;
 };
@@ -66,6 +82,16 @@ export const shellThickness = 0.15,
   // Top of the doorways between rooms.
   doorHead = 2.1,
   outerDoorHalf = 0.47;
+
+// Results that depend only on the plan, kept while the plan is in use.
+export function perPlan<T>(make: (plan: Plan) => T) {
+  const known = new WeakMap<Plan, T>();
+  return (plan: Plan) => {
+    let result = known.get(plan);
+    if (result === undefined) known.set(plan, (result = make(plan)));
+    return result;
+  };
+}
 
 export const within = (r: Rect, s: number, t: number) =>
   s >= r.left && s <= r.right && t >= r.front && t <= r.back;
@@ -97,6 +123,28 @@ export function inset(outline: Spot[], distance: number): Spot[] {
   });
 }
 
+// The part of an outline inside a rectangle.
+export function clip(outline: Spot[], { left, right, front, back }: Rect): Spot[] {
+  let ring = outline;
+  for (const [axis, limit, way] of [
+    [0, left, 1],
+    [0, right, -1],
+    [1, front, 1],
+    [1, back, -1],
+  ])
+    ring = ring.flatMap((p, i) => {
+      const q = ring[(i + 1) % ring.length],
+        [d, e] = [(p[axis] - limit) * way, (q[axis] - limit) * way];
+      const kept: Spot[] = d >= 0 ? [p] : [];
+      if (d * e < 0) {
+        const share = d / (d - e);
+        kept.push([p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share]);
+      }
+      return kept;
+    });
+  return ring;
+}
+
 // Project the openings onto one inner wall. A bay facet keeps only its own.
 export function openingsAlong({ openings, local }: Shell, a: Spot, b: Spot) {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]),
@@ -111,7 +159,7 @@ export function openingsAlong({ openings, local }: Shell, a: Spot, b: Spot) {
       };
     });
     const [p, q] = ends.sort((m, n) => m.u - n.u);
-    if (Math.max(p.d, q.d) > 0.42 || Math.abs(p.d - q.d) > 0.02) return [];
+    if (Math.max(p.d, q.d) > 0.42 || Math.abs(p.d - q.d) > 0.12) return [];
     if (p.u < -0.2 || q.u > length + 0.2) return [];
     return [{ ...opening, left: Math.max(0, p.u), right: Math.min(length, q.u) }];
   });

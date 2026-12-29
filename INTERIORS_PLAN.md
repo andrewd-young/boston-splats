@@ -1,6 +1,6 @@
 # Boston Unbuilt interiors plan
 
-> Status, December 25, 2026: the unfurnished triple-decker (step 2) is walkable and in its second round of playtesting. Window daylight and ceiling lamps light its rooms. Scanned wood, tile, plaster and carpet cover its surfaces. Casings, sills, baseboards, stairs and rails are swept from rounded profiles. Each house draws its trim, stain, floors and paint from one of three histories: kept, painted over or renovated. Private rooms have doors that open for someone headed through, while halls, living rooms, dining rooms and kitchens join through cased openings. Baths have wall tile and windows have radiators below them. Kitchens have cabinets, a sink, a range and a refrigerator, and baths have a tub, toilet and basin, all fitted to the free walls. It has no furniture or enclosed rear stair. Everything after it is a proposal. The code notes below describe the city before that work.
+> Status, December 28, 2026: 233 of the 519 generated Mission Hill houses open, all unfurnished. The rest are too wide, narrow or irregular for the current layouts, or overlap a neighbor in the survey, and stay closed. City land-use codes set one, two or three households where they match. The lot, windows and a stable seed settle the stair, hall, kitchen and room arrangement. A window bay belongs to one room. Window daylight and ceiling lamps light its rooms. Scanned wood, tile, plaster and carpet cover its surfaces. Casings, sills, baseboards, stairs and rails are swept from rounded profiles. Each house draws its trim, stain, floors and paint from one of three histories: kept, painted over or renovated. Private rooms have doors that open for someone headed through, while halls, living rooms, dining rooms and kitchens join through cased openings. Baths have wall tile and windows have radiators below them. Kitchens have cabinets, a sink, a range and a refrigerator, and baths have a tub, toilet and basin, all fitted to the free walls. It has no furniture or enclosed rear stair. Everything after it is a proposal. The code notes below describe the city before that work.
 
 ## Goal
 
@@ -93,15 +93,15 @@ Cut a real opening in the facade when its building is active. Prepare the interi
 - **Near:** the front room only, visible through real glass where the pilot needs it.
 - **Inside:** the current floor and connected stairs. Skip rooms hidden behind closed doors.
 
-Hide interior geometry when neither a window nor door can reveal it. Hide the city from windowless rooms. Keep one fully active interior and at most one more being prepared.
+Hide interior geometry when neither a window nor door can reveal it. Hide the city from windowless rooms.
 
 ### 4. Lighting
 
-Each open house has one light volume with cells of about 25 cm that follow its walls. A worker solves it once from the plan in about two seconds, starting 540 m away. Light enters through the real windows, less what the neighbors hide, then passes through doorways and the stairwell and bounces. The house stays closed until its volume is ready.
+Each open house has one light volume with cells of about 25 cm that follow its walls. Up to two workers plan the nearest houses, build their rooms and solve the light, starting 64 m away. Up to nine houses are kept ready. Light enters through the real windows, less what the neighbors hide, then passes through doorways and the stairwell and bounces. The house stays closed until its volume is ready.
 
 The front, rear and two sides are solved separately, as are the evening lamps and the ones in windowless halls. A new time of day only mixes them, which takes about 10 ms. Direct sun still comes from the shadow map. No lamp adds a real-time light.
 
-The exposure meter covers a narrow range, so [roomLight.ts](src/render/roomLight.ts) compresses daylight to stand in for the eye adapting. Before opening many houses, store the solved volumes or solve several at once.
+The exposure meter covers a narrow range, so [roomLight.ts](src/render/roomLight.ts) compresses daylight to stand in for the eye adapting.
 
 ### 5. Materials and props
 

@@ -24,6 +24,8 @@ export type Home = {
   paint?: number;
   shutters?: boolean;
   garage?: boolean;
+  // Assessed dwellings. Condos and unmatched houses leave this out.
+  households?: number;
 };
 const paint = [
   0x9daeb3, 0xc8c4ad, 0xd9d5c9, 0xa4ab92, 0xc8b48a, 0x778d9d, 0xc7c7c1, 0x9baba4, 0xb6a08c,
@@ -103,7 +105,9 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   }
   const rightSide = outline(width, -1, home.rightWall),
     leftSide = outline(0, 1, home.leftWall);
-  const footprint = [a, b, ...rightSide, ...leftSide.slice().reverse()];
+  // The walls behind the porch and bay, then everything on the ground.
+  const body = [...rightSide, ...leftSide.slice().reverse()];
+  const footprint = [a, b, ...body];
   const ledge = home.setback;
   const garden = !home.deep && ledge > 1.55 && (high - ground > 0.52 || hash % 3 !== 0);
   const wings = [
@@ -187,14 +191,23 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
   // pass draws them painted, the recording pass surveys them and the cut pass,
   // given a batch for its glass, leaves them open.
   let survey: { openings: Opening[]; bay: Spot[] } | undefined;
-  let recording = false,
-    movingDoors = false;
+  let recording = false;
   // Neighbors can share a side wall. Nothing on it has room for glass or pipes.
   let covered: ((x: number, z: number) => boolean | undefined) | undefined;
+  // A neighbor's surveyed outline runs into this house.
+  let crowded = false;
   type Frame = ReturnType<typeof frame>;
-  function draw(batch: Batch, near: boolean, models?: Instances, panes?: Batch) {
+  function draw(
+    batch: Batch,
+    near: boolean,
+    models?: Instances,
+    panes?: Batch,
+    sealed: number[] = [],
+  ) {
     const { box, face, at, room } = frame(batch, a, b, false, datum);
     const cut = panes && survey;
+    // Every pass meets the openings in the order of the survey.
+    let met = 0;
     function gap(
       f: Frame,
       l: number,
@@ -204,9 +217,11 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       d: number,
       door = false,
     ) {
+      const closed = sealed.includes(met++);
       const [x, , z] = f.at(l, 0, d),
         [X, , Z] = f.at(r, 0, d);
       if (recording) survey!.openings.push({ a: [x, -z], b: [X, -Z], low, high, door });
+      return closed;
     }
     // Siding around every opening in one straight wall.
     function skin(f: Frame, d = 0, holes: Hole[] = []) {
@@ -215,7 +230,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       const ux = (X - x) / f.length,
         uz = (Z - z) / f.length;
       const gaps = [...holes];
-      for (const { a, b, low, high } of survey!.openings) {
+      for (const [i, { a, b, low, high }] of survey!.openings.entries()) {
+        if (sealed.includes(i)) continue;
         const [p, q] = [a, b].map(([i, j]) => ({
           u: (i - x) * ux + (-j - z) * uz,
           d: Math.abs((i - x) * uz - (-j - z) * ux),
@@ -268,14 +284,15 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       d: number,
       w = 1.03,
       shade = false,
+      painted = false,
     ) {
       const lo = y + 0.68,
         hi = y + 2.35,
         x = u - w / 2,
         X = u + w / 2;
       if (!near) {
-        gap(f, x, X, lo, hi, d);
-        if (cut) {
+        const closed = painted || gap(f, x, X, lo, hi, d);
+        if (cut && !closed) {
           const pane = frame(panes, onWall(f, 0), onWall(f, f.length), false, datum);
           pane.face(x, X, lo, hi, d + 0.03, 0x465059, finish.glass);
           return;
@@ -380,10 +397,10 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     }
     if (!near) {
       face(0, width, bottom, 0, wall, 0x807970, finish.stone);
+      const bay = cut?.bay.length ? [cut.bay[0][0], cut.bay[3][0]] : undefined;
       if (cut) {
-        const [first, , , last] = cut.bay;
-        const behind = { left: first[0], right: last[0], low: 0, high: eave };
-        skin(frame(batch, a, b, false, datum), wall, [behind]);
+        const behind = bay ? [{ left: bay[0], right: bay[1], low: 0, high: eave }] : [];
+        skin(frame(batch, a, b, false, datum), wall, behind);
       } else face(0, width, 0, eave, wall, color, siding);
       box(
         -0.22,
@@ -408,12 +425,13 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       for (const u of [0, width - 0.13])
         box(u, u + 0.13, 0, eave, wall, wall + 0.065, trim, finish.paintedWood);
       // Keep the base board clear of an open doorway and the bay behind it.
+      const [from, to] = cut ? (bay ?? [width + 0.06, width + 0.06]) : [0, 0];
       for (const [u, v] of cut
         ? [
-            [-0.06, Math.min(cut.bay[0][0], door - 0.57)],
-            [cut.bay[3][0], door - 0.57],
-            [door + 0.57, Math.max(cut.bay[0][0], door + 0.57)],
-            [Math.max(cut.bay[3][0], door + 0.57), width + 0.06],
+            [-0.06, Math.min(from, door - 0.57)],
+            [to, door - 0.57],
+            [door + 0.57, Math.max(from, door + 0.57)],
+            [Math.max(to, door + 0.57), width + 0.06],
           ]
         : [[-0.06, width + 0.06]])
         if (v > u) box(u, v, -0.08, 0.112, wall, wall + 0.08, trim, finish.paintedWood);
@@ -944,7 +962,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         const front = frame(batch, a, b, false, datum);
         const step = (r - l - 0.3) / 3;
         for (let n = 0; n < 3; n++)
-          windowAt(front, l + 0.15 + (n + 0.5) * step, y, landing, step - 0.18);
+          windowAt(front, l + 0.15 + (n + 0.5) * step, y, landing, step - 0.18, false, true);
         continue;
       }
       if (!near) {
@@ -999,6 +1017,27 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         face(door - 0.68, door + 0.68, y, y + 2.41, wall + 0.03, trim, finish.paintedWood);
         box(door - 0.55, door + 0.55, y, y + 2.27, wall + 0.036, wall + 0.095, accent);
         room(door - 0.39, door + 0.39, y + 0.94, y + 2.08, wall + 0.1, 0x485660, hash + j, "home");
+        for (const v of [-0.21, 0.21])
+          box(
+            door + v - 0.16,
+            door + v + 0.16,
+            y + 0.19,
+            y + 0.8,
+            wall + 0.094,
+            wall + 0.124,
+            accent,
+            finish.wood,
+          );
+        box(
+          door + 0.4,
+          door + 0.48,
+          y + 0.88,
+          y + 0.98,
+          wall + 0.104,
+          wall + 0.19,
+          0xc19d65,
+          finish.metal,
+        );
       } else {
         const lamp = landing - 0.65;
         box(
@@ -1021,29 +1060,6 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           0xe0d6b7,
           finish.litTrim,
         );
-        // An open house hangs a moving leaf here instead.
-        for (const v of movingDoors ? [] : [-0.21, 0.21])
-          box(
-            door + v - 0.16,
-            door + v + 0.16,
-            y + 0.19,
-            y + 0.8,
-            wall + 0.094,
-            wall + 0.124,
-            accent,
-            finish.wood,
-          );
-        if (!movingDoors)
-          box(
-            door + 0.4,
-            door + 0.48,
-            y + 0.88,
-            y + 0.98,
-            wall + 0.104,
-            wall + 0.19,
-            0xc19d65,
-            finish.metal,
-          );
         if (!j)
           for (let i = 0; i < home.floors; i++) {
             const h = 1.12 + i * 0.21;
@@ -1073,9 +1089,9 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     }
   }
   // Measure the finished shell for a floor plan. Call after the rear porch is
-  // fitted. Garages, paired entries and surveyed side recesses stay closed.
+  // fitted. Garages and paired entries stay closed.
   function shell(): Shell | undefined {
-    if (home.garage || paired || flat || square || home.leftWall || home.rightWall) return;
+    if (home.garage || paired || crowded) return;
     survey = { openings: [], bay: [] };
     recording = true;
     draw(new Batch(), false);
@@ -1083,6 +1099,9 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     const { openings, bay } = survey;
     const spot = (u: number, d: number): Spot => [left ? u : width - u, wall - d];
     const order = (spots: Spot[]) => (left ? spots : spots.reverse());
+    const local = (x: number, z: number) =>
+      spot((x - a[0]) * dx + (z - a[1]) * dz, (x - a[0]) * dz - (z - a[1]) * dx);
+    const sides = [leftSide, rightSide].map((edge) => edge.map((p) => local(...p)));
     const span = (u: number, v: number) => {
       const [p, q] = [spot(u, 0)[0], spot(v, 0)[0]];
       return { left: Math.min(p, q), right: Math.max(p, q) };
@@ -1092,8 +1111,10 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       datum,
       storey,
       floors: home.floors,
+      households: home.households,
       width,
       depth: depth + wall,
+      sides: left ? [sides[0], sides[1]] : [sides[1], sides[0]],
       bay: order(bay.map(([u, d]) => spot(u, d))),
       entry: spot(door, 0)[0],
       porch:
@@ -1110,21 +1131,20 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       openings,
       accent,
       point: ([s, t]) => point(left ? s : width - s, wall - t),
-      local: (x, z) => spot((x - a[0]) * dx + (z - a[1]) * dz, (x - a[0]) * dz - (z - a[1]) * dx),
+      local,
     };
   }
   return {
     draw,
     shell,
-    adjoin(test: (x: number, z: number) => boolean | undefined) {
+    adjoin(test: (x: number, z: number) => boolean | undefined, overlapped: boolean) {
       covered = test;
-    },
-    // The renderer hangs its own door leaves in an open house.
-    hangDoors() {
-      movingDoors = true;
+      crowded = overlapped;
     },
     support,
     footprint,
+    body,
+    eaves: datum + eave,
     fitRear,
     get balcony() {
       return balcony;

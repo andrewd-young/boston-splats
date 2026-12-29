@@ -1,6 +1,5 @@
-import { deckerPlan } from "../interiors/decker.ts";
 import { interiorContact, interiorSupport, interiorVolume } from "../interiors/support.ts";
-import type { Plan } from "../interiors/plan.ts";
+import { inset, type Plan } from "../interiors/plan.ts";
 import { shoreline } from "./shoreline.ts";
 import { contacts } from "./contacts.ts";
 import { pathStairs, type PathStair } from "./pathStairs.ts";
@@ -85,7 +84,8 @@ export function district(
     indoors?(x: number, z: number, level: number): boolean;
   };
   const stairs = new Map<string, Surface[]>();
-  const interiors = new Map<Lot, Plan>();
+  // The renderer supplies a plan while a house is open or about to open.
+  const interiors = new Map<Lot, Rooms>();
   function indexStairs(plan: Surface, ring: Point[], margin = 0, first = false) {
     const xs = ring.map((p) => p[0]),
       zs = ring.map((p) => p[1]);
@@ -754,29 +754,65 @@ export function district(
   }
   const rearClear = (x: number, z: number) =>
     onGrass(x, z) && !blocked(x, z) && !contact(x, z, 0, 0.25);
-  for (const house of houses.values()) {
-    house.adjoin(blocked);
+  for (const [lot, house] of houses) {
+    const inner = inset(house.body, 0.02),
+      [x, z] = lot.ring[0];
+    const overlapped = roofs.some((other) => {
+      const { ring } = other;
+      const near = Math.hypot(ring[0][0] - x, ring[0][1] - z) < 80;
+      if (!near || ring === lot.ring) return false;
+      // Lower eaves next door reach past their walls, into the rooms here.
+      const lower = (houses.get(other)?.eaves ?? Infinity) < house.eaves - 0.3;
+      const edge = lower ? inset(ring, -0.22) : ring;
+      return edge.some((p) => inside(...p, inner));
+    });
+    house.adjoin(blocked, overlapped);
     const deck = house.fitRear(rearClear);
     if (deck) indexObstacle(deck);
   }
-  // Rooms need the fitted rear porch. Test them before the stoop, which has no upper floors.
-  for (const [lot, house] of houses) {
-    if (!profile.interiors?.includes(lot.id)) continue;
-    const shell = house.shell(),
-      plan = shell && deckerPlan(shell);
-    if (!plan) continue;
-    house.hangDoors();
-    interiors.set(lot, plan);
-    indexStairs(
-      {
+  // Rooms need the fitted rear porch. Test them before the stoop, which has no
+  // upper floors. A house without a plan stays solid.
+  for (const lot of houses.keys()) {
+    let plan: Plan | undefined, surface: Required<Surface> | undefined;
+    const rooms = () =>
+      (surface ??= plan && {
         support: interiorSupport(plan),
         contact: interiorContact(plan),
         indoors: interiorVolume(plan),
+      });
+    interiors.set(lot, {
+      adopt(found) {
+        plan = found;
+        surface = undefined;
+      },
+    });
+    indexStairs(
+      {
+        support: (x, z, previous) => rooms()?.support(x, z, previous),
+        contact: (...args) => !!rooms()?.contact(...args),
+        indoors: (...args) => !!rooms()?.indoors(...args),
       },
       lot.ring,
-      2.5,
+      // The deepest rear deck.
+      3.1,
       true,
     );
+  }
+  // Mapped service drops run on into the house. End each one at the siding.
+  for (const cable of cables) {
+    if (!cable.drop) continue;
+    const { a, b } = cable;
+    const lot = [...houses.keys()].find(({ ring }) => inside(...b, ring));
+    if (!lot) continue;
+    const { body } = houses.get(lot)!;
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const along = (d: number): Point => [
+      a[0] + ((b[0] - a[0]) * d) / length,
+      a[1] + ((b[1] - a[1]) * d) / length,
+    ];
+    let reach = 0;
+    while (reach < length && !inside(...along(reach), body)) reach += 0.02;
+    cable.b = along(Math.min(length, reach + 0.02));
   }
   const terrain = relief(
     grass,
@@ -880,4 +916,6 @@ export function district(
     reflectiveWater: profile.waterfront ? water.filter(profile.waterfront.reflective) : [],
   };
 }
+// The rooms of one house. The renderer has a worker plan them and adopts the result.
+type Rooms = { adopt(plan: Plan | undefined): void };
 export type District = ReturnType<typeof district>;

@@ -76,7 +76,7 @@ Set `CHROME_PATH` or `GLSLANG_VALIDATOR` if those programs are not found.
 
 ## Limits
 
-Façades, storefronts, vehicles and street furniture are partly inferred, so do not treat them as a survey. Building interiors are closed, search coverage is partial and mobile is unsupported.
+Façades, storefronts, vehicles and street furniture are partly inferred, so do not treat them as a survey. Only some Mission Hill houses open, without furniture and with inferred floor plans. Search coverage is partial and mobile is unsupported.
 
 ## Credits
 
