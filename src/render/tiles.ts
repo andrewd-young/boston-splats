@@ -1,3 +1,4 @@
+import { lotRoof } from "../buildings/roof.ts";
 import { outcrop } from "../terrain/outcrop.ts";
 import { tactile } from "../streets/tactile.ts";
 import { assembly, pushButton, permit } from "../streets/amenities.ts";
@@ -389,7 +390,7 @@ export function tiles(
           // Open houses switch between a closed and an open shell on their own.
           if (map.interiors.has(lot)) continue;
           if (house) house.draw(fixed, false);
-          else fixed.cap([lot.ring], lot.top, 0x665e56, 0, lot.datum);
+          else lotRoof(fixed, lot);
         }
         for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage);
         for (const site of t.sites) {

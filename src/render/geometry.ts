@@ -27,6 +27,8 @@ export const finish = {
   concrete: 9,
   timber: 10,
   metal: 11,
+  membrane: 12,
+  edging: 13,
   soil: 15,
   paint: 16,
   window: 17,
@@ -81,6 +83,32 @@ const srgb = Uint8Array.from({ length: 65536 }, (_, i) => {
   const c = i / 65535;
   return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
 });
+// Direction of the eaves in world space and the sine of the slope. Roof scans
+// run along the eaves and up the slope in metres, whichever way a roof faces.
+function incline(a: Vector, b: Vector, c: Vector, d: Vector) {
+  let best = [1, 0, 0],
+    size = 0;
+  // One side of a triangular face has no length.
+  for (const [p, q, r] of [
+    [a, b, c],
+    [a, c, d],
+  ]) {
+    const [x, y, z] = [q[0] - p[0], q[1] - p[1], q[2] - p[2]],
+      [X, Y, Z] = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+    const n = [y * Z - z * Y, z * X - x * Z, x * Y - y * X],
+      area = Math.hypot(...n),
+      level = Math.hypot(n[0], n[2]);
+    if (area <= size) continue;
+    size = area;
+    // A flat sheet follows its first edge.
+    const length = Math.hypot(x, z) || 1;
+    best =
+      level / area > 0.02
+        ? [-n[2] / level, n[0] / level, level / area]
+        : [x / length, z / length, 0];
+  }
+  return best;
+}
 // Two high bits of the static finish byte carry vertex shelter. The
 // fragment shader applies it only to diffuse light arriving from the sky.
 type Shelter = readonly [number, number, number, number];
@@ -128,6 +156,16 @@ export class Batch {
       this.vertex(b, col, u + width, 0, kind);
       this.vertex(c, col, u + width, 1, kind);
       this.vertex(d, col, u, 1, kind);
+    } else if (kind === finish.shingle || kind === finish.membrane) {
+      const [ex, ez, slope] = incline(a, b, c, d);
+      for (const p of [a, b, c, d])
+        this.vertex(
+          p,
+          col,
+          p[0] * ex + p[2] * ez,
+          slope > 0.02 ? p[1] / slope : p[0] * ez - p[2] * ex,
+          kind,
+        );
     } else {
       this.vertex(a, col, u, a[1], kind);
       this.vertex(b, col, u + width, b[1], kind);

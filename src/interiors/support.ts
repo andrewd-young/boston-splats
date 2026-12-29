@@ -3,6 +3,7 @@ import { fittings } from "./fittings.ts";
 import { heaters, radiator } from "./heating.ts";
 import {
   inset,
+  onDeck,
   openingsAlong,
   outerDoorHalf,
   partitionThickness,
@@ -42,8 +43,8 @@ export function interiorSupport({ shell, envelope, levels, stair }: Plan) {
       );
     });
   }
-  const onDeck = (deck: Deck | undefined, floor: number, s: number, t: number) =>
-    !!deck && floor >= deck.first && within(deck, s, t);
+  const standsOn = (deck: Deck | undefined, floor: number, s: number, t: number) =>
+    !!deck && floor >= deck.first && onDeck(deck, s, t);
   const outline = envelope as Point[];
   return (x: number, z: number, previous?: number): number | null | undefined => {
     if (previous === undefined) return;
@@ -74,7 +75,7 @@ export function interiorSupport({ shell, envelope, levels, stair }: Plan) {
       Math.abs(s - rear.door) < outerDoorHalf &&
       t >= depth - shellThickness &&
       t <= depth + 0.05;
-    if (front || behind || onDeck(porch, floor, s, t) || onDeck(rear, floor, s, t))
+    if (front || behind || standsOn(porch, floor, s, t) || standsOn(rear, floor, s, t))
       return surface(floor * storey);
   };
 }

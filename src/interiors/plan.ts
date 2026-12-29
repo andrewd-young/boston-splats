@@ -6,7 +6,8 @@ export type Spot = [across: number, back: number];
 // A window or door in the outer wall. Its ends run left to right from outside.
 export type Opening = { a: Point; b: Point; low: number; high: number; door: boolean };
 export type Rect = { left: number; right: number; front: number; back: number };
-export type Deck = Rect & { first: number };
+// A deck can lose one outer corner, at the high or low end across the house.
+export type Deck = Rect & { first: number; chamfer?: { high: boolean; size: number } };
 export type Shell = {
   id: string;
   datum: number;
@@ -69,6 +70,12 @@ export const shellThickness = 0.15,
 
 export const within = (r: Rect, s: number, t: number) =>
   s >= r.left && s <= r.right && t >= r.front && t <= r.back;
+
+export function onDeck(deck: Deck, s: number, t: number) {
+  if (!within(deck, s, t)) return false;
+  const { left, right, back, chamfer } = deck;
+  return !chamfer || (chamfer.high ? right - s : s - left) + back - t >= chamfer.size;
+}
 
 // Whether daylight reaches a room directly. Its porch doors are solid.
 export const hasWindow = ({ openings, local, storey }: Shell, r: Rect, floor: number) =>

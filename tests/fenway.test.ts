@@ -1711,6 +1711,11 @@ test("rear porches vary by site and reserve space behind the house", () => {
     const [a, , b] = ring;
     assert.ok(map.blocked((a[0] + b[0]) / 2, (a[1] + b[1]) / 2));
   }
+  // Most yards take a deep deck across much of the house, some with a cut corner.
+  const middle = (list: number[]) => list.sort((a, b) => a - b)[list.length >> 1];
+  assert.ok(middle(porches.map((p) => p.right - p.left)) > 4.8);
+  assert.ok(middle(porches.map((p) => p.reach)) > 2.1);
+  assert.ok(porches.some((p) => p.chamfer) && porches.some((p) => !p.covered));
 });
 
 test("open church grounds receive planting while the playing field stays clear", () => {

@@ -43,6 +43,8 @@ export type Venue = {
 // Half the width kept clear for a venue door and its jambs.
 export const doorHalf = (front: Venue["front"]) => (front === "club" ? 1.35 : 0.95);
 export type FrontageStyle = {
+  // Fit surveyed roof forms and equipment where walkers can look down on them.
+  roofscape?: boolean;
   levelFloors?: boolean;
   counterPanels?: number[];
   patioStyle?: "brasserie" | "terrace";
