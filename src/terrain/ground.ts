@@ -229,7 +229,7 @@ export function ground(map: District, plan: PavingPlan = planPaving(map)) {
             const t = 0.013;
             const c = rand() > 0.4 ? 0xaaa59a : 0x998e82;
             box(u - 0.004, v + 0.004, -0.18, t - 0.018, -0.042, 0.19, c);
-            box(u + 0.008, v - 0.008, t - 0.019, t, -0.026, 0.182, c, 13);
+            box(u + 0.008, v - 0.008, t - 0.019, t, -0.026, 0.182, c, finish.edging);
             batch.quad(
               at(u, t - 0.018, -0.042),
               at(v, t - 0.018, -0.042),
@@ -269,7 +269,7 @@ export function ground(map: District, plan: PavingPlan = planPaving(map)) {
               at(v, y + 0.005, -0.38),
               at(u, y + 0.005, -0.38),
               0x4d4945,
-              13,
+              finish.edging,
             );
             const sediment = random("gutter:" + px + "," + pz);
             const drain = !cut && length > 4 && rand() < 0.063;

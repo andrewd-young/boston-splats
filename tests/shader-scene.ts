@@ -120,7 +120,7 @@ export async function renderShaders() {
   try {
     for (const texture of textures[0]) {
       const { depth, width, data } = texture.image;
-      if (depth !== 19 || width !== 1024 || data !== null) throw Error("Unexpected surface array");
+      if (depth !== 21 || width !== 1024 || data !== null) throw Error("Unexpected surface array");
       const { __webglTexture: handle } = renderer.properties.get(texture) as {
         __webglTexture: WebGLTexture;
       };

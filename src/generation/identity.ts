@@ -2,6 +2,8 @@ import type { Wall } from "./geography.ts";
 
 export type BuildingIdentity = {
   mansard?: boolean;
+  // Sloped roofs other than a mansard, which belongs to the street wall.
+  pitch?: "G" | "H" | "L";
   use?: "home" | "office";
   era?: "early" | "later";
   finish?: "brick" | "stone" | "concrete" | "precast" | "glazing" | "masonry";
@@ -26,6 +28,7 @@ export function identifyBuildings(
     if (!id) continue;
     buildings.set(id, {
       mansard: roof === "-" ? undefined : roof === "M",
+      pitch: roof === "G" || roof === "H" || roof === "L" ? roof : undefined,
       year: +year > 1700 ? +year : undefined,
       row: row === "middle" || row === "end" ? row : undefined,
       trade: trade === "mixed" || trade === "retail" ? trade : undefined,

@@ -54,7 +54,7 @@ export function plantBed(batch: Batch, site: Site, map: District, models: Instan
     box(l + 0.07, r - 0.07, -0.08, 0.46, -t + 0.07, -b - 0.07, 0x796f61, finish.stone);
     box(l + 0.03, r - 0.03, 0.035, 0.12, -t + 0.03, -b - 0.03, 0x514e45);
   }
-  box(l, r, raised ? 0.42 : -0.18, y + 0.043, -t, -b, 0x9b9183, 13);
+  box(l, r, raised ? 0.42 : -0.18, y + 0.043, -t, -b, 0x9b9183, finish.edging);
   box(l + 0.075, r - 0.075, y + 0.04, y + 0.052, -t + 0.075, -b - 0.075, 0x59361e, finish.soil);
   if (!raised && Math.min(r - l, t - b) > 1.18 && random("guard:" + x + "," + z)() < 0.31)
     models.place(guard, xyz(x + (l + r) / 2, 0, z + (t + b) / 2), 0, 0xffffff, [

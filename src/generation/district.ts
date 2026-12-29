@@ -467,6 +467,10 @@ export function district(
     evidence,
     (x, z) => clearGround(x, z) && !inWater(x, z),
   );
+  const detailed = new Map(
+    local.facades.flatMap((w) => (w.style?.roofscape ? [[w.id, w.identity?.pitch] as const] : [])),
+  );
+  for (const lot of roofs) if (detailed.has(lot.id)) lot.roof = { pitch: detailed.get(lot.id) };
   // Projecting bays can leave a rowhouse with only short wall fragments.
   // A single door still fits the widest clear return beside the bay.
   for (const w of entries.values()) {
@@ -752,8 +756,12 @@ export function district(
     ];
     indexObstacle([corner(a, -0.2), corner(b, -0.2), corner(b, 0.2), corner(a, 0.2)]);
   }
+  // Decks stand over paved yards as well as lawns. Parked cars and fences block them.
   const rearClear = (x: number, z: number) =>
-    onGrass(x, z) && !blocked(x, z) && !contact(x, z, 0, 0.25);
+    (onGrass(x, z) || onParking(x, z)) &&
+    !onRoad(x, z) &&
+    !blocked(x, z) &&
+    !contact(x, z, 0, 0.25);
   for (const [lot, house] of houses) {
     const inner = inset(house.body, 0.02),
       [x, z] = lot.ring[0];

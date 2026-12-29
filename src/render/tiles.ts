@@ -1,3 +1,4 @@
+import { lotRoof } from "../buildings/roof.ts";
 import { outcrop } from "../terrain/outcrop.ts";
 import { tactile } from "../streets/tactile.ts";
 import { assembly, pushButton, permit } from "../streets/amenities.ts";
@@ -418,7 +419,7 @@ export function tiles(
             const start = fixed.indices.length;
             house.draw(fixed, false);
             (t.houses ??= new Map()).set(lot, { start, count: fixed.indices.length - start });
-          } else fixed.cap([lot.ring], lot.top, 0x665e56, 0, lot.datum);
+          } else lotRoof(fixed, lot);
         }
         for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage);
         for (const site of t.sites) {

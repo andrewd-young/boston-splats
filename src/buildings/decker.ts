@@ -1,5 +1,6 @@
 import { garden as plantBorder } from "../vegetation/garden.ts";
 import { serviceBox } from "../streets/service.ts";
+import { chimney, furnishRoof, pitchedRoof, roofRise, type Pitch } from "./roof.ts";
 import { exposedStoreys } from "../generation/forecourt.ts";
 import type { Instances } from "../render/model.ts";
 import { grade, seed, type Lot, type Point } from "../generation/geography.ts";
@@ -33,6 +34,8 @@ const paint = [
 ];
 
 const roofColors: Record<string, number> = { S: 0x464e58, R: 0x393839, C: 0x6a6159 };
+// Asphalt shingles fade from charcoal toward gray and brown.
+const asphalt = [0x524d49, 0x68645e, 0x5e5348, 0x4a4d51, 0x75716a];
 const finishes: Record<string, number> = {
   W: finish.shakes,
   M: finish.vinyl,
@@ -65,7 +68,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     : home.updated
       ? 0xf3f1e9
       : [0xeee9d9, 0xe9dfc5, 0xdddeda, 0xddd7ca][hash % 4];
-  const slate = roofColors[home.cover ?? ""] ?? 0x524d49;
+  const slate = roofColors[home.cover ?? ""] ?? asphalt[seed("shingles:" + id) % asphalt.length];
   const siding = finishes[home.finish] ?? finish.clapboard;
   const style = seed("elevation:" + id);
   const porch = porchStyle(home, style, hash);
@@ -148,44 +151,89 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     right: number;
     reach: number;
     first: number;
+    // A corner cut at 45 degrees, clear of a side walk. Its side in elevation.
+    chamfer?: { side: "left" | "right"; size: number };
+    covered: boolean;
     ring: Point[];
   };
   let balcony: Balcony | undefined;
+  // Most decks run nearly the full width of the house. Survey the yard once,
+  // then keep the largest deck that fits and still reaches a door.
   function fitRear(clear: (x: number, z: number) => boolean) {
     if (home.floors < 2 || rearSeed % 10 >= 7) return;
+    const edge = 0.12,
+      usable = width - 2 * edge;
+    const target = Math.min(9.5, usable * [1, 0.94, 0.86, 0.76, 0.62][(rearSeed >>> 4) % 5]);
+    const deepest = 2.15 + ((rearSeed >>> 8) % 5) * 0.22;
+    const columns = Math.ceil(usable / 0.35),
+      rows = Math.ceil(deepest / 0.35);
+    // How far the open ground runs behind each column, and its highest point.
+    const open = Array.from({ length: columns + 1 }, (_, i) => {
+      const u = edge + (usable * i) / columns,
+        high: number[] = [];
+      for (let j = 0; j <= rows; j++) {
+        // The survey reserves a 48 cm strip at each foundation.
+        const [x, z] = rearPoint(u, 0.58 + (j * (deepest - 0.34)) / rows);
+        if (!clear(x, z)) break;
+        high.push(Math.max(high.at(-1) ?? -Infinity, grade(x, z)));
+      }
+      return high;
+    });
     const preferred = Math.floor((bays - 1) / 2) + (bays % 2 === 0 ? rearSeed % 2 : 0);
-    // Try the opposite bay, then a narrower stack, before giving up a tight yard.
-    for (const compact of [false, true]) {
-      const reach = compact ? 1.48 : 1.75 + ((rearSeed >>> 8) % 4) * 0.15;
-      const half = Math.min(width / 2 - 0.22, compact ? 1.46 : 1.9 + ((rearSeed >>> 4) % 5) * 0.16);
-      if (half < 1.4) return;
-      candidate: for (let k = 0; k < bays; k++) {
-        const bay = (preferred + k) % bays;
-        const door = ((bay + 0.5) * width) / bays;
-        const center = Math.min(width - half - 0.22, Math.max(half + 0.22, door));
-        if (Math.abs(door - center) > half - 0.72) continue;
-        const left = center - half,
-          right = center + half;
-        let high = -Infinity;
-        for (let i = 0; i <= 10; i++)
-          for (let j = 0; j <= 5; j++) {
-            // The survey reserves a 48 cm strip at each foundation.
-            const [x, z] = rearPoint(left + (2 * half * i) / 10, 0.58 + (j * (reach - 0.34)) / 5);
-            if (!clear(x, z)) continue candidate;
-            high = Math.max(high, grade(x, z));
-          }
-        const first = high > datum - 0.35 ? 1 : 0;
-        if (home.floors - first < 2 || high > datum + first * storey - 0.45) continue;
+    let best = 0;
+    for (const reach of [deepest, 2.1, 1.75, 1.48]) {
+      if (reach > deepest) continue;
+      const row = Math.min(rows, Math.ceil(((reach - 0.34) / (deepest - 0.34)) * rows));
+      for (let k = 0; k < bays; k++) {
+        const bay = (preferred + k) % bays,
+          door = ((bay + 0.5) * width) / bays;
+        const near = Math.round(((door - edge) / usable) * columns);
+        if (open[near].length <= row) continue;
+        let from = near,
+          to = near;
+        while (from > 0 && open[from - 1].length > row) from--;
+        while (to < columns && open[to + 1].length > row) to++;
+        const low = edge + (usable * from) / columns,
+          high = edge + (usable * to) / columns;
+        const size = Math.min(target, high - low);
+        if (size < 2.8 || size * reach <= best * 1.05) continue;
+        const left = Math.min(high - size, Math.max(low, door - size / 2)),
+          right = left + size;
+        if (door - left < 0.72 || right - door < 0.72) continue;
+        let ground = -Infinity;
+        for (let i = from; i <= to; i++) ground = Math.max(ground, open[i][row]);
+        const first = ground > datum - 0.35 ? 1 : 0;
+        if (home.floors - first < 2 || ground > datum + first * storey - 0.45) continue;
+        best = size * reach;
+        const cut = Math.min(1.5, reach - 0.9);
+        const side = door > (left + right) / 2 ? "left" : "right";
+        const chamfer: Balcony["chamfer"] =
+          size > 4.6 && cut > 0.8 && (rearSeed >>> 12) % 3 === 0 ? { side, size: cut } : undefined;
         const ring = [
           rearPoint(left, 0),
           rearPoint(right, 0),
-          rearPoint(right, reach),
-          rearPoint(left, reach),
+          ...(chamfer?.side === "right"
+            ? [rearPoint(right, reach - cut), rearPoint(right - cut, reach)]
+            : [rearPoint(right, reach)]),
+          ...(chamfer?.side === "left"
+            ? [rearPoint(left + cut, reach), rearPoint(left, reach - cut)]
+            : [rearPoint(left, reach)]),
         ];
-        balcony = { bay, left, right, reach, first, ring };
-        return ring;
+        // Gabled houses often leave the top deck open to the sky.
+        const covered = home.roof === "F" ? (rearSeed >>> 16) % 4 > 0 : (rearSeed >>> 16) % 3 === 0;
+        balcony = {
+          bay,
+          left,
+          right,
+          reach,
+          first,
+          chamfer,
+          covered,
+          ring,
+        };
       }
     }
+    return balcony?.ring;
   }
   // An open house swaps painted windows and doors for real gaps. The closed
   // pass draws them painted, the recording pass surveys them and the cut pass,
@@ -204,7 +252,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     panes?: Batch,
     sealed: number[] = [],
   ) {
-    const { box, face, at, room } = frame(batch, a, b, false, datum);
+    const main = frame(batch, a, b, false, datum);
+    const { box, face, at, room } = main;
     const cut = panes && survey;
     // Every pass meets the openings in the order of the survey.
     let met = 0;
@@ -435,74 +484,28 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           ]
         : [[-0.06, width + 0.06]])
         if (v > u) box(u, v, -0.08, 0.112, wall, wall + 0.08, trim, finish.paintedWood);
-      if (home.chimney) {
-        const u = width * 0.58,
-          d = -depth * 0.57;
-        const crown = eave + (home.roof === "F" ? 1.32 : Math.min(3.5, width * 0.31) + 0.66);
-        box(u, u + 0.6, eave - 0.1, crown, d, d + 0.66, 0x96563e, finish.redBrick);
-        box(
-          u - 0.06,
-          u + 0.66,
-          crown,
-          crown + 0.115,
-          d - 0.06,
-          d + 0.72,
-          0xab9e8e,
-          finish.concrete,
-        );
-      }
+      const look = { slate, trim, wall: color, siding, accent };
       if (home.roof === "F") {
-        box(-0.3, width + 0.3, eave, eave + 0.16, -depth - 0.26, wall + 0.36, slate);
+        const y = eave + 0.16;
+        const roof = [
+          point(-0.3, wall + 0.36),
+          point(width + 0.3, wall + 0.36),
+          point(width + 0.3, -depth - 0.26),
+          point(-0.3, -depth - 0.26),
+        ];
+        roof.forEach((p, i) => {
+          const side = frame(batch, p, roof[(i + 1) % 4], false, datum);
+          side.face(0, side.length, eave, y, 0, slate);
+        });
+        // The hatch stands near the usual stair, behind the entry.
+        const stair = point(left ? 1.6 : width - 1.6, wall - 5.5);
+        furnishRoof(batch, id, roof, y, datum, look, { chimney: home.chimney, stair });
       } else {
-        const hip = home.roof === "H",
-          mansard = home.roof === "M";
-        const peak = eave + (mansard ? 1.85 : Math.min(3.5, width * 0.31));
-        const ridge = hip ? Math.min(width * 0.45, (depth + wall) * 0.42) : mansard ? 0.86 : 0;
-        const w = mansard ? width / 2 - 0.86 : 0;
-        const roof = (u: number, d: number) => at(u, eave, d);
-        const A = roof(-0.3, roofFront),
-          B = roof(width + 0.3, roofFront),
-          C = roof(width + 0.3, -depth - 0.32),
-          D = roof(-0.3, -depth - 0.32);
-        const E = at(width / 2 - w, peak, roofFront - ridge),
-          F = at(width / 2 + w, peak, roofFront - ridge),
-          G = at(width / 2 + w, peak, -depth - 0.32 + ridge),
-          H = at(width / 2 - w, peak, -depth - 0.32 + ridge);
-        batch.quad(A, E, H, D, slate, finish.shingle);
-        batch.quad(B, C, G, F, slate, finish.shingle);
-        const gable = !hip && !mansard;
-        batch.quad(A, B, F, E, gable ? color : slate, gable ? siding : finish.shingle);
-        batch.quad(C, D, H, G, gable ? color : slate, gable ? siding : finish.shingle);
-        if (mansard) batch.quad(E, F, G, H, slate);
-        if (gable) {
-          for (const u of [-0.3, width + 0.3]) {
-            batch.quad(
-              at(u, eave, roofFront + 0.02),
-              at(width / 2, peak, roofFront + 0.02),
-              at(width / 2, peak - 0.17, roofFront + 0.02),
-              at(u, eave - 0.17, roofFront + 0.02),
-              trim,
-              finish.paintedWood,
-            );
-          }
-          face(
-            width / 2 - 0.42,
-            width / 2 + 0.42,
-            eave + 0.36,
-            eave + 1.36,
-            roofFront + 0.03,
-            trim,
-            finish.paintedWood,
-          );
-          face(
-            width / 2 - 0.32,
-            width / 2 + 0.32,
-            eave + 0.45,
-            eave + 1.27,
-            roofFront + 0.05,
-            accent,
-          );
-        }
+        const form = home.roof as Pitch,
+          rise = roofRise(id, form, width, top - (datum - ground) - eave);
+        pitchedRoof(batch, main, id, form, { width, front: wall, back: -depth, eave, rise }, look);
+        if (home.chimney)
+          chimney(main, width * 0.58, -depth * 0.57, eave - 0.1, eave + rise + 0.66);
       }
       box(l, r, bottom, -0.13, wall, landing, 0x716b63, finish.stone);
       if (home.garage) {
@@ -876,7 +879,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     // The scan has nine boards across two metres. Run the grain along
     // each member and stagger the cuts so adjacent pickets age differently.
     function member(
-      drawBox: typeof box,
+      f: Frame,
       l: number,
       r: number,
       lo: number,
@@ -885,22 +888,36 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
       front: number,
       deck = false,
     ) {
-      const rear = drawBox !== box;
-      if ((painted && !deck) || (!rear && porch !== "open"))
-        return drawBox(l, r, lo, hi, back, front, trim, finish.paintedWood);
+      if ((painted && !deck) || (f === main && porch !== "open"))
+        return f.box(l, r, lo, hi, back, front, trim, finish.paintedWood);
       const first = batch.courses.length;
-      drawBox(l, r, lo, hi, back, front, lumber, finish.wood);
+      f.box(l, r, lo, hi, back, front, lumber, finish.wood);
+      grain(f, first, l, r, lo, hi, back, front, deck);
+    }
+    function grain(
+      f: Frame,
+      first: number,
+      l: number,
+      r: number,
+      lo: number,
+      hi: number,
+      back: number,
+      front: number,
+      deck = false,
+    ) {
       const vertical = hi - lo > Math.max(r - l, front - back);
       const lateral = r - l > front - back;
       const cut = Math.round(37 * l + 53 * back + 11 * lo) + (stain % 997);
       const offset = (((cut % 9) + 0.5) * 2) / 9;
+      const [ox, , oz] = f.at(0, 0, 0),
+        [ex, , ez] = f.at(1, 0, 0);
+      const ux = ex - ox,
+        uz = ez - oz;
       for (let k = first; k < batch.courses.length; k += 3) {
-        const x = batch.positions[k] - a[0],
-          z = -batch.positions[k + 2] - a[1];
-        const along = x * dx + z * dz,
-          out = x * dz - z * dx;
-        const u = rear ? width - along : along,
-          v = rear ? -depth - out : out,
+        const x = batch.positions[k] - ox,
+          z = batch.positions[k + 2] - oz;
+        const u = x * ux + z * uz,
+          v = z * ux - x * uz,
           h = batch.positions[k + 1] - datum;
         const across = vertical ? u - l + v - back : lateral ? h - lo + v - back : h - lo + u - l;
         batch.courses[k] = offset + (deck ? across : across * 0.53 - 0.07);
@@ -910,31 +927,124 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
     }
     if (balcony) {
       const rear = frame(batch, point(width, -depth), point(0, -depth), false, datum);
-      const { left: a, right: b, reach, first } = balcony;
-      const d = reach - 0.09;
+      const { left: a, right: b, reach, first, chamfer, covered: roofed } = balcony;
+      // Outer edges in order from the left return to the right one.
+      const size = chamfer?.size ?? 0,
+        atLeft = chamfer?.side === "left";
+      const outer: Point[] = [
+        [a, 0],
+        ...(chamfer && atLeft
+          ? ([
+              [a, reach - size],
+              [a + size, reach],
+            ] as Point[])
+          : [[a, reach] as Point]),
+        ...(chamfer && !atLeft
+          ? ([
+              [b - size, reach],
+              [b, reach - size],
+            ] as Point[])
+          : [[b, reach] as Point]),
+        [b, 0],
+      ];
+      // Fill a level polygon, split where the cut corner begins.
+      const level = (y: number, over: number, tint: number, kind: number) => {
+        const from = batch.courses.length;
+        const [l, r, d] = [a - over, b + over, reach + over];
+        const quad = (points: Point[]) =>
+          batch.quad(
+            rear.at(points[0][0], y, points[0][1]),
+            rear.at(points[1][0], y, points[1][1]),
+            rear.at(points[2][0], y, points[2][1]),
+            rear.at(points[3][0], y, points[3][1]),
+            tint,
+            kind,
+          );
+        if (!chamfer)
+          quad([
+            [l, 0],
+            [r, 0],
+            [r, d],
+            [l, d],
+          ]);
+        else if (atLeft) {
+          quad([
+            [l + size, 0],
+            [r, 0],
+            [r, d],
+            [l + size, d],
+          ]);
+          quad([
+            [l, 0],
+            [l + size, 0],
+            [l + size, d],
+            [l, d - size],
+          ]);
+        } else {
+          quad([
+            [l, 0],
+            [r - size, 0],
+            [r - size, d],
+            [l, d],
+          ]);
+          quad([
+            [r - size, 0],
+            [r, 0],
+            [r, d - size],
+            [r - size, d],
+          ]);
+        }
+        return from;
+      };
+      const sides = outer.slice(1).map((p, i) => {
+        const q = outer[i];
+        return frame(batch, rearPoint(...q), rearPoint(...p), false, datum);
+      });
+      // Railings and rims face away from the deck.
+      const inset = 0.09;
+      const posts = sides.flatMap((f, i) => {
+        if (!i) return [];
+        const [p, q] = [outer[i], outer[i + 1]];
+        if (i === sides.length - 1) return [[f, inset] as const];
+        const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.7));
+        return Array.from({ length: n }, (_, k) => [f, k ? (f.length * k) / n : inset] as const);
+      });
       if (!near) {
-        rear.box(a - 0.06, b + 0.06, eave - 0.18, eave, 0, reach + 0.1, slate, finish.metal);
-        for (const u of [a + 0.09, b - 0.09]) {
-          const base = grade(...rearPoint(u, d)) - datum;
-          member(rear.box, u - 0.075, u + 0.075, base - 0.1, eave - 0.15, d - 0.075, d + 0.075);
+        const top = roofed ? eave - 0.15 : (home.floors - 1) * storey + 1.12;
+        if (roofed) {
+          level(eave, 0.1, slate, finish.metal);
+          level(eave - 0.18, 0.1, trim, finish.paintedWood);
+          for (const f of sides)
+            f.box(-0.06, f.length + 0.06, eave - 0.2, eave, -0.06, 0.1, trim, finish.paintedWood);
+        }
+        for (const [f, u] of posts) {
+          const [x, , z] = f.at(u, 0, -inset);
+          const base = grade(x, -z) - datum;
+          member(f, u - 0.075, u + 0.075, base - 0.1, top, -inset - 0.075, -inset + 0.075);
         }
       }
       for (let j = first; j < home.floors; j++) {
         const y = j * storey;
-        if (!near) member(rear.box, a, b, y - 0.2, y, 0, reach, true);
-        const bar = (l: number, r: number, back: number, front: number, h: number, t: number) =>
-          member(rear.box, l, r, y + h, y + t, back, front);
-        if (!near)
-          for (const h of [0.1, 0.98]) {
-            bar(a, b, d - 0.05, d + 0.05, h, h + 0.085);
-            for (const u of [a + 0.09, b - 0.09]) bar(u - 0.05, u + 0.05, 0, d, h, h + 0.085);
+        if (!near) {
+          for (const h of [y - 0.045, y]) {
+            const from = level(h, 0, lumber, finish.wood);
+            grain(rear, from, a, b, h, h, 0, reach, true);
           }
-        if (near) {
-          for (let u = a + 0.25; u < b - 0.16; u += 0.16)
-            bar(u - 0.025, u + 0.025, d - 0.025, d + 0.025, 0.18, 0.98);
-          for (const u of [a + 0.09, b - 0.09])
-            for (let v = 0.12; v < d - 0.1; v += 0.16)
-              bar(u - 0.025, u + 0.025, v - 0.025, v + 0.025, 0.18, 0.98);
+          for (const f of sides) {
+            member(f, 0, f.length, y - 0.25, y - 0.01, -0.05, 0.012);
+            for (const h of [0.1, 0.98])
+              member(f, 0.02, f.length - 0.02, y + h, y + h + 0.085, -inset - 0.05, -inset + 0.05);
+          }
+          continue;
+        }
+        for (const f of sides)
+          for (let u = 0.18; u < f.length - 0.1; u += 0.16)
+            member(f, u - 0.025, u + 0.025, y + 0.18, y + 0.98, -inset - 0.025, -inset + 0.025);
+        // Joists carry the boards out from the house, open to the deck below.
+        for (let u = a + 0.42; u < b - 0.1; u += 0.41) {
+          const cut = atLeft ? a + size - u : u - b + size;
+          const end = reach - 0.05 - (chamfer ? Math.max(0, cut) : 0);
+          member(rear, u - 0.022, u + 0.022, y - 0.235, y - 0.045, 0, end);
         }
       }
     }
@@ -978,7 +1088,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
           finish.paintedWood,
         );
         for (const u of [l + 0.12, r - 0.12])
-          member(box, u - 0.096, u + 0.096, y, y + storey - 0.25, landing - 0.21, landing - 0.02);
+          member(main, u - 0.096, u + 0.096, y, y + storey - 0.25, landing - 0.21, landing - 0.02);
         if (paired) {
           const y = storey - 0.05;
           for (const side of [-1, 1]) {
@@ -1073,17 +1183,25 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
               [door + 0.82, r],
             ]) {
           for (const h of [0.12, 0.92])
-            member(box, u, v, y + h, y + h + 0.084, landing - 0.16, landing - 0.035);
+            member(main, u, v, y + h, y + h + 0.084, landing - 0.16, landing - 0.035);
           for (let s = u + 0.09; s < v; s += 0.145)
-            member(box, s - 0.022, s + 0.022, y + 0.16, y + 0.94, landing - 0.12, landing - 0.075);
+            member(main, s - 0.022, s + 0.022, y + 0.16, y + 0.94, landing - 0.12, landing - 0.075);
         }
         for (const u of [l + 0.12, r - 0.12]) {
           for (const h of [0, storey - 0.4])
-            member(box, u - 0.145, u + 0.145, y + h, y + h + 0.14, landing - 0.26, landing + 0.025);
+            member(
+              main,
+              u - 0.145,
+              u + 0.145,
+              y + h,
+              y + h + 0.14,
+              landing - 0.26,
+              landing + 0.025,
+            );
           for (let d = wall + 0.11; d < landing - 0.19; d += 0.15)
-            member(box, u - 0.02, u + 0.02, y + 0.16, y + 0.95, d - 0.018, d + 0.018);
+            member(main, u - 0.02, u + 0.02, y + 0.16, y + 0.95, d - 0.018, d + 0.018);
           for (const h of [0.13, 0.94])
-            member(box, u - 0.04, u + 0.04, y + h, y + h + 0.08, wall, landing - 0.15);
+            member(main, u - 0.04, u + 0.04, y + h, y + h + 0.08, wall, landing - 0.15);
         }
       }
     }
@@ -1125,6 +1243,10 @@ export function housePlan({ id, ring, top }: Lot, home: Home) {
         ...span(width - balcony.left - 0.16, width - balcony.right + 0.16),
         front: depth + wall,
         back: depth + wall + balcony.reach - 0.18,
+        chamfer: balcony.chamfer && {
+          high: (balcony.chamfer.side === "left") === left,
+          size: balcony.chamfer.size,
+        },
         first: balcony.first,
         door: spot(width - ((balcony.bay + 0.5) * width) / bays, 0)[0],
       },

@@ -26,6 +26,7 @@ export const profile: LocalProfile = {
     ...fenway.frontage,
     courts: undefined,
     levelFloors: true,
+    roofscape: true,
     counterPanels: [0, 2, 3, 4, 5, 8, 9, 25, 27, 28, 29, 31],
     retailAxis: [
       [855, -2742],

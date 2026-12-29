@@ -82,6 +82,7 @@ const float tar=0., grass=1., sand=2., loam=3.;
 const float paleClay=4., redClay=5., wornClay=6., brickWalk=7., castStone=8.;
 const float aggregate=9., oxidizedSteel=10., boards=11.;
 const float pebbles=13., rockySoil=14., slab=15., hessian=18.;
+const float slates=19., bitumen=20.;
 vec2 metric,slope;
 float patina=0.;
 bool mapped=false;
@@ -340,12 +341,15 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
  }
  if(kind==27.)return base;
  if(kind==32.){
-   vec2 q=vec2(world.x+world.z,world.y)/vec2(.28,.19);
-   vec2 pixel=max(fwidth(q),vec2(.0001));
-   q.x+=.5*mod(floor(q.y),2.);
-   float lap=jointAt(q.y,pixel.y,.064);
-   float fine=1.-smoothstep(.46,1.5,max(pixel.x,pixel.y));
-   return base*(.79+.14*age+.18*patchiness+fine*(.43*(grain(floor(q))-.5)-.52*lap-.31*jointAt(q.x,pixel.x,.026)));
+   // Tabs of 24 cm in 13.5 cm courses. The scan sets the relief and the
+   // difference between tabs, and the roof keeps its own colour.
+   vec3 tabs=layerFinish(slates,course.xy/vec2(4.4,3.5),1.15,.96)/vec3(.1395,.1339,.1183);
+   return base*mix(vec3(dot(tabs,vec3(.28,.58,.14))),tabs,.4)*(.86+.12*age+.16*patchiness);
+ }
+ if(kind==12.){
+   // Sheets of rubber lapped every three metres, dulled by standing water.
+   vec3 sheet=layerFinish(bitumen,course.xy/9.,.8,.9)/vec3(.0436,.0375,.0346);
+   return base*sheet*(.84+.2*age+.3*patchiness);
  }
  if(kind==20.||kind==63.){
    // Project by face so nosings, risers and narrow jambs keep the same grain.
@@ -661,7 +665,6 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
    float depositMask=smoothstep(.04,.54,patchiness+.36*age);
    return deposit(base*(.59+.34*patchiness+grit*4.3),p,.57*depositMask)*contact;
  }
- if(kind==12.){vec2 pane=fract(course.xy/vec2(3.1,3.64));float glass=step(.16,pane.x)*step(.32,pane.y);return mix(base,vec3(.085,.12,.15),glass*.87);}
  if(kind==8.){
    vec2 bark=world.xz*vec2(46.,38.)+world.yy*vec2(1.7,1.2);
    float crack=noiseAt(bark+noiseAt(vec2(world.x+world.z,world.y)*6.)*1.6);
