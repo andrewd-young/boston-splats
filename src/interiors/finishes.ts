@@ -12,7 +12,7 @@ export const roomLayers = [
   "floor_tiles_08",
   "interior_tiles",
   "Tiles133A",
-  "Carpet016",
+  "Carpet012",
   "beige_wall_001",
 ];
 // The shader reads these numbers as constants such as roomOak. See material.ts.
@@ -52,7 +52,7 @@ const { oak, walnut, pine, checker, linoleum, terracotta, diamond } = roomFinish
 const stained = (color: number): Paint => ({ color, surface: roomFinish.stain }),
   painted = (color: number): Paint => ({ color, surface: roomFinish.trim });
 
-export const brass: Paint = { color: 0xb08d4e, surface: roomFinish.brass },
+export const brass: Paint = { color: 0x96702f, surface: roomFinish.brass },
   chrome: Paint = { color: 0xaeb2b5, surface: roomFinish.brass },
   steel: Paint = { color: 0x787c7e, surface: roomFinish.steel },
   porcelain: Paint = { color: 0xf0f0ec, surface: roomFinish.opal },
@@ -172,9 +172,10 @@ const commonWalls = [0xd9cfb4, 0xd6d1c2, 0xc9c6bb, 0xcdbf9e, 0xbfc4b8],
   commonPaints = [0xd8d2c2, 0x6b4a36, 0x5a5f5e, 0x77706a],
   commonDoors = [0x5c3b29, 0xd5cfbf, 0x4d5452, 0x6e4a33],
   commonFloors = [pine, linoleum, linoleum, checker],
-  commonRunners = [undefined, undefined, 0x2c2d2d, 0x55504a, 0x57413a];
+  commonRunners = [undefined, undefined, 0x474e5c, 0x5a606c, 0x505c72];
 const stains = [0x5b2f20, 0x4b3022, 0x7d4c2b],
-  runners = [0x6b3a33, 0x4c5a50, 0x5a5650, 0x46506a];
+  // Slate blue like the scan, lifted to read under hall lamps, and close shades of it.
+  runners = [0x56617a, 0x4c5870, 0x5f6879, 0x4a5b7c];
 
 export function decoration(id: string, floors: number) {
   const picker = (seed: string) => {

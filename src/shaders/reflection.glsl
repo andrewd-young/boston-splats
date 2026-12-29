@@ -56,6 +56,8 @@ if(finishId==40.||finishId==11.||finishId==16.||finishId==17.||polished||finishI
   float gloss=coat?.7:glazing?.9:finishId==16.?2.3:polished?3.2:4.9;
   float lod=probeLod(r,gloss+patina*.3);
   vec3 light=coat||glazing?streetReflection(vWorld,r,lod):softReflection(r,lod);
+  // Metal colors what it mirrors, so brass stays gold under a blue sky.
+  if(finishId==19.)light*=vColor.rgb/max(max(vColor.r,vColor.g),max(vColor.b,.001));
   float strength=coat?.055:glazing?.23:polished?.38:finishId==16.?.078:.055;
   // Laminated windshields retain a dark backing beneath sky reflections.
   if(finishId==17.)strength=.129;

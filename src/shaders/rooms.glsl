@@ -26,8 +26,8 @@ vec3 roomSurface(vec3 base,float kind,vec2 course,vec3 world){
     return base*roomLayer(kind-roomOak,uv/scan.x,scan.y,scan.z);
   }
   // The paint and dye come from the vertex. Each scan only varies them around
-  // its own mean, which divides it here.
-  if(kind==roomCarpet)return base*dot(roomLayer(roomCarpet-roomOak,uv/1.1,1.1,1.),luma)/.416;
+  // its own mean, which divides it here. Carpet keeps the two colors of its yarn.
+  if(kind==roomCarpet)return base*roomLayer(roomCarpet-roomOak,uv/.9,1.,1.)/vec3(.0388,.0462,.0646);
   if(kind==roomStain||kind==roomWornStain){
     // Long grain in one board: broad bands, then pores that fade with distance.
     vec2 p=course*vec2(1.1,42.);

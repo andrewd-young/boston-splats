@@ -162,7 +162,7 @@ These ten sets cover room surfaces. All are CC0 under the [Poly Haven](https://p
 | [floor_tiles_08](https://polyhaven.com/a/floor_tiles_08)   | Rob Tuytel                     | Kitchens at 1.5 m                                                              |
 | [interior_tiles](https://polyhaven.com/a/interior_tiles)   | Charlotte Baglioni             | Kitchens at 1.9 m                                                              |
 | [Tiles133A](https://ambientcg.com/view?id=Tiles133A)       | Lennart Demes                  | Bathroom floors at an estimated 1.2 m                                          |
-| [Carpet016](https://ambientcg.com/view?id=Carpet016)       | Lennart Demes                  | Stair runners, 1.7 m source at 1.1 m, dyed by the shader                       |
+| [Carpet012](https://ambientcg.com/view?id=Carpet012)       | Lennart Demes                  | Stair runners at an estimated 0.9 m, in its own slate blue and close shades    |
 | [beige_wall_001](https://polyhaven.com/a/beige_wall_001)   | Dimitrios Savva, Rico Cilliers | Plaster and painted trim, 3 m source at 2.4 m and 0.9 m, painted by the shader |
 
 Doors, radiators, cabinets, appliances and plumbing fixtures are original procedural geometry. Wall tile, stained wood, metal, enamel, glass and speckled counters are procedural materials.

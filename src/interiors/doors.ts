@@ -190,12 +190,14 @@ export function doorFace(batch: Batch, face: Face, width: number, height: number
     );
   lathe(batch, fine, knob, (a, b, d) => face(width - 0.06 + a, 0.97 + b, d), brass);
 }
+// A tapered collar around the sunken face of the cylinder.
 const deadbolt: Profile = [
-  [0, 0.031],
-  [0.008, 0.031],
-  [0.013, 0.025],
-  [0.015, 0.012],
-  [0.013, 0],
+  [0, 0.028],
+  [0.01, 0.026],
+  [0.014, 0.022],
+  [0.0145, 0.018],
+  [0.0105, 0.0165],
+  [0.0105, 0],
 ];
 // One leaf, centered on its thickness and hung from its pin.
 export function doorLeaf(batch: Batch, width: number, { color, surface }: Paint, entry = false) {
