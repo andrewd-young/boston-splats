@@ -3,6 +3,7 @@ import type { Instances } from "../render/model.ts";
 import { canopy, crownFill, foliageBounds, type distantFoliage } from "./leaves.ts";
 import { forks, shootSlot, shootsPerFork } from "./shoots.ts";
 import { plantBed } from "./planting.ts";
+import { pruning } from "./pruning.ts";
 import type { District } from "../generation/district.ts";
 import type { Daylight } from "../render/daylight.ts";
 import * as T from "three";
@@ -57,6 +58,7 @@ export function* planting(
     // Stand each crown on its root at unit height. The wind reads both from
     // the object transform, and every tree culls and simplifies by itself.
     const tall = fork.y - root.y + height;
+    const prune = pruning(site, map.blocked);
     const shoots = blade.tree(),
       { mesh: fans, coverage } = fill.tree();
     for (const mesh of [shoots, fans]) {
@@ -97,7 +99,8 @@ export function* planting(
         q.setFromEuler(
           e.set(upright ? -0.34 + leaf() * 0.68 : -0.12 - leaf() * 1.48, a, leaf() * 3, "YXZ"),
         );
-        fans.setMatrixAt(fan, pose(origin, size * density * (0.86 + 0.3 * leaf())));
+        const across = size * density * (0.86 + 0.3 * leaf());
+        fans.setMatrixAt(fan, pose(prune.inset(origin, across), across));
         const lightness = (0.69 + 0.6 * leaf()) * lit;
         fans.setColorAt(
           fan++,
@@ -246,6 +249,7 @@ export function* planting(
             ),
           );
         end.y = Math.max(end.y, root.y + skirt);
+        prune.inset(end, 0.35);
         limb(
           wood,
           j % 2 ? tip : joint.clone().lerp(tip, 0.32 + 0.38 * branching()),
@@ -259,11 +263,11 @@ export function* planting(
             v = upright ? 0.24 + 0.74 * rand() : rand() * 1.65 - 0.7,
             h = Math.sqrt(1 - v * v);
           axis.set(h * Math.cos(a), v, h * Math.sin(a));
-          q.setFromUnitVectors(forward, axis);
           const w =
             (upright ? 0.95 * taper : lawn ? 1 : 1.17) *
             Math.min(1.08, 0.21 * spread) *
             (0.86 + 0.34 * rand());
+          q.setFromUnitVectors(forward, prune.turn(end, axis, w * 1.2));
           const lit = T.MathUtils.clamp(
             0.32 + 0.34 * axis.y + 0.3 * exposure + rand() * 0.23,
             0,
