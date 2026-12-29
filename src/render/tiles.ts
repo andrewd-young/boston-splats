@@ -39,7 +39,7 @@ type Tile = {
   loaded?: boolean;
   base?: T.Mesh;
   // Where each closed house lies in the index of the base.
-  houses?: Map<Lot, { start: number; count: number; kept?: ArrayLike<number> }>;
+  houses?: Map<Lot, { start: number; count: number; vertex: number; kept?: ArrayLike<number> }>;
   landmarkGlass?: T.Mesh;
   far?: T.Mesh;
   near?: T.Mesh;
@@ -115,6 +115,21 @@ export function tiles(
     if (hidden) veiled.add(lot);
     else veiled.delete(lot);
     cover(homes.get(lot)!, lot);
+  }
+  // Repaint the windows of a closed house after its lamps are known. Its shape and
+  // the order of its vertices stay the same.
+  function relight(lot: Lot) {
+    const { base, houses } = homes.get(lot)!,
+      range = houses?.get(lot);
+    if (!base || !range) return;
+    const batch = new Batch(),
+      course = base.geometry.attributes.course as T.BufferAttribute;
+    map.houses.get(lot)!.draw(batch, false);
+    const count = batch.positions.length / 3;
+    for (let i = 0; i < count; i++)
+      course.setXY(range.vertex + i, batch.courses[i * 3], batch.courses[i * 3 + 1]);
+    course.addUpdateRange(range.vertex * 2, count * 2);
+    course.needsUpdate = true;
   }
   for (const lot of map.roofs) {
     if (map.replaced(lot)) continue;
@@ -416,9 +431,14 @@ export function tiles(
         for (const lot of t.roofs) {
           const house = map.houses.get(lot);
           if (house) {
-            const start = fixed.indices.length;
+            const start = fixed.indices.length,
+              vertex = fixed.positions.length / 3;
             house.draw(fixed, false);
-            (t.houses ??= new Map()).set(lot, { start, count: fixed.indices.length - start });
+            (t.houses ??= new Map()).set(lot, {
+              start,
+              count: fixed.indices.length - start,
+              vertex,
+            });
           } else lotRoof(fixed, lot);
         }
         for (const w of t.walls) frontage(b, w, w.style ?? map.profile.frontage);
@@ -474,6 +494,7 @@ export function tiles(
   prepare(start.x, start.z);
   return {
     veil,
+    relight,
     prepare,
     update(camera: T.PerspectiveCamera) {
       const eye = camera.position;

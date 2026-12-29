@@ -17,6 +17,8 @@ if(finishId==3.||finishId==43.){
   // Sashes sit slightly out of plane and old panes ripple, so a building
   // breaks up from one window to the next.
   vec2 pane=vec2(floor((vCourse.x+.5)*.5),floor(vWorld.y*.3));
+  // A lamp that switches on must not tilt the glass.
+  if(finishId==43.)pane.x=mod(pane.x,256.);
   vec2 tilt=finishId==43.?vec2(grain(pane),grain(pane+31.))-.5:vec2(0.);
   float wobble=noiseAt(vCourse.xy*1.3)-.5;
   r+=(.022*tilt.x+.009*wobble)*cross(n,vec3(0.,1.,0.));

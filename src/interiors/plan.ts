@@ -5,14 +5,14 @@ import type { Assessed } from "./homes.ts";
 // the front wall. Heights are measured from the main floor.
 export type Spot = [across: number, back: number];
 // A window or door in the outer wall. Its ends run left to right from outside.
-export type Opening = {
-  a: Point;
-  b: Point;
-  low: number;
-  high: number;
-  door: boolean;
-  // A door to a roof, white with a window in its upper half.
-  roof?: boolean;
+export type Opening = { a: Point; b: Point; low: number; high: number; door?: DoorLook };
+// An outer door has a tall pane, a row of small lights near the top, nine panes, or
+// none. The variant picks the painted room behind its glass from far away. A door
+// without a color takes the accent of the house.
+export type DoorLook = {
+  glass: "half" | "lights" | "grid" | "none";
+  variant: number;
+  color?: number;
 };
 export type Rect = { left: number; right: number; front: number; back: number };
 // A deck can lose one outer corner, at the high or low end across the house.
@@ -152,7 +152,7 @@ export function onDeck(deck: Deck, s: number, t: number) {
   return !chamfer || (chamfer.high ? right - s : s - left) + back - t >= chamfer.size;
 }
 
-// Whether daylight reaches a room directly. Its porch doors are solid.
+// Whether daylight reaches a room directly. The small panes in outer doors do not count.
 export const hasWindow = ({ openings, local, storey }: Shell, r: Rect, floor: number) =>
   openings.some(({ a, b, low, door }) => {
     if (door || low < floor * storey || low > (floor + 1) * storey) return false;

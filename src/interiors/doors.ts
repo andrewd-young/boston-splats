@@ -1,5 +1,5 @@
 import { random } from "../generation/geography.ts";
-import { frame, type Batch } from "../render/geometry.ts";
+import { frame, type Batch, type Hole } from "../render/geometry.ts";
 import { brass } from "./finishes.ts";
 import {
   border,
@@ -165,14 +165,24 @@ const thickness = 0.036;
 // The pin stands clear of the casing, so a leaf can fold flat beside it.
 export const pin = { out: 0.034, back: 0.034 + thickness / 2 };
 
-// Five flat panels and a knob, the usual door of these houses.
-export function doorFace(batch: Batch, face: Face, width: number, height: number, paint: Paint) {
+// Five flat panels and a knob, the usual door of these houses, unless it has others.
+export function doorFace(
+  batch: Batch,
+  face: Face,
+  width: number,
+  height: number,
+  paint: Paint,
+  panels?: Hole[],
+  locks = false,
+) {
   const rail = 0.11,
     panel = (height - rail * 6.6) / 5;
-  for (let i = 0; i < 5; i++) {
-    const y = rail * 1.6 + i * (panel + rail);
-    border(batch, face, panelMold, [rail, width - rail, y, y + panel], paint);
-  }
+  panels ??= Array.from({ length: 5 }, (_, i) => {
+    const low = rail * 1.6 + i * (panel + rail);
+    return { left: rail, right: width - rail, low, high: low + panel };
+  });
+  for (const { left, right, low, high } of panels)
+    border(batch, face, panelMold, [left, right, low, high], paint);
   // The uprights run past the rails, so their grain turns.
   for (const [from, to] of [
     [0, rail],
@@ -188,7 +198,21 @@ export function doorFace(batch: Batch, face: Face, width: number, height: number
       (u, d) => face(u, height, d),
       paint,
     );
-  lathe(batch, fine, knob, (a, b, d) => face(width - 0.06 + a, 0.97 + b, d), brass);
+  doorKnob(batch, face, width, locks);
+}
+// The knob near the free edge, and the deadbolt above it on doors that lock.
+export function doorKnob(
+  batch: Batch,
+  face: Face,
+  width: number,
+  locks = false,
+  paint = brass,
+  section = fine,
+) {
+  const turn = (profile: Profile, up: number) =>
+    lathe(batch, section, profile, (a, b, d) => face(width - 0.06 + a, up + b, d), paint);
+  turn(knob, 0.97);
+  if (locks) turn(deadbolt, 1.13);
 }
 // A tapered collar around the sunken face of the cylinder.
 const deadbolt: Profile = [
@@ -208,10 +232,9 @@ export function doorLeaf(batch: Batch, width: number, { color, surface }: Paint,
   f.box(0.006, wide, 0.01, height, -half, half, color, surface);
   for (const way of [-1, 1]) {
     const face: Face = (u, v, d) => f.at(u, v, way * (half + d));
-    doorFace(batch, face, wide, height, { color, surface });
-    // A deadbolt above the knob, and a peephole.
+    doorFace(batch, face, wide, height, { color, surface }, undefined, entry);
+    // A peephole.
     if (!entry) continue;
-    lathe(batch, fine, deadbolt, (a, b, d) => face(wide - 0.06 + a, 1.13 + b, d), brass);
     lathe(batch, fine, deadbolt, (a, b, d) => face(wide / 2 + a * 0.4, 1.52 + b * 0.4, d), brass);
   }
 }

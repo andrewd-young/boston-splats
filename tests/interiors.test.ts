@@ -5,7 +5,8 @@ import { map } from "./city.ts";
 import { bodyRadius } from "../src/generation/contacts.ts";
 import { grade, inside } from "../src/generation/geography.ts";
 import { hasClearance, motion } from "../src/viewer/motion.ts";
-import { Batch } from "../src/render/geometry.ts";
+import { Batch, finish } from "../src/render/geometry.ts";
+import { doorGlass, doorPaint, doorStreet } from "../src/buildings/outerDoor.ts";
 import { Instances } from "../src/render/model.ts";
 import { drawInterior } from "../src/interiors/draw.ts";
 import { decoration, roomFinish } from "../src/interiors/finishes.ts";
@@ -14,6 +15,7 @@ import { headedThrough, roomDoors } from "../src/interiors/doors.ts";
 import { fittings, footprint, overlaps, reserved } from "../src/interiors/fittings.ts";
 import { heaters, radiator } from "../src/interiors/heating.ts";
 import { bakeLight, channels, houseJob, outside, reviveShell } from "../src/interiors/light.ts";
+import { ceilingLamps, windowLamps } from "../src/interiors/lamps.ts";
 import { pruning } from "../src/vegetation/pruning.ts";
 import { roomLight } from "../src/render/roomLight.ts";
 import { deckerPlan } from "../src/interiors/decker.ts";
@@ -433,6 +435,100 @@ test("a house without drawn rooms keeps its outer doors shut", () => {
     assert.ok(reached() < 0);
     plan.shut = undefined;
   }
+});
+test("opening a house changes nothing that shows from the street", () => {
+  const siding = [finish.clapboard, finish.shakes, finish.vinyl, finish.panel];
+  // Every face with its place, texture and color.
+  const faces = (batch: Batch) => {
+    const found = new Map<string, { kind: number; y: number }>();
+    for (let i = 0; i < batch.indices.length; i += 6) {
+      const v = batch.indices[i] * 3;
+      const key = [batch.positions, batch.courses, batch.colors]
+        .flatMap((list) => list.slice(v, v + 12))
+        .map((n) => n.toFixed(3))
+        .join();
+      found.set(key, { kind: batch.courses[v + 2] % 64, y: batch.positions[v + 1] });
+    }
+    return found;
+  };
+  const looks = new Set<string>();
+  for (const [lot, plan] of visited) {
+    const { shell, sealed } = plan,
+      house = map.houses.get(lot)!,
+      closed = new Batch(),
+      open = new Batch(),
+      glass = new Batch();
+    house.glow(windowLamps(plan));
+    house.draw(closed, false);
+    house.draw(open, false, undefined, { glass, painted: open }, sealed);
+    for (const [i, { door, ...place }] of shell.openings.entries()) {
+      if (!door) continue;
+      doorStreet(open, { ...place, door }, shell.datum, shell.accent);
+      const [before, clear] = [open.indices.length, new Batch()];
+      doorPaint(open, { ...place, door }, shell.datum, windowLamps(plan)[i]);
+      doorGlass(clear, { ...place, door }, shell.datum);
+      // Paint covers every real pane, and only those.
+      assert.equal(clear.indices.length, open.indices.length - before);
+      assert.equal(clear.indices.length > 0, door.glass !== "none");
+      looks.add(door.glass);
+    }
+    const after = faces(open);
+    for (const [key, { kind, y }] of faces(closed)) {
+      // Siding and the base board split around the gaps.
+      if (after.has(key) || siding.includes(kind)) continue;
+      assert.ok(Math.abs(y - shell.datum) < 0.12, `${lot.id} loses finish ${kind} at ${y}`);
+    }
+  }
+  assert.ok(looks.size > 1);
+});
+test("distant windows glow at night only where the room behind has a lamp on", () => {
+  let lit = 0,
+    dark = 0;
+  for (const [lot, plan] of plans) {
+    const { shell, levels } = plan,
+      lamps = ceilingLamps(plan),
+      glows = windowLamps(plan);
+    shell.openings.forEach(({ a, b, low }, i) => {
+      if (low < 0) return assert.equal(glows[i], undefined);
+      // Step inside, and look up at the lamp of that room.
+      const floor = Math.floor(low / shell.storey + 0.01),
+        length = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const [s, t] = shell.local(
+        x - ((b[1] - a[1]) / length) * 0.25,
+        z + ((b[0] - a[0]) / length) * 0.25,
+      );
+      const room = levels[floor].rooms.find(
+        (r) => s > r.left && s < r.right && t > r.front && t < r.back,
+      );
+      if (!room) return;
+      const { clear } = room,
+        lamp = lamps.find(
+          ({ spot, y }) =>
+            Math.floor(y / shell.storey) === floor &&
+            spot[0] > clear.left &&
+            spot[0] < clear.right &&
+            spot[1] > clear.front &&
+            spot[1] < clear.back,
+        );
+      assert.equal(glows[i], !!lamp?.lit, `${lot.id} opening ${i}`);
+      if (glows[i]) lit++;
+      else dark++;
+    });
+  }
+  assert.ok(lit > dark && dark > 100, `${lit} lit, ${dark} dark`);
+  // The tiles repaint a closed house in place, so nothing else may change.
+  const [lot, plan] = visited[0],
+    house = map.houses.get(lot)!;
+  const [before, after] = [[], windowLamps(plan)].map((glows) => {
+    house.glow(glows);
+    const batch = new Batch();
+    house.draw(batch, false);
+    return batch;
+  });
+  assert.deepEqual(after.positions, before.positions);
+  assert.deepEqual(after.indices, before.indices);
+  assert.notDeepEqual(after.courses, before.courses);
 });
 test("side windows give way only where a neighbor covers them", () => {
   let kept = 0,

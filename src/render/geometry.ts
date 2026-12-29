@@ -324,6 +324,10 @@ export function fillWithin(
 // A hex color made lighter or darker.
 export const shaded = (tint: number, amount: number) =>
   [16, 8, 0].reduce((c, s) => c | (Math.min(255, ((tint >> s) & 255) * amount) << s), 0);
+// Banks of 256 painted rooms share the same pane-local UV space. A lit or dark home
+// has the lamps of its real rooms, and the others pick at random. See roomLight in
+// shaders/surface.glsl.
+const roomBanks = { home: 256, office: 512, lit: 768, dark: 1024 };
 // Lot rings run counterclockwise. Their outward normal in map space is (dz,-dx).
 export function frame(
   batch: Batch,
@@ -372,12 +376,11 @@ export function frame(
     d: number,
     tint: number,
     variant: number,
-    use?: "home" | "office",
+    use?: keyof typeof roomBanks,
   ) {
     const start = batch.courses.length;
     face(l, r, b, t, d, tint, finish.room);
-    // Three banks of 256 variants share the same pane-local UV space.
-    const id = (variant & 255) + (use === "office" ? 512 : use === "home" ? 256 : 0);
+    const id = (variant & 255) + (use ? roomBanks[use] : 0);
     for (let i = 0; i < 4; i++) {
       batch.courses[start + i * 3] = id * 2 + (i === 1 || i === 2 ? 1 : 0);
       batch.courses[start + i * 3 + 1] = i < 2 ? 0 : 1;

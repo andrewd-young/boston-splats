@@ -679,7 +679,7 @@ vec3 surface(vec3 base,vec3 course,vec3 world){
 vec3 roomLight(vec2 packedUV,vec3 ray,vec3 n){
   float id=floor((packedUV.x+.5)*.5);
   vec2 uv=packedUV-vec2(id*2.,0.);
-  bool office=id>=512.;
+  bool office=id>=512.&&id<768.;
   bool home=id>=256.&&!office;
   vec2 key=vec2(mod(id,256.),17.);
   vec2 origin=(uv-.5)*vec2(1.45,2.);
@@ -687,7 +687,8 @@ vec3 roomLight(vec2 packedUV,vec3 ray,vec3 n){
   vec2 hit=(vec2(2.05,1.55)-sign(dir)*origin)/max(abs(dir),vec2(.001));
   float depth=min(4.1,min(hit.x,hit.y));
   vec2 q=origin+dir*depth;
-  float lit=night*step(office?.79:.53,grain(key));
+  // The last two banks know whether the room behind has a lamp on.
+  float lit=night*(id>=768.?step(id,1023.5):step(office?.79:.53,grain(key)));
   vec3 paint=mix(vec3(.84,.69,.5),vec3(.49,.62,.67),grain(key+4.));
   vec3 light=vec3(.126,.142,.16)*(1.-night)+mix(vec3(.014,.018,.025),vec3(.94,.62,.31),lit)*night;
   if(office)light=mix(vec3(.22,.24,.26),mix(vec3(.012,.019,.032),vec3(.78,.84,.88),lit),night);

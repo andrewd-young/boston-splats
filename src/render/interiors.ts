@@ -1,20 +1,14 @@
 import * as T from "three";
-import { Batch, assemble, finish, frame, type Packed } from "./geometry.ts";
+import { Batch, assemble, type Packed } from "./geometry.ts";
+import { doorGlass, doorPaint, doorRoom, doorStreet } from "../buildings/outerDoor.ts";
 import type { District } from "../generation/district.ts";
 import { grade, type Lot } from "../generation/geography.ts";
 import type { HouseResult } from "../interiors/house.worker.ts";
-import { houseJob } from "../interiors/light.ts";
+import { houseJob, sendShell } from "../interiors/light.ts";
+import { windowLamps } from "../interiors/lamps.ts";
 import { roomLight } from "./roomLight.ts";
-import { decoration, roomFinish } from "../interiors/finishes.ts";
-import {
-  doorFace,
-  doorLeaf,
-  headedThrough,
-  pin,
-  roomDoors,
-  type Door,
-} from "../interiors/doors.ts";
-import type { Face } from "../interiors/molding.ts";
+import { decoration } from "../interiors/finishes.ts";
+import { doorLeaf, headedThrough, pin, roomDoors, type Door } from "../interiors/doors.ts";
 import { doorHead, type Plan, type Shell, type Spot } from "../interiors/plan.ts";
 import { loadRooms } from "./textures.ts";
 import type { Daylight } from "./daylight.ts";
@@ -27,6 +21,8 @@ const openAt = 27,
   // Rooms are planned, lit and built over this approach, nearest first.
   readyAt = 64,
   dropAt = 84,
+  // Painted windows learn which lamps are on from this far.
+  glowAt = 240,
   // Painted windows cover the rooms at the far distance and are gone at the near
   // one. A house that opens late takes this many seconds instead.
   clearAt = 16,
@@ -45,6 +41,7 @@ export function interiors(
   { material, glazing, indoors, dissolving }: ReturnType<typeof streetscape>,
   renderer: T.WebGLRenderer,
   veil: (lot: Lot, hidden: boolean) => void,
+  relight: (lot: Lot) => void,
 ) {
   // A door between rooms. Once someone heads through, it stays open behind them.
   type RoomLeaf = {
@@ -55,7 +52,7 @@ export function interiors(
     swing: number;
     used: boolean;
   };
-  type Leaf = { mesh: T.Mesh; x: number; z: number; y: number; yaw: number; swing: number };
+  type Leaf = { mesh: T.Mesh; x: number; z: number; y: number; swing: number };
   const houses = [...map.interiors].map(([lot, home]) => {
     const [a, , c] = lot.ring;
     return {
@@ -65,6 +62,8 @@ export function interiors(
       x: (a[0] + c[0]) / 2,
       z: (a[1] + c[1]) / 2,
       distance: Infinity,
+      // Its painted windows match the lamps in its rooms, or it has none.
+      glows: false,
       // Solving stops for good when no layout fits the house.
       state: "idle" as "idle" | "solving" | "ready" | "closed",
       plan: undefined as Plan | undefined,
@@ -78,7 +77,7 @@ export function interiors(
       doors: [] as RoomLeaf[],
       last: [0, 0] as Spot,
       open: undefined as
-        { group: T.Group; leaves: Leaf[]; painted: T.Mesh; cover: T.Material } | undefined,
+        { group: T.Group; leaves: Leaf[]; fades: T.Mesh[]; cover: T.Material } | undefined,
     };
   });
   type House = (typeof houses)[number];
@@ -109,6 +108,7 @@ export function interiors(
         item.state = !data ? "closed" : passed ? "idle" : "ready";
         if (!data || passed) return;
         const plan: Plan = { shell: entry.shell!, ...data.layout, shut: true };
+        if (!item.glows) glow(item, windowLamps(plan));
         item.plan = plan;
         item.packed = data.rooms;
         item.field = roomLight(data.field, plan.shell, light);
@@ -134,6 +134,58 @@ export function interiors(
     free.shell = shell;
     free.since = performance.now();
     free.worker.postMessage(houseJob(shell, map.blocked));
+  }
+  function glow(item: House, lamps: (boolean | undefined)[] | undefined) {
+    item.glows = true;
+    if (!lamps) return;
+    item.house.glow(lamps);
+    relight(item.lot);
+  }
+  // Learn which windows are lit well before anyone is near, nearest house first.
+  let planner: Worker | undefined,
+    planning: House | undefined,
+    settled = false;
+  function survey(x: number, z: number) {
+    if (planning || settled) return;
+    let next: House | undefined,
+      least = glowAt;
+    for (const item of houses) {
+      const away = item.glows ? Infinity : Math.hypot(x - item.x, z - item.z);
+      if (away < least) {
+        least = away;
+        next = item;
+      }
+    }
+    // Look again after the next few steps.
+    if (!next) {
+      settled = true;
+      return;
+    }
+    const shell = next.house.shell();
+    if (!shell) {
+      next.glows = true;
+      return;
+    }
+    if (!planner) {
+      planner = new Worker(new URL("../interiors/lamps.worker.ts", import.meta.url), {
+        type: "module",
+      });
+      const done = (lamps?: (boolean | undefined)[]) => {
+        const item = planning;
+        planning = undefined;
+        if (item && !item.glows) glow(item, lamps);
+      };
+      planner.onmessage = ({ data }: MessageEvent<(boolean | undefined)[] | undefined>) =>
+        done(data);
+      const skip = (event: Event) => {
+        console.error(`No lamps for ${planning?.lot.id}`, event);
+        done();
+      };
+      planner.onerror = skip;
+      planner.onmessageerror = skip;
+    }
+    planning = next;
+    planner.postMessage(sendShell(shell));
   }
   // Compile the indoor shader with the rest of the street, not at the door.
   if (houses.length) {
@@ -253,65 +305,53 @@ export function interiors(
     // The paint lies just outside the glass.
     painted.renderOrder = glass.renderOrder + 1;
     group.add(solid.mesh(material), rooms, glass, painted);
-    const leaves = shell.openings
-      .filter((o) => o.door)
-      .map(({ a, b, low, high, roof }): Leaf => {
-        const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        // The street lights the outer half and the rooms light the inner one.
-        const [outside, inside] = [new Batch(), new Batch()];
-        const [street, room] = [outside, inside].map((b) => frame(b, [0, 0], [1, 0], false, 0));
-        const color = roof ? 0xe9e8e3 : shell.accent;
-        street.box(0, width, 0, high - low, -0.022, 0, color, finish.paintedWood);
-        room.box(0, width, 0, high - low, -0.045, -0.022, color, roomFinish.trim);
-        for (const [y, Y] of roof
-          ? [[0.2, 0.85]]
-          : [
-              [0.2, 0.85],
-              [1.02, 1.95],
-            ])
-          for (const u of [0.1, width / 2 + 0.04])
-            street.box(u, u + width / 2 - 0.14, y, Y, 0, 0.012, color, finish.wood);
-        street.box(width - 0.1, width - 0.05, 0.94, 1, 0, 0.06, 0xc19d65, finish.metal);
-        // Five flat panels inside, the usual door of these houses.
-        const face: Face = (u, v, d) => room.at(u, v, -0.045 - d);
-        if (roof) {
-          // Nine panes in the upper half, seen from both sides.
-          const [l, r, y, Y] = [0.15, width - 0.15, 1.02, 1.96];
-          street.face(l, r, y, Y, 0.004, 0x465059, finish.glass);
-          room.box(l, r, y, Y, -0.049, -0.045, 0xc9d6dc, roomFinish.opal);
-          for (let i = 0; i <= 3; i++) {
-            const u = l + ((r - l) * i) / 3,
-              v = y + ((Y - y) * i) / 3;
-            for (const [f, d, surface] of [
-              [street, 0.004, finish.paintedWood],
-              [room, -0.057, roomFinish.trim],
-            ] as const) {
-              f.box(u - 0.011, u + 0.011, y, Y, d, d + 0.01, color, surface);
-              f.box(l, r, v - 0.011, v + 0.011, d, d + 0.01, color, surface);
-            }
-          }
-        } else doorFace(inside, face, width, high - low, { color, surface: roomFinish.trim });
-        const mesh = outside.mesh(material);
-        const back = inside.mesh(lining!);
-        back.castShadow = false;
-        mesh.add(back);
-        for (const half of [mesh, back])
-          cullAround(half, [a[0], shell.datum + low, -a[1]], width, high - low);
-        const yaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
-        mesh.position.set(a[0], shell.datum + low, -a[1]);
-        mesh.rotation.y = yaw;
-        group.add(mesh);
-        return {
+    const fades = [painted],
+      lamps = windowLamps(plan);
+    const leaves = shell.openings.flatMap((opening, index): Leaf[] => {
+      const { a, b, low, high, door } = opening;
+      if (!door) return [];
+      const place = { ...opening, door };
+      const [street, room, pane, paint] = Array.from({ length: 4 }, () => new Batch());
+      // The street lights the outer half and the rooms light the inner one.
+      doorStreet(street, place, shell.datum, shell.accent);
+      doorRoom(room, place, shell.datum, shell.accent);
+      doorGlass(pane, place, shell.datum);
+      doorPaint(paint, place, shell.datum, lamps[index]);
+      const hinge: [number, number, number] = [a[0], shell.datum + low, -a[1]],
+        width = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      // Drawn in place, so every surface matches the closed house, then moved to the hinge.
+      const half = (batch: Batch, finish: T.Material) => {
+        const mesh = batch.mesh(finish);
+        mesh.geometry.translate(-hinge[0], -hinge[1], -hinge[2]);
+        cullAround(mesh, hinge, width, high - low);
+        return mesh;
+      };
+      const mesh = half(street, material),
+        back = half(room, lining!);
+      back.castShadow = false;
+      mesh.add(back);
+      if (pane.indices.length) {
+        const clear = half(pane, glazing),
+          cloudy = half(paint, cover);
+        clear.castShadow = cloudy.castShadow = false;
+        cloudy.renderOrder = painted.renderOrder;
+        fades.push(cloudy);
+        mesh.add(clear, cloudy);
+      }
+      mesh.position.set(...hinge);
+      group.add(mesh);
+      return [
+        {
           mesh,
           x: (a[0] + b[0]) / 2,
           z: (a[1] + b[1]) / 2,
           y: shell.datum + low,
-          yaw,
           swing: 0,
-        };
-      });
+        },
+      ];
+    });
     scene.add(group);
-    return { group, leaves, painted, cover };
+    return { group, leaves, fades, cover };
   }
   function fetchScans() {
     fetchAt = Infinity;
@@ -406,6 +446,7 @@ export function interiors(
     const mix = mixAt > 0 && performance.now() >= mixAt;
     if (mix) mixAt = 0;
     if (Math.hypot(x - sortedX, z - sortedZ) > 1) {
+      settled = false;
       sortedX = x;
       sortedZ = z;
       const before = near;
@@ -422,6 +463,7 @@ export function interiors(
           release(item);
         }
     }
+    survey(x, z);
     if (near[0]?.distance < readyAt && !scans && performance.now() >= fetchAt) fetchScans();
     if (mix) for (const item of near) item.stale = true;
     if (workers.length < mostWorkers || workers.some((w) => !w.item)) {
@@ -452,7 +494,7 @@ export function interiors(
       }
       if (!item.open) continue;
       const leaving = item.distance > closeAt || place >= mostOpen + 2;
-      const { painted, cover } = item.open;
+      const { fades, cover } = item.open;
       const away = Math.hypot(x - item.x, z - item.z);
       const goal = leaving ? 1 : T.MathUtils.smoothstep(away, clearAt, coverAt);
       cover.opacity += T.MathUtils.clamp(
@@ -460,7 +502,7 @@ export function interiors(
         -dt / dissolveSeconds,
         dt / dissolveSeconds,
       );
-      painted.visible = cover.opacity > 0;
+      for (const mesh of fades) mesh.visible = cover.opacity > 0;
       if (leaving && cover.opacity === 1) {
         close(item);
         changed = true;
@@ -478,7 +520,7 @@ export function interiors(
           1,
         );
         // Doors open into the building, clear of the porch.
-        leaf.mesh.rotation.y = leaf.yaw + T.MathUtils.smoothstep(leaf.swing, 0, 1) * 1.62;
+        leaf.mesh.rotation.y = T.MathUtils.smoothstep(leaf.swing, 0, 1) * 1.62;
         changed = true;
       }
     }

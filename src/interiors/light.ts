@@ -52,26 +52,34 @@ export type LightField = {
   // the window it leaves through. Both count from one.
   marks: Uint8Array;
 };
-// Everything the planner and solver need, without functions, so a worker can
-// receive it.
-export type HouseJob = {
+// A shell without its functions, so a worker can receive it.
+export type SentShell = {
   shell: Omit<Shell, "point" | "local">;
   // Map positions of the interior origin and of one meter across and back.
   axes: [Point, Point, Point];
+};
+// Everything the planner and solver need.
+export type HouseJob = SentShell & {
   // Tangent of the elevation that hides the sky, for each opening and bearing.
   skylines: Float32Array[];
 };
 const bearings = 16;
 
+// Functions cannot be sent to a worker.
+export function sendShell(source: Shell): SentShell {
+  const { point } = source;
+  const shell: Omit<Shell, "point" | "local"> & Partial<Shell> = { ...source };
+  delete shell.point;
+  delete shell.local;
+  return { shell, axes: [point([0, 0]), point([1, 0]), point([0, 1])] };
+}
 export function houseJob(
   source: Shell,
   blocked: (x: number, z: number) => boolean | undefined,
 ): HouseJob {
-  const { point, local, rear } = source;
-  // Functions cannot be sent to a worker.
-  const shell: Omit<Shell, "point" | "local"> & Partial<Shell> = { ...source };
-  delete shell.point;
-  delete shell.local;
+  const { local, rear } = source,
+    sent = sendShell(source),
+    { shell } = sent;
   // Neighbors in these rows match this house's height closely enough.
   const top = shell.floors * shell.storey;
   // The house's own porch hangs below the sky its upper windows see.
@@ -101,9 +109,9 @@ export function houseJob(
       return 0.1;
     });
   });
-  return { shell, axes: [point([0, 0]), point([1, 0]), point([0, 1])], skylines };
+  return { ...sent, skylines };
 }
-export function reviveShell({ shell, axes }: HouseJob): Shell {
+export function reviveShell({ shell, axes }: SentShell): Shell {
   const [[ox, oz], [sx, sz], [tx, tz]] = axes;
   return {
     ...shell,
@@ -175,7 +183,7 @@ export function bakeLight(plan: Plan, { axes, skylines }: HouseJob): LightField 
       });
     }
 
-  // Windows, with the outer door leaves treated as solid.
+  // Windows, with the outer door leaves and their small panes treated as solid.
   const windows: (LightField["windows"][number] & {
     opening: Opening;
     radiance: Float32Array;

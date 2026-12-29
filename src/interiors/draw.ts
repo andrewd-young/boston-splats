@@ -467,7 +467,7 @@ function drawFlats(batch: Batch, plan: Plan, { heads, flats, common }: Style) {
           top,
           heads,
           paint: trimBy(shared, group[0], trim),
-          door: group[0].door,
+          door: !!group[0].door,
         });
       for (const h of here) {
         const paint = trimBy(shared, h, trim);
