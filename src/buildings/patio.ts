@@ -133,13 +133,13 @@ function seating(kind: "cane" | "wood" | "metal", four: boolean) {
     return m.build();
   };
 }
-const chairs = {
+export const chairs = {
   cane: [seating("cane", false), seating("cane", true)],
   wood: [seating("wood", false), seating("wood", true)],
   metal: [seating("metal", false), seating("metal", true)],
 };
 
-function parasol(
+export function parasol(
   batch: Batch,
   { at, box }: Frame,
   x: number,

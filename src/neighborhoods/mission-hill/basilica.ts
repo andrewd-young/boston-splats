@@ -1,8 +1,12 @@
 import { grade, type Point } from "../../generation/geography.ts";
 import type { Landmark } from "../../generation/neighborhood.ts";
 import { frame, finish, type Batch } from "../../render/geometry.ts";
+import { railing } from "../../streets/corridor.ts";
+import landmarks from "../../../data/mission-hill/landmarks.json" with { type: "json" };
 
-const front: Point = [1097.8, -2468.1];
+const site = landmarks.basilica;
+
+const front = site.origin as Point;
 const k = Math.SQRT1_2;
 const level = grade(...front);
 const world = (u: number, d: number): Point => [front[0] + k * (u + d), front[1] + k * (u - d)];
@@ -14,20 +18,17 @@ const stone = 0xab947b,
   slate = 0x434144,
   iron = 0x363432,
   glass = 0x303940;
-const landing = 1.7,
-  edge = 4.2,
-  tread = 0.4,
-  steps = 8;
-const stepTop = (i: number) => landing - i * 0.17;
+const { landing, edge, tread, steps, riser } = site.stairs;
+const stepTop = (i: number) => landing - i * riser;
 type Frame = ReturnType<typeof frame>;
 
 // A common radial profile for the voussoirs, round lights and rose tracery.
-function masonry(batch: Batch, f: Frame) {
+function masonry(batch: Batch, f: Frame, segments = 20) {
   const { at, box, face } = f;
   function arc(u: number, y: number, r: number, w: number, d: number, tint: number, full = false) {
-    const n = full ? 40 : 20;
+    const n = full ? 2 * segments : segments;
     const pt = (i: number, s: number, v: number) =>
-      at(u + Math.cos((i * Math.PI) / 20) * s, y + Math.sin((i * Math.PI) / 20) * s, v);
+      at(u + Math.cos((i * Math.PI) / segments) * s, y + Math.sin((i * Math.PI) / segments) * s, v);
     for (let i = 0; i < n; i++) {
       const inner = Math.max(0, r - w);
       batch.quad(
@@ -373,14 +374,143 @@ function lantern(batch: Batch) {
   }
 }
 
-// The surveyed polygon also contains the attached rectory. Keep the
-// perimeter, with its own brick coursing and windows on the western wing.
+// The school shares the church roof polygon. Its projecting central bay faces
+// the narrower of two paved walks. Coordinates follow the church frontage.
+const {
+  center: schoolCenter,
+  door: schoolDoor,
+  landing: schoolLanding,
+  steps: schoolSteps,
+  tread: schoolTread,
+  fenceDepth,
+  fenceRuns,
+} = site.school;
+const schoolTop = (i: number) => site.school.height - i * site.school.riser;
+
+function schoolCourt(batch: Batch, f: Frame) {
+  const { box } = f;
+  for (const [l, r] of fenceRuns) {
+    const boundary = frame(batch, world(l, fenceDepth), world(r, fenceDepth));
+    // Follow grade in short runs so the masonry stays seated on the hill.
+    const n = Math.ceil(boundary.length / 3);
+    for (let i = 0; i < n; i++) {
+      const a = (i * boundary.length) / n,
+        b = ((i + 1) * boundary.length) / n;
+      boundary.box(a, b, -0.3, 0.56, -0.24, 0.24, 0x9e8b78, finish.stone);
+      boundary.box(a, b, 0.56, 0.68, -0.28, 0.28, trim, finish.granite);
+      railing(boundary, a, b, 0, 0.68);
+    }
+    const gate = r < schoolCenter ? boundary.length - 0.31 : 0.31;
+    boundary.box(gate - 0.3, gate + 0.3, -0.18, 1.81, -0.3, 0.3, ashlar, finish.stone);
+    boundary.box(gate - 0.36, gate + 0.36, 1.81, 1.96, -0.36, 0.36, trim, finish.granite);
+  }
+  for (let i = 0; i <= schoolSteps; i++) {
+    const end = schoolLanding + i * schoolTread;
+    const start = i === 0 ? schoolDoor - 0.1 : end - schoolTread;
+    box(
+      schoolCenter - 1.8,
+      schoolCenter + 1.8,
+      -1.5,
+      schoolTop(i),
+      start,
+      end,
+      ashlar,
+      finish.granite,
+    );
+    for (const u of [schoolCenter - 1.96, schoolCenter + 1.96])
+      box(u - 0.16, u + 0.16, -1.5, schoolTop(i) + 0.42, start, end, trim, finish.granite);
+  }
+}
+
+function schoolFacade(batch: Batch, wall: Frame, center: boolean) {
+  const { length, at, box, face, room } = wall;
+  const { arc, arch } = masonry(batch, wall, 8);
+  const brick = 0xb45e49,
+    cream = 0xe2d2b6;
+  const mid = length / 2;
+  face(0, length, -4, 1.4, 0, ashlar, finish.stone);
+  face(0, length, 1.4, 17, 0, brick, finish.redBrick);
+  for (const y of [6, 10.6, 15.9, 16.8])
+    box(0, length, y, y + 0.21, -0.02, 0.2, cream, finish.granite);
+  if (center) {
+    box(0, mid - 1.68, 1.4, 1.61, -0.02, 0.2, cream, finish.granite);
+    box(mid + 1.68, length, 1.4, 1.61, -0.02, 0.2, cream, finish.granite);
+  } else box(0, length, 1.4, 1.61, -0.02, 0.2, cream, finish.granite);
+  for (let x = 0.28; x < length; x += 0.55)
+    box(x - 0.11, x + 0.11, 16.36, 16.8, 0, 0.16, trim, finish.granite);
+
+  // Two groups of four lights per wing and a narrower triple over the entry.
+  const groups = center ? 1 : 2,
+    lights = center ? 3 : 4;
+  for (let i = 0; i <= groups; i++) {
+    const u = 0.29 + ((length - 0.58) * i) / groups;
+    box(u - 0.29, u + 0.29, 1.4, 16.8, 0, 0.13, cream, finish.granite);
+    for (let j = 0; j < 15; j++)
+      face(u - 0.115, u + 0.115, 1.96 + j, 2.2 + j, 0.14, brick, finish.redBrick);
+  }
+  for (let i = 0; i < groups; i++) {
+    const axis = (length * (i + 0.5)) / groups;
+    for (let j = 0; j < lights; j++) {
+      const u = axis + (j - (lights - 1) / 2) * (center ? 1.46 : 1.81);
+      if (!center) room(u - 0.44, u + 0.44, -0.45, 0.98, 0.04, glass, i * 4 + j, "dark");
+      for (let floor = center ? 1 : 0; floor < 3; floor++) {
+        const low = 1.95 + floor * 4.6,
+          high = low + 2.8;
+        const rounded = center || floor === 2;
+        const w = rounded ? 0.22 : 0.12;
+        room(u - 0.49, u + 0.49, low, high, 0.04, 0x6c7980, floor * 17 + i * 4 + j, "office");
+        arc(u, high, 0.49, 0.49, 0.04, glass);
+        arc(u, high, 0.49 + w, w, 0.16, cream);
+        for (const s of [-1, 1]) {
+          const x = u + s * (0.49 + w * 0.5);
+          if (rounded) box(x - w / 2, x + w / 2, low, high, 0, 0.16, cream, finish.granite);
+          box(x - 0.16, x + 0.16, high - 0.08, high + 0.06, 0, 0.19, trim, finish.granite);
+        }
+        for (const y of [low + 1.44, high])
+          box(u - 0.5, u + 0.5, y - 0.035, y + 0.035, 0.04, 0.1, iron, finish.metal);
+        box(u - 0.72, u + 0.72, low - 0.14, low, 0, 0.24, trim, finish.granite);
+      }
+    }
+  }
+  if (!center) return;
+  arch(mid, schoolTop(0), 3.32, 1.36, 0.04, 0.32);
+  for (const s of [-1, 1]) {
+    const x = mid + s * 0.65;
+    box(x - 0.64, x + 0.64, schoolTop(0), 3.26, 0.06, 0.14, 0x503729, finish.wood);
+    room(x - 0.5, x + 0.5, 1.48, 3.08, 0.15, glass, 15, "dark");
+  }
+  for (const d of [-0.65, 0.03]) {
+    const peak = at(mid, 20.7, d);
+    batch.quad(at(0, 17, d), at(length, 17, d), peak, peak, brick, finish.redBrick, 0, length);
+  }
+  for (const x of [0, length]) {
+    batch.quad(
+      at(x, 17, 0.13),
+      at(mid, 20.7, 0.13),
+      at(mid, 21, 0.13),
+      at(x, 17.3, 0.13),
+      cream,
+      finish.granite,
+    );
+    batch.quad(
+      at(x, 17.3, 0.13),
+      at(mid, 21, 0.13),
+      at(mid, 21, -0.65),
+      at(x, 17.3, -0.65),
+      trim,
+      finish.granite,
+    );
+  }
+  arch(mid, 17.12, 18.5, 0.5, 0.09, 0.19);
+  box(mid - 0.07, mid + 0.07, 20.8, 21.93, -0.1, 0.06, ashlar, finish.granite);
+  box(mid - 0.38, mid + 0.38, 21.49, 21.63, -0.1, 0.06, ashlar, finish.granite);
+}
+
+// The surveyed polygon also contains the attached rectory and school.
 export const basilica: Landmark = {
-  id: "mission-church",
-  name: "Mission Church",
+  ...site.identity,
   anchor: front,
-  replace: ["B030483"],
-  viewDistance: 630,
+  viewDistance: site.viewDistance,
   walkways: [
     [
       [
@@ -393,8 +523,19 @@ export const basilica: Landmark = {
     ],
   ],
   support(x, z) {
-    const u = Math.abs(across(x, z)),
+    const along = across(x, z),
+      u = Math.abs(along),
       d = depth(x, z);
+    if (Math.abs(d - fenceDepth) <= 0.3) {
+      for (const [a, b] of fenceRuns) if (along >= a && along <= b) return null;
+    }
+    const delta = Math.abs(along - schoolCenter);
+    if (delta <= 2.12 && d >= schoolDoor && d <= schoolLanding + schoolSteps * schoolTread) {
+      if (delta > 1.8 || d < schoolDoor + 0.19) return null;
+      return (
+        level + schoolTop(Math.max(0, Math.ceil((d - schoolLanding) / schoolTread))) - grade(x, z)
+      );
+    }
     if (u > 13.6 || d > edge + tread * steps || d < -1.28) return;
     if (d < 0.52 || (u > 6.5 && u < 7.16)) return null;
     if (u > 6.72) return;
@@ -405,6 +546,7 @@ export const basilica: Landmark = {
     const { ring } = lots[0];
     const f = frame(batch, front, world(1, 0), false, level);
     const { at, box } = f;
+    schoolCourt(batch, f);
     batch.cap([ring.slice()], 17, slate, finish.granite, level);
     for (const [i, a] of ring.entries()) {
       const b = ring[(i + 1) % ring.length];
@@ -412,6 +554,15 @@ export const basilica: Landmark = {
         d = (depth(...a) + depth(...b)) / 2;
       if (Math.abs(u) < 13.5 && d > -2) continue;
       const wall = frame(batch, a, b, false, level);
+      if (
+        u > site.school.left &&
+        u < site.school.right &&
+        d > site.school.back &&
+        wall.length > 5
+      ) {
+        schoolFacade(batch, wall, Math.abs(u - schoolCenter) < 1);
+        continue;
+      }
       const rectory = (u < -20 && d > -41) || u < -26;
       const span = wall.length;
       wall.face(

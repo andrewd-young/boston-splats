@@ -118,5 +118,141 @@
     "z": -2880.54,
     "yaw": 3.1643,
     "pitch": 0.151
+  },
+  {
+    "id": "tremont-west",
+    "address": "Tremont ST at Brigham Circle",
+    "x": 887.85,
+    "z": -2706.19,
+    "yaw": 0.8203,
+    "pitch": 0.05
+  },
+  {
+    "id": "tremont-shops",
+    "address": "1590 Tremont ST",
+    "x": 936.97,
+    "z": -2655.68,
+    "yaw": 2.44346,
+    "pitch": 0.05
+  },
+  {
+    "id": "tremont-east",
+    "address": "Tremont ST toward Mission Church",
+    "x": 1212.33,
+    "z": -2370.11,
+    "yaw": 3.78736,
+    "pitch": 0.05
+  },
+  {
+    "id": "shop-row",
+    "x": 1154.92,
+    "z": -2441.39,
+    "yaw": 2.58309,
+    "pitch": 0.05236,
+    "address": "1518 Tremont · Boardwalk and Green Haus"
+  },
+  {
+    "id": "shop-vacant",
+    "x": 1068.03,
+    "z": -2529.53,
+    "yaw": 1.8326,
+    "pitch": 0.05236,
+    "address": "1556 Tremont · vacant storefront"
+  },
+  {
+    "id": "shop-bank",
+    "x": 1272.01,
+    "z": -2296.11,
+    "yaw": -0.5236,
+    "pitch": 0.05236,
+    "address": "1457 Tremont · Needham Bank"
+  },
+  {
+    "id": "shop-police",
+    "x": 1348.02,
+    "z": -2170.99,
+    "yaw": 2.21657,
+    "pitch": 0.05236,
+    "address": "Roxbury Crossing · Transit Police"
+  },
+  {
+    "id": "shop-market",
+    "x": 1261.48,
+    "z": -2759.93,
+    "yaw": 2.44346,
+    "pitch": 0.05236,
+    "address": "79 Hillside · Hillside Market"
+  },
+  {
+    "id": "huntington-penguin",
+    "x": 826.77,
+    "z": -2820.98,
+    "yaw": 4.64258,
+    "pitch": 0.05236,
+    "address": "Penguin Pizza"
+  },
+  {
+    "id": "huntington-buff",
+    "x": 861.67,
+    "z": -2930.2,
+    "yaw": 1.78024,
+    "pitch": 0.05236,
+    "address": "Buff brick row"
+  },
+  {
+    "id": "huntington-mission",
+    "x": 852.15,
+    "z": -2984.55,
+    "yaw": 2.05949,
+    "pitch": 0.05236,
+    "address": "Mission Street"
+  },
+  {
+    "id": "huntington-clinic",
+    "x": 842.05,
+    "z": -3013.93,
+    "yaw": 1.91986,
+    "pitch": 0.05236,
+    "address": "Mass General Brigham"
+  },
+  {
+    "id": "huntington-parker",
+    "x": 794.85,
+    "z": -3169.61,
+    "yaw": 1.5708,
+    "pitch": 0.05236,
+    "address": "Parker Hill Avenue"
+  },
+  {
+    "id": "mission-park-walk",
+    "x": 815.1,
+    "z": -3076.19,
+    "yaw": -1.22173,
+    "pitch": 0.08727,
+    "address": "Pedestrian entrance"
+  },
+  {
+    "id": "mission-park-levinson",
+    "x": 805.29,
+    "z": -3131.18,
+    "yaw": -1.15192,
+    "pitch": 0.41888,
+    "address": "Levinson Tower"
+  },
+  {
+    "id": "mission-park-gate",
+    "x": 797.37,
+    "z": -3159.13,
+    "yaw": 4.99164,
+    "pitch": 0.08727,
+    "address": "Mission Park Drive"
+  },
+  {
+    "id": "mission-park-duggan",
+    "x": 790.29,
+    "z": -3190.43,
+    "yaw": 4.7822,
+    "pitch": 0.24435,
+    "address": "Duggan House"
   }
 ]

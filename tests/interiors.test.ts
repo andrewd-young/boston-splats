@@ -377,9 +377,16 @@ test("daylight enters through the windows and lamps light the inner halls", () =
       assert.ok(lamp > 0.02, `${shell.id} hall lamp ${lamp}`);
       // Flat fronts have no bay to compare with the room behind it.
       if (!living || !shell.bay.length) return;
-      const middle = (shell.bay[0][0] + shell.bay[3][0]) / 2;
+      // A square bay has a solid post at its midpoint. Sample just inside the
+      // glass and along the same line into the room, even on a deep projection.
+      const pane = field.windows.find(
+        ({ a, b, low, high }) =>
+          low <= y && y < high && a[1] < -0.2 && Math.abs(a[1] - b[1]) < 0.01,
+      );
+      assert.ok(pane, `${shell.id} floor ${floor} has a front bay window`);
+      const middle = (pane.a[0] + pane.b[0]) / 2;
       const [window, center, inner] = [
-        daylight([middle, living.front - 0.3], y),
+        daylight([middle, pane.a[1] + 0.3], y),
         daylight([middle, (living.front + living.back) / 2], y),
         daylight([(hall.left + hall.right) / 2, stair.well.back], y),
       ];

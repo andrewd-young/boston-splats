@@ -23,6 +23,8 @@ Generate the city layout, assembly, distribution and variation from geographic i
 
 When a screenshot reveals a gap, trace it to the shared rule that produced it. Check a second street with a similar layout. Fix recurring problems in the compiler, placement or material system and keep local dimensions, names and exceptions in neighborhood data. Reserve one-off geometry for distinctive landmarks. Verify a different neighborhood still works and add a regression check for reusable behavior.
 
+Keep new landmark IDs, names, source building IDs, placements and site dimensions in `data/<neighborhood>/landmarks.json`. Reference existing surveys for measured values. Keep geometry and walking support in TypeScript. Check the registered landmarks against the neighborhood catalog.
+
 ## How the city fits together
 
 - **Geography** uses local meters, stable feature IDs and a shared grade. Distinguish mapped facts from inferred details. Neighborhood data supplies defaults. Street direction, frontage, slope and clearances decide the fit. Keep neighborhood names and landmark exceptions out of shared rendering code.

@@ -11,8 +11,8 @@ export function coffee(panel: number) {
       panel,
       cafe: true,
       name: "1443 Tremont St",
-      at: [1286.84, -2235.46],
-      approach: [1292.4, -2241.1],
+      at: [1281.31, -2241.17],
+      approach: [1286.9, -2246.7],
     },
     {
       panel,

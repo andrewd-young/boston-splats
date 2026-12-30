@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { distanceTo, inside, type Point } from "../src/generation/geography.ts";
+import { distanceTo, grade, inside, type Point } from "../src/generation/geography.ts";
 import {
   areaOf,
   lotRoof,
@@ -11,7 +11,7 @@ import {
   roofRise,
 } from "../src/buildings/roof.ts";
 import { housePlan } from "../src/buildings/decker.ts";
-import { onDeck } from "../src/interiors/plan.ts";
+import { onDeck, roofBuild } from "../src/interiors/plan.ts";
 import { wallSurface } from "../src/buildings/frontage.ts";
 import { Batch, finish } from "../src/render/geometry.ts";
 import { map } from "./city.ts";
@@ -65,6 +65,48 @@ test("surveyed slopes rise above the eaves and flat roofs carry equipment", () =
   });
   assert.ok(heights[1] > heights[0] && heights[2] > heights[4]);
   for (let i = 0; i < 20; i++) assert.ok(roofRise("house" + i, "G", 10) >= 3.3);
+});
+
+test("measured ridges and flat roofs share a datum with the rooms on a slope", () => {
+  const lot = { id: "sample", ring, top: 11 };
+  const home = { left: true, setback: 2, floors: 3, finish: "M", roof: "G" };
+  const fallback = housePlan(lot, home);
+  const corners = ring.map((p) => grade(...p)).sort((a, b) => a - b);
+  const ground = (corners[1] + corners[2]) / 2;
+  const eaves = fallback.shell()!.datum + 3 * 3.12;
+  const slope = 35;
+  for (const deep of [false, true]) {
+    const peak = eaves + (5 + (deep ? 0.35 : 0.3)) * Math.tan((slope * Math.PI) / 180);
+    const house = housePlan(lot, {
+      ...home,
+      leftWall: deep ? [6, 0, 6, 2, 18, 2] : undefined,
+      roofSurvey: { height: peak - ground, slope },
+    });
+    assert.ok(Math.abs(house.eaves - eaves) < 1e-6);
+    const batch = new Batch();
+    house.draw(batch, false);
+    const shingles = batch.positions.filter(
+      (_, i) => i % 3 === 1 && batch.courses[i + 1] === finish.shingle,
+    );
+    assert.ok(Math.abs(Math.max(...shingles) - peak) < 1e-6);
+    assert.ok(Math.abs(house.shell()!.storey - 3.12) < 1e-6);
+  }
+  const flat = housePlan(lot, {
+    ...home,
+    roof: "F",
+    roofSurvey: { height: eaves + roofBuild - ground },
+  });
+  assert.ok(Math.abs(flat.eaves - eaves) < 1e-6);
+  const rejected = housePlan(lot, { ...home, roofSurvey: { height: 35, slope } });
+  assert.equal(rejected.eaves, fallback.eaves);
+});
+
+test("Mission Hill house records carry measured main roofs and retain the raised rear level", () => {
+  const homes = map.profile.homes!;
+  assert.equal(homes.B030557.roofSurvey?.height, 11.9);
+  assert.equal(homes.B030584.roofSurvey?.slope, 43);
+  assert.equal(homes.B031542.roofSurvey?.height, 14.4);
+  assert.equal(homes.B031542.raised, 6.4);
 });
 
 test("a rectangular lot takes its surveyed hip and an irregular one stays flat", () => {

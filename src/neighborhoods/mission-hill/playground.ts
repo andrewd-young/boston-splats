@@ -1,9 +1,12 @@
 import type { Point, Site } from "../../generation/geography.ts";
 import type { Landmark, Section } from "../../generation/neighborhood.ts";
 import { finish, frame } from "../../render/geometry.ts";
+import landmarks from "../../../data/mission-hill/landmarks.json" with { type: "json" };
+
+const site = landmarks.playground;
 
 // Metres across the Smith frontage and uphill toward Tremont.
-const origin: Point = [1018, -2357];
+const origin = site.origin as Point;
 const at = (u: number, d: number): Point => [
   origin[0] + (u + d) * Math.SQRT1_2,
   origin[1] + (u - d) * Math.SQRT1_2,
@@ -15,29 +18,18 @@ export const outfield: Section = {
   area: [[[at(3, 3), at(69, 3), at(68, 45), at(56, 70), at(3, 70), at(3, 3)]]],
 };
 const sites: Site[] = [];
-for (const u of [12, 17, 33, 38, 44]) {
+for (const u of site.benches) {
   const [x, z] = at(u, 93);
   sites.push({ kind: "bench", variant: 1, level: 0, x, z, angle: (-3 * Math.PI) / 4, radius: 0 });
 }
-for (const [u, d] of [
-  [4, 88],
-  [4, 97],
-  [7, 116],
-  [14, 128],
-  [31, 125],
-  [46, 124],
-  [54, 83],
-  [59, 64],
-  [65, 49],
-]) {
+for (const [u, d] of site.trees) {
   const [x, z] = at(u, d);
   sites.push({ kind: "tree", x, z, radius: 2.15, lawn: true, habit: "oval", trunkRadius: 0.13 });
 }
-const towers = [16, 34];
+const { towers } = site;
 export const playground: Landmark = {
-  id: "mission-hill-playground",
-  name: "Mission Hill Playground",
-  anchor: at(25, 106),
+  ...site.identity,
+  anchor: at(site.center[0], site.center[1]),
   sites,
   support(x, z) {
     const u = (x - origin[0] + (z - origin[1])) * Math.SQRT1_2,

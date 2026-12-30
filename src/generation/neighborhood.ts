@@ -25,7 +25,10 @@ type Bounds = [minX: number, minZ: number, maxX: number, maxZ: number];
 type LocationTest = (x: number, z: number) => boolean;
 export type FrontageBuilder = (batch: Batch, wall: Wall, near: boolean) => void;
 export type StoreDesign = {
-  form: "marquee" | "tiles" | "cafe" | "blade" | "diner";
+  form: "marquee" | "tiles" | "cafe" | "blade" | "diner" | "office" | "market" | "vacant";
+  paint?: number;
+  signAspect?: number;
+  awning?: boolean;
   neighbor?: number;
   billboard?: number;
 };
@@ -75,6 +78,9 @@ export type FrontageStyle = {
   curtainAbove?: number;
   rowhouse?: { mansardChance: number; copper: number; stone: number };
   orielChance?: number;
+  orielMinWidth?: number;
+  orielPaint?: number;
+  concreteCanopy?: number;
   bricks: [number, ...number[]];
   bayWidth: number;
   stoneBayWidth: number;
@@ -107,6 +113,7 @@ export type Landmark = {
   traffic?: { a: Point; b: Point; lanes: number }[];
   excavation?: Polygon;
   excavations?: MultiPolygon;
+  driveways?: MultiPolygon;
   walkways?: MultiPolygon;
   inlays?: MultiPolygon;
   replacesPiers?: (span: Span) => boolean;
@@ -132,6 +139,8 @@ export type Landmark = {
   };
   transit?: { color: string; a: Point; b: Point; stop?: Point; cut: Polygon; median: Polygon };
   // Height above grade, null blocks passage, undefined leaves ground unchanged.
+  // Walkable areas inside a solid roof outline that keep the street paving.
+  supportBounds?: Point[];
   rooftopField?: Point[];
   // A building the walker can enter. Its support takes precedence over the
   // solid lots, and the map shows its field.
@@ -178,6 +187,8 @@ export type Neighborhood = {
     merchandise?: "books" | "records";
     canopy?: "awning" | "valance" | "marquee";
   }[];
+  // For surveyed buildings only the listed wall centres have storefronts.
+  storefronts?: Record<string, { at: Point; design: StoreDesign; panel?: number }[]>;
   shopSigns?: {
     generic: number[];
     designs?: Record<number, StoreDesign>;

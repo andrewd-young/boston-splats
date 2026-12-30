@@ -1,0 +1,296 @@
+{
+  "lowWings": {
+    "B032570": { "start": [1371.11, -2188.86], "end": [1381.19, -2146.58], "height": 5.3 }
+  },
+  "buildings": {
+    "B030560": [{ "at": [868.48, -2711.65], "form": "office", "paint": "#993a46" }],
+    "B030559": [
+      {
+        "at": [874.8, -2704.93],
+        "form": "office",
+        "sign": ["HARVARD MEDICAL SCHOOL", "#993a46", "#f1dacf"]
+      },
+      { "at": [880.38, -2698.99], "form": "cafe" }
+    ],
+    "B030518": [],
+    "B030516": [
+      {
+        "at": [923.82, -2653.9],
+        "form": "office",
+        "sign": ["MISSION REALTY ADVISORS", "#596459", "#f6f0d5", "bold 22px Georgia"]
+      }
+    ],
+    "B030513": [],
+    "B030512": [
+      {
+        "at": [934.93, -2630.09],
+        "form": "office",
+        "sign": ["Liz’s Hair Care", "#524583", "#edeaf3", "italic bold 24px Georgia"]
+      },
+      { "at": [937.58, -2625.7], "form": "office" }
+    ],
+    "B030842": [],
+    "B030843": [
+      { "at": [1075.2, -2532.43], "form": "vacant" },
+      { "at": [1081.2, -2526.89], "form": "vacant" }
+    ],
+    "B030814": [{ "at": [1113.72, -2498.91], "form": "office", "paint": "#985d45" }],
+    "B030792": [
+      {
+        "at": [1146.16, -2465.75],
+        "form": "diner",
+        "sign": ["Lilly’s Gourmet Pasta", "#273a34", "#e6dbaf", "italic 23px Georgia"]
+      }
+    ],
+    "B030793": [
+      {
+        "at": [1148.51, -2462.15],
+        "form": "blade",
+        "sign": ["MIKE’S DONUTS", "#38332b", "#f6d999", "bold 23px Georgia"]
+      }
+    ],
+    "B030794": [
+      {
+        "at": [1154.97, -2454.95],
+        "form": "diner",
+        "sign": ["HEBRON SHAWARMA", "#d0a16c", "#542724"]
+      }
+    ],
+    "B030795": [
+      {
+        "at": [1159.82, -2449.36],
+        "form": "diner",
+        "sign": ["GREEN HAUS", "#313e38", "#c5ab72", "22px Georgia"]
+      }
+    ],
+    "B030796": [
+      {
+        "at": [1164.95, -2443.95],
+        "form": "office",
+        "sign": ["BOARDWALK PROPERTIES", "#314642", "#efe6d2", "bold 23px Georgia"]
+      }
+    ],
+    "B030478": [
+      {
+        "at": [1169.66, -2438.39],
+        "form": "diner",
+        "sign": ["Crispy Dough Pizzeria", "#dcb35f", "#782c1a", "bold 24px Georgia"]
+      }
+    ],
+    "B030797": [
+      {
+        "at": [1173.68, -2434.34],
+        "form": "diner",
+        "sign": ["milkweed", "#253332", "#f5eed8", "italic bold 25px Georgia"]
+      },
+      { "at": [1180.97, -2433.78], "form": "diner", "paint": "#253332" }
+    ],
+    "B030760": [{ "at": [1188.59, -2417.35], "form": "cafe", "paint": "#742934" }],
+    "B030763": [
+      {
+        "at": [1213.99, -2388.18],
+        "form": "diner",
+        "sign": ["Chilacates", "#282a27", "#faf5ea", "bold 25px Georgia"]
+      },
+      { "at": [1220.79, -2379.56], "form": "office", "sign": ["1482", "#353c41", "#e2e0da"] }
+    ],
+    "B030763-375124": [
+      { "at": [1233.57, -2364.57], "form": "office", "sign": ["1480", "#353c41", "#e2e0da"] },
+      {
+        "at": [1237.27, -2359.72],
+        "form": "diner",
+        "sign": ["TAVERN OF TALES", "#342634", "#ebd4a5", "bold 22px Georgia"]
+      }
+    ],
+    "B030767": [{ "at": [1256.41, -2335.94], "form": "office" }],
+    "B030742": [],
+    "B030470": [
+      { "at": [1258.28, -2295.55], "form": "office", "paint": "#c2ad91" },
+      {
+        "at": [1262.84, -2287.87],
+        "form": "office",
+        "sign": ["Needham Bank", "#927f69", "#ffffff", "bold 24px Georgia"]
+      },
+      { "at": [1267.4, -2280.2], "form": "office", "sign": ["1457", "#c2ad91", "#272522"] }
+    ],
+    "B030469": [],
+    "B029965": [{ "at": [1281.31, -2241.17], "form": "diner" }],
+    "B029963": [
+      { "at": [1286.84, -2235.46], "form": "diner", "sign": ["NACHLO", "#392a26", "#fb6550"] }
+    ],
+    "B029983": [{ "at": [1291.82, -2230.44], "form": "office", "paint": "#c5bba5" }],
+    "B029982": [{ "at": [1300.61, -2219.51], "form": "office" }],
+    "B029981": [
+      {
+        "at": [1304.37, -2214.51],
+        "form": "market",
+        "sign": ["HALAL MARKET", "#963d2d", "#fff1db"]
+      }
+    ],
+    "B029980": [
+      {
+        "at": [1308.22, -2209.72],
+        "form": "diner",
+        "sign": ["AK’s", "#5c362e", "#f4dfc5", "italic bold 26px Georgia"]
+      },
+      { "at": [1307.36, -2204.95], "form": "diner", "paint": "#5c362e" }
+    ],
+    "B029964": [
+      {
+        "at": [1322.95, -2177.44],
+        "form": "office",
+        "sign": ["BOSTON CYCLISTS UNION", "#295592", "#ffffff"]
+      },
+      { "at": [1326.58, -2171.52], "form": "office" },
+      { "at": [1329.94, -2167.35], "form": "office" },
+      { "at": [1331.55, -2162.43], "form": "office" },
+      { "at": [1334.81, -2158.48], "form": "office" },
+      {
+        "at": [1336.9, -2153.27],
+        "form": "office",
+        "sign": ["Eastern Bank", "#223878", "#ffffff", "bold 25px Georgia"]
+      }
+    ],
+    "B032570": [
+      { "at": [1345.63, -2192.46], "form": "office", "paint": "#bcbcb4" },
+      { "at": [1351.22, -2182.9], "form": "office", "paint": "#bcbcb4" },
+      {
+        "at": [1356.82, -2173.34],
+        "form": "office",
+        "paint": "#bcbcb4",
+        "sign": ["TRANSIT POLICE", "#d6c287", "#152b48"]
+      },
+      { "at": [1362.4, -2163.78], "form": "office", "paint": "#bcbcb4" },
+      { "at": [1367.99, -2154.22], "form": "office", "paint": "#bcbcb4" },
+      { "at": [1373.59, -2144.66], "form": "office", "paint": "#bcbcb4" }
+    ],
+    "B031265": [
+      {
+        "at": [1261.92, -2771.02],
+        "form": "market",
+        "sign": ["HILLSIDE MARKET", "#e6d9b4", "#80372c", "bold 24px Georgia"]
+      },
+      { "at": [1266.66, -2764.96], "form": "vacant", "paint": "#e6d9b4" }
+    ],
+    "B031089": [{ "at": [861.3, -2877.86], "form": "market" }],
+    "B030578": [
+      {
+        "at": [817.27, -2820.43],
+        "form": "diner",
+        "sign": ["PENGUIN PIZZA", "#1d2023", "#f4f1e6", "italic 900 24px Arial"],
+        "awning": true
+      }
+    ],
+    "B030579": [
+      {
+        "at": [822.93, -2834.98],
+        "form": "diner",
+        "sign": ["Laughing Monk", "#932c30", "#f5dfae", "italic bold 26px Georgia"],
+        "awning": true
+      }
+    ],
+    "B031101": [],
+    "B031102": [],
+    "B031103": [],
+    "B031104": [],
+    "B031105": [],
+    "B031106": [],
+    "B031107": [{ "at": [871.71, -2923.88], "form": "office", "paint": "#873b31" }],
+    "B031140": [],
+    "B031141": [],
+    "B031142": [],
+    "B031143": [],
+    "B031144": [],
+    "B031085": [
+      {
+        "at": [869.54, -2899.59],
+        "form": "diner",
+        "sign": ["Mama’s Place", "#3a3432", "#fff5e0", "italic bold 26px Georgia"],
+        "awning": true
+      },
+      { "at": [874.24, -2902.9], "form": "diner", "paint": "#4c4640", "awning": true }
+    ]
+  },
+  "tenants": [
+    [
+      ["The Mission Bar & Grill", "#20302b", "#eed9a6", "bold 24px Georgia"],
+      [
+        [843.22, -2801.26],
+        [849.09, -2797.77]
+      ],
+      { "front": "rollup", "paint": 2109483 }
+    ],
+    [
+      ["BRIGHAM CIRCLE CHINESE FOOD", "#a3211c", "#fff0c4", "bold 24px Arial"],
+      [[843.46, -2811.95]],
+      { "form": "diner" }
+    ],
+    [
+      ["BRIGHAM LIQUORS", "#202326", "#f8f6ed", "900 25px Arial"],
+      [[844.42, -2820.28]],
+      { "form": "market" }
+    ],
+    [
+      ["Halal Indian Cuisine", "#1f5236", "#fdf3d3", "bold 25px Georgia"],
+      [[845.59, -2826.3]],
+      { "form": "diner" }
+    ],
+    [
+      ["IL MONDO PIZZERIA", "#212424", "#f6efe4", "bold 25px Georgia"],
+      [[847.29, -2833.28]],
+      { "form": "diner" }
+    ],
+    [
+      ["Solid Ground Cafe", "#ece4d2", "#402f24", "italic bold 25px Georgia"],
+      [[849.53, -2841.24]],
+      { "form": "cafe" }
+    ],
+    [
+      ["FLAMES JAMAICAN RESTAURANT", "#17191a", "#f3bb32", "bold 24px Arial"],
+      [
+        [851.51, -2848.11],
+        [853.22, -2853.92]
+      ],
+      { "form": "diner" }
+    ],
+    [
+      ["Montenegro Mexican Grill", "#8c3a1b", "#fff1cf", "bold 25px Georgia"],
+      [[854.97, -2859.88]],
+      { "form": "diner" }
+    ],
+    [
+      ["Dara’s Wine & Spirits", "#40202d", "#f2e3c6", "italic bold 25px Georgia"],
+      [[857.16, -2866.68]]
+    ],
+    [["TBAAR", "#f4f2ec", "#2c5a4c", "bold 25px Arial"], [[858.16, -2870.24]], { "form": "cafe" }],
+    [["7-ELEVEN", "#f6f4ee", "#176242", "900 25px Arial"], [[840.83, -2740.59]]],
+    [
+      ["The Squealing Pig", "#1c2a22", "#ecd39b", "bold 25px Georgia"],
+      [
+        [839.28, -2534.83],
+        [831.24, -2542.55]
+      ],
+      { "front": "pub", "paint": 1845794 }
+    ]
+  ],
+  "clinic": {
+    "building": "B031126",
+    "corner": [862.64, -2989.54],
+    "end": [842.13, -3045.07],
+    "panels": [["Mass General Brigham", "#ab5e50", "#fff6ec", "bold 24px Arial"]]
+  },
+  "buffRow": [
+    "B031101",
+    "B031102",
+    "B031103",
+    "B031104",
+    "B031105",
+    "B031106",
+    "B031107",
+    "B031140",
+    "B031141",
+    "B031142",
+    "B031143",
+    "B031144"
+  ]
+}

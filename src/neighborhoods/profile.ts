@@ -65,6 +65,7 @@ export const profile: Neighborhood = {
     ...(bay.landmarks ?? []),
     ...fenway.landmarks,
     ...hill.landmarks!,
+    brigham.station,
     ...directories,
     ...park.landmarks,
   ],
@@ -95,6 +96,7 @@ export const profile: Neighborhood = {
   destinations: [...labels, ...street.labels],
   shopTenants: [...shops, ...street.shops],
   venues: [...brigham.venues, ...park.venues],
+  storefronts: brigham.storefronts,
   shopSigns: {
     ...fenway.shopSigns!,
     addresses: [

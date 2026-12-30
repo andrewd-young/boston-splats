@@ -88,19 +88,53 @@ export function commercial(
   const marquee = store?.form === "marquee";
   const signs = store?.neighbor === undefined ? [panel] : [panel, store.neighbor];
   const width = length / signs.length;
-  const head = marquee ? 3.12 : Math.min(3.75, h * (0.69 + (seed % 4) * 0.032));
+  const vacant = store?.form === "vacant";
+  const office = store?.form === "office";
+  const surveyed = store?.paint !== undefined || office || vacant;
+  const head = surveyed
+    ? Math.min(h - 0.45, 3.6, h * 0.83)
+    : marquee
+      ? 3.12
+      : Math.min(3.75, h * (0.69 + (seed % 4) * 0.032));
   const cap = marquee ? top : h;
   const accent = [0x303b3c, 0x562e30, 0x313037, 0x485443, 0x654737][seed % 5];
-  const casing =
-    store?.form === "cafe"
-      ? 0x642e2f
-      : marquee
-        ? 0x4b4140
-        : store?.form === "blade"
-          ? 0x302e36
-          : accent;
+  const tiled = store?.form === "tiles",
+    cafe = store?.form === "cafe" || (!store && w.shop?.format !== "counter" && seed % 5 === 0);
+  const bar = Math.min(
+    head - 0.09,
+    Math.max(2.07, head - (tiled ? 0.69 : 0.38 + 0.1 * (seed % 3))),
+  );
+  let paint = accent,
+    pier = seed % 3 ? 0x967b68 : metal,
+    sill = 0.16 + 0.12 * (seed % 4);
+  if (vacant) {
+    paint = 0x283936;
+    pier = 0x885140;
+    sill = 0.82;
+  } else if (office) {
+    paint = 0x3c4142;
+    pier = store?.paint ?? paint;
+    sill = 0.38;
+  } else if (marquee) {
+    paint = 0x4b4140;
+    pier = 0x924e37;
+    sill = 0.69;
+  } else if (tiled) {
+    pier = 0xc7b497;
+    sill = 0.45;
+  } else if (store?.form === "cafe") paint = 0x642e2f;
+  else if (store?.form === "blade") paint = 0x302e36;
+  const casing = store?.paint ?? paint;
   box(0, length, head, cap, -0.25, 0.23, casing, finish.metal);
   box(0, length, cap - 0.12, cap + 0.02, -0.04, 0.38, metal, finish.metal);
+  const canopy = w.style?.concreteCanopy;
+  if (canopy) {
+    box(0, length, cap - 0.76, cap + 0.06, -0.1, canopy, casing, finish.concrete);
+    box(0, length, cap - 0.83, cap - 0.76, 0.25, canopy - 0.08, 0x939591, finish.concrete);
+    if (near)
+      for (let x = 1; x < length; x += 2.4)
+        box(x - 0.12, x + 0.12, cap - 0.86, cap - 0.83, 0.62, 0.85, 0xfff1c9, finish.illuminated);
+  }
   if (marquee) {
     if (near)
       for (let x = 0.06; x < length; x += 0.135)
@@ -132,34 +166,42 @@ export function commercial(
     const n = Math.max(2, Math.round((width - 0.42) / (1.15 + 0.17 * (seed % 3))));
     const pitch = (width - 0.42) / n,
       door = (seed + index) % 3 === 0 ? Math.floor(n / 2) : seed % 2 ? n - 1 : 0;
-    const tiled = store?.form === "tiles",
-      cafe = store?.form === "cafe" || (!store && w.shop?.format !== "counter" && seed % 5 === 0);
-    const sill = marquee ? 0.69 : tiled ? 0.45 : 0.16 + 0.12 * (seed % 4);
-    const bar = Math.min(
-      head - 0.09,
-      Math.max(2.07, head - (tiled ? 0.69 : 0.38 + 0.1 * (seed % 3))),
-    );
-    const pier = marquee ? 0x924e37 : tiled ? 0xc7b497 : seed % 3 ? 0x967b68 : metal;
     for (const x of [l, r - 0.21])
       box(x, x + 0.21, 0, head, -0.52, 0.34, pier, marquee ? finish.redBrick : finish.litStone);
     if (id !== undefined) {
-      const bottom = marquee ? head + 1.03 : head + 0.09;
-      const high = Math.min(cap - (marquee ? 0.35 : 0.14), bottom + (marquee ? 1.54 : 1.15));
+      const bottom = canopy
+        ? cap - 0.66
+        : surveyed
+          ? head + 0.07
+          : marquee
+            ? head + 1.03
+            : head + 0.09;
+      const high = Math.min(
+        cap - (marquee ? 0.35 : 0.14),
+        bottom + (surveyed ? 0.56 : marquee ? 1.54 : 1.15),
+      );
       const half = Math.min(
         width * 0.44,
-        marquee ? 2.65 : cafe || w.shop?.format === "counter" ? (high - bottom) * 3.2 : 5.5,
+        surveyed
+          ? (high - bottom) * (store?.signAspect ?? 9) * 0.5
+          : marquee
+            ? 2.65
+            : cafe || w.shop?.format === "counter"
+              ? (high - bottom) * 3.2
+              : 5.5,
       );
+      const projection = canopy ?? 0.21;
       box(
         m - half - 0.06,
         m + half + 0.06,
         bottom - 0.06,
         high + 0.06,
-        0.21,
-        0.37,
+        projection,
+        projection + 0.16,
         metal,
         finish.metal,
       );
-      face(m - half, m + half, bottom, high, 0.38, 0xffffff, 14);
+      face(m - half, m + half, bottom, high, projection + 0.17, 0xffffff, 14);
       panelUV(b, id);
       if (near && store?.form === "cafe") cafeBlade(b, f, id, l + 0.11, head - 0.68);
       if (store?.form === "blade") {
@@ -203,7 +245,17 @@ export function commercial(
               finish.display,
             );
       } else face(a, c, bar, head, 0.02, 0x3e443e, finish.glass);
+      if (vacant) {
+        // Opaque backing behind the existing transom and recessed mullions.
+        box(a, c, 0, sill, -0.32, 0.14, 0xaaa59a, finish.concrete);
+        face(a + 0.06, c, sill, bar, 0.035, 0x859589, finish.paintedWood);
+        box(a, c, sill - 0.06, sill, -0.1, 0.17, casing, finish.metal);
+        continue;
+      }
       if (entry) {
+        if (canopy && id !== undefined)
+          for (const u of [a, c - 0.09])
+            box(u, u + 0.09, 0, bar, -0.47, 0.18, 0x224484, finish.enamel);
         box(a, c, 0, 0.06, -0.5, 0.14, 0x988d7d, finish.granite);
         face(a, c, 0.06, bar, depth, 0x232520, finish.glass);
         for (const u of [a + 0.09, c - 0.11])
@@ -213,6 +265,12 @@ export function commercial(
       }
       box(a, c, 0, sill, -0.54, 0.14, pier, marquee ? finish.redBrick : finish.litStone);
       box(a, c, sill, sill + 0.06, -0.53, 0.19, metal, finish.metal);
+      if (office) {
+        f.room(a + 0.065, c, sill + 0.06, bar, depth, 0x74858a, seed + i, "office");
+        if (near)
+          box(a + 0.065, c, bar - 0.28, bar, depth + 0.01, depth + 0.04, 0xc2c0b1, finish.canvas);
+        continue;
+      }
       if (!near || !panes) {
         face(a, c, sill + 0.06, bar, depth, 0x364143, finish.glass);
         continue;
@@ -226,7 +284,7 @@ export function commercial(
         0xffffff,
       );
       const food = cafe || marquee || store?.form === "diner" || store?.form === "blade";
-      if ((i + seed) % 3 === 1 || (marquee && i === 0)) {
+      if ((!surveyed && (i + seed) % 3 === 1) || (marquee && i === 0)) {
         const hw = Math.min(0.37, pitch * 0.34);
         face(x - hw, x + hw, sill + 0.23, sill + 1.15, -0.1, 0xffffff, 14);
         printUV(b, food ? 3 : tiled ? 2 : retailPrint(seed + i));
@@ -251,7 +309,7 @@ export function commercial(
         }
       }
     }
-    if (cafe && head > 2.65) {
+    if ((cafe || store?.awning) && head > 2.65) {
       b.quad(
         at(l, head, 0.2),
         at(r, head, 0.2),

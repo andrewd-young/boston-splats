@@ -343,7 +343,7 @@ export function frontage(
     }
     if (near) {
       court(f, w, c, near, style.planting);
-      if (w.shop && c.kind === "bed" && tenant % 3 === 1 && c.r - c.l > 2) {
+      if (w.shop && !w.store && c.kind === "bed" && tenant % 3 === 1 && c.r - c.l > 2) {
         const x = entry === 0 ? c.l + 0.52 : c.r - 0.52,
           d = c.front;
         for (const u of [x - 0.33, x + 0.29])
@@ -450,7 +450,15 @@ export function frontage(
         oriel(batch, f, mid, width, low, high, pane, 0x69857c, 0x4e675f, !!near, w.identity?.use);
         continue;
       }
-      if (j === 1 && w.shop && row && w.oriel && i === entry && tenant % 3 !== 0) {
+      if (
+        j === 1 &&
+        !style.orielPaint &&
+        w.shop &&
+        row &&
+        w.oriel &&
+        i === entry &&
+        tenant % 3 !== 0
+      ) {
         const y = b - 0.17,
           a = left + 0.24,
           c = right - 0.24;
@@ -464,7 +472,7 @@ export function frontage(
       const paired = style.apartment && count >= 4 && n % 2 === 0;
       if (
         w.oriel &&
-        !(j === 1 && w.shop && i === entry) &&
+        !(j === 1 && w.shop && i === entry && !style.orielPaint) &&
         j > 0 &&
         (paired ? outside || (count > 7 && index % 4 === 2) : index % 3 === n % Math.min(3, count))
       ) {
@@ -477,11 +485,11 @@ export function frontage(
           low,
           high,
           pane,
-          trim,
+          style.orielPaint ?? trim,
           sash,
           !!near,
           w.identity?.use,
-          style.apartment || ashlar ? wall : undefined,
+          !style.orielPaint && (style.apartment || ashlar) ? wall : undefined,
           material,
           form === "arched" || ashlar,
           tenant + i * 37 + j * 71,

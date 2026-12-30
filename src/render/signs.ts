@@ -6,7 +6,7 @@ import { finish, type Batch, type frame } from "./geometry.ts";
 // surface.glsl scales them by atlasHeight / sheetHeight.
 export const atlasHeight = 3072;
 const panelStart = 384,
-  panelRows = 55,
+  panelRows = 68,
   panelHeight = 32,
   artStart = panelStart + panelRows * panelHeight;
 const headHeight = artStart + 192;

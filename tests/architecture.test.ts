@@ -430,3 +430,17 @@ test("mapped businesses open counters on their own roof without a retail axis", 
   );
   assert.notEqual(formal.shop?.format, "counter");
 });
+
+test("a ground-floor survey overrides inferred retail only for its own walls", () => {
+  const shop = store();
+  const home: Wall = { ...store(), a: [4, 3], b: [4, 13] };
+  const neighbor = { ...store(), id: "next" };
+  const vacant = { at: [4, -2] as [number, number], design: { form: "vacant" as const } };
+  planFrontages([shop, home, neighbor], style, fixtures, () => true, [], [], {
+    "block-1": [vacant],
+  });
+  assert.equal(shop.store?.form, "vacant");
+  assert.equal(shop.shop?.independentEntry, false);
+  assert.equal(home.shop, undefined);
+  assert.ok(neighbor.shop);
+});

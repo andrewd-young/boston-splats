@@ -34,7 +34,8 @@ export function stencil(
 }
 
 // Positive offsets are to the right of the SAM centreline. Negative edge
-// allowances reserve parking, positive ones reserve a bike lane.
+// allowances include parking. With a travel direction, the innermost
+// 1.55 m of that space is a bike lane. Positive allowances are bike-only.
 export function lanePlan(rows: string[][]) {
   const reserved = new Set<string>();
   const runs = rows.map(
@@ -137,6 +138,8 @@ export function laneMarkings(
       return { x, z, nx: (a.dz + c.dz) * scale, nz: -(a.dx + c.dx) * scale };
     });
     function stripe(offset: number, color: number, dashed = false) {
+      const l = offset - 0.062,
+        r = offset + 0.062;
       for (let i = 0; i < stations.length - 1; i++) {
         const { start, length } = stations[i];
         const a = edges[i],
@@ -147,18 +150,40 @@ export function laneMarkings(
           const z = a.z + d * a.nz + (c.z - a.z + d * (c.nz - a.nz)) * t;
           return xyz(x, level(x) + 0.004, z);
         }
+        // A straight six-metre stripe can cut through the grade between
+        // terrain samples. Subdivide only where the road bends vertically.
+        function paint(
+          from: number,
+          to: number,
+          p: ReturnType<typeof xyz>,
+          q: ReturnType<typeof xyz>,
+          s: ReturnType<typeof xyz>,
+          t: ReturnType<typeof xyz>,
+        ) {
+          if (to - from > 0.25) {
+            const mid = (from + to) / 2;
+            const left = at(mid, l),
+              right = at(mid, r);
+            if (
+              Math.abs(left[1] - (p[1] + t[1]) / 2) > 0.002 ||
+              Math.abs(right[1] - (q[1] + s[1]) / 2) > 0.002
+            ) {
+              paint(from, mid, p, q, right, left);
+              paint(mid, to, left, right, s, t);
+              return;
+            }
+          }
+          batch.quad(p, q, s, t, color, finish.roadPaint);
+        }
         for (let u = start; u < start + length;) {
           const phase = u % 9;
           const end = Math.min(start + length, u + (dashed ? (phase < 3 ? 3 : 9) - phase : 6));
           if ((!dashed || phase < 3) && end - u > 0.01) {
-            const l = offset - 0.062,
-              r = offset + 0.062;
             const p = at(u, l),
               q = at(u, r),
               s = at(end, r),
               t = at(end, l);
-            if ([p, q, s, t].every(([x, , z]) => onRoad(x, -z)))
-              batch.quad(p, q, s, t, color, finish.roadPaint);
+            if ([p, q, s, t].every(([x, , z]) => onRoad(x, -z))) paint(u, end, p, q, s, t);
           }
           u = end;
         }
@@ -187,11 +212,14 @@ export function laneMarkings(
     }
     for (const sign of [-1, 1]) {
       const edge = sign > 0 ? right : left;
-      if (edge > 0) {
-        stripe(sign * (width - edge), white);
+      const travel = sign > 0 ? rd : ld;
+      if (travel) {
+        const inner = width - Math.abs(edge);
+        const cycleWidth = edge < 0 ? 1.55 : edge;
+        stripe(sign * inner, white);
+        if (edge < 0) stripe(sign * (inner + cycleWidth), white);
         if (edge >= 2) stripe(sign * (width - edge + 0.32), white);
-        const travel = sign > 0 ? rd : ld;
-        const d = sign * (width - edge * 0.43);
+        const d = sign * (inner + cycleWidth * (edge < 0 ? 0.5 : 0.57));
         for (let u = 10; u < distance - 4; u += 54) {
           const s = travel < 0 ? distance - u : u;
           symbol(s, d, travel < 0 ? -1 : 1, "bike", 0.89, 1.85);

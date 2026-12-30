@@ -6,6 +6,8 @@ import { wallSurface } from "./frontage.ts";
 
 // Codes from the city assessment: flat, gable, hip, mansard and gambrel.
 export type Pitch = "G" | "H" | "M" | "L";
+export const roofOverhang = 0.3,
+  outlineOverhang = 0.35;
 type Frame = ReturnType<typeof frame>;
 type Look = { slate: number; trim: number; wall: number; siding: number; accent: number };
 const membrane = 0x4b4c4d,
@@ -128,7 +130,7 @@ export function pitchedRoof(
   }: { width: number; front: number; back: number; eave: number; rise: number },
   look: Look,
 ) {
-  const over = 0.3,
+  const over = roofOverhang,
     lip = front + 0.35,
     tail = back - 0.32,
     peak = eave + rise,
@@ -628,7 +630,7 @@ export function outlineRoof(
   surface: { wall: number; material: number; gable?: number },
 ) {
   const f = frame(batch, a, b, false, datum),
-    over = 0.35,
+    over = outlineOverhang,
     width = f.length,
     planes = slopesOver(form, width, depth, rise, over);
   const dx = (b[0] - a[0]) / width,

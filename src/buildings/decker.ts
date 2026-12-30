@@ -4,9 +4,11 @@ import {
   chimney,
   furnishRoof,
   gableFinish,
+  outlineOverhang,
   outlineRoof,
   outset,
   pitchedRoof,
+  roofOverhang,
   roofRise,
   type Pitch,
 } from "./roof.ts";
@@ -39,6 +41,8 @@ export type Home = {
   left: boolean;
   floors: number;
   roof: string;
+  // Height above median local ground, at the ridge or flat roof surface. Slope in degrees.
+  roofSurvey?: { height: number; slope?: number };
   finish: string;
   leftWall?: number[];
   rightWall?: number[];
@@ -90,6 +94,28 @@ function porchStyle(home: Home, style: number) {
   return style % 4 === 0 ? "plain" : "single";
 }
 
+// Keep the same floor spacing for stairs, rooms, rear decks and the shell. If it
+// reaches a limit, absorb a modest difference in the pitch to preserve the ridge.
+const floorSpacing = (height: number) => Math.min(3.36, Math.max(2.86, height));
+function fitSurvey(home: Home, base: number, run: number, raised: boolean) {
+  if (!home.roofSurvey) return;
+  const { height, slope } = home.roofSurvey;
+  const top = height - base;
+  if (home.roof === "F") {
+    const floors = home.floors + (raised ? 1 : 0);
+    const walls = top - roofBuild + (raised ? roofDrop : 0);
+    const storey = floorSpacing(walls / floors);
+    if (Math.abs(storey * floors - walls) < 1) return { storey, rise: 0 };
+    return;
+  }
+  if (!slope || slope < 18 || slope > 55) return;
+  const rise = run * Math.tan((slope * Math.PI) / 180);
+  const storey = floorSpacing((top - rise) / home.floors);
+  const fitted = top - storey * home.floors;
+  // Reject sections too shallow for the attic or inconsistent with the full span.
+  if (fitted >= 1.6 && Math.abs(fitted - rise) < 1) return { storey, rise: fitted };
+}
+
 // `reach` is how far the front steps may run out from the front of the lot.
 export function housePlan({ id, ring, top }: Lot, home: Home, reach?: number) {
   const [a, b, c] = ring;
@@ -122,8 +148,8 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach?: number) {
   const foot = Math.min(reach ?? 2.15, home.setback),
     tight = reach !== undefined;
   const ground = grade(...point(door, foot));
-  const corners = ring.map((p) => grade(...p));
-  const high = Math.max(...corners);
+  const corners = ring.map((p) => grade(...p)).sort((a, b) => a - b);
+  const high = corners[3];
   const rise = home.garage
     ? 2.62
     : Math.min(
@@ -171,15 +197,17 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach?: number) {
     [0.05, door - 1.04],
     [door + 1.04, width - 0.05],
   ].filter(([l, r]) => r - l > 0.38);
-  const storey = Math.min(
-    3.36,
-    Math.max(2.86, (top - rise - (home.roof === "F" ? 0 : 1.5)) / home.floors),
-  );
+  const raised = home.roof === "F" && !home.garage && !paired ? home.raised : undefined;
+  // The entrance can be well downhill of the surrounding ground.
+  const median = (corners[1] + corners[2]) / 2;
+  const run = width / 2 + (deep ? outlineOverhang : roofOverhang);
+  const fit = fitSurvey(home, datum - median, run, !!raised);
+  const storey =
+    fit?.storey ?? floorSpacing((top - rise - (home.roof === "F" ? 0 : 1.5)) / home.floors);
   // The front wall of a raised level, on the same scale as `wall`, and its eave.
-  const upper =
-    home.raised && home.roof === "F" && !home.garage && !paired
-      ? { front: home.raised - depth, crown: storey * (home.floors + 1) - roofDrop }
-      : undefined;
+  const upper = raised
+    ? { front: raised - depth, crown: storey * (home.floors + 1) - roofDrop }
+    : undefined;
   const eave = storey * home.floors - (upper ? roofDrop : 0);
   // Exposure that clears a basement window sill, and a door below the main floor.
   const walkout = 2.55;
@@ -194,7 +222,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach?: number) {
   }
   const color = home.paint ?? paint[seed("siding:" + id) % paint.length];
   const accent = [0x344f55, 0x583831, 0x374456, 0x494536][hash % 4];
-  const bottom = Math.min(...corners) - datum - 0.6;
+  const bottom = corners[0] - datum - 0.6;
   // Many front doors have some glass. Most rear ones have a tall pane.
   const doorSeed = seed("door glass:" + id);
   const frontGlass: DoorLook["glass"] =
@@ -676,7 +704,7 @@ export function housePlan({ id, ring, top }: Lot, home: Home, reach?: number) {
         });
       } else {
         const form = home.roof as Pitch,
-          rise = roofRise(id, form, width, top - (datum - ground) - eave);
+          rise = fit?.rise ?? roofRise(id, form, width, top - (datum - ground) - eave);
         if (shaped)
           outlineRoof(
             batch,

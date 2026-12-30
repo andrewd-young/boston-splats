@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { populateStreets } from "../src/generation/streets.ts";
+import type { Site } from "../src/generation/geography.ts";
 import { crossings } from "../src/generation/crossings.ts";
 import { drawCrossings } from "../src/terrain/crossings.ts";
 import { joinApproaches, lanePlan, laneMarkings } from "../src/streets/lanes.ts";
@@ -112,4 +114,45 @@ test("a two-way bridge picks up street grade and divider with upward-facing pave
     faces++;
   }
   assert.equal(faces, 4);
+});
+
+test("bike space inside parking keeps the curb available and paint out of parked cars", () => {
+  const row = "lane 1 fit 0 0 7 1 1 -3.8 2.1 -1 1 0 0 - - 0 0 0 50".split(" ");
+  assert.deepEqual([...lanePlan([row]).reserved], ["1:1"]);
+  const batch = draw([row]);
+  const x = batch.positions.filter(
+    (_, i) => i % 3 === 0 && batch.courses[i + 2] === finish.roadSymbol,
+  );
+  assert.ok(x.some((v) => v < 0) && x.some((v) => v > 0));
+  assert.ok(x.every((v) => (v < 0 ? v >= -4.75 && v <= -3.2 : v >= 4.9 && v <= 7)));
+});
+
+test("centerlines follow a crest between paint vertices", () => {
+  const row = "lane 1 fit 0 0 7 1 1 -2.1 -2.1 0 0 0 0 - - 0 0 6 0".split(" ");
+  const batch = new Batch();
+  const level = (x: number) => -0.03 * Math.abs(x - 3);
+  laneMarkings(batch, lanePlan([row]).runs, () => true, level);
+  assert.ok(batch.positions.some((v, i) => i % 3 === 0 && v === 3));
+});
+
+test("curb occupancy follows the segment side and respects reserved lanes", () => {
+  const sites: Site[] = [];
+  populateStreets(
+    ["curb 12:-1:0 0 -1 0 0 6 0", "curb 12:1:0 0 1 0 0 -6 0", "curb 13:-1:0 0 -1 0 0 6 12"].map(
+      (s) => s.split(" "),
+    ),
+    sites,
+    ["parking 1 1.25 0", "curbFill 12 0 1", "curbFill 13 1 0"].map((s) => s.split(" ")),
+    [],
+    [-20, -20, 20, 20],
+    () => false,
+    () => true,
+    () => false,
+    undefined,
+    new Set(["13:-1"]),
+  );
+  assert.deepEqual(
+    sites.map((s) => [s.kind, s.x, s.z]),
+    [["car", -4.75, 0]],
+  );
 });

@@ -84,7 +84,13 @@ def network(file,lanes,crossings):
             if part.length<1: continue
             if part.length>30 and width>=5.2 and t['cfcc']!='A35' and name!='Huntington':
                 lane = substring(part,10,part.length-10)
-                emit(lanes,'lane',lane.coords,t['segment_id'],'fit',0,0,width,1,1,-2.1,-2.1,0,0,0,0,'-','-')
+                # Tremont east of the church. Bikes ride between through traffic
+                # and parked cars. The church side opens up by the bus stop.
+                segment = t['segment_id']
+                edges = (-2.1,-2.1,0,0)
+                if segment in (7688,7689,15643,11315,11714):
+                    edges = (-3.8,2.1 if segment==11315 else -3.8,-1,1)
+                emit(lanes,'lane',lane.coords,segment,'fit',0,0,width,1,1,*edges,0,0,'-','-')
                 for d in (10,part.length-10):
                     a,b,p = [part.interpolate(d+i) for i in (-1,1,0)]
                     u,v = width*(b.y-a.y)/a.distance(b),width*(a.x-b.x)/a.distance(b)
@@ -172,15 +178,21 @@ def side_walls(roof,a,b,width,depth):
 
 
 def buildings(roads,identities,existing,lookup,fronts,skyline):
+    low_wings = json.loads((out/"storefronts.json").read_text())["lowWings"]
+    # A stepped tower may have no single large roof. Keep the named returns
+    # together even where the rear section straddles the district boundary.
+    park = json.loads((out/'landmarks.json').read_text())['missionPark']
+    wings = {tower['building']: tower['sections'] for tower in park['towers'].values()}
     roofs = {}
     for f in json.loads((cache/'hill-roofs.json').read_text()):
         t = f['attributes']
         poly = Polygon([local(*p) for p in f['geometry']['rings'][0]]).buffer(0)
         if poly.area<24: continue
-        if not infill.contains(poly.centroid):
-            # Hospital wings visible across Brigham Circle. Keep them out
+        if not infill.contains(poly.centroid) and t["OBJECTID"] not in wings.get(t["BLD_ID"], ()):
+            # Distant wings behind Mission Park and Brigham Circle stay out
             # of parcel matching, planting and the walkable boundary.
-            if t['BLD_ID'] in ('B014893','B014894','B014885') and poly.area>700:
+            if (t['BLD_ID'] in ('B014893','B014894','B014885') and poly.area>700 or
+                    t['BLD_ID'] in park['skyline'] and poly.area>=95):
                 skyline.append((orient(poly.simplify(1)),(f"{t['BLD_ID']}-{t['OBJECTID']}",
                                                         round(t['Bld_Height_Ft']*.3048,1))))
             continue
@@ -192,11 +204,13 @@ def buildings(roads,identities,existing,lookup,fronts,skyline):
     # The primary section retains the building ID for the assessment join.
     parts=[]
     for key,sections in sorted(roofs.items()):
-        sections.sort(key=lambda r:-r[0].area)
+        # Catalogued towers keep the same assessment ID on their primary roof.
+        primary = wings[key][0] if key in wings else None
+        sections.sort(key=lambda r:(r[2]!=primary,-r[0].area))
         main,h,_=sections[0]
         parts.append((key,main,h))
-        if main.area<400: continue
         for poly,level,oid in sections[1:]:
+            if main.area<400 and oid not in wings.get(key, ()): continue
             if poly.area>=95 and poly.intersection(main).area<.1*poly.area:
                 parts.append((f'{key}-{oid}',poly,level))
     tenants = STRtree([Point(x,z) for x,z,_ in business_points([cache/'hill-north.osm',cache/'hill.osm']).values()])
@@ -204,6 +218,20 @@ def buildings(roads,identities,existing,lookup,fronts,skyline):
     for key,roof,h in parts:
         shape = max(get_parts(roof.simplify(.52).difference(clearance)),key=lambda p:p.area,default=None)
         if not shape or shape.area<24: continue
+        # Split a lower street wing between two existing footprint corners.
+        # Retain the City height over the rear and keep the street ID in front.
+        if key in low_wings:
+            wing = low_wings[key]
+            ring = list(orient(shape.simplify(.38)).exterior.coords)[:-1]
+            a,b = [next(i for i,(x,z) in enumerate(ring)
+                        if [round(x,2),round(z,2)] == wing[k]) for k in ('start','end')]
+            ring = ring[a:]+ring[:a]
+            b = (b-a)%len(ring)
+            rear,front = Polygon(ring[:b+1]),Polygon(ring[b:]+ring[:1])
+            assert rear.is_valid and front.is_valid and abs(rear.area+front.area-Polygon(ring).area)<.01
+            yield key,front,wing['height'],None
+            yield key+'-rear',rear,h,None
+            continue
         info = lookup(key,roof,identities)
         kind,finish,pitch,use = (info.get(k,'') for k in ('bldg_type','ext_fnished','roof_structure','lu'))
         shape = orient(shape.simplify(.38))
@@ -461,6 +489,11 @@ def compile_map(streets,blocks,lots,lanes,crossings,identities):
                     if piece.area>.05: emit(streets,'road',list(piece.exterior.coords)[:-1])
                 roads = union_all([roads,wedge])
     stops=curbside(crossings,roads)
+    # Observed parking patterns, not legal restrictions. Leave views across
+    # the hospital grounds and the fenced side of Cherokee mostly open.
+    for segment,left,right in [(13356,.18,.06),(1622,.56,.08),(17370,.12,.72),
+                               (3138,.24,.14),(11315,.94,0),(7688,.9,.85)]:
+        print("curbFill",segment,left,right,file=crossings)
     entries,drives,yarded = [],[],[]
     shapes,records,homes = [],[],{}
     fronts=json.loads((out/"fronts.json").read_text())

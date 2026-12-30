@@ -30,6 +30,12 @@ export function populateStreets(
 ) {
   const records = (key: string) =>
     rules.filter(([k]) => k === key).map(([, ...args]) => args.map(Number));
+  // Estimated occupancy on each side of a SAM segment, in survey direction.
+  const curbFill = new Map<string, number>();
+  for (const [segment, left, right] of records("curbFill")) {
+    curbFill.set(segment + ":-1", left);
+    curbFill.set(segment + ":1", right);
+  }
   const [fill, inset, alleyFill] = records("parking")[0] ?? [0, 0, 0],
     // A car centred within half its length of a lot entrance would block it.
     gaps = [
@@ -99,9 +105,10 @@ export function populateStreets(
   function park(id: string, x: number, z: number, angle: number, bay: boolean) {
     if (x < bounds[0] + 2.7 || x > bounds[2] - 2.7 || z < bounds[1] + 2.7 || z > bounds[3] - 2.7)
       return;
+    const curb = id.slice(0, id.lastIndexOf(":"));
     const occupancy = bay
       ? alleyFill
-      : fill * (0.82 + 0.36 * random("occupancy:" + id.slice(0, id.lastIndexOf(":")))());
+      : (curbFill.get(curb) ?? fill * (0.82 + 0.36 * random("occupancy:" + curb)()));
     if (
       !occupancy ||
       !onSurface(x, z) ||

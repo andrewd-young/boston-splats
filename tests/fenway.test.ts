@@ -1767,13 +1767,16 @@ test("Neighborhood counters and sit-down restaurants keep distinct displays and 
   assert.ok(
     counters.every(
       (w) =>
-        w.panel !== undefined &&
-        (w.style?.counterPanels?.includes(w.panel) ||
-          w.venues?.some(({ venue }) => venue.panel === w.panel) ||
-          profile.shopSigns!.addresses.some((s) => s.panel === w.panel)),
+        profile.storefronts?.[w.id]?.some(
+          (bay) => bay.design === w.store && bay.panel === w.panel,
+        ) ||
+        (w.panel !== undefined &&
+          (w.style?.counterPanels?.includes(w.panel) ||
+            w.venues?.some(({ venue }) => venue.panel === w.panel) ||
+            profile.shopSigns!.addresses.some((s) => s.panel === w.panel))),
     ),
   );
-  assert.ok(counters.some((w) => w.id === "B029965" && w.store?.form === "diner"));
+  assert.ok(counters.some((w) => w.id === "B029963" && w.store?.form === "diner"));
   const dining = map.facades.filter((w) => w.shop?.format === "dining");
   assert.ok(dining.length > 10);
   assert.ok(dining.every((w) => !w.courts?.some((c) => c.kind === "display")));

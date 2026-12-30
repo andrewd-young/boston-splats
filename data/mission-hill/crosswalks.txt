@@ -102,3 +102,9 @@ amenity bus 1070.21 -2535.98 -2.3845 1
 amenity bus 1720.43 -2847.68 -1.8142 1
 amenity bus 1706.38 -2864.24 1.3583 1
 amenity shelter 1359.02 -2128.42 1.0459 1
+curbFill 13356 0.18 0.06
+curbFill 1622 0.56 0.08
+curbFill 17370 0.12 0.72
+curbFill 3138 0.24 0.14
+curbFill 11315 0.94 0
+curbFill 7688 0.9 0.85

@@ -118,6 +118,7 @@ export function planFrontages(
   clear: (x: number, z: number) => boolean,
   named: Neighborhood["shopTenants"] = [],
   evidence: string[][] = [],
+  storefronts?: Neighborhood["storefronts"],
 ) {
   elevations(walls, style);
   // The atlas has four names per trade. Preserve the trade and change
@@ -207,15 +208,36 @@ export function planFrontages(
         !(w.kind === "commercial" && w.style?.apartment))
     )
       continue;
+    const local = w.style ?? style;
     if (
       w.elevation?.form !== "loft" &&
-      length > 6 &&
+      length > (local.orielMinWidth ?? 6) &&
       w.top >= 7 &&
       w.top <= 25 &&
-      random("oriel:" + w.id)() < ((w.style ?? style).orielChance ?? 0) &&
+      random("oriel:" + w.id)() < (local.orielChance ?? 0) &&
       fits(0.85)
     )
       w.oriel = true;
+    if (length < 1.65 || w.top < 2.4) continue;
+    // Bind before splitting into tiles. A surveyed blank bay, lobby or home
+    // takes priority over parcel-wide mixed use and nearby business points.
+    const bays = storefronts?.[w.id];
+    if (bays) {
+      const bay = bays.find(({ at }) => Math.hypot(x + dx / 2 - at[0], z + dz / 2 - at[1]) < 0.5);
+      if (bay) {
+        w.store = bay.design;
+        w.panel = bay.panel;
+        w.shop = {
+          tenant: seed("tenant:" + w.id + ":" + w.a.join(",")),
+          format: "counter",
+          independentEntry: !w.entry && fits(0.65) && bay.design.form !== "vacant",
+          depth: 0,
+          blade: false,
+          striped: false,
+        };
+      }
+      continue;
+    }
     // A parcel use alone cannot locate a storefront. Require a clear,
     // primary street frontage, leaving side walls and custom shops intact.
     const trade = w.identity?.trade;
@@ -237,8 +259,7 @@ export function planFrontages(
       !w.store &&
       (trade === "retail" || (w.elevation?.count ?? 0) >= 3);
     const outdoor = restaurants.get(w);
-    if ((!outdoor && !retail && !store && w.kind !== "shop") || length < 1.65 || w.top < 2.4)
-      continue;
+    if (!outdoor && !retail && !store && w.kind !== "shop") continue;
     const id = w.id + ":" + w.a.join(",");
     const draw = (key: string) => seed(key + id) / 2 ** 32;
     const depth = 1.08 + 0.48 * draw("depth");
@@ -247,7 +268,7 @@ export function planFrontages(
       outdoor !== undefined ||
       (length >= 6 &&
         (w.entry || independentEntry) &&
-        draw("restaurant") < ((w.style ?? style).restaurantChance ?? 0));
+        draw("restaurant") < (local.restaurantChance ?? 0));
     const nearby = dining ? diners : tenants;
     let tenant = seed("tenant:" + id);
     for (let i = 0; i < 3; i++) {
@@ -264,8 +285,7 @@ export function planFrontages(
       tenant,
       outdoor,
       independentEntry,
-      format:
-        retail && (w.style ?? style).counterPanels ? "counter" : dining ? "dining" : undefined,
+      format: retail && local.counterPanels ? "counter" : dining ? "dining" : undefined,
       depth: length > 3 && draw("awning") < Number(awnings) && fits(depth + 0.3) ? depth : 0,
       blade: length > 6 && draw("blade") < Number(signs) && fits(1.5),
       striped: draw("stripe") < 0.26,
@@ -368,7 +388,7 @@ export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
       const distance = Math.hypot(f.x - x, f.z - z);
       // A counter is one narrow shop. Its name cannot drift to a neighbour.
       const reach = f.w.kind === "commercial" ? best : Math.min(best, 3);
-      if (distance < reach && f.w.panel === undefined) {
+      if (distance < reach && f.w.panel === undefined && !f.w.store) {
         match = f.w;
         best = distance;
       }
@@ -379,8 +399,18 @@ export function assignSigns(walls: Wall[], signs: Neighborhood["shopSigns"]) {
     }
   }
   for (const { w, x, z } of fronts) {
+    // An empty local pool reserves signs for mapped tenants, including on
+    // commercial side walls which would otherwise pick from the city pool.
+    if (w.style?.counterPanels?.length === 0) {
+      if (w.panel === undefined && !w.store) w.store = { form: "office" };
+      continue;
+    }
     const counters = w.shop?.format === "counter" && w.style?.counterPanels;
-    if (w.panel !== undefined || (!counters && Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) < 5))
+    if (
+      w.store ||
+      w.panel !== undefined ||
+      (!counters && Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) < 5)
+    )
       continue;
     // Leave space for glazed lobbies along continuous podium storefronts.
     const spacing = w.style?.signSpacing;

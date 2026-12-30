@@ -461,8 +461,10 @@ function survey(
     rearward: openings.filter((o) => o.middle > depth - 0.05),
     wingOpenings,
     free,
-    // A straight wall can close a whole bay behind the stair and the bath.
-    closable: (t: number) => seals && bays[0].some(([a, b]) => t > a && t < b),
+    // A stair starting inside a bay can hit the slanted return without
+    // covering the windows. Its lining must start before the whole bay.
+    closable: (start: number, t: number) =>
+      seals && bays[0].some(([a, b]) => start <= a && t > a && t < b),
     seals,
     limits,
     // Windows behind a false wall. They keep their painted rooms.
@@ -558,7 +560,7 @@ function arrange(
   for (const lined of [false, true])
     for (let start = least; start < least + 1.95 && !stair; start += 0.1) {
       const turn = start + flight,
-        end = fit(turn + 1.2, turn + 1.1, turn + 2.4, (t) => free[0](t) || closable(t));
+        end = fit(turn + 1.2, turn + 1.1, turn + 2.4, (t) => free[0](t) || closable(start, t));
       if (!end) continue;
       const {
         outer: [low],

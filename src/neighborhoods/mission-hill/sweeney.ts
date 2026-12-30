@@ -3,19 +3,27 @@ import type { Landmark } from "../../generation/neighborhood.ts";
 import { pitch } from "../../generation/pitches.ts";
 import { finish, frame } from "../../render/geometry.ts";
 import { drawPitch } from "../../terrain/pitch.ts";
+import landmarks from "../../../data/mission-hill/landmarks.json" with { type: "json" };
+
+const site = landmarks.sweeney;
 
 // The survey's long Parker edge sets the axes. The street drops a storey
 // along the garage while the playing surface stays level.
-const origin: Point = [1152.57, -2108.4],
-  dx = -0.6713027660978999,
-  dz = 0.7411832406559853;
+const origin = site.origin as Point;
+const {
+  axis: [dx, dz],
+  length,
+  width,
+  deck,
+  steps,
+  tread,
+  lights,
+  stands,
+} = site;
 const at = (u: number, d: number): Point => [
   origin[0] + dx * u + dz * d,
   origin[1] + dz * u - dx * d,
 ];
-const length = 108.4,
-  width = 72.3,
-  deck = 8.85;
 const ring = [origin, at(length, 0), at(length, width), at(0, width)];
 const field = pitch(
   "sweeney",
@@ -24,20 +32,14 @@ const field = pitch(
   undefined,
   "open",
 );
-const steps = 9,
-  tread = 0.34,
-  run = steps * tread,
+const run = steps * tread,
   rise = (deck - grade(...at(-run, 15))) / steps;
 const steel = 0x313538,
   concrete = 0xb8b4a9,
   gold = 0xf3b32c;
-const lights = [15, 54.2, 93.4];
-const stands = [34, 55.2];
 export const sweeney: Landmark = {
-  id: "sweeney-field",
-  name: "Sweeney Field",
+  ...site.identity,
   anchor: field.center,
-  replace: ["B029960"],
   rooftopField: ring,
   walkways: [[[at(-5.6, -1), at(-2.8, -1), at(-2.8, 17), at(-5.6, 17)]]],
   support(x, z) {

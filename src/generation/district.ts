@@ -369,8 +369,10 @@ export function district(
     if (interior) turf.push([interior.floor]);
   }
   const onTurf = surfaceTest(turf);
-  for (const landmark of profile.landmarks ?? [])
+  for (const landmark of profile.landmarks ?? []) {
     if (landmark.walkways) (layers.walkway ??= []).push(...landmark.walkways);
+    if (landmark.driveways) (layers.lotPaving ??= []).push(...landmark.driveways);
+  }
   const inventory = sidewalkInventory(rows(survey));
   (layers.cutroad ??= []).push(...inventory.cuts);
   const shorePads: MultiPolygon = [];
@@ -424,9 +426,10 @@ export function district(
   const local = places(profile, roofs, walls, plazas);
   const supports = local.landmarks.filter((l) => l.support);
   // Walkable roofs take precedence over the underlying solid building.
-  for (const { rooftopField, interior, support } of supports) {
+  for (const { rooftopField, interior, supportBounds, support } of supports) {
     if (rooftopField && support) indexStairs({ support }, rooftopField, 6);
-    if (interior && support) indexStairs({ support }, interior.floor);
+    const bounds = supportBounds ?? interior?.floor;
+    if (bounds && support) indexStairs({ support }, bounds);
   }
   const cuts = local.landmarks.flatMap(
     (l) => l.excavations ?? (l.excavation ? [l.excavation] : []),
@@ -531,6 +534,7 @@ export function district(
     (x, z) => clearGround(x, z) && !inWater(x, z),
     profile.shopTenants,
     evidence,
+    profile.storefronts,
   );
   assignVenues(local.facades, profile.venues);
   assignSigns(local.facades, profile.shopSigns);

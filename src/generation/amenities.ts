@@ -139,6 +139,12 @@ export function amenities(
       id,
     } = wall;
     if (base || tight || (!shop && !rear)) continue;
+    if (
+      wall.store?.form === "office" ||
+      wall.store?.form === "vacant" ||
+      wall.store?.form === "market"
+    )
+      continue;
     const length = Math.hypot(b[0] - x, b[1] - z);
     const n = seed("furniture:" + id + ":" + wall.a.join());
     if (length < 4) continue;
